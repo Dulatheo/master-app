@@ -30,6 +30,19 @@ enum AppTab: Int, CaseIterable, Identifiable {
         case .more: return "ellipsis"
         }
     }
+
+    /// The root `Screen` this tab shows. `AppState.screen` doubles as
+    /// "which tab is selected" for the 5 root tabs -- there's no separate
+    /// tab-selection state to keep in sync with it.
+    var screen: Screen {
+        switch self {
+        case .home: return .home
+        case .schedule: return .schedule
+        case .clients: return .clients
+        case .notifications: return .notifications
+        case .more: return .more
+        }
+    }
 }
 
 /// Persistent bottom tab bar (5 items, rounded top corners) shown on

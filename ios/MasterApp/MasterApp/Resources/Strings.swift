@@ -126,6 +126,34 @@ enum Strings {
         static let cancel = "Cancel"
     }
 
+    enum Home {
+        static let greeting = "Hi"
+        static let clientsStat = "Clients"
+        static let untilVisitStat = "Until visit"
+        static let minutes = "minutes"
+
+        static let newRequest = "New request"
+        static let confirm = "Confirm"
+        static let decline = "Decline"
+
+        static let todayAppointments = "Today's appointments"
+        static let all = "All"
+        static func moreToday(count: Int, time: String) -> String {
+            "\(count) more at \(time)"
+        }
+
+        static let emptyTitle = "No appointments today"
+        static let emptySubtitle = "Send clients your link or QR code -- they'll book themselves"
+        static let shareLink = "Share link"
+        static let showQRCode = "QR code"
+
+        static let addClient = "+ Add client"
+    }
+
+    enum ComingSoon {
+        static let subtitle = "This screen lands in a later stage."
+    }
+
     enum TabBar {
         static let home = "Home"
         static let schedule = "Schedule"
