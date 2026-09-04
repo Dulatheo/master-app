@@ -27,24 +27,26 @@ enum Screen: Equatable {
     case more
 }
 
-/// Bottom sheets, tracked separately from `Screen` since they layer on
-/// top of whatever screen is currently showing (specialization/service
-/// pickers during Registration).
-enum SheetKind: Equatable {
-    case specializationPicker
-    case customSpecialization
-    case servicePicker
-    case customService
-}
-
 @MainActor
 final class AppState: ObservableObject {
     @Published var screen: Screen = .phoneEntry
-    @Published var sheet: SheetKind?
 
     /// Where "New appointment" should return to when cancelled — it can be
     /// opened from Home, Clients, or a Client's detail screen.
     private(set) var previousScreen: Screen = .home
+
+    // MARK: - Registration mock state
+    //
+    // Carried in AppState (rather than screen-local @State) because two
+    // separate Registration screens read/write the same values in-session:
+    // My Work picks the specialization that Add Service filters its
+    // service list by, and My Services / Add Service share the running
+    // list of services being built up. None of this persists between app
+    // launches -- it's in-memory only, matching the rest of the mock data.
+    @Published var specialization: String?
+    @Published var customSpecializations: [String] = []
+    @Published var services: [MockService] = []
+    @Published var customServiceNames: [String] = []
 
     func go(to screen: Screen) {
         self.screen = screen
@@ -57,13 +59,5 @@ final class AppState: ObservableObject {
 
     func cancelNewAppointment() {
         go(to: previousScreen)
-    }
-
-    func present(_ sheet: SheetKind) {
-        self.sheet = sheet
-    }
-
-    func dismissSheet() {
-        sheet = nil
     }
 }

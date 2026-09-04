@@ -31,6 +31,94 @@ enum Strings {
         static let confirm = "Confirm"
     }
 
+    enum Registration {
+        static let back = "‹ Back"
+        static let next = "Next"
+        static let done = "Done"
+
+        // About you
+        static let aboutYouTitle = "About you"
+        static let photoTitle = "Profile photo"
+        static let photoSubtitle = "Clients see it on the booking page"
+        static let photoUpload = "Upload"
+        static let photoChange = "Change photo"
+        static let firstName = "First name"
+        static let firstNamePlaceholder = "Not set"
+        static let lastName = "Last name"
+        static let lastNamePlaceholder = "Not set"
+        static let dateOfBirth = "Date of birth"
+        static let dateOfBirthPlaceholder = "Not set"
+        static let email = "Email for notifications"
+        static let emailPlaceholder = "Not set"
+
+        // My work
+        static let myWorkTitle = "My work"
+        static let myWorkSubtitle = "Clients see this on the booking page"
+        static let specialization = "Specialization"
+        static let specializationPlaceholder = "Choose a specialization"
+        static let yearsOfExperience = "Years of experience"
+        static let portfolioTitle = "Work samples & documents"
+        static let portfolioAdd = "Add"
+        static let portfolioWorkSample = "work sample"
+        static let portfolioDiploma = "diploma"
+        static let portfolioHint = "Work photos, certificates and diplomas, or a photo of your workplace"
+
+        static let specializationSheetTitle = "Specialization"
+        static let specializationSheetSubtitle = "Pick one"
+        static let addCustomOption = "Add your own"
+        static let customSpecializationTitle = "Your own specialization"
+        static let customSpecializationPlaceholder = "e.g. Nutritionist"
+        static let add = "Add"
+
+        // Workplace
+        static let workplaceTitle = "Workplace"
+        static let workplaceSubtitle = "The client sees the address in their booking confirmation"
+        static let address = "Address"
+        static let addressPlaceholder = "Street, building"
+        static let apartment = "Apartment / office"
+        static let apartmentPlaceholder = "Not set"
+        static let floor = "Floor"
+        static let entrance = "Entrance"
+        static let dashPlaceholder = "—"
+        static let additionalInfo = "Additional info"
+        static let additionalInfoPlaceholder = "Intercom code, how to find the entrance, landmarks"
+
+        // My services
+        static let myServicesTitle = "My services"
+        static let myServicesSubtitle = "Clients choose from this list when booking"
+        static let noServicesTitle = "No services yet"
+        static let noServicesSubtitle = "Add something clients can book"
+        static let addService = "+ Add service"
+
+        // Add service
+        static let addServiceTitle = "New service"
+        static let cancel = "Cancel"
+        static let service = "Service"
+        static let servicePlaceholder = "Choose a service"
+        static let duration = "Duration"
+        static let price = "Price"
+        static let currency = "₸"
+        static let saveService = "Add service"
+
+        static let serviceSheetTitle = "Service"
+        static func serviceSheetSubtitle(specialization: String) -> String { "Services for \"\(specialization)\"" }
+        static let serviceSheetSubtitleNoSpec = "Choose a specialization on the \"My work\" step first"
+        static let customServiceTitle = "Your own service"
+        static let customServicePlaceholder = "Service name"
+
+        // Working hours
+        static let workingHoursTitle = "Work schedule"
+        static let workingHoursSubtitle = "Which days do you work?"
+        static let workingHours = "Working hours"
+        static let timezone = "Time zone"
+        static let timezoneValue = "Almaty · GMT+5"
+        static let breakTime = "Break"
+        static let promoTitle = "First month free"
+        static let promoSubtitle = "Then 500 ₸ (~$1) per month. Cancel anytime."
+        static let startTime = "Start"
+        static let endTime = "End"
+    }
+
     enum TabBar {
         static let home = "Home"
         static let schedule = "Schedule"
