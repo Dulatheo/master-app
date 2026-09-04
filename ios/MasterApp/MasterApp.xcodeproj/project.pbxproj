@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		CEDDD8E40D6F280B822A524D /* MasterAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */; };
+		52909962734164E9BAE15B01 /* RegistrationDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250DEBDDC3C0E28349B1BDE3 /* RegistrationDraft.swift */; };
 		E5D7E2287C568066CDA6428E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4CCFBDE1F69B12F9796726 /* RootView.swift */; };
 		A27A727A8EDDF299BDA99E96 /* PhoneEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F76C0EF9C87DF70271D688CE /* PhoneEntryView.swift */; };
 		ABFDECE762FA92E406E6DD9E /* VerificationCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF9BFCB1C4E473C6BBB2DF0A /* VerificationCodeView.swift */; };
@@ -20,10 +21,12 @@
 		EFB0A04E5E9D5A2359666DC2 /* FlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97885580845D9A0178862076 /* FlowLayout.swift */; };
 		401EC1D0F4597B60B193D2A9 /* Font+Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEE326D4164429C12EC20AED /* Font+Tokens.swift */; };
 		DF9408A2F3261E45D367C121 /* FormFieldRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26E19CC69B0906F258D0055 /* FormFieldRow.swift */; };
+		290547C779868D3DC928CD48 /* MediaPickerButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = E817A461EE990DCDBEE43E9D /* MediaPickerButton.swift */; };
 		9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DFC349F679F70955296BBA /* PillChip.swift */; };
 		1676D3830D1C94EA0EE09715 /* PrimaryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D84D3095F524548CE11E2D6C /* PrimaryButton.swift */; };
 		11051D182AFEC96B5274AE39 /* ProgressDots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0043F8FB5158DBA97EC6063B /* ProgressDots.swift */; };
 		87731D63214B60E1A2CE5244 /* SecondaryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D14AA26201766C8CF034FB9 /* SecondaryButton.swift */; };
+		23E7CEC100491929E817A4CA /* SheetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E5FE62D2CAC3CFD59AD693 /* SheetPresentation.swift */; };
 		036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E06649002653E1DE18F60 /* Spacing.swift */; };
 		11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD50A4855A214265845A109 /* TabBarView.swift */; };
 		E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */; };
@@ -41,6 +44,7 @@
 /* Begin PBXFileReference section */
 		CCF2B423F51FA2E6527CA963 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasterAppApp.swift; sourceTree = "<group>"; };
+		250DEBDDC3C0E28349B1BDE3 /* RegistrationDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationDraft.swift; sourceTree = "<group>"; };
 		4D4CCFBDE1F69B12F9796726 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		106D49302F1D944B45142836 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F76C0EF9C87DF70271D688CE /* PhoneEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneEntryView.swift; sourceTree = "<group>"; };
@@ -53,10 +57,12 @@
 		97885580845D9A0178862076 /* FlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLayout.swift; sourceTree = "<group>"; };
 		DEE326D4164429C12EC20AED /* Font+Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Font+Tokens.swift"; sourceTree = "<group>"; };
 		B26E19CC69B0906F258D0055 /* FormFieldRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormFieldRow.swift; sourceTree = "<group>"; };
+		E817A461EE990DCDBEE43E9D /* MediaPickerButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPickerButton.swift; sourceTree = "<group>"; };
 		38DFC349F679F70955296BBA /* PillChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillChip.swift; sourceTree = "<group>"; };
 		D84D3095F524548CE11E2D6C /* PrimaryButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimaryButton.swift; sourceTree = "<group>"; };
 		0043F8FB5158DBA97EC6063B /* ProgressDots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressDots.swift; sourceTree = "<group>"; };
 		0D14AA26201766C8CF034FB9 /* SecondaryButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryButton.swift; sourceTree = "<group>"; };
+		24E5FE62D2CAC3CFD59AD693 /* SheetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetPresentation.swift; sourceTree = "<group>"; };
 		F08E06649002653E1DE18F60 /* Spacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spacing.swift; sourceTree = "<group>"; };
 		FFD50A4855A214265845A109 /* TabBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarView.swift; sourceTree = "<group>"; };
 		4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationMocks.swift; sourceTree = "<group>"; };
@@ -119,6 +125,7 @@
 			children = (
 				CCF2B423F51FA2E6527CA963,
 				8BA61D1FD07DD1C2E412A34E,
+				250DEBDDC3C0E28349B1BDE3,
 				4D4CCFBDE1F69B12F9796726,
 			);
 			path = App;
@@ -144,10 +151,12 @@
 				97885580845D9A0178862076,
 				DEE326D4164429C12EC20AED,
 				B26E19CC69B0906F258D0055,
+				E817A461EE990DCDBEE43E9D,
 				38DFC349F679F70955296BBA,
 				D84D3095F524548CE11E2D6C,
 				0043F8FB5158DBA97EC6063B,
 				0D14AA26201766C8CF034FB9,
+				24E5FE62D2CAC3CFD59AD693,
 				F08E06649002653E1DE18F60,
 				FFD50A4855A214265845A109,
 			);
@@ -255,6 +264,7 @@
 			files = (
 				9463B34F597D22F82098A64D /* AppState.swift in Sources */,
 				CEDDD8E40D6F280B822A524D /* MasterAppApp.swift in Sources */,
+				52909962734164E9BAE15B01 /* RegistrationDraft.swift in Sources */,
 				E5D7E2287C568066CDA6428E /* RootView.swift in Sources */,
 				A27A727A8EDDF299BDA99E96 /* PhoneEntryView.swift in Sources */,
 				ABFDECE762FA92E406E6DD9E /* VerificationCodeView.swift in Sources */,
@@ -266,10 +276,12 @@
 				EFB0A04E5E9D5A2359666DC2 /* FlowLayout.swift in Sources */,
 				401EC1D0F4597B60B193D2A9 /* Font+Tokens.swift in Sources */,
 				DF9408A2F3261E45D367C121 /* FormFieldRow.swift in Sources */,
+				290547C779868D3DC928CD48 /* MediaPickerButton.swift in Sources */,
 				9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */,
 				1676D3830D1C94EA0EE09715 /* PrimaryButton.swift in Sources */,
 				11051D182AFEC96B5274AE39 /* ProgressDots.swift in Sources */,
 				87731D63214B60E1A2CE5244 /* SecondaryButton.swift in Sources */,
+				23E7CEC100491929E817A4CA /* SheetPresentation.swift in Sources */,
 				036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */,
 				11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */,
 				E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */,
@@ -337,7 +349,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -392,7 +404,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -416,6 +428,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your profile and work portfolio.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -440,6 +453,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your profile and work portfolio.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

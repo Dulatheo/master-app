@@ -3,7 +3,6 @@ import SwiftUI
 /// Registration step 2 content: specialization, experience, portfolio.
 struct MyWorkStepView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var experienceIndex: Int?
     @State private var activeSheet: WorkSheet?
 
     private enum WorkSheet: Identifiable {
@@ -11,6 +10,8 @@ struct MyWorkStepView: View {
         case custom
         var id: Int { hashValue }
     }
+
+    private static let portfolioLimit = 6
 
     var body: some View {
         ScrollView {
@@ -29,8 +30,8 @@ struct MyWorkStepView: View {
                     VStack(spacing: 0) {
                         FormDisclosureRow(
                             label: Strings.Registration.specialization,
-                            value: appState.specialization ?? Strings.Registration.specializationPlaceholder,
-                            isPlaceholder: appState.specialization == nil
+                            value: appState.registrationDraft.specialization ?? Strings.Registration.specializationPlaceholder,
+                            isPlaceholder: appState.registrationDraft.specialization == nil
                         ) {
                             activeSheet = .picker
                         }
@@ -59,10 +60,10 @@ struct MyWorkStepView: View {
     private var experienceSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             EyebrowText(text: Strings.Registration.yearsOfExperience)
-            HStack(spacing: 7) {
+            FlowLayout(spacing: 7) {
                 ForEach(Array(RegistrationMocks.experienceOptions.enumerated()), id: \.offset) { index, label in
-                    PillChip(title: label, isSelected: experienceIndex == index) {
-                        experienceIndex = index
+                    PillChip(title: label, isSelected: appState.registrationDraft.experienceIndex == index) {
+                        appState.registrationDraft.experienceIndex = index
                     }
                 }
             }
@@ -74,42 +75,42 @@ struct MyWorkStepView: View {
         Card {
             VStack(alignment: .leading, spacing: 11) {
                 EyebrowText(text: Strings.Registration.portfolioTitle)
-                HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
-                        .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                        .foregroundColor(Color(hex: 0xCBD8D3))
-                        .aspectRatio(1, contentMode: .fit)
-                        .overlay(
-                            VStack(spacing: 3) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 20))
-                                Text(Strings.Registration.portfolioAdd)
-                                    .font(.system(size: 10.5, weight: .semibold))
-                            }
-                            .foregroundColor(AppColor.brand)
-                        )
 
-                    portfolioPlaceholderTile(label: Strings.Registration.portfolioWorkSample)
-                    portfolioPlaceholderTile(label: Strings.Registration.portfolioDiploma)
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(Array(appState.registrationDraft.portfolioImages.enumerated()), id: \.offset) { _, image in
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 96, height: 96)
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+                    }
+
+                    if appState.registrationDraft.portfolioImages.count < Self.portfolioLimit {
+                        MediaPickerButton(selectionLimit: Self.portfolioLimit - appState.registrationDraft.portfolioImages.count) { images in
+                            appState.registrationDraft.portfolioImages.append(contentsOf: images)
+                        } label: {
+                            RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
+                                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                                .foregroundColor(Color(hex: 0xCBD8D3))
+                                .frame(width: 96, height: 96)
+                                .overlay(
+                                    VStack(spacing: 3) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 20))
+                                        Text(Strings.Registration.portfolioAdd)
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                    }
+                                    .foregroundColor(AppColor.brand)
+                                )
+                        }
+                    }
                 }
+
                 Text(Strings.Registration.portfolioHint)
                     .font(.system(size: 12))
                     .foregroundColor(AppColor.textMuted)
             }
         }
-    }
-
-    private func portfolioPlaceholderTile(label: String) -> some View {
-        RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
-            .fill(AppColor.placeholderStripeLighter)
-            .aspectRatio(1, contentMode: .fit)
-            .overlay(
-                Text(label)
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundColor(AppColor.textSecondary)
-                    .padding(6),
-                alignment: .bottom
-            )
     }
 
     private var specializationPickerSheet: some View {
@@ -118,9 +119,9 @@ struct MyWorkStepView: View {
             subtitle: Strings.Registration.specializationSheetSubtitle
         ) {
             VStack(spacing: Spacing.sm) {
-                ForEach(RegistrationMocks.specializations + appState.customSpecializations, id: \.self) { option in
-                    SheetOptionRow(title: option, isSelected: appState.specialization == option) {
-                        appState.specialization = option
+                ForEach(RegistrationMocks.specializations + appState.registrationDraft.customSpecializations, id: \.self) { option in
+                    SheetOptionRow(title: option, isSelected: appState.registrationDraft.specialization == option) {
+                        appState.registrationDraft.specialization = option
                         activeSheet = nil
                     }
                 }
@@ -141,6 +142,7 @@ struct MyWorkStepView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .appSheetStyle()
     }
 
     private var customSpecializationSheet: some View {
@@ -148,8 +150,8 @@ struct MyWorkStepView: View {
             title: Strings.Registration.customSpecializationTitle,
             placeholder: Strings.Registration.customSpecializationPlaceholder
         ) { value in
-            appState.customSpecializations.append(value)
-            appState.specialization = value
+            appState.registrationDraft.customSpecializations.append(value)
+            appState.registrationDraft.specialization = value
             activeSheet = nil
         }
     }

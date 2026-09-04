@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// Chrome wrapper for bottom sheets (specialization picker, service
-/// picker, custom-value entry): drag handle, title, optional subtitle.
+/// Content chrome for bottom sheets (specialization picker, service
+/// picker, custom-value entry): title, optional subtitle, content. The
+/// drag handle, background, and corner radius come from the system sheet
+/// presentation itself -- apply `.appSheetStyle()` at the `.sheet { }`
+/// call site rather than drawing them here (see `SheetPresentation.swift`).
 struct BottomSheetContainer<Content: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -15,16 +18,10 @@ struct BottomSheetContainer<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Capsule()
-                .fill(Color(hex: 0xD6DEE2))
-                .frame(width: 36, height: 5)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
-                .padding(.bottom, 16)
-
             Text(title)
                 .font(AppFont.sheetTitle)
                 .foregroundColor(AppColor.ink)
+                .padding(.top, 20)
 
             if let subtitle {
                 Text(subtitle)
@@ -38,9 +35,7 @@ struct BottomSheetContainer<Content: View>: View {
         }
         .padding(.horizontal, Spacing.lg)
         .padding(.bottom, Spacing.xl)
-        .background(
-            Color.white.clipShape(RoundedCorner(radius: Radius.sheetTop, corners: [.topLeft, .topRight]))
-        )
+        .background(Color.white)
     }
 }
 

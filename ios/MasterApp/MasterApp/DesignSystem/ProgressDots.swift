@@ -15,5 +15,6 @@ struct ProgressDots: View {
                     .frame(width: index == currentIndex ? 22 : 5, height: 5)
             }
         }
+        .animation(.easeInOut(duration: 0.25), value: currentIndex)
     }
 }

@@ -35,5 +35,6 @@ struct CustomValueSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .appSheetStyle()
     }
 }

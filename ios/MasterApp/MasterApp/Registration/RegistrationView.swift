@@ -1,11 +1,22 @@
 import SwiftUI
 
-/// Registration is a single screen: a swipeable, paginated stack of 5
-/// steps sharing one back button, one primary button, and one set of
-/// progress dots -- rather than 5 separate screens each duplicating that
-/// chrome. `AppState.registrationStep` is the current page.
+/// Registration is a single screen: an animated, button-driven pager
+/// through 5 steps sharing one back button, one primary button, and one
+/// set of progress dots -- rather than 5 separate screens each
+/// duplicating that chrome.
+///
+/// Paging is deliberately NOT a `TabView(.page)` -- that gives free
+/// swiping between steps with no public API to turn off. Instead each
+/// step is shown via a plain `switch` on `appState.registrationStep`,
+/// advanced only by the Back/Next buttons and animated with
+/// `withAnimation` + `.transition`. Since a `switch` (unlike TabView,
+/// which keeps every page alive) can tear down and rebuild a step's view
+/// as you navigate away and back, all of the steps' form fields live in
+/// `AppState.registrationDraft` rather than local `@State` -- so nothing
+/// typed is lost.
 struct RegistrationView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var isMovingForward = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,19 +29,29 @@ struct RegistrationView: View {
             .padding(.top, Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            TabView(selection: $appState.registrationStep) {
-                AboutYouStepView()
-                    .tag(RegistrationStep.aboutYou)
-                MyWorkStepView()
-                    .tag(RegistrationStep.myWork)
-                WorkplaceStepView()
-                    .tag(RegistrationStep.workplace)
-                MyServicesStepView()
-                    .tag(RegistrationStep.myServices)
-                WorkingHoursStepView()
-                    .tag(RegistrationStep.workingHours)
+            ZStack {
+                switch appState.registrationStep {
+                case .aboutYou:
+                    AboutYouStepView()
+                case .myWork:
+                    MyWorkStepView()
+                case .workplace:
+                    WorkplaceStepView()
+                case .myServices:
+                    MyServicesStepView()
+                case .workingHours:
+                    WorkingHoursStepView()
+                }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .id(appState.registrationStep)
+            .transition(
+                .asymmetric(
+                    insertion: .move(edge: isMovingForward ? .trailing : .leading).combined(with: .opacity),
+                    removal: .move(edge: isMovingForward ? .leading : .trailing).combined(with: .opacity)
+                )
+            )
+            .frame(maxHeight: .infinity)
+            .clipped()
 
             VStack(spacing: Spacing.base) {
                 PrimaryButton(title: primaryButtonTitle, style: primaryButtonStyle) {
@@ -54,16 +75,22 @@ struct RegistrationView: View {
     }
 
     private func advance() {
+        isMovingForward = true
         if let next = RegistrationStep(rawValue: appState.registrationStep.rawValue + 1) {
-            appState.registrationStep = next
+            withAnimation(.easeInOut(duration: 0.3)) {
+                appState.registrationStep = next
+            }
         } else {
             appState.go(to: .home)
         }
     }
 
     private func goBack() {
+        isMovingForward = false
         if let previous = RegistrationStep(rawValue: appState.registrationStep.rawValue - 1) {
-            appState.registrationStep = previous
+            withAnimation(.easeInOut(duration: 0.3)) {
+                appState.registrationStep = previous
+            }
         } else {
             appState.go(to: .verificationCode)
         }

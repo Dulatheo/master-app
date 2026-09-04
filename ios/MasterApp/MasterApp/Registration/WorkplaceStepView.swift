@@ -2,11 +2,7 @@ import SwiftUI
 
 /// Registration step 3 content: workplace address.
 struct WorkplaceStepView: View {
-    @State private var address = ""
-    @State private var apartment = ""
-    @State private var floor = ""
-    @State private var entrance = ""
-    @State private var additionalInfo = ""
+    @EnvironmentObject private var appState: AppState
 
     var body: some View {
         ScrollView {
@@ -23,13 +19,17 @@ struct WorkplaceStepView: View {
 
                 Card {
                     VStack(spacing: 0) {
-                        FormFieldRow(label: Strings.Registration.address, text: $address, placeholder: Strings.Registration.addressPlaceholder)
+                        FormFieldRow(label: Strings.Registration.city, text: $appState.registrationDraft.city, placeholder: Strings.Registration.cityPlaceholder)
                         CardRowDivider()
-                        FormFieldRow(label: Strings.Registration.apartment, text: $apartment, placeholder: Strings.Registration.apartmentPlaceholder)
+                        FormFieldRow(label: Strings.Registration.region, text: $appState.registrationDraft.region, placeholder: Strings.Registration.regionPlaceholder)
+                        CardRowDivider()
+                        FormFieldRow(label: Strings.Registration.address, text: $appState.registrationDraft.address, placeholder: Strings.Registration.addressPlaceholder)
+                        CardRowDivider()
+                        FormFieldRow(label: Strings.Registration.apartment, text: $appState.registrationDraft.apartment, placeholder: Strings.Registration.apartmentPlaceholder)
                         CardRowDivider()
                         HStack(spacing: 14) {
-                            FormFieldRow(label: Strings.Registration.floor, text: $floor, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
-                            FormFieldRow(label: Strings.Registration.entrance, text: $entrance, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
+                            FormFieldRow(label: Strings.Registration.floor, text: $appState.registrationDraft.floor, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
+                            FormFieldRow(label: Strings.Registration.entrance, text: $appState.registrationDraft.entrance, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
                         }
                     }
                 }
@@ -48,13 +48,13 @@ struct WorkplaceStepView: View {
             VStack(alignment: .leading, spacing: 7) {
                 EyebrowText(text: Strings.Registration.additionalInfo)
                 ZStack(alignment: .topLeading) {
-                    if additionalInfo.isEmpty {
+                    if appState.registrationDraft.additionalInfo.isEmpty {
                         Text(Strings.Registration.additionalInfoPlaceholder)
                             .font(.system(size: 14.5))
                             .foregroundColor(AppColor.textMuted)
                             .padding(.top, 8)
                     }
-                    TextEditor(text: $additionalInfo)
+                    TextEditor(text: $appState.registrationDraft.additionalInfo)
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundColor(AppColor.ink)
                         .scrollContentBackground(.hidden)
@@ -66,5 +66,5 @@ struct WorkplaceStepView: View {
 }
 
 #Preview {
-    WorkplaceStepView()
+    WorkplaceStepView().environmentObject(AppState())
 }

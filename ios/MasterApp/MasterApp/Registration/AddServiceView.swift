@@ -14,7 +14,8 @@ struct AddServiceView: View {
 
     private enum ServiceSheet: Identifiable {
         case picker
-        case custom
+        case customService
+        case customDuration
         var id: Int { hashValue }
     }
 
@@ -58,8 +59,10 @@ struct AddServiceView: View {
             switch sheet {
             case .picker:
                 servicePickerSheet
-            case .custom:
+            case .customService:
                 customServiceSheet
+            case .customDuration:
+                customDurationSheet
             }
         }
     }
@@ -91,8 +94,15 @@ struct AddServiceView: View {
     private var durationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             EyebrowText(text: Strings.Registration.duration)
-            FlowingPills(options: RegistrationMocks.durationOptions, selected: duration) { option in
-                duration = option
+            FlowLayout(spacing: 7) {
+                ForEach(RegistrationMocks.durationOptions + appState.registrationDraft.customDurations, id: \.self) { option in
+                    PillChip(title: option, isSelected: option == duration) {
+                        duration = option
+                    }
+                }
+                PillChip(title: Strings.Registration.customDuration, isSelected: false) {
+                    activeSheet = .customDuration
+                }
             }
         }
         .padding(.vertical, 14)
@@ -111,6 +121,13 @@ struct AddServiceView: View {
                     .keyboardType(.numberPad)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(AppColor.ink)
+                    .onChange(of: price) { newValue in
+                        let digits = newValue.filter(\.isNumber)
+                        let formatted = Self.formatThousands(digits)
+                        if formatted != price {
+                            price = formatted
+                        }
+                    }
                     Text(Strings.Registration.currency)
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(AppColor.textMuted)
@@ -119,10 +136,19 @@ struct AddServiceView: View {
         }
     }
 
+    private static func formatThousands(_ digits: String) -> String {
+        guard let value = Int(digits), value > 0 else { return "" }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.groupingSeparator = " "
+        return formatter.string(from: NSNumber(value: value)) ?? digits
+    }
+
     private var servicePickerSheet: some View {
-        let options = (appState.specialization.flatMap { RegistrationMocks.servicesBySpecialization[$0] } ?? [])
-            + appState.customServiceNames
-        let subtitle = appState.specialization.map { Strings.Registration.serviceSheetSubtitle(specialization: $0) }
+        let options = (appState.registrationDraft.specialization.flatMap { RegistrationMocks.servicesBySpecialization[$0] } ?? [])
+            + appState.registrationDraft.customServiceNames
+        let subtitle = appState.registrationDraft.specialization.map { Strings.Registration.serviceSheetSubtitle(specialization: $0) }
             ?? Strings.Registration.serviceSheetSubtitleNoSpec
 
         return BottomSheetContainer(title: Strings.Registration.serviceSheetTitle, subtitle: subtitle) {
@@ -134,7 +160,7 @@ struct AddServiceView: View {
                     }
                 }
                 Button {
-                    activeSheet = .custom
+                    activeSheet = .customService
                 } label: {
                     Text(Strings.Registration.addCustomOption)
                         .font(AppFont.rowTitle)
@@ -150,6 +176,7 @@ struct AddServiceView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .appSheetStyle()
     }
 
     private var customServiceSheet: some View {
@@ -157,8 +184,19 @@ struct AddServiceView: View {
             title: Strings.Registration.customServiceTitle,
             placeholder: Strings.Registration.customServicePlaceholder
         ) { value in
-            appState.customServiceNames.append(value)
+            appState.registrationDraft.customServiceNames.append(value)
             serviceName = value
+            activeSheet = nil
+        }
+    }
+
+    private var customDurationSheet: some View {
+        CustomValueSheet(
+            title: Strings.Registration.customDurationTitle,
+            placeholder: Strings.Registration.customDurationPlaceholder
+        ) { value in
+            appState.registrationDraft.customDurations.append(value)
+            duration = value
             activeSheet = nil
         }
     }
@@ -166,28 +204,10 @@ struct AddServiceView: View {
     private func saveService() {
         guard let serviceName else { return }
         let formattedPrice = price.isEmpty ? "0 \(Strings.Registration.currency)" : "\(price) \(Strings.Registration.currency)"
-        appState.services.append(
+        appState.registrationDraft.services.append(
             MockService(name: serviceName, duration: duration ?? "", price: formattedPrice)
         )
         dismiss()
-    }
-}
-
-/// Wrapping row of selectable pills (duration options can exceed the
-/// screen width on a single line).
-private struct FlowingPills: View {
-    let options: [String]
-    let selected: String?
-    let onSelect: (String) -> Void
-
-    var body: some View {
-        FlowLayout(spacing: 7) {
-            ForEach(options, id: \.self) { option in
-                PillChip(title: option, isSelected: option == selected) {
-                    onSelect(option)
-                }
-            }
-        }
     }
 }
 

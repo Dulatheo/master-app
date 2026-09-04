@@ -1,31 +1,10 @@
 import SwiftUI
 
-/// Registration step 5 (final) content: work days, hours, break, timezone,
-/// promo banner. The "Done" button and progress dots live once in
+/// Registration step 5 (final) content: work days, hours, break, promo
+/// banner. The "Done" button and progress dots live once in
 /// `RegistrationView`, not here.
 struct WorkingHoursStepView: View {
-    @State private var selectedWeekdays: Set<Int> = [0, 1, 2, 3, 4]
-    @State private var workStart = Self.time(10, 0)
-    @State private var workEnd = Self.time(20, 0)
-    @State private var breakStart = Self.time(14, 0)
-    @State private var breakEnd = Self.time(15, 0)
-    @State private var editingHours: HoursSheet?
-
-    private enum HoursSheet: Identifiable {
-        case working
-        case breakTime
-        var id: Int { hashValue }
-    }
-
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-
-    private static func time(_ hour: Int, _ minute: Int) -> Date {
-        Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
-    }
+    @EnvironmentObject private var appState: AppState
 
     var body: some View {
         ScrollView {
@@ -44,52 +23,20 @@ struct WorkingHoursStepView: View {
                     .padding(.bottom, 8)
 
                 Card(radius: Radius.cardLarge) {
-                    Button {
-                        editingHours = .working
-                    } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            EyebrowText(text: Strings.Registration.workingHours)
-                            timeRangeText(workStart, workEnd)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    timeRangeRow(
+                        label: Strings.Registration.workingHours,
+                        start: $appState.registrationDraft.workStart,
+                        end: $appState.registrationDraft.workEnd
+                    )
                 }
                 .padding(.bottom, 8)
 
                 Card(radius: Radius.cardLarge) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            EyebrowText(text: Strings.Registration.timezone)
-                            Text(Strings.Registration.timezoneValue)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(AppColor.ink)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(AppColor.textMuted)
-                    }
-                }
-                .padding(.bottom, 8)
-
-                Card(radius: Radius.cardLarge) {
-                    Button {
-                        editingHours = .breakTime
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                EyebrowText(text: Strings.Registration.breakTime)
-                                timeRangeText(breakStart, breakEnd)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(AppColor.textMuted)
-                        }
-                    }
-                    .buttonStyle(.plain)
+                    timeRangeRow(
+                        label: Strings.Registration.breakTime,
+                        start: $appState.registrationDraft.breakStart,
+                        end: $appState.registrationDraft.breakEnd
+                    )
                 }
 
                 promoBanner
@@ -99,39 +46,37 @@ struct WorkingHoursStepView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-        .sheet(item: $editingHours) { sheet in
-            switch sheet {
-            case .working:
-                timeRangeSheet(title: Strings.Registration.workingHours, start: $workStart, end: $workEnd)
-            case .breakTime:
-                timeRangeSheet(title: Strings.Registration.breakTime, start: $breakStart, end: $breakEnd)
-            }
-        }
     }
 
-    private func timeRangeText(_ start: Date, _ end: Date) -> some View {
-        HStack(spacing: 10) {
-            Text(Self.timeFormatter.string(from: start))
-                .font(.system(size: 22, weight: .bold))
-                .foregroundColor(AppColor.ink)
-            Text("—")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(AppColor.textMuted)
-            Text(Self.timeFormatter.string(from: end))
-                .font(.system(size: 22, weight: .bold))
-                .foregroundColor(AppColor.ink)
+    private func timeRangeRow(label: String, start: Binding<Date>, end: Binding<Date>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            EyebrowText(text: label)
+            HStack(spacing: 14) {
+                DatePicker("", selection: start, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.compact)
+                    .labelsHidden()
+                    .tint(AppColor.brand)
+                Text("—")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(AppColor.textMuted)
+                DatePicker("", selection: end, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.compact)
+                    .labelsHidden()
+                    .tint(AppColor.brand)
+                Spacer()
+            }
         }
     }
 
     private var weekdayGrid: some View {
         HStack(spacing: 6) {
             ForEach(Array(RegistrationMocks.weekdaySymbols.enumerated()), id: \.offset) { index, label in
-                let isSelected = selectedWeekdays.contains(index)
+                let isSelected = appState.registrationDraft.selectedWeekdays.contains(index)
                 Button {
                     if isSelected {
-                        selectedWeekdays.remove(index)
+                        appState.registrationDraft.selectedWeekdays.remove(index)
                     } else {
-                        selectedWeekdays.insert(index)
+                        appState.registrationDraft.selectedWeekdays.insert(index)
                     }
                 } label: {
                     Text(label)
@@ -144,31 +89,6 @@ struct WorkingHoursStepView: View {
                 }
             }
         }
-    }
-
-    private func timeRangeSheet(title: String, start: Binding<Date>, end: Binding<Date>) -> some View {
-        BottomSheetContainer(title: title) {
-            VStack(spacing: Spacing.base) {
-                HStack(spacing: Spacing.base) {
-                    VStack(spacing: 6) {
-                        EyebrowText(text: Strings.Registration.startTime)
-                        DatePicker("", selection: start, displayedComponents: .hourAndMinute)
-                            .datePickerStyle(.wheel)
-                            .labelsHidden()
-                    }
-                    VStack(spacing: 6) {
-                        EyebrowText(text: Strings.Registration.endTime)
-                        DatePicker("", selection: end, displayedComponents: .hourAndMinute)
-                            .datePickerStyle(.wheel)
-                            .labelsHidden()
-                    }
-                }
-                PrimaryButton(title: Strings.Registration.done, style: .brand) {
-                    editingHours = nil
-                }
-            }
-        }
-        .presentationDetents([.medium])
     }
 
     private var promoBanner: some View {
@@ -187,5 +107,5 @@ struct WorkingHoursStepView: View {
 }
 
 #Preview {
-    WorkingHoursStepView()
+    WorkingHoursStepView().environmentObject(AppState())
 }

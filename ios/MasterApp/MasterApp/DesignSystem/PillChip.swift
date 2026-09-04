@@ -12,6 +12,8 @@ struct PillChip: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12.5, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundColor(isSelected ? .white : AppColor.textSecondary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)

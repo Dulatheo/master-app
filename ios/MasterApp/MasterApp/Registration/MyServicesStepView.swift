@@ -20,11 +20,11 @@ struct MyServicesStepView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 14)
 
-                if appState.services.isEmpty {
+                if appState.registrationDraft.services.isEmpty {
                     emptyState
                 } else {
                     VStack(spacing: 8) {
-                        ForEach(appState.services) { service in
+                        ForEach(appState.registrationDraft.services) { service in
                             serviceRow(service)
                         }
                     }
@@ -43,6 +43,7 @@ struct MyServicesStepView: View {
         }
         .sheet(isPresented: $showAddService) {
             AddServiceView()
+                .appSheetStyle(showDragIndicator: false)
         }
     }
 

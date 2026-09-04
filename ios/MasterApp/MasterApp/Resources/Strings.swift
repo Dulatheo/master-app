@@ -47,7 +47,6 @@ enum Strings {
         static let lastName = "Last name"
         static let lastNamePlaceholder = "Not set"
         static let dateOfBirth = "Date of birth"
-        static let dateOfBirthPlaceholder = "Not set"
         static let email = "Email for notifications"
         static let emailPlaceholder = "Not set"
 
@@ -59,8 +58,6 @@ enum Strings {
         static let yearsOfExperience = "Years of experience"
         static let portfolioTitle = "Work samples & documents"
         static let portfolioAdd = "Add"
-        static let portfolioWorkSample = "work sample"
-        static let portfolioDiploma = "diploma"
         static let portfolioHint = "Work photos, certificates and diplomas, or a photo of your workplace"
 
         static let specializationSheetTitle = "Specialization"
@@ -73,6 +70,10 @@ enum Strings {
         // Workplace
         static let workplaceTitle = "Workplace"
         static let workplaceSubtitle = "The client sees the address in their booking confirmation"
+        static let city = "City"
+        static let cityPlaceholder = "e.g. Almaty"
+        static let region = "Region"
+        static let regionPlaceholder = "e.g. Almaty region"
         static let address = "Address"
         static let addressPlaceholder = "Street, building"
         static let apartment = "Apartment / office"
@@ -105,18 +106,24 @@ enum Strings {
         static let serviceSheetSubtitleNoSpec = "Choose a specialization on the \"My work\" step first"
         static let customServiceTitle = "Your own service"
         static let customServicePlaceholder = "Service name"
+        static let customDuration = "+ Custom"
+        static let customDurationTitle = "Custom duration"
+        static let customDurationPlaceholder = "e.g. 2 h 15 min"
 
         // Working hours
         static let workingHoursTitle = "Work schedule"
         static let workingHoursSubtitle = "Which days do you work?"
         static let workingHours = "Working hours"
-        static let timezone = "Time zone"
-        static let timezoneValue = "Almaty · GMT+5"
         static let breakTime = "Break"
         static let promoTitle = "First month free"
         static let promoSubtitle = "Then 500 ₸ (~$1) per month. Cancel anytime."
-        static let startTime = "Start"
-        static let endTime = "End"
+    }
+
+    enum Media {
+        static let chooseSource = "Add Photo"
+        static let takePhoto = "Take Photo"
+        static let chooseFromLibrary = "Choose from Library"
+        static let cancel = "Cancel"
     }
 
     enum TabBar {

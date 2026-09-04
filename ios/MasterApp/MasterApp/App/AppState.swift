@@ -48,18 +48,10 @@ final class AppState: ObservableObject {
     /// presented as a sheet on top of it.
     @Published var registrationStep: RegistrationStep = .aboutYou
 
-    // MARK: - Registration mock state
-    //
-    // Carried in AppState (rather than screen-local @State) because two
-    // separate Registration screens read/write the same values in-session:
-    // My Work picks the specialization that Add Service filters its
-    // service list by, and My Services / Add Service share the running
-    // list of services being built up. None of this persists between app
-    // launches -- it's in-memory only, matching the rest of the mock data.
-    @Published var specialization: String?
-    @Published var customSpecializations: [String] = []
-    @Published var services: [MockService] = []
-    @Published var customServiceNames: [String] = []
+    /// Everything typed/picked across all 5 Registration steps. See
+    /// `RegistrationDraft` -- one shared struct instead of scattered
+    /// per-step @State, so no step's data is lost as the pager moves on.
+    @Published var registrationDraft = RegistrationDraft()
 
     func go(to screen: Screen) {
         self.screen = screen
