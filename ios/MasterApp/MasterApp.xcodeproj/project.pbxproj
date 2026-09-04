@@ -10,6 +10,8 @@
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		CEDDD8E40D6F280B822A524D /* MasterAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */; };
 		E5D7E2287C568066CDA6428E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4CCFBDE1F69B12F9796726 /* RootView.swift */; };
+		A27A727A8EDDF299BDA99E96 /* PhoneEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F76C0EF9C87DF70271D688CE /* PhoneEntryView.swift */; };
+		ABFDECE762FA92E406E6DD9E /* VerificationCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF9BFCB1C4E473C6BBB2DF0A /* VerificationCodeView.swift */; };
 		CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */; };
 		D7E7293EE7EAAEE526555F4B /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057EAD146B18CCB644A85162 /* Card.swift */; };
 		BBAE4A8E4A4FE6ECEE77FC2E /* Color+Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36835E5345775F9CA95CD07C /* Color+Tokens.swift */; };
@@ -30,6 +32,8 @@
 		8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasterAppApp.swift; sourceTree = "<group>"; };
 		4D4CCFBDE1F69B12F9796726 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		106D49302F1D944B45142836 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F76C0EF9C87DF70271D688CE /* PhoneEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneEntryView.swift; sourceTree = "<group>"; };
+		CF9BFCB1C4E473C6BBB2DF0A /* VerificationCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationCodeView.swift; sourceTree = "<group>"; };
 		B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomSheetContainer.swift; sourceTree = "<group>"; };
 		057EAD146B18CCB644A85162 /* Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
 		36835E5345775F9CA95CD07C /* Color+Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Tokens.swift"; sourceTree = "<group>"; };
@@ -70,6 +74,7 @@
 			children = (
 				19AD5E543C0220E084901073,
 				106D49302F1D944B45142836,
+				743098A9B929F273E54AC59F,
 				CA41F2FCE66003E3A2E57FB3,
 				6D465168A28293AFF3B2DAFD,
 				52B0CA5238A8880EC14961ED,
@@ -93,6 +98,15 @@
 				4D4CCFBDE1F69B12F9796726,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		743098A9B929F273E54AC59F /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				F76C0EF9C87DF70271D688CE,
+				CF9BFCB1C4E473C6BBB2DF0A,
+			);
+			path = Auth;
 			sourceTree = "<group>";
 		};
 		CA41F2FCE66003E3A2E57FB3 /* DesignSystem */ = {
@@ -193,6 +207,8 @@
 				9463B34F597D22F82098A64D /* AppState.swift in Sources */,
 				CEDDD8E40D6F280B822A524D /* MasterAppApp.swift in Sources */,
 				E5D7E2287C568066CDA6428E /* RootView.swift in Sources */,
+				A27A727A8EDDF299BDA99E96 /* PhoneEntryView.swift in Sources */,
+				ABFDECE762FA92E406E6DD9E /* VerificationCodeView.swift in Sources */,
 				CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */,
 				D7E7293EE7EAAEE526555F4B /* Card.swift in Sources */,
 				BBAE4A8E4A4FE6ECEE77FC2E /* Color+Tokens.swift in Sources */,

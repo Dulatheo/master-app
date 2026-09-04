@@ -9,6 +9,10 @@ struct RootView: View {
     var body: some View {
         Group {
             switch appState.screen {
+            case .phoneEntry:
+                PhoneEntryView()
+            case .verificationCode:
+                VerificationCodeView()
             default:
                 DesignSystemPreviewView()
             }
