@@ -3,7 +3,7 @@ import SwiftUI
 /// Step 1 of Authorization: phone number entry.
 struct PhoneEntryView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var phoneDigits: String = ""
+    @State private var phoneText: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -62,30 +62,31 @@ struct PhoneEntryView: View {
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-            TextField(Strings.Auth.phonePlaceholder, text: maskedPhoneBinding)
-                .keyboardType(.numberPad)
-                .font(.system(size: 16, weight: .bold))
-                .tracking(0.5)
-                .foregroundColor(AppColor.ink)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            TextField(
+                "",
+                text: $phoneText,
+                prompt: Text(Strings.Auth.phonePlaceholder)
+                    .foregroundColor(AppColor.textMuted)
+            )
+            .keyboardType(.numberPad)
+            .font(.system(size: 16, weight: .bold))
+            .tracking(0.5)
+            .foregroundColor(AppColor.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 16)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onChange(of: phoneText) { newValue in
+                let digits = String(newValue.filter(\.isNumber).prefix(10))
+                let formatted = Self.formatKazakhPhone(digits: digits)
+                if formatted != phoneText {
+                    phoneText = formatted
+                }
+            }
         }
     }
 
-    /// Displays `phoneDigits` formatted as a Kazakhstan number
-    /// (`(XXX) XXX - XX - XX`) and strips any typed input back down to
-    /// digits, capped at 10, before storing it back.
-    private var maskedPhoneBinding: Binding<String> {
-        Binding(
-            get: { Self.formatKazakhPhone(digits: phoneDigits) },
-            set: { newValue in
-                phoneDigits = String(newValue.filter(\.isNumber).prefix(10))
-            }
-        )
-    }
-
+    /// Formats raw digits as a Kazakhstan number: `(XXX) XXX - XX - XX`.
     private static func formatKazakhPhone(digits: String) -> String {
         let chars = Array(digits)
         guard !chars.isEmpty else { return "" }
