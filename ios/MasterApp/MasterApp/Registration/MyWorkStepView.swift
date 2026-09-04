@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Registration step 2: specialization, experience, portfolio.
-struct MyWorkView: View {
+/// Registration step 2 content: specialization, experience, portfolio.
+struct MyWorkStepView: View {
     @EnvironmentObject private var appState: AppState
     @State private var experienceIndex: Int?
     @State private var activeSheet: WorkSheet?
@@ -15,17 +15,9 @@ struct MyWorkView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Button(Strings.Registration.back) {
-                    appState.go(to: .aboutYou)
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(AppColor.textSecondary)
-                .padding(.top, Spacing.sm)
-
                 Text(Strings.Registration.myWorkTitle)
                     .font(AppFont.screenTitle)
                     .foregroundColor(AppColor.ink)
-                    .padding(.top, 20)
 
                 Text(Strings.Registration.myWorkSubtitle)
                     .font(AppFont.body)
@@ -49,20 +41,11 @@ struct MyWorkView: View {
 
                 portfolioCard
                     .padding(.top, 12)
-
-                Spacer(minLength: Spacing.xl)
-
-                PrimaryButton(title: Strings.Registration.next, style: .brand) {
-                    appState.go(to: .workplace)
-                }
-                ProgressDots(total: 5, currentIndex: 1)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Spacing.base)
             }
             .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-        .background(AppColor.screenBackground.ignoresSafeArea())
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .picker:
@@ -173,5 +156,5 @@ struct MyWorkView: View {
 }
 
 #Preview {
-    MyWorkView().environmentObject(AppState())
+    MyWorkStepView().environmentObject(AppState())
 }

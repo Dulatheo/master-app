@@ -1,23 +1,18 @@
 import SwiftUI
 
-/// Registration step 4: the service list clients will book from.
-struct MyServicesView: View {
+/// Registration step 4 content: the service list clients will book from.
+/// "Add service" is a sheet presented from here -- it doesn't touch
+/// `AppState.screen`, so returning from it lands back on this same step.
+struct MyServicesStepView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var showAddService = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Button(Strings.Registration.back) {
-                    appState.go(to: .workplace)
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(AppColor.textSecondary)
-                .padding(.top, Spacing.sm)
-
                 Text(Strings.Registration.myServicesTitle)
                     .font(AppFont.screenTitle)
                     .foregroundColor(AppColor.ink)
-                    .padding(.top, 20)
 
                 Text(Strings.Registration.myServicesSubtitle)
                     .font(AppFont.body)
@@ -36,25 +31,19 @@ struct MyServicesView: View {
                 }
 
                 Button(Strings.Registration.addService) {
-                    appState.go(to: .addService)
+                    showAddService = true
                 }
                 .font(.system(size: 12.5, weight: .bold))
                 .foregroundColor(AppColor.brand)
                 .padding(.top, 14)
-
-                Spacer(minLength: Spacing.xl)
-
-                PrimaryButton(title: Strings.Registration.next, style: .brand) {
-                    appState.go(to: .workingHours)
-                }
-                ProgressDots(total: 5, currentIndex: 3)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Spacing.base)
             }
             .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-        .background(AppColor.screenBackground.ignoresSafeArea())
+        .sheet(isPresented: $showAddService) {
+            AddServiceView()
+        }
     }
 
     private func serviceRow(_ service: MockService) -> some View {
@@ -98,5 +87,5 @@ struct MyServicesView: View {
 }
 
 #Preview {
-    MyServicesView().environmentObject(AppState())
+    MyServicesStepView().environmentObject(AppState())
 }

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Registration step 5 (final): work days, hours, break, timezone.
-struct WorkingHoursView: View {
-    @EnvironmentObject private var appState: AppState
-
+/// Registration step 5 (final) content: work days, hours, break, timezone,
+/// promo banner. The "Done" button and progress dots live once in
+/// `RegistrationView`, not here.
+struct WorkingHoursStepView: View {
     @State private var selectedWeekdays: Set<Int> = [0, 1, 2, 3, 4]
     @State private var workStart = Self.time(10, 0)
     @State private var workEnd = Self.time(20, 0)
@@ -30,17 +30,9 @@ struct WorkingHoursView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Button(Strings.Registration.back) {
-                    appState.go(to: .myServices)
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(AppColor.textSecondary)
-                .padding(.top, Spacing.sm)
-
                 Text(Strings.Registration.workingHoursTitle)
                     .font(AppFont.screenTitle)
                     .foregroundColor(AppColor.ink)
-                    .padding(.top, 20)
 
                 Text(Strings.Registration.workingHoursSubtitle)
                     .font(AppFont.body)
@@ -100,22 +92,13 @@ struct WorkingHoursView: View {
                     .buttonStyle(.plain)
                 }
 
-                Spacer(minLength: Spacing.xl)
-
                 promoBanner
-                    .padding(.bottom, Spacing.md)
-
-                PrimaryButton(title: Strings.Registration.done, style: .dark) {
-                    appState.go(to: .home)
-                }
-                ProgressDots(total: 5, currentIndex: 4)
-                    .frame(maxWidth: .infinity)
                     .padding(.top, Spacing.base)
             }
             .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-        .background(AppColor.screenBackground.ignoresSafeArea())
         .sheet(item: $editingHours) { sheet in
             switch sheet {
             case .working:
@@ -204,5 +187,5 @@ struct WorkingHoursView: View {
 }
 
 #Preview {
-    WorkingHoursView().environmentObject(AppState())
+    WorkingHoursStepView()
 }

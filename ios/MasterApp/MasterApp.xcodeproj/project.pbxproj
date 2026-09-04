@@ -27,12 +27,13 @@
 		036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E06649002653E1DE18F60 /* Spacing.swift */; };
 		11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD50A4855A214265845A109 /* TabBarView.swift */; };
 		E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */; };
-		68560461EA9D6A590F811DEB /* AboutYouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3EE2F98864F37DE5DF9445E /* AboutYouView.swift */; };
+		7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */; };
 		2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */; };
-		07F8988F7884BEB92B5A4D0E /* MyServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DCF616B327E2A5EC60228E4 /* MyServicesView.swift */; };
-		D2046B6FDDEC75AEC0DA556D /* MyWorkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02BD7377E49B4EAF5AD3B7C /* MyWorkView.swift */; };
-		6CCF5878D98AD742BDF5943F /* WorkingHoursView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B3D9F62ACA3C8696897DD3 /* WorkingHoursView.swift */; };
-		868520B1760229821732CA45 /* WorkplaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D8674E776E4A0712EC16224 /* WorkplaceView.swift */; };
+		00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */; };
+		AAFD851BAC257A20B2E8C78E /* MyWorkStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4824A57C240991D5F8C0881F /* MyWorkStepView.swift */; };
+		BF54CE118110415CF2B094BF /* RegistrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9AA7EABB5BF1C465179C276 /* RegistrationView.swift */; };
+		B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */; };
+		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E667ABF5C687BFB8A474FE /* Strings.swift */; };
 		2C6B553E56AAB1AB7966B952 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 106D49302F1D944B45142836 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -60,12 +61,13 @@
 		FFD50A4855A214265845A109 /* TabBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarView.swift; sourceTree = "<group>"; };
 		4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationMocks.swift; sourceTree = "<group>"; };
 		6D465168A28293AFF3B2DAFD /* Preview Content */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Preview Content"; sourceTree = "<group>"; };
-		B3EE2F98864F37DE5DF9445E /* AboutYouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutYouView.swift; sourceTree = "<group>"; };
+		C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutYouStepView.swift; sourceTree = "<group>"; };
 		4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddServiceView.swift; sourceTree = "<group>"; };
-		0DCF616B327E2A5EC60228E4 /* MyServicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyServicesView.swift; sourceTree = "<group>"; };
-		D02BD7377E49B4EAF5AD3B7C /* MyWorkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWorkView.swift; sourceTree = "<group>"; };
-		D9B3D9F62ACA3C8696897DD3 /* WorkingHoursView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkingHoursView.swift; sourceTree = "<group>"; };
-		1D8674E776E4A0712EC16224 /* WorkplaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkplaceView.swift; sourceTree = "<group>"; };
+		777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyServicesStepView.swift; sourceTree = "<group>"; };
+		4824A57C240991D5F8C0881F /* MyWorkStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWorkStepView.swift; sourceTree = "<group>"; };
+		F9AA7EABB5BF1C465179C276 /* RegistrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationView.swift; sourceTree = "<group>"; };
+		22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkingHoursStepView.swift; sourceTree = "<group>"; };
+		85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkplaceStepView.swift; sourceTree = "<group>"; };
 		80E667ABF5C687BFB8A474FE /* Strings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strings.swift; sourceTree = "<group>"; };
 		4CECECDBE9B2D7D9933D42AA /* MasterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MasterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -163,12 +165,13 @@
 		36CA3CD3DA9264FA28342648 /* Registration */ = {
 			isa = PBXGroup;
 			children = (
-				B3EE2F98864F37DE5DF9445E,
+				C8D66EA3A0B1C9963C3354BD,
 				4DA2CE5D1E541A9D8C8AFA71,
-				0DCF616B327E2A5EC60228E4,
-				D02BD7377E49B4EAF5AD3B7C,
-				D9B3D9F62ACA3C8696897DD3,
-				1D8674E776E4A0712EC16224,
+				777274AAF6BAC8B64575A273,
+				4824A57C240991D5F8C0881F,
+				F9AA7EABB5BF1C465179C276,
+				22579650BE7F79CCBE4AA078,
+				85C5AF7D0EC3C5929B141BBC,
 			);
 			path = Registration;
 			sourceTree = "<group>";
@@ -270,12 +273,13 @@
 				036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */,
 				11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */,
 				E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */,
-				68560461EA9D6A590F811DEB /* AboutYouView.swift in Sources */,
+				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
-				07F8988F7884BEB92B5A4D0E /* MyServicesView.swift in Sources */,
-				D2046B6FDDEC75AEC0DA556D /* MyWorkView.swift in Sources */,
-				6CCF5878D98AD742BDF5943F /* WorkingHoursView.swift in Sources */,
-				868520B1760229821732CA45 /* WorkplaceView.swift in Sources */,
+				00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */,
+				AAFD851BAC257A20B2E8C78E /* MyWorkStepView.swift in Sources */,
+				BF54CE118110415CF2B094BF /* RegistrationView.swift in Sources */,
+				B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */,
+				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
 				D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

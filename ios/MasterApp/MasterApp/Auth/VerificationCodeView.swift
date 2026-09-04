@@ -40,7 +40,7 @@ struct VerificationCodeView: View {
             Spacer(minLength: Spacing.base)
 
             PrimaryButton(title: Strings.Auth.confirm, style: .brand) {
-                appState.go(to: .aboutYou)
+                appState.go(to: .registration)
             }
         }
         .padding(.horizontal, Spacing.lg)

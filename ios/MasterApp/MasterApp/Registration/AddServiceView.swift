@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// Modal-style screen (pushed from My Services) for adding one service.
+/// Sheet presented from My Services for adding one service. Doesn't touch
+/// `AppState.screen` -- dismissing it (Cancel or Save) just closes the
+/// sheet, leaving whichever Registration step was showing underneath.
 struct AddServiceView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
 
     @State private var serviceName: String?
     @State private var duration: String?
@@ -64,7 +67,7 @@ struct AddServiceView: View {
     private var topBar: some View {
         HStack {
             Button(Strings.Registration.cancel) {
-                appState.go(to: .myServices)
+                dismiss()
             }
             .font(.system(size: 13.5, weight: .medium))
             .foregroundColor(AppColor.textSecondary)
@@ -166,7 +169,7 @@ struct AddServiceView: View {
         appState.services.append(
             MockService(name: serviceName, duration: duration ?? "", price: formattedPrice)
         )
-        appState.go(to: .myServices)
+        dismiss()
     }
 }
 

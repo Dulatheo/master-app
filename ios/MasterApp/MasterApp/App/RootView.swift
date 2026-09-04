@@ -13,18 +13,8 @@ struct RootView: View {
                 PhoneEntryView()
             case .verificationCode:
                 VerificationCodeView()
-            case .aboutYou:
-                AboutYouView()
-            case .myWork:
-                MyWorkView()
-            case .workplace:
-                WorkplaceView()
-            case .myServices:
-                MyServicesView()
-            case .addService:
-                AddServiceView()
-            case .workingHours:
-                WorkingHoursView()
+            case .registration:
+                RegistrationView()
             default:
                 DesignSystemPreviewView()
             }

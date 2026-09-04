@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Registration step 1: basic profile info.
-struct AboutYouView: View {
-    @EnvironmentObject private var appState: AppState
-
+/// Registration step 1 content: basic profile info. Back/Next chrome and
+/// progress dots live once in `RegistrationView`, not here.
+struct AboutYouStepView: View {
     @State private var hasPhoto = false
     @State private var firstName = ""
     @State private var lastName = ""
@@ -20,17 +19,9 @@ struct AboutYouView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Button(Strings.Registration.back) {
-                    appState.go(to: .verificationCode)
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(AppColor.textSecondary)
-                .padding(.top, Spacing.sm)
-
                 Text(Strings.Registration.aboutYouTitle)
                     .font(AppFont.screenTitle)
                     .foregroundColor(AppColor.ink)
-                    .padding(.top, 20)
                     .padding(.bottom, 14)
 
                 photoCard
@@ -53,20 +44,11 @@ struct AboutYouView: View {
                     }
                 }
                 .padding(.top, 12)
-
-                Spacer(minLength: Spacing.xl)
-
-                PrimaryButton(title: Strings.Registration.next, style: .brand) {
-                    appState.go(to: .myWork)
-                }
-                ProgressDots(total: 5, currentIndex: 0)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Spacing.base)
             }
             .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-        .background(AppColor.screenBackground.ignoresSafeArea())
         .sheet(isPresented: $showDatePicker) {
             dateOfBirthSheet
         }
@@ -138,5 +120,5 @@ struct AboutYouView: View {
 }
 
 #Preview {
-    AboutYouView().environmentObject(AppState())
+    AboutYouStepView()
 }

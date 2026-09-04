@@ -9,13 +9,10 @@ enum Screen: Equatable {
     case phoneEntry
     case verificationCode
 
-    // Registration
-    case aboutYou
-    case myWork
-    case workplace
-    case myServices
-    case addService
-    case workingHours
+    // Registration is a single screen with paginated steps inside it
+    // (see `RegistrationStep`) -- "Add service" is a sheet presented on
+    // top of it, not a separate Screen.
+    case registration
 
     // Main app
     case home
@@ -27,6 +24,16 @@ enum Screen: Equatable {
     case more
 }
 
+/// The 5 paginated steps inside the single Registration screen. Order
+/// matters -- it drives both the swipe order and the progress dots.
+enum RegistrationStep: Int, CaseIterable {
+    case aboutYou
+    case myWork
+    case workplace
+    case myServices
+    case workingHours
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var screen: Screen = .phoneEntry
@@ -34,6 +41,12 @@ final class AppState: ObservableObject {
     /// Where "New appointment" should return to when cancelled — it can be
     /// opened from Home, Clients, or a Client's detail screen.
     private(set) var previousScreen: Screen = .home
+
+    /// Which Registration step is currently showing. Lives here rather
+    /// than as local @State in RegistrationView so it survives that view
+    /// being torn down and rebuilt -- e.g. while "Add service" is
+    /// presented as a sheet on top of it.
+    @Published var registrationStep: RegistrationStep = .aboutYou
 
     // MARK: - Registration mock state
     //

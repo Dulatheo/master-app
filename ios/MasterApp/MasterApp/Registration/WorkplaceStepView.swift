@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Registration step 3: workplace address.
-struct WorkplaceView: View {
-    @EnvironmentObject private var appState: AppState
-
+/// Registration step 3 content: workplace address.
+struct WorkplaceStepView: View {
     @State private var address = ""
     @State private var apartment = ""
     @State private var floor = ""
@@ -13,17 +11,9 @@ struct WorkplaceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Button(Strings.Registration.back) {
-                    appState.go(to: .myWork)
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(AppColor.textSecondary)
-                .padding(.top, Spacing.sm)
-
                 Text(Strings.Registration.workplaceTitle)
                     .font(AppFont.screenTitle)
                     .foregroundColor(AppColor.ink)
-                    .padding(.top, 20)
 
                 Text(Strings.Registration.workplaceSubtitle)
                     .font(AppFont.body)
@@ -46,20 +36,11 @@ struct WorkplaceView: View {
 
                 notesCard
                     .padding(.top, 12)
-
-                Spacer(minLength: Spacing.xl)
-
-                PrimaryButton(title: Strings.Registration.next, style: .brand) {
-                    appState.go(to: .myServices)
-                }
-                ProgressDots(total: 5, currentIndex: 2)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Spacing.base)
             }
             .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-        .background(AppColor.screenBackground.ignoresSafeArea())
     }
 
     private var notesCard: some View {
@@ -85,5 +66,5 @@ struct WorkplaceView: View {
 }
 
 #Preview {
-    WorkplaceView().environmentObject(AppState())
+    WorkplaceStepView()
 }
