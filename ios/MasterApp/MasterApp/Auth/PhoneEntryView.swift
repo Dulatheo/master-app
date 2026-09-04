@@ -3,7 +3,7 @@ import SwiftUI
 /// Step 1 of Authorization: phone number entry.
 struct PhoneEntryView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var phone: String = ""
+    @State private var phoneDigits: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -62,15 +62,46 @@ struct PhoneEntryView: View {
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-            TextField(Strings.Auth.phonePlaceholder, text: $phone)
+            TextField(Strings.Auth.phonePlaceholder, text: maskedPhoneBinding)
                 .keyboardType(.numberPad)
                 .font(.system(size: 16, weight: .bold))
                 .tracking(0.5)
+                .foregroundColor(AppColor.ink)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 16)
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
+    }
+
+    /// Displays `phoneDigits` formatted as a Kazakhstan number
+    /// (`(XXX) XXX - XX - XX`) and strips any typed input back down to
+    /// digits, capped at 10, before storing it back.
+    private var maskedPhoneBinding: Binding<String> {
+        Binding(
+            get: { Self.formatKazakhPhone(digits: phoneDigits) },
+            set: { newValue in
+                phoneDigits = String(newValue.filter(\.isNumber).prefix(10))
+            }
+        )
+    }
+
+    private static func formatKazakhPhone(digits: String) -> String {
+        let chars = Array(digits)
+        guard !chars.isEmpty else { return "" }
+
+        var result = "(" + String(chars.prefix(3))
+        if chars.count >= 3 { result += ")" }
+        if chars.count > 3 {
+            result += " " + String(chars[3..<min(6, chars.count)])
+        }
+        if chars.count > 6 {
+            result += " - " + String(chars[6..<min(8, chars.count)])
+        }
+        if chars.count > 8 {
+            result += " - " + String(chars[8..<min(10, chars.count)])
+        }
+        return result
     }
 
     private var featureList: some View {

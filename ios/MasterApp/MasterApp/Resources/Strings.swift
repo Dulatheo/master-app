@@ -11,7 +11,7 @@ enum Strings {
         static let phoneTitle = "Your phone\nnumber"
         static let phoneSubtitle = "We'll send a verification code by SMS"
         static let phoneCountryCode = "+7"
-        static let phonePlaceholder = "777 123 45 67"
+        static let phonePlaceholder = "(777) 123 - 45 - 67"
 
         static let feature1Title = "Schedule and appointments"
         static let feature1Subtitle = "All of the day's visits in one screen"

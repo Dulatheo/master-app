@@ -8,7 +8,7 @@ struct VerificationCodeView: View {
     @FocusState private var isFieldFocused: Bool
 
     private let codeLength = 4
-    private let mockPhone = "+7 777 123 45 67"
+    private let mockPhone = "+7 (777) 123 - 45 - 67"
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
