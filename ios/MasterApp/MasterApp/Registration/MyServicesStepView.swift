@@ -82,7 +82,7 @@ struct MyServicesStepView: View {
         .overlay(
             RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                .foregroundColor(Color(hex: 0xCBD8D3))
+                .foregroundColor(AppColor.dashedBorder)
         )
     }
 }

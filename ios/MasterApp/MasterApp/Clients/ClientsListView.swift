@@ -114,7 +114,7 @@ struct ClientsListView: View {
 
                     Image(systemName: "chevron.right")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color(hex: 0xC3CBC7))
+                        .foregroundColor(AppColor.chevron)
                 }
             }
         }

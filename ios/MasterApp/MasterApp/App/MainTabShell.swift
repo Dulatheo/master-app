@@ -23,7 +23,10 @@ struct MainTabShell: View {
                 case .more:
                     MoreView()
                 default:
-                    ComingSoonView(title: Strings.TabBar.home)
+                    // Unreachable: RootView only ever shows MainTabShell
+                    // for these 5 cases. Still required for exhaustiveness
+                    // since this switch covers the full `Screen` type.
+                    EmptyView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

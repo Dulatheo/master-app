@@ -11,7 +11,7 @@ struct ProgressDots: View {
         HStack(spacing: 6) {
             ForEach(0..<total, id: \.self) { index in
                 Capsule()
-                    .fill(index == currentIndex ? AppColor.brand : Color(hex: 0xD6DEE2))
+                    .fill(index == currentIndex ? AppColor.brand : AppColor.dotInactive)
                     .frame(width: index == currentIndex ? 22 : 5, height: 5)
             }
         }

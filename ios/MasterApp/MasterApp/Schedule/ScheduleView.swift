@@ -108,7 +108,7 @@ struct ScheduleView: View {
     private var expandCollapseHandle: some View {
         VStack(spacing: 6) {
             Capsule()
-                .fill(Color(hex: 0xD6DEE2))
+                .fill(AppColor.dotInactive)
                 .frame(width: 36, height: 5)
             Image(systemName: "chevron.down")
                 .font(.system(size: 11, weight: .bold))
@@ -314,7 +314,7 @@ struct ScheduleView: View {
         .overlay(
             RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                .foregroundColor(Color(hex: 0xCBD8D3))
+                .foregroundColor(AppColor.dashedBorder)
         )
     }
 

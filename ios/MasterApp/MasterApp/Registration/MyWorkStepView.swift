@@ -91,7 +91,7 @@ struct MyWorkStepView: View {
                         } label: {
                             RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
                                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                                .foregroundColor(Color(hex: 0xCBD8D3))
+                                .foregroundColor(AppColor.dashedBorder)
                                 .frame(width: 96, height: 96)
                                 .overlay(
                                     VStack(spacing: 3) {
@@ -136,7 +136,7 @@ struct MyWorkStepView: View {
                         .overlay(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                                .foregroundColor(Color(hex: 0xCBD8D3))
+                                .foregroundColor(AppColor.dashedBorder)
                         )
                 }
             }

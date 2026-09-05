@@ -150,10 +150,6 @@ enum Strings {
         static let addClient = "+ Add client"
     }
 
-    enum ComingSoon {
-        static let subtitle = "This screen lands in a later stage."
-    }
-
     enum Schedule {
         static let title = "Schedule"
         static let week = "Week"
@@ -233,6 +229,8 @@ enum Strings {
         static let yesterday = "Yesterday"
         static let confirm = "Confirm"
         static let decline = "Decline"
+        static let emptyTitle = "Nothing here"
+        static let emptySubtitle = "New requests and updates will show up here"
     }
 
     enum More {

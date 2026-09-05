@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Routes to the current `Screen`. Screens land here stage by stage;
-/// until a case is implemented it falls through to the design system
-/// preview so the app always builds and shows something meaningful.
+/// Routes to the current `Screen`. Deliberately exhaustive (no `default`
+/// branch): every `Screen` case now has a real view, so if a future case
+/// is added without wiring it up here, this fails to compile instead of
+/// silently showing nothing.
 struct RootView: View {
     @StateObject private var appState = AppState()
 
@@ -21,8 +22,6 @@ struct RootView: View {
                 ClientDetailView()
             case .newAppointment:
                 NewAppointmentView()
-            default:
-                DesignSystemPreviewView()
             }
         }
         .environmentObject(appState)

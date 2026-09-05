@@ -38,4 +38,13 @@ enum AppColor {
     static let placeholderStripeLighter = Color(hex: 0xF4F7F6)
 
     static let selectionRing = brand
+
+    /// Trailing disclosure-row chevrons throughout the app.
+    static let chevron = Color(hex: 0xC3CBC7)
+    /// Inactive progress dots / drag handles.
+    static let dotInactive = Color(hex: 0xD6DEE2)
+    /// Dashed borders on empty states and "add" tiles.
+    static let dashedBorder = Color(hex: 0xCBD8D3)
+    /// Body text on the green promo banner (Working Hours).
+    static let promoText = Color(hex: 0x3F4A45)
 }

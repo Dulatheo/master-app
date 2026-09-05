@@ -24,6 +24,10 @@ struct NotificationsView: View {
         selectedFilter == nil ? NotificationMocks.yesterdayItems : []
     }
 
+    private var hasAnyVisibleContent: Bool {
+        showsRequestCard || !visibleTodayItems.isEmpty || !visibleYesterdayItems.isEmpty
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -58,6 +62,11 @@ struct NotificationsView: View {
                     }
                     .padding(.top, 8)
                 }
+
+                if !hasAnyVisibleContent {
+                    emptyState
+                        .padding(.top, 24)
+                }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
@@ -75,6 +84,26 @@ struct NotificationsView: View {
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(AppColor.brand)
         }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 5) {
+            Text(Strings.Notifications.emptyTitle)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(AppColor.textSecondary)
+            Text(Strings.Notifications.emptySubtitle)
+                .font(.system(size: 12.5))
+                .foregroundColor(AppColor.textMuted)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 26)
+        .padding(.horizontal, 20)
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                .foregroundColor(AppColor.dashedBorder)
+        )
     }
 
     private var filterChips: some View {

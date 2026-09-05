@@ -19,9 +19,7 @@
 		CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */; };
 		D7E7293EE7EAAEE526555F4B /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057EAD146B18CCB644A85162 /* Card.swift */; };
 		BBAE4A8E4A4FE6ECEE77FC2E /* Color+Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36835E5345775F9CA95CD07C /* Color+Tokens.swift */; };
-		93A94B48AE3AC82F096CFB45 /* ComingSoonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42778CA3BF89AE97E6C22B9D /* ComingSoonView.swift */; };
 		D747D5549A3A2782576AC235 /* CustomValueSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AF8C048E0B5CD46A3D7165 /* CustomValueSheet.swift */; };
-		17425AEA42942920A0B79640 /* DesignSystemPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5FE1D135AB84D971C358F5 /* DesignSystemPreviewView.swift */; };
 		EFB0A04E5E9D5A2359666DC2 /* FlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97885580845D9A0178862076 /* FlowLayout.swift */; };
 		401EC1D0F4597B60B193D2A9 /* Font+Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEE326D4164429C12EC20AED /* Font+Tokens.swift */; };
 		DF9408A2F3261E45D367C121 /* FormFieldRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26E19CC69B0906F258D0055 /* FormFieldRow.swift */; };
@@ -69,9 +67,7 @@
 		B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomSheetContainer.swift; sourceTree = "<group>"; };
 		057EAD146B18CCB644A85162 /* Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
 		36835E5345775F9CA95CD07C /* Color+Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Tokens.swift"; sourceTree = "<group>"; };
-		42778CA3BF89AE97E6C22B9D /* ComingSoonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComingSoonView.swift; sourceTree = "<group>"; };
 		43AF8C048E0B5CD46A3D7165 /* CustomValueSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomValueSheet.swift; sourceTree = "<group>"; };
-		AB5FE1D135AB84D971C358F5 /* DesignSystemPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystemPreviewView.swift; sourceTree = "<group>"; };
 		97885580845D9A0178862076 /* FlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLayout.swift; sourceTree = "<group>"; };
 		DEE326D4164429C12EC20AED /* Font+Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Font+Tokens.swift"; sourceTree = "<group>"; };
 		B26E19CC69B0906F258D0055 /* FormFieldRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormFieldRow.swift; sourceTree = "<group>"; };
@@ -190,9 +186,7 @@
 				B5E1D7504DFEBB2C9FB8E9FA,
 				057EAD146B18CCB644A85162,
 				36835E5345775F9CA95CD07C,
-				42778CA3BF89AE97E6C22B9D,
 				43AF8C048E0B5CD46A3D7165,
-				AB5FE1D135AB84D971C358F5,
 				97885580845D9A0178862076,
 				DEE326D4164429C12EC20AED,
 				B26E19CC69B0906F258D0055,
@@ -364,9 +358,7 @@
 				CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */,
 				D7E7293EE7EAAEE526555F4B /* Card.swift in Sources */,
 				BBAE4A8E4A4FE6ECEE77FC2E /* Color+Tokens.swift in Sources */,
-				93A94B48AE3AC82F096CFB45 /* ComingSoonView.swift in Sources */,
 				D747D5549A3A2782576AC235 /* CustomValueSheet.swift in Sources */,
-				17425AEA42942920A0B79640 /* DesignSystemPreviewView.swift in Sources */,
 				EFB0A04E5E9D5A2359666DC2 /* FlowLayout.swift in Sources */,
 				401EC1D0F4597B60B193D2A9 /* Font+Tokens.swift in Sources */,
 				DF9408A2F3261E45D367C121 /* FormFieldRow.swift in Sources */,

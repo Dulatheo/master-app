@@ -100,7 +100,7 @@ struct WorkingHoursStepView: View {
                     .foregroundColor(AppColor.brand)
                 Text(Strings.Registration.promoSubtitle)
                     .font(.system(size: 12.5))
-                    .foregroundColor(Color(hex: 0x3F4A45))
+                    .foregroundColor(AppColor.promoText)
             }
         }
     }
