@@ -8,6 +8,10 @@ struct ScheduleView: View {
     @EnvironmentObject private var appState: AppState
     @State private var isMonthMode = false
     @State private var selectedDate = Date()
+    @GestureState private var dragTranslation: CGFloat = 0
+
+    private static let expandAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
+    private static let expandDragThreshold: CGFloat = 32
 
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -70,8 +74,8 @@ struct ScheduleView: View {
 
     private var modeToggle: some View {
         HStack(spacing: 2) {
-            segmentButton(title: Strings.Schedule.week, isSelected: !isMonthMode) { isMonthMode = false }
-            segmentButton(title: Strings.Schedule.month, isSelected: isMonthMode) { isMonthMode = true }
+            segmentButton(title: Strings.Schedule.week, isSelected: !isMonthMode) { setMonthMode(false) }
+            segmentButton(title: Strings.Schedule.month, isSelected: isMonthMode) { setMonthMode(true) }
         }
         .padding(4)
         .background(AppColor.screenBackground)
@@ -88,6 +92,46 @@ struct ScheduleView: View {
                 .background(isSelected ? AppColor.brand : Color.clear)
                 .clipShape(Capsule())
         }
+    }
+
+    private func setMonthMode(_ value: Bool) {
+        withAnimation(Self.expandAnimation) {
+            isMonthMode = value
+        }
+    }
+
+    /// Drag handle at the bottom of the calendar card: pull down to
+    /// expand into the month grid, pull up to collapse back to the week
+    /// row. The segmented Week/Month control above does the same thing
+    /// by tapping -- this is just the touch-drag alternative the
+    /// prototype's own calendar card offered.
+    private var expandCollapseHandle: some View {
+        VStack(spacing: 6) {
+            Capsule()
+                .fill(Color(hex: 0xD6DEE2))
+                .frame(width: 36, height: 5)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(AppColor.textMuted)
+                .rotationEffect(.degrees(isMonthMode ? 180 : 0))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 6)
+        .contentShape(Rectangle())
+        .offset(y: max(-16, min(16, dragTranslation * 0.15)))
+        .gesture(
+            DragGesture(minimumDistance: 8)
+                .updating($dragTranslation) { value, state, _ in
+                    state = value.translation.height
+                }
+                .onEnded { value in
+                    if value.translation.height > Self.expandDragThreshold {
+                        setMonthMode(true)
+                    } else if value.translation.height < -Self.expandDragThreshold {
+                        setMonthMode(false)
+                    }
+                }
+        )
     }
 
     // MARK: - Calendar card
@@ -107,11 +151,21 @@ struct ScheduleView: View {
 
                 weekdayHeader
 
-                if isMonthMode {
-                    monthGridView
-                } else {
-                    weekRow(weekDates(containing: selectedDate))
+                Group {
+                    if isMonthMode {
+                        monthGridView
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .move(edge: .top)),
+                                removal: .opacity
+                            ))
+                    } else {
+                        weekRow(weekDates(containing: selectedDate))
+                            .transition(.opacity)
+                    }
                 }
+                .animation(Self.expandAnimation, value: isMonthMode)
+
+                expandCollapseHandle
             }
         }
     }
