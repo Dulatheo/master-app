@@ -34,6 +34,7 @@
 		EC082E8CED472111DF7000BD /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8C0895F5645252A5E3A29A /* HomeView.swift */; };
 		7E26C7C468CE3C7A2E360718 /* HomeMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 034B18DE9D8470EED82D3B4A /* HomeMocks.swift */; };
 		E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */; };
+		BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */; };
 		7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */; };
 		2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */; };
 		00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */; };
@@ -42,6 +43,7 @@
 		B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */; };
 		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E667ABF5C687BFB8A474FE /* Strings.swift */; };
+		15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7436431232015D2024A1E6B /* ScheduleView.swift */; };
 		2C6B553E56AAB1AB7966B952 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 106D49302F1D944B45142836 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -74,6 +76,7 @@
 		3B8C0895F5645252A5E3A29A /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		034B18DE9D8470EED82D3B4A /* HomeMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMocks.swift; sourceTree = "<group>"; };
 		4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationMocks.swift; sourceTree = "<group>"; };
+		67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleMocks.swift; sourceTree = "<group>"; };
 		6D465168A28293AFF3B2DAFD /* Preview Content */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Preview Content"; sourceTree = "<group>"; };
 		C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutYouStepView.swift; sourceTree = "<group>"; };
 		4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddServiceView.swift; sourceTree = "<group>"; };
@@ -83,6 +86,7 @@
 		22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkingHoursStepView.swift; sourceTree = "<group>"; };
 		85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkplaceStepView.swift; sourceTree = "<group>"; };
 		80E667ABF5C687BFB8A474FE /* Strings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strings.swift; sourceTree = "<group>"; };
+		C7436431232015D2024A1E6B /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
 		4CECECDBE9B2D7D9933D42AA /* MasterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MasterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -117,6 +121,7 @@
 				6D465168A28293AFF3B2DAFD,
 				36CA3CD3DA9264FA28342648,
 				52B0CA5238A8880EC14961ED,
+				EF42C67C786BC879E4B0E181,
 			);
 			path = MasterApp;
 			sourceTree = "<group>";
@@ -187,6 +192,7 @@
 			children = (
 				034B18DE9D8470EED82D3B4A,
 				4C574A370BC0A06ED4B18686,
+				67E61D5EC573D9E5B3DD2DF0,
 			);
 			path = Mocks;
 			sourceTree = "<group>";
@@ -211,6 +217,14 @@
 				80E667ABF5C687BFB8A474FE,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		EF42C67C786BC879E4B0E181 /* Schedule */ = {
+			isa = PBXGroup;
+			children = (
+				C7436431232015D2024A1E6B,
+			);
+			path = Schedule;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -309,6 +323,7 @@
 				EC082E8CED472111DF7000BD /* HomeView.swift in Sources */,
 				7E26C7C468CE3C7A2E360718 /* HomeMocks.swift in Sources */,
 				E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */,
+				BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */,
 				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
 				00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */,
@@ -317,6 +332,7 @@
 				B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */,
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
 				D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */,
+				15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

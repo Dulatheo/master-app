@@ -154,6 +154,24 @@ enum Strings {
         static let subtitle = "This screen lands in a later stage."
     }
 
+    enum Schedule {
+        static let title = "Schedule"
+        static let week = "Week"
+        static let month = "Month"
+        static let breakLabel = "Break"
+
+        static let noAppointmentsTitle = "No appointments"
+        static let noAppointmentsSubtitle = "If it's a work day, clients will see it as open"
+
+        static func appointmentsCount(_ count: Int) -> String {
+            count == 1 ? "1 appointment" : "\(count) appointments"
+        }
+
+        static let addAppointment = "+ Appointment"
+        static let addBreak = "Break"
+        static let cancelDay = "Cancel all appointments · close the day"
+    }
+
     enum TabBar {
         static let home = "Home"
         static let schedule = "Schedule"
