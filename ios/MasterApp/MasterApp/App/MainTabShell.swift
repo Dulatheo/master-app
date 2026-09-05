@@ -21,7 +21,7 @@ struct MainTabShell: View {
                 case .notifications:
                     NotificationsView()
                 case .more:
-                    ComingSoonView(title: Strings.TabBar.more)
+                    MoreView()
                 default:
                     ComingSoonView(title: Strings.TabBar.home)
                 }

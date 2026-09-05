@@ -235,6 +235,36 @@ enum Strings {
         static let decline = "Decline"
     }
 
+    enum More {
+        static let title = "More"
+
+        static let profileRole = "Specialist"
+        static let profileNamePlaceholder = "Your name"
+
+        static let linkLabel = "Booking link"
+        static let copy = "Copy"
+        static let copied = "Copied"
+        static let showQR = "Show QR"
+        static let share = "Share"
+        static let qrSheetTitle = "Booking page"
+
+        static let myServices = "My services"
+        static let workplace = "Workplace"
+        static let workSchedule = "Work schedule"
+        static let notifications = "Notifications"
+        static let bookingPage = "Booking page"
+
+        static let language = "Language"
+        static let languageValue = "English"
+
+        static let helpAndSupport = "Help & support"
+        static let about = "About"
+        static let appVersion = "1.0.0"
+
+        static let logOut = "Log out"
+        static let notSet = "Not set"
+    }
+
     enum TabBar {
         static let home = "Home"
         static let schedule = "Schedule"

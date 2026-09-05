@@ -69,4 +69,15 @@ final class AppState: ObservableObject {
     func cancelNewAppointment() {
         go(to: previousScreen)
     }
+
+    /// Resets everything back to a fresh install and returns to phone
+    /// entry -- lets a tester run through the whole app again without
+    /// force-quitting. Nothing here was ever persisted, so "logging
+    /// out" is just discarding this session's in-memory state.
+    func logOut() {
+        screen = .phoneEntry
+        registrationStep = .aboutYou
+        registrationDraft = RegistrationDraft()
+        selectedClientID = nil
+    }
 }
