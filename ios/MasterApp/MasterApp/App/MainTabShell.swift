@@ -17,7 +17,7 @@ struct MainTabShell: View {
                 case .schedule:
                     ScheduleView()
                 case .clients:
-                    ComingSoonView(title: Strings.TabBar.clients)
+                    ClientsListView()
                 case .notifications:
                     ComingSoonView(title: Strings.TabBar.notifications)
                 case .more:

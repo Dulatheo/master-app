@@ -172,6 +172,30 @@ enum Strings {
         static let cancelDay = "Cancel all appointments · close the day"
     }
 
+    enum Clients {
+        static let title = "Clients"
+        static func subtitle(count: Int, newCount: Int) -> String {
+            "\(count) people · \(newCount) new this month"
+        }
+        static let searchPlaceholder = "Search by name or number"
+        static let filterAll = "All"
+        static let visits = "visits"
+
+        static let totalSpent = "total"
+        static let averageCheck = "average check"
+
+        static let book = "Book"
+        static let call = "Call"
+        static let whatsApp = "WhatsApp"
+
+        static let upcomingVisit = "Upcoming visit"
+        static let note = "Note"
+        static let visitHistory = "Visit history"
+
+        static let backToClients = "‹ Clients"
+        static let edit = "Edit"
+    }
+
     enum TabBar {
         static let home = "Home"
         static let schedule = "Schedule"

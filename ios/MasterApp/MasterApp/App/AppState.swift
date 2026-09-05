@@ -53,6 +53,10 @@ final class AppState: ObservableObject {
     /// per-step @State, so no step's data is lost as the pager moves on.
     @Published var registrationDraft = RegistrationDraft()
 
+    /// Which client Client Detail shows -- set right before navigating
+    /// there from the Clients list.
+    @Published var selectedClientID: Client.ID?
+
     func go(to screen: Screen) {
         self.screen = screen
     }

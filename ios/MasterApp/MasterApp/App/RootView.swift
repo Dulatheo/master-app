@@ -17,6 +17,8 @@ struct RootView: View {
                 RegistrationView()
             case .home, .schedule, .clients, .notifications, .more:
                 MainTabShell()
+            case .clientDetail:
+                ClientDetailView()
             default:
                 DesignSystemPreviewView()
             }
