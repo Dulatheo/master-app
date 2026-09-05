@@ -196,6 +196,45 @@ enum Strings {
         static let edit = "Edit"
     }
 
+    enum NewAppointment {
+        static let title = "New appointment"
+        static let cancel = "Cancel"
+
+        static let client = "Client"
+        static let clientPlaceholder = "Choose a client"
+        static let service = "Service"
+        static let servicePlaceholder = "Choose a service"
+        static let noServicesHint = "Add services in My Work first"
+
+        static let date = "Date"
+        static let calendarCell = "Calendar"
+        static let time = "Time"
+        static func slotsFree(_ free: Int, of total: Int) -> String { "\(free) of \(total) free" }
+
+        static let remindClient = "Remind client 2 hours before"
+        static let repeatWeekly = "Repeat every 4 weeks"
+
+        static let total = "Total"
+        static let create = "Create appointment"
+
+        static let clientSheetTitle = "Client"
+        static let serviceSheetTitle = "Service"
+        static let datePickerTitle = "Date"
+        static let done = "Done"
+    }
+
+    enum Notifications {
+        static let title = "Alerts"
+        static let markAllRead = "Mark all read"
+        static let filterAll = "All"
+        static let filterRequests = "Requests"
+        static let filterCancellations = "Cancellations"
+        static let today = "Today"
+        static let yesterday = "Yesterday"
+        static let confirm = "Confirm"
+        static let decline = "Decline"
+    }
+
     enum TabBar {
         static let home = "Home"
         static let schedule = "Schedule"

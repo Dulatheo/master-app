@@ -36,8 +36,12 @@
 		EC082E8CED472111DF7000BD /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8C0895F5645252A5E3A29A /* HomeView.swift */; };
 		153FD15901AFDA3560C2F2DF /* ClientMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56427EFF7DF0A24D946004FC /* ClientMocks.swift */; };
 		7E26C7C468CE3C7A2E360718 /* HomeMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 034B18DE9D8470EED82D3B4A /* HomeMocks.swift */; };
+		C56FF065CA3660046651F1B2 /* NewAppointmentMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386D60BB0DE347FC89D508EE /* NewAppointmentMocks.swift */; };
+		4AD3CF855C31ECE532411057 /* NotificationMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA090502A2A5AF6AA888EFFE /* NotificationMocks.swift */; };
 		E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */; };
 		BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */; };
+		298166DFD6F4900DFF736F61 /* NewAppointmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F5094A3B970A75175012F7 /* NewAppointmentView.swift */; };
+		D8F2E96DB564354E965EE334 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C2AC91274A44636E7D25499 /* NotificationsView.swift */; };
 		7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */; };
 		2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */; };
 		00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */; };
@@ -81,8 +85,12 @@
 		3B8C0895F5645252A5E3A29A /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		56427EFF7DF0A24D946004FC /* ClientMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientMocks.swift; sourceTree = "<group>"; };
 		034B18DE9D8470EED82D3B4A /* HomeMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMocks.swift; sourceTree = "<group>"; };
+		386D60BB0DE347FC89D508EE /* NewAppointmentMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentMocks.swift; sourceTree = "<group>"; };
+		DA090502A2A5AF6AA888EFFE /* NotificationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationMocks.swift; sourceTree = "<group>"; };
 		4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationMocks.swift; sourceTree = "<group>"; };
 		67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleMocks.swift; sourceTree = "<group>"; };
+		93F5094A3B970A75175012F7 /* NewAppointmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentView.swift; sourceTree = "<group>"; };
+		0C2AC91274A44636E7D25499 /* NotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsView.swift; sourceTree = "<group>"; };
 		6D465168A28293AFF3B2DAFD /* Preview Content */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Preview Content"; sourceTree = "<group>"; };
 		C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutYouStepView.swift; sourceTree = "<group>"; };
 		4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddServiceView.swift; sourceTree = "<group>"; };
@@ -125,6 +133,8 @@
 				CA41F2FCE66003E3A2E57FB3,
 				EB683732DFA50050F0A52B6D,
 				EA77FE6F14153E0441CCE421,
+				FFE172CC1E1D166FD1660E51,
+				57FE3DA829CB73432E6D3964,
 				6D465168A28293AFF3B2DAFD,
 				36CA3CD3DA9264FA28342648,
 				52B0CA5238A8880EC14961ED,
@@ -208,10 +218,28 @@
 			children = (
 				56427EFF7DF0A24D946004FC,
 				034B18DE9D8470EED82D3B4A,
+				386D60BB0DE347FC89D508EE,
+				DA090502A2A5AF6AA888EFFE,
 				4C574A370BC0A06ED4B18686,
 				67E61D5EC573D9E5B3DD2DF0,
 			);
 			path = Mocks;
+			sourceTree = "<group>";
+		};
+		FFE172CC1E1D166FD1660E51 /* NewAppointment */ = {
+			isa = PBXGroup;
+			children = (
+				93F5094A3B970A75175012F7,
+			);
+			path = NewAppointment;
+			sourceTree = "<group>";
+		};
+		57FE3DA829CB73432E6D3964 /* Notifications */ = {
+			isa = PBXGroup;
+			children = (
+				0C2AC91274A44636E7D25499,
+			);
+			path = Notifications;
 			sourceTree = "<group>";
 		};
 		36CA3CD3DA9264FA28342648 /* Registration */ = {
@@ -342,8 +370,12 @@
 				EC082E8CED472111DF7000BD /* HomeView.swift in Sources */,
 				153FD15901AFDA3560C2F2DF /* ClientMocks.swift in Sources */,
 				7E26C7C468CE3C7A2E360718 /* HomeMocks.swift in Sources */,
+				C56FF065CA3660046651F1B2 /* NewAppointmentMocks.swift in Sources */,
+				4AD3CF855C31ECE532411057 /* NotificationMocks.swift in Sources */,
 				E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */,
 				BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */,
+				298166DFD6F4900DFF736F61 /* NewAppointmentView.swift in Sources */,
+				D8F2E96DB564354E965EE334 /* NotificationsView.swift in Sources */,
 				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
 				00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */,

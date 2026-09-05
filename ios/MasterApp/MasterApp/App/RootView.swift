@@ -19,6 +19,8 @@ struct RootView: View {
                 MainTabShell()
             case .clientDetail:
                 ClientDetailView()
+            case .newAppointment:
+                NewAppointmentView()
             default:
                 DesignSystemPreviewView()
             }
