@@ -26,7 +26,7 @@ struct MainTabShell: View {
                     NotificationsView()
                 case .more:
                     MoreView()
-                case .auth:
+                case .auth, .registration:
                     // Unreachable: RootView only ever shows MainTabShell
                     // for the 5 tab cases above. Still required for
                     // exhaustiveness since this switch covers the full

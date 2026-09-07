@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Authorization step 2 content: 4-digit SMS code entry. Back returns to
-/// step 1 via `AppState.goBackAuthStep()`; Confirm opens Registration as
-/// an animated modal via `AppState.beginRegistration()`.
+/// Authorization step 2 content: 4-digit SMS code entry, pushed from
+/// phone entry. Back pops the stack via `AppState.goBackAuthStep()`;
+/// Confirm switches `RootView` to Registration via
+/// `AppState.beginRegistration()`.
 struct VerificationCodeStepView: View {
     @EnvironmentObject private var appState: AppState
     @State private var code: String = ""
