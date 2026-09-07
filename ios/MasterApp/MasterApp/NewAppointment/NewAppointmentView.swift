@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// Booking creation screen, opened from Home/Schedule/Clients/Client
-/// Detail via `AppState.openNewAppointment(from:)`. Client and service
+/// Booking creation screen, presented as a `.sheet` from `MainTabShell`
+/// via `AppState.openNewAppointment()` -- reachable from Home, Schedule,
+/// the Clients list, and a Client's own detail screen. Client and service
 /// pickers reuse the app's existing mock data (the client roster from
 /// Stage 5, the services list built during Registration) rather than
 /// inventing a separate fixture -- so picking a client/service here
 /// actually reflects what's registered elsewhere in the app.
 struct NewAppointmentView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
 
     @State private var selectedClient: Client?
     @State private var selectedService: MockService?
@@ -69,7 +71,7 @@ struct NewAppointmentView: View {
                     .padding(.top, 16)
 
                 PrimaryButton(title: Strings.NewAppointment.create, style: .dark) {
-                    appState.go(to: .home)
+                    dismiss()
                 }
                 .padding(.top, 16)
             }
@@ -92,7 +94,7 @@ struct NewAppointmentView: View {
     private var topBar: some View {
         HStack {
             Button(Strings.NewAppointment.cancel) {
-                appState.cancelNewAppointment()
+                dismiss()
             }
             .font(.system(size: 13.5, weight: .medium))
             .foregroundColor(AppColor.textSecondary)

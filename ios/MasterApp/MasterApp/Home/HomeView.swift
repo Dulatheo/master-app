@@ -38,7 +38,7 @@ struct HomeView: View {
         }
         .safeAreaInset(edge: .bottom) {
             PrimaryButton(title: Strings.Home.addClient, style: .dark) {
-                appState.openNewAppointment(from: .home)
+                appState.openNewAppointment()
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)

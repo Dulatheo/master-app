@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Step 1 of Authorization: phone number entry.
-struct PhoneEntryView: View {
+/// Authorization step 1 content: phone number entry. The transition to
+/// step 2 lives in `AppState.advanceAuthStep()`, not here, so `AuthView`
+/// can animate it.
+struct PhoneEntryStepView: View {
     @EnvironmentObject private var appState: AppState
     @State private var phoneText: String = ""
 
@@ -33,7 +35,7 @@ struct PhoneEntryView: View {
                 .padding(.bottom, Spacing.md)
 
             PrimaryButton(title: Strings.Auth.getCode, style: .brand) {
-                appState.go(to: .verificationCode)
+                appState.advanceAuthStep()
             }
         }
         .padding(.horizontal, Spacing.lg)
@@ -140,5 +142,5 @@ private struct FeatureBullet: View {
 }
 
 #Preview {
-    PhoneEntryView().environmentObject(AppState())
+    PhoneEntryStepView().environmentObject(AppState())
 }

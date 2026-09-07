@@ -10,18 +10,10 @@ struct RootView: View {
     var body: some View {
         Group {
             switch appState.screen {
-            case .phoneEntry:
-                PhoneEntryView()
-            case .verificationCode:
-                VerificationCodeView()
-            case .registration:
-                RegistrationView()
+            case .auth:
+                AuthView()
             case .home, .schedule, .clients, .notifications, .more:
                 MainTabShell()
-            case .clientDetail:
-                ClientDetailView()
-            case .newAppointment:
-                NewAppointmentView()
             }
         }
         .environmentObject(appState)

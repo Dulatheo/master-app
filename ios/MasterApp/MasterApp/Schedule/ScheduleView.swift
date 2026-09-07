@@ -321,7 +321,7 @@ struct ScheduleView: View {
     private var actionRow: some View {
         HStack(spacing: 8) {
             PrimaryButton(title: Strings.Schedule.addAppointment, style: .brand) {
-                appState.openNewAppointment(from: .schedule)
+                appState.openNewAppointment()
             }
             SecondaryButton(title: Strings.Schedule.addBreak) {}
         }

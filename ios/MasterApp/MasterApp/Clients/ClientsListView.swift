@@ -1,7 +1,11 @@
 import SwiftUI
 
 /// Client roster: search bar (visual only), filter chips that actually
-/// filter the mock list by segment, and the client rows themselves.
+/// filter the mock list by segment, and the client rows themselves. Its
+/// own `NavigationStack` pushes Client Detail -- so the tab bar (a sibling
+/// of this view inside `MainTabShell`, not part of the stack) stays
+/// visible there and the push/pop is a native animated stack transition
+/// instead of an instant `AppState.screen` swap.
 struct ClientsListView: View {
     @EnvironmentObject private var appState: AppState
     @State private var selectedSegment: ClientSegment?
@@ -12,26 +16,32 @@ struct ClientsListView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
 
-                searchBar
-                    .padding(.top, 14)
+                    searchBar
+                        .padding(.top, 14)
 
-                filterChips
-                    .padding(.top, 12)
+                    filterChips
+                        .padding(.top, 12)
 
-                VStack(spacing: 8) {
-                    ForEach(filteredClients) { client in
-                        clientRow(client)
+                    VStack(spacing: 8) {
+                        ForEach(filteredClients) { client in
+                            clientRow(client)
+                        }
                     }
+                    .padding(.top, 14)
                 }
-                .padding(.top, 14)
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.sm)
+                .padding(.bottom, Spacing.lg)
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
-            .padding(.bottom, Spacing.lg)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Client.self) { client in
+                ClientDetailView(client: client)
+            }
         }
     }
 
@@ -47,7 +57,7 @@ struct ClientsListView: View {
             }
             Spacer()
             Button {
-                appState.openNewAppointment(from: .clients)
+                appState.openNewAppointment()
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .bold))
@@ -88,10 +98,7 @@ struct ClientsListView: View {
     }
 
     private func clientRow(_ client: Client) -> some View {
-        Button {
-            appState.selectedClientID = client.id
-            appState.go(to: .clientDetail)
-        } label: {
+        NavigationLink(value: client) {
             Card(radius: Radius.cardSmall, padding: 13) {
                 HStack(spacing: 12) {
                     Text(client.initials)

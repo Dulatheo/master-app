@@ -81,7 +81,7 @@ struct RegistrationView: View {
                 appState.registrationStep = next
             }
         } else {
-            appState.go(to: .home)
+            appState.exitRegistration(completed: true)
         }
     }
 
@@ -92,7 +92,7 @@ struct RegistrationView: View {
                 appState.registrationStep = previous
             }
         } else {
-            appState.go(to: .verificationCode)
+            appState.exitRegistration(completed: false)
         }
     }
 }

@@ -12,8 +12,9 @@
 		CEDDD8E40D6F280B822A524D /* MasterAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */; };
 		52909962734164E9BAE15B01 /* RegistrationDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250DEBDDC3C0E28349B1BDE3 /* RegistrationDraft.swift */; };
 		E5D7E2287C568066CDA6428E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4CCFBDE1F69B12F9796726 /* RootView.swift */; };
-		A27A727A8EDDF299BDA99E96 /* PhoneEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F76C0EF9C87DF70271D688CE /* PhoneEntryView.swift */; };
-		ABFDECE762FA92E406E6DD9E /* VerificationCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF9BFCB1C4E473C6BBB2DF0A /* VerificationCodeView.swift */; };
+		458F6020606E905C69E53DB7 /* AuthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FF605F9605777098AC6AD2 /* AuthView.swift */; };
+		64086E233744A8693919F3E9 /* PhoneEntryStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC4BA4A8D2571A3624B561B /* PhoneEntryStepView.swift */; };
+		FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */; };
 		628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 704C71D734B2E99C74AACE7A /* ClientDetailView.swift */; };
 		CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2661052631FEB461391CABC /* ClientsListView.swift */; };
 		CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */; };
@@ -60,8 +61,9 @@
 		250DEBDDC3C0E28349B1BDE3 /* RegistrationDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationDraft.swift; sourceTree = "<group>"; };
 		4D4CCFBDE1F69B12F9796726 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		106D49302F1D944B45142836 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		F76C0EF9C87DF70271D688CE /* PhoneEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneEntryView.swift; sourceTree = "<group>"; };
-		CF9BFCB1C4E473C6BBB2DF0A /* VerificationCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationCodeView.swift; sourceTree = "<group>"; };
+		F8FF605F9605777098AC6AD2 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
+		0BC4BA4A8D2571A3624B561B /* PhoneEntryStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneEntryStepView.swift; sourceTree = "<group>"; };
+		B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationCodeStepView.swift; sourceTree = "<group>"; };
 		704C71D734B2E99C74AACE7A /* ClientDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientDetailView.swift; sourceTree = "<group>"; };
 		F2661052631FEB461391CABC /* ClientsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsListView.swift; sourceTree = "<group>"; };
 		B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomSheetContainer.swift; sourceTree = "<group>"; };
@@ -165,8 +167,9 @@
 		743098A9B929F273E54AC59F /* Auth */ = {
 			isa = PBXGroup;
 			children = (
-				F76C0EF9C87DF70271D688CE,
-				CF9BFCB1C4E473C6BBB2DF0A,
+				F8FF605F9605777098AC6AD2,
+				0BC4BA4A8D2571A3624B561B,
+				B33D82A6A336628B3C8E6AAD,
 			);
 			path = Auth;
 			sourceTree = "<group>";
@@ -351,8 +354,9 @@
 				CEDDD8E40D6F280B822A524D /* MasterAppApp.swift in Sources */,
 				52909962734164E9BAE15B01 /* RegistrationDraft.swift in Sources */,
 				E5D7E2287C568066CDA6428E /* RootView.swift in Sources */,
-				A27A727A8EDDF299BDA99E96 /* PhoneEntryView.swift in Sources */,
-				ABFDECE762FA92E406E6DD9E /* VerificationCodeView.swift in Sources */,
+				458F6020606E905C69E53DB7 /* AuthView.swift in Sources */,
+				64086E233744A8693919F3E9 /* PhoneEntryStepView.swift in Sources */,
+				FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */,
 				628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */,
 				CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */,
 				CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */,

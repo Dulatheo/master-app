@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Step 2 of Authorization: 4-digit SMS code entry.
-struct VerificationCodeView: View {
+/// Authorization step 2 content: 4-digit SMS code entry. Back returns to
+/// step 1 via `AppState.goBackAuthStep()`; Confirm opens Registration as
+/// an animated modal via `AppState.beginRegistration()`.
+struct VerificationCodeStepView: View {
     @EnvironmentObject private var appState: AppState
     @State private var code: String = ""
     @State private var secondsRemaining = 42
@@ -15,7 +17,7 @@ struct VerificationCodeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(Strings.Auth.back) {
-                appState.go(to: .phoneEntry)
+                appState.goBackAuthStep()
             }
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundColor(AppColor.textSecondary)
@@ -40,7 +42,7 @@ struct VerificationCodeView: View {
             Spacer(minLength: Spacing.base)
 
             PrimaryButton(title: Strings.Auth.confirm, style: .brand) {
-                appState.go(to: .registration)
+                appState.beginRegistration()
             }
         }
         .padding(.horizontal, Spacing.lg)
@@ -110,5 +112,5 @@ struct VerificationCodeView: View {
 }
 
 #Preview {
-    VerificationCodeView().environmentObject(AppState())
+    VerificationCodeStepView().environmentObject(AppState())
 }

@@ -3,8 +3,12 @@ import SwiftUI
 /// Hosts the current root tab's content above the persistent bottom tab
 /// bar. `AppState.screen` is both "which top-level screen is showing" and
 /// "which tab is selected" for the 5 root tabs -- see `AppTab.screen`.
-/// Not shown for Client Detail or New Appointment, which are pushed on
-/// top without tab-bar chrome, matching the prototype.
+/// "New appointment" is a `.sheet` attached once here, the common ancestor
+/// of every tab that can open it, rather than a separate top-level
+/// `Screen` -- so opening it animates as a native modal instead of an
+/// instant screen swap. Client Detail lives inside `ClientsListView`'s own
+/// `NavigationStack` push, so the tab bar stays visible there, matching
+/// standard iOS tab+stack navigation.
 struct MainTabShell: View {
     @EnvironmentObject private var appState: AppState
 
@@ -22,10 +26,11 @@ struct MainTabShell: View {
                     NotificationsView()
                 case .more:
                     MoreView()
-                default:
+                case .auth:
                     // Unreachable: RootView only ever shows MainTabShell
-                    // for these 5 cases. Still required for exhaustiveness
-                    // since this switch covers the full `Screen` type.
+                    // for the 5 tab cases above. Still required for
+                    // exhaustiveness since this switch covers the full
+                    // `Screen` type.
                     EmptyView()
                 }
             }
@@ -36,6 +41,9 @@ struct MainTabShell: View {
             }
         }
         .background(AppColor.screenBackground.ignoresSafeArea())
+        .sheet(isPresented: $appState.isNewAppointmentPresented) {
+            NewAppointmentView()
+        }
     }
 
     private var currentTab: AppTab {

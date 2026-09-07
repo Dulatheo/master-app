@@ -23,7 +23,10 @@ struct ClientVisit: Identifiable {
     let price: String
 }
 
-struct Client: Identifiable {
+/// `Hashable` (by `id` alone) so `NavigationLink(value:)` /
+/// `.navigationDestination(for: Client.self)` can push a Client Detail
+/// screen straight from the Clients list `NavigationStack`.
+struct Client: Identifiable, Hashable {
     let id = UUID()
     let name: String
     let phone: String
@@ -36,6 +39,9 @@ struct Client: Identifiable {
     let upcomingVisit: String?
     let note: String?
     let visitHistory: [ClientVisit]
+
+    static func == (lhs: Client, rhs: Client) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 enum ClientMocks {

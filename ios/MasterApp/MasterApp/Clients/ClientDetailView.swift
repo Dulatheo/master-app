@@ -1,55 +1,53 @@
 import SwiftUI
 
 /// Profile, quick actions, stats, and visit history for one client.
-/// Looks the client up from `AppState.selectedClientID` rather than
-/// carrying it as an init parameter, matching how every other screen
-/// reads its state off `AppState` here.
+/// Pushed onto `ClientsListView`'s `NavigationStack` with the client
+/// passed straight in, rather than looked up from an `AppState` id --
+/// this is a stack push now, not a separate `Screen`, so it needs no
+/// shared lookup key.
 struct ClientDetailView: View {
     @EnvironmentObject private var appState: AppState
-
-    private var client: Client? {
-        ClientMocks.all.first { $0.id == appState.selectedClientID }
-    }
+    @Environment(\.dismiss) private var dismiss
+    let client: Client
 
     var body: some View {
         ScrollView {
-            if let client {
-                VStack(alignment: .leading, spacing: 0) {
-                    topBar
+            VStack(alignment: .leading, spacing: 0) {
+                topBar
 
-                    profileHeader(client)
+                profileHeader(client)
+                    .padding(.top, 14)
+
+                actionChips
+                    .padding(.top, 16)
+
+                statsRow(client)
+                    .padding(.top, 18)
+
+                if let upcoming = client.upcomingVisit {
+                    upcomingCard(upcoming)
                         .padding(.top, 14)
-
-                    actionChips
-                        .padding(.top, 16)
-
-                    statsRow(client)
-                        .padding(.top, 18)
-
-                    if let upcoming = client.upcomingVisit {
-                        upcomingCard(upcoming)
-                            .padding(.top, 14)
-                    }
-
-                    if let note = client.note {
-                        noteCard(note)
-                            .padding(.top, 14)
-                    }
-
-                    historySection(client)
-                        .padding(.top, 18)
                 }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.top, Spacing.sm)
-                .padding(.bottom, Spacing.lg)
+
+                if let note = client.note {
+                    noteCard(note)
+                        .padding(.top, 14)
+                }
+
+                historySection(client)
+                    .padding(.top, 18)
             }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
+            .padding(.bottom, Spacing.lg)
         }
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private var topBar: some View {
         HStack {
             Button(Strings.Clients.backToClients) {
-                appState.go(to: .clients)
+                dismiss()
             }
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundColor(AppColor.textSecondary)
@@ -90,7 +88,7 @@ struct ClientDetailView: View {
     private var actionChips: some View {
         HStack(spacing: 8) {
             actionChip(title: Strings.Clients.book, isPrimary: true) {
-                appState.openNewAppointment(from: .clientDetail)
+                appState.openNewAppointment()
             }
             actionChip(title: Strings.Clients.call, isPrimary: false) {}
             actionChip(title: Strings.Clients.whatsApp, isPrimary: false) {}
@@ -190,7 +188,5 @@ struct ClientDetailView: View {
 }
 
 #Preview {
-    let state = AppState()
-    state.selectedClientID = ClientMocks.all.first?.id
-    return ClientDetailView().environmentObject(state)
+    ClientDetailView(client: ClientMocks.all[0]).environmentObject(AppState())
 }
