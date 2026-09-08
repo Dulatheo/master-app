@@ -222,13 +222,20 @@ struct NewAppointmentView: View {
     private var togglesCard: some View {
         Card {
             VStack(spacing: 14) {
-                Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .tint(AppColor.brand)
+                Toggle(isOn: $remindClient) {
+                    Text(Strings.NewAppointment.remindClient)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(AppColor.ink)
+                }
+                .tint(AppColor.brand)
                 Divider()
-                Toggle(Strings.NewAppointment.repeatWeekly, isOn: $repeatWeekly)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .tint(AppColor.brand)
+                    .background(AppColor.divider)
+                Toggle(isOn: $repeatWeekly) {
+                    Text(Strings.NewAppointment.repeatWeekly)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(AppColor.ink)
+                }
+                .tint(AppColor.brand)
             }
         }
     }
@@ -254,43 +261,47 @@ struct NewAppointmentView: View {
 
     private var clientPickerSheet: some View {
         BottomSheetContainer(title: Strings.NewAppointment.clientSheetTitle) {
-            VStack(spacing: Spacing.sm) {
-                ForEach(ClientMocks.all) { client in
-                    SheetOptionRow(title: client.name, isSelected: selectedClient?.id == client.id) {
-                        selectedClient = client
-                        activeSheet = nil
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .appSheetStyle()
-    }
-
-    private var servicePickerSheet: some View {
-        BottomSheetContainer(title: Strings.NewAppointment.serviceSheetTitle) {
-            VStack(spacing: Spacing.sm) {
-                if appState.registrationDraft.services.isEmpty {
-                    Text(Strings.NewAppointment.noServicesHint)
-                        .font(.system(size: 13))
-                        .foregroundColor(AppColor.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 20)
-                } else {
-                    ForEach(appState.registrationDraft.services) { service in
-                        SheetOptionRow(
-                            title: "\(service.name) · \(service.duration) · \(service.price)",
-                            isSelected: selectedService?.id == service.id
-                        ) {
-                            selectedService = service
+            ScrollView {
+                VStack(spacing: Spacing.sm) {
+                    ForEach(ClientMocks.all) { client in
+                        SheetOptionRow(title: client.name, isSelected: selectedClient?.id == client.id) {
+                            selectedClient = client
                             activeSheet = nil
                         }
                     }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .appSheetStyle()
+        .appSheetStyle(height: AppSheetHeight.optionList(rows: ClientMocks.all.count))
+    }
+
+    private var servicePickerSheet: some View {
+        BottomSheetContainer(title: Strings.NewAppointment.serviceSheetTitle) {
+            ScrollView {
+                VStack(spacing: Spacing.sm) {
+                    if appState.registrationDraft.services.isEmpty {
+                        Text(Strings.NewAppointment.noServicesHint)
+                            .font(.system(size: 13))
+                            .foregroundColor(AppColor.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                    } else {
+                        ForEach(appState.registrationDraft.services) { service in
+                            SheetOptionRow(
+                                title: "\(service.name) · \(service.duration) · \(service.price)",
+                                isSelected: selectedService?.id == service.id
+                            ) {
+                                selectedService = service
+                                activeSheet = nil
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .appSheetStyle(
+            height: AppSheetHeight.optionList(rows: max(appState.registrationDraft.services.count, 1))
+        )
     }
 
     private var datePickerSheet: some View {
@@ -306,8 +317,8 @@ struct NewAppointmentView: View {
                 }
             }
         }
-        .presentationDetents([.large])
-        .appSheetStyle()
+        .preferredColorScheme(.light)
+        .appSheetStyle(height: AppSheetHeight.graphicalCalendar)
     }
 
     private static let weekdayFormatter: DateFormatter = {

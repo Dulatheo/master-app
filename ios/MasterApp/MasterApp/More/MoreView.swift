@@ -264,8 +264,7 @@ struct MoreView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .presentationDetents([.medium])
-        .appSheetStyle()
+        .appSheetStyle(height: AppSheetHeight.qrCode)
     }
 
     private func generateQRCode(from string: String) -> UIImage? {

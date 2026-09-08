@@ -44,6 +44,7 @@ struct MediaPickerButton<Label: View>: View {
         } label: {
             label()
         }
+        .buttonStyle(.plain)
         .confirmationDialog(Strings.Media.chooseSource, isPresented: $showSourceDialog, titleVisibility: .visible) {
             if isCameraAvailable {
                 Button(Strings.Media.takePhoto) {

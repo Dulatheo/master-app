@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// Content chrome for bottom sheets (specialization picker, service
-/// picker, custom-value entry): title, optional subtitle, content. The
-/// drag handle, background, and corner radius come from the system sheet
-/// presentation itself -- apply `.appSheetStyle()` at the `.sheet { }`
-/// call site rather than drawing them here (see `SheetPresentation.swift`).
+/// picker, custom-value entry): title, optional subtitle, content.
+/// Presentation (detent height, drag handle, opaque background) is
+/// applied at the `.sheet { }` call site via `.appSheetStyle(height:)`
+/// so the sheet hugs its rows instead of using `.medium`/`.large`.
 struct BottomSheetContainer<Content: View>: View {
     let title: String
     var subtitle: String? = nil

@@ -144,26 +144,14 @@ struct HomeView: View {
 
     private var todaySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .lastTextBaseline) {
-                Text(Strings.Home.todayAppointments)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(AppColor.ink)
-                Spacer()
-                Text(Strings.Home.all)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(AppColor.brand)
-            }
+            Text(Strings.Home.todayAppointments)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(AppColor.ink)
 
             VStack(spacing: 8) {
                 ForEach(HomeMocks.todayAppointments) { appointment in
                     appointmentRow(appointment)
                 }
-            }
-
-            if HomeMocks.moreAppointmentsCount > 0 {
-                Text(Strings.Home.moreToday(count: HomeMocks.moreAppointmentsCount, time: HomeMocks.moreAppointmentsTime))
-                    .font(.system(size: 12))
-                    .foregroundColor(AppColor.textMuted)
             }
         }
     }

@@ -60,21 +60,18 @@ final class AppState: ObservableObject {
     @Published var registrationDraft = RegistrationDraft()
 
     /// Replaces Auth at the RootView level. Registration is not presented
-    /// over phone/code, so finishing or backing out never slides a cover
-    /// down onto those screens.
+    /// over phone/code, and there is no way back to Auth from here.
     func beginRegistration() {
         screen = .registration
     }
 
-    /// Called by `RegistrationView` when its Back button is pressed on the
-    /// first step (`completed: false`) or its primary button on the last
-    /// step (`completed: true`).
-    func exitRegistration(completed: Bool) {
-        screen = completed ? .home : .auth
+    /// Called by `RegistrationView` when its primary button is pressed on
+    /// the last step. There is no path back to Auth from here -- Back on
+    /// later steps only pages within Registration.
+    func completeRegistration() {
+        screen = .home
         registrationStep = .aboutYou
-        if completed {
-            isVerificationCodePresented = false
-        }
+        isVerificationCodePresented = false
     }
 
     // MARK: - Main app

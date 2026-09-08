@@ -28,6 +28,8 @@ struct RegistrationView: View {
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(canGoBack ? 1 : 0)
+            .disabled(!canGoBack)
 
             ZStack {
                 switch appState.registrationStep {
@@ -66,6 +68,10 @@ struct RegistrationView: View {
         .background(AppColor.screenBackground.ignoresSafeArea())
     }
 
+    private var canGoBack: Bool {
+        appState.registrationStep != .aboutYou
+    }
+
     private var primaryButtonTitle: String {
         appState.registrationStep == .workingHours ? Strings.Registration.done : Strings.Registration.next
     }
@@ -81,18 +87,16 @@ struct RegistrationView: View {
                 appState.registrationStep = next
             }
         } else {
-            appState.exitRegistration(completed: true)
+            appState.completeRegistration()
         }
     }
 
     private func goBack() {
+        guard canGoBack,
+              let previous = RegistrationStep(rawValue: appState.registrationStep.rawValue - 1) else { return }
         isMovingForward = false
-        if let previous = RegistrationStep(rawValue: appState.registrationStep.rawValue - 1) {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                appState.registrationStep = previous
-            }
-        } else {
-            appState.exitRegistration(completed: false)
+        withAnimation(.easeInOut(duration: 0.3)) {
+            appState.registrationStep = previous
         }
     }
 }

@@ -33,6 +33,7 @@ struct FormDisclosureRow: View {
     let label: String
     let value: String
     var isPlaceholder: Bool = false
+    var valueColor: Color = AppColor.ink
     let action: () -> Void
 
     var body: some View {
@@ -42,7 +43,7 @@ struct FormDisclosureRow: View {
                     EyebrowText(text: label)
                     Text(value)
                         .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundColor(isPlaceholder ? AppColor.textMuted : AppColor.ink)
+                        .foregroundColor(isPlaceholder ? AppColor.textMuted : valueColor)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")

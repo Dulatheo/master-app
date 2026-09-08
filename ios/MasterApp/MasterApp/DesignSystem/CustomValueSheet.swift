@@ -34,7 +34,6 @@ struct CustomValueSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
-        .appSheetStyle()
+        .appSheetStyle(height: AppSheetHeight.customValue)
     }
 }

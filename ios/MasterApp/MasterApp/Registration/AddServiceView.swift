@@ -62,7 +62,10 @@ struct AddServiceView: View {
             case .customService:
                 customServiceSheet
             case .customDuration:
-                customDurationSheet
+                DurationPickerSheet { label in
+                    addCustomDuration(label)
+                    activeSheet = nil
+                }
             }
         }
     }
@@ -152,31 +155,38 @@ struct AddServiceView: View {
             ?? Strings.Registration.serviceSheetSubtitleNoSpec
 
         return BottomSheetContainer(title: Strings.Registration.serviceSheetTitle, subtitle: subtitle) {
-            VStack(spacing: Spacing.sm) {
-                ForEach(options, id: \.self) { option in
-                    SheetOptionRow(title: option, isSelected: serviceName == option) {
-                        serviceName = option
-                        activeSheet = nil
+            ScrollView {
+                VStack(spacing: Spacing.sm) {
+                    ForEach(options, id: \.self) { option in
+                        SheetOptionRow(title: option, isSelected: serviceName == option) {
+                            serviceName = option
+                            activeSheet = nil
+                        }
                     }
-                }
-                Button {
-                    activeSheet = .customService
-                } label: {
-                    Text(Strings.Registration.addCustomOption)
-                        .font(AppFont.rowTitle)
-                        .foregroundColor(AppColor.brand)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                                .foregroundColor(AppColor.dashedBorder)
-                        )
+                    Button {
+                        activeSheet = .customService
+                    } label: {
+                        Text(Strings.Registration.addCustomOption)
+                            .font(AppFont.rowTitle)
+                            .foregroundColor(AppColor.brand)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                                    .foregroundColor(AppColor.dashedBorder)
+                            )
+                    }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .appSheetStyle()
+        .appSheetStyle(
+            height: AppSheetHeight.optionList(
+                rows: options.count,
+                hasSubtitle: true,
+                extraRows: 1
+            )
+        )
     }
 
     private var customServiceSheet: some View {
@@ -190,15 +200,12 @@ struct AddServiceView: View {
         }
     }
 
-    private var customDurationSheet: some View {
-        CustomValueSheet(
-            title: Strings.Registration.customDurationTitle,
-            placeholder: Strings.Registration.customDurationPlaceholder
-        ) { value in
-            appState.registrationDraft.customDurations.append(value)
-            duration = value
-            activeSheet = nil
+    private func addCustomDuration(_ label: String) {
+        let known = RegistrationMocks.durationOptions + appState.registrationDraft.customDurations
+        if !known.contains(label) {
+            appState.registrationDraft.customDurations.append(label)
         }
+        duration = label
     }
 
     private func saveService() {
@@ -208,6 +215,80 @@ struct AddServiceView: View {
             MockService(name: serviceName, duration: duration ?? "", price: formattedPrice)
         )
         dismiss()
+    }
+}
+
+/// Hours + minutes wheels for a custom service duration. Output matches
+/// the preset chips (`30 min`, `1 h`, `1 h 30 min`).
+private struct DurationPickerSheet: View {
+    let onSave: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var hours = 1
+    @State private var minutes = 0
+
+    private let hourOptions = Array(0...12)
+    private let minuteOptions = [0, 15, 30, 45]
+
+    var body: some View {
+        BottomSheetContainer(title: Strings.Registration.customDurationTitle) {
+            VStack(spacing: Spacing.base) {
+                HStack(spacing: 0) {
+                    durationWheel(
+                        label: Strings.Registration.hours,
+                        selection: $hours,
+                        values: hourOptions,
+                        format: { "\($0)" }
+                    )
+                    durationWheel(
+                        label: Strings.Registration.minutes,
+                        selection: $minutes,
+                        values: minuteOptions,
+                        format: { String(format: "%02d", $0) }
+                    )
+                }
+
+                PrimaryButton(
+                    title: Strings.Registration.done,
+                    style: isValid ? .brand : .disabled
+                ) {
+                    guard isValid else { return }
+                    onSave(Self.format(hours: hours, minutes: minutes))
+                    dismiss()
+                }
+            }
+        }
+        .preferredColorScheme(.light)
+        .appSheetStyle(height: AppSheetHeight.durationPicker)
+    }
+
+    private var isValid: Bool { hours > 0 || minutes > 0 }
+
+    private func durationWheel(label: String, selection: Binding<Int>, values: [Int], format: @escaping (Int) -> String) -> some View {
+        VStack(spacing: Spacing.sm) {
+            EyebrowText(text: label)
+            Picker(label, selection: selection) {
+                ForEach(values, id: \.self) { value in
+                    Text(format(value)).tag(value)
+                }
+            }
+            .pickerStyle(.wheel)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+            .frame(height: AppSheetHeight.timeWheel)
+            .compositingGroup()
+            .clipped()
+        }
+    }
+
+    private static func format(hours: Int, minutes: Int) -> String {
+        if hours == 0 {
+            return "\(minutes) min"
+        }
+        if minutes == 0 {
+            return "\(hours) h"
+        }
+        return "\(hours) h \(minutes) min"
     }
 }
 

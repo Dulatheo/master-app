@@ -2,9 +2,17 @@ import SwiftUI
 
 /// Registration step 5 (final) content: work days, hours, break, promo
 /// banner. The "Done" button and progress dots live once in
-/// `RegistrationView`, not here.
+/// `RegistrationView`, not here. Working hours and break open a From/To
+/// wheel sheet so the range is set in one place and end cannot precede start.
 struct WorkingHoursStepView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var activeSheet: HoursSheet?
+
+    private enum HoursSheet: Identifiable {
+        case work
+        case breakTime
+        var id: Int { hashValue }
+    }
 
     var body: some View {
         ScrollView {
@@ -23,20 +31,28 @@ struct WorkingHoursStepView: View {
                     .padding(.bottom, 8)
 
                 Card(radius: Radius.cardLarge) {
-                    timeRangeRow(
+                    FormDisclosureRow(
                         label: Strings.Registration.workingHours,
-                        start: $appState.registrationDraft.workStart,
-                        end: $appState.registrationDraft.workEnd
-                    )
+                        value: formattedRange(
+                            start: appState.registrationDraft.workStart,
+                            end: appState.registrationDraft.workEnd
+                        )
+                    ) {
+                        activeSheet = .work
+                    }
                 }
                 .padding(.bottom, 8)
 
                 Card(radius: Radius.cardLarge) {
-                    timeRangeRow(
+                    FormDisclosureRow(
                         label: Strings.Registration.breakTime,
-                        start: $appState.registrationDraft.breakStart,
-                        end: $appState.registrationDraft.breakEnd
-                    )
+                        value: formattedRange(
+                            start: appState.registrationDraft.breakStart,
+                            end: appState.registrationDraft.breakEnd
+                        )
+                    ) {
+                        activeSheet = .breakTime
+                    }
                 }
 
                 promoBanner
@@ -46,26 +62,32 @@ struct WorkingHoursStepView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-    }
-
-    private func timeRangeRow(label: String, start: Binding<Date>, end: Binding<Date>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            EyebrowText(text: label)
-            HStack(spacing: 14) {
-                DatePicker("", selection: start, displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.compact)
-                    .labelsHidden()
-                    .tint(AppColor.brand)
-                Text("—")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(AppColor.textMuted)
-                DatePicker("", selection: end, displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.compact)
-                    .labelsHidden()
-                    .tint(AppColor.brand)
-                Spacer()
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .work:
+                TimeRangeSheet(
+                    title: Strings.Registration.workingHours,
+                    start: appState.registrationDraft.workStart,
+                    end: appState.registrationDraft.workEnd
+                ) { start, end in
+                    appState.registrationDraft.workStart = start
+                    appState.registrationDraft.workEnd = end
+                }
+            case .breakTime:
+                TimeRangeSheet(
+                    title: Strings.Registration.breakTime,
+                    start: appState.registrationDraft.breakStart,
+                    end: appState.registrationDraft.breakEnd
+                ) { start, end in
+                    appState.registrationDraft.breakStart = start
+                    appState.registrationDraft.breakEnd = end
+                }
             }
         }
+    }
+
+    private func formattedRange(start: Date, end: Date) -> String {
+        "\(Self.timeFormatter.string(from: start)) — \(Self.timeFormatter.string(from: end))"
     }
 
     private var weekdayGrid: some View {
@@ -104,6 +126,12 @@ struct WorkingHoursStepView: View {
             }
         }
     }
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
 }
 
 #Preview {

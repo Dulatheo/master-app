@@ -29,7 +29,6 @@ enum HomeMocks {
         TodayAppointment(time: "10:00", name: "Aisulu T.", service: "Root coloring", duration: "1 h 30 min", price: "12 000 ₸"),
         TodayAppointment(time: "12:30", name: "Gulmira A.", service: "Haircut + styling", duration: "1 h", price: "9 000 ₸"),
         TodayAppointment(time: "15:00", name: "Elena S.", service: "Manicure", duration: "45 min", price: "7 000 ₸"),
+        TodayAppointment(time: "18:30", name: "Marzhan K.", service: "Brows & lashes", duration: "30 min", price: "5 000 ₸"),
     ]
-    static let moreAppointmentsCount = 1
-    static let moreAppointmentsTime = "6:30 PM"
 }

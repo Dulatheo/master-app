@@ -108,13 +108,16 @@ enum Strings {
         static let customServicePlaceholder = "Service name"
         static let customDuration = "+ Custom"
         static let customDurationTitle = "Custom duration"
-        static let customDurationPlaceholder = "e.g. 2 h 15 min"
+        static let hours = "Hours"
+        static let minutes = "Minutes"
 
         // Working hours
         static let workingHoursTitle = "Work schedule"
         static let workingHoursSubtitle = "Which days do you work?"
         static let workingHours = "Working hours"
         static let breakTime = "Break"
+        static let timeFrom = "From"
+        static let timeTo = "To"
         static let promoTitle = "First month free"
         static let promoSubtitle = "Then 500 ₸ (~$1) per month. Cancel anytime."
     }

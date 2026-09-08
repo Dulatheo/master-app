@@ -118,31 +118,38 @@ struct MyWorkStepView: View {
             title: Strings.Registration.specializationSheetTitle,
             subtitle: Strings.Registration.specializationSheetSubtitle
         ) {
-            VStack(spacing: Spacing.sm) {
-                ForEach(RegistrationMocks.specializations + appState.registrationDraft.customSpecializations, id: \.self) { option in
-                    SheetOptionRow(title: option, isSelected: appState.registrationDraft.specialization == option) {
-                        appState.registrationDraft.specialization = option
-                        activeSheet = nil
+            ScrollView {
+                VStack(spacing: Spacing.sm) {
+                    ForEach(RegistrationMocks.specializations + appState.registrationDraft.customSpecializations, id: \.self) { option in
+                        SheetOptionRow(title: option, isSelected: appState.registrationDraft.specialization == option) {
+                            appState.registrationDraft.specialization = option
+                            activeSheet = nil
+                        }
                     }
-                }
-                Button {
-                    activeSheet = .custom
-                } label: {
-                    Text(Strings.Registration.addCustomOption)
-                        .font(AppFont.rowTitle)
-                        .foregroundColor(AppColor.brand)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                                .foregroundColor(AppColor.dashedBorder)
-                        )
+                    Button {
+                        activeSheet = .custom
+                    } label: {
+                        Text(Strings.Registration.addCustomOption)
+                            .font(AppFont.rowTitle)
+                            .foregroundColor(AppColor.brand)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                                    .foregroundColor(AppColor.dashedBorder)
+                            )
+                    }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .appSheetStyle()
+        .appSheetStyle(
+            height: AppSheetHeight.optionList(
+                rows: RegistrationMocks.specializations.count + appState.registrationDraft.customSpecializations.count,
+                hasSubtitle: true,
+                extraRows: 1
+            )
+        )
     }
 
     private var customSpecializationSheet: some View {

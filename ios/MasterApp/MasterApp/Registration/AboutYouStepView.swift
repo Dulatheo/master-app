@@ -6,6 +6,7 @@ import SwiftUI
 /// lost if this view is torn down and rebuilt while paging.
 struct AboutYouStepView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var showBirthDateSheet = false
 
     var body: some View {
         ScrollView {
@@ -23,7 +24,13 @@ struct AboutYouStepView: View {
                         CardRowDivider()
                         FormFieldRow(label: Strings.Registration.lastName, text: $appState.registrationDraft.lastName, placeholder: Strings.Registration.lastNamePlaceholder)
                         CardRowDivider()
-                        dateOfBirthRow
+                        FormDisclosureRow(
+                            label: Strings.Registration.dateOfBirth,
+                            value: Self.birthDateFormatter.string(from: displayedBirthDate),
+                            valueColor: AppColor.brand
+                        ) {
+                            showBirthDateSheet = true
+                        }
                         CardRowDivider()
                         FormFieldRow(label: Strings.Registration.email, text: $appState.registrationDraft.email, placeholder: Strings.Registration.emailPlaceholder, keyboardType: .emailAddress)
                     }
@@ -34,6 +41,13 @@ struct AboutYouStepView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .sheet(isPresented: $showBirthDateSheet) {
+            birthDateSheet
+        }
+    }
+
+    private var displayedBirthDate: Date {
+        appState.registrationDraft.dateOfBirth ?? Self.defaultBirthDate
     }
 
     private var photoCard: some View {
@@ -71,10 +85,8 @@ struct AboutYouStepView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
             } else {
-                RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
-                    .fill(AppColor.placeholderStripeLighter)
+                AppColor.placeholderStripeLighter
                     .overlay(
                         Image(systemName: "camera")
                             .foregroundColor(AppColor.textSecondary)
@@ -82,29 +94,57 @@ struct AboutYouStepView: View {
             }
         }
         .frame(width: 76, height: 76)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
     }
 
-    private var dateOfBirthRow: some View {
-        HStack {
-            EyebrowText(text: Strings.Registration.dateOfBirth)
-            Spacer()
-            DatePicker(
-                "",
-                selection: Binding(
-                    get: { appState.registrationDraft.dateOfBirth ?? Self.defaultBirthDate },
-                    set: { appState.registrationDraft.dateOfBirth = $0 }
-                ),
-                displayedComponents: .date
-            )
-            .datePickerStyle(.compact)
-            .labelsHidden()
-            .tint(AppColor.brand)
+    private var birthDateSheet: some View {
+        BirthDateSheet(date: displayedBirthDate) { date in
+            appState.registrationDraft.dateOfBirth = date
         }
-        .padding(.vertical, 8)
     }
 
     private static var defaultBirthDate: Date {
         Calendar.current.date(byAdding: .year, value: -25, to: Date()) ?? Date()
+    }
+
+    private static let birthDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
+}
+
+private struct BirthDateSheet: View {
+    let onSave: (Date) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
+
+    init(date: Date, onSave: @escaping (Date) -> Void) {
+        self.onSave = onSave
+        _date = State(initialValue: date)
+    }
+
+    var body: some View {
+        BottomSheetContainer(title: Strings.Registration.dateOfBirth) {
+            VStack(spacing: Spacing.base) {
+                DatePicker("", selection: $date, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .tint(AppColor.brand)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: AppSheetHeight.timeWheel)
+
+                PrimaryButton(title: Strings.Registration.done, style: .brand) {
+                    onSave(date)
+                    dismiss()
+                }
+            }
+        }
+        .preferredColorScheme(.light)
+        .appSheetStyle(height: AppSheetHeight.dateWheel)
     }
 }
 
