@@ -158,28 +158,34 @@ struct HomeView: View {
 
     private func appointmentRow(_ appointment: TodayAppointment) -> some View {
         Card(radius: Radius.cardSmall, padding: 11) {
-            HStack(spacing: 12) {
-                Text(appointment.time)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(AppColor.brand)
-                    .frame(width: 52, height: 52)
-                    .background(AppColor.brandTint)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 12) {
+                    Text(appointment.time)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(AppColor.brand)
+                        .frame(width: 52, height: 52)
+                        .background(AppColor.brandTint)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(appointment.name)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(appointment.name)
+                            .font(AppFont.rowTitle)
+                            .foregroundColor(AppColor.ink)
+                        Text("\(appointment.service) · \(appointment.duration)")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(AppColor.textSecondary)
+                    }
+
+                    Spacer()
+
+                    Text(appointment.price)
                         .font(AppFont.rowTitle)
                         .foregroundColor(AppColor.ink)
-                    Text("\(appointment.service) · \(appointment.duration)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(AppColor.textSecondary)
                 }
 
-                Spacer()
-
-                Text(appointment.price)
-                    .font(AppFont.rowTitle)
-                    .foregroundColor(AppColor.ink)
+                if let additionalInfo = appointment.additionalInfo {
+                    AppointmentAdditionalInfoView(text: additionalInfo)
+                }
             }
         }
     }

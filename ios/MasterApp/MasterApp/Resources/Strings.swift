@@ -153,6 +153,11 @@ enum Strings {
         static let addClient = "+ Add client"
     }
 
+    enum Appointment {
+        static let additionalInfo = "Additional info"
+        static let more = "More"
+    }
+
     enum Schedule {
         static let title = "Schedule"
         static let week = "Week"

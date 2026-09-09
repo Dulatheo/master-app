@@ -52,6 +52,7 @@
 		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E667ABF5C687BFB8A474FE /* Strings.swift */; };
 		15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7436431232015D2024A1E6B /* ScheduleView.swift */; };
+		A101A101A101A101A101A101 /* AppointmentAdditionalInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A102A102A102A102A102A102 /* AppointmentAdditionalInfoView.swift */; };
 		2C6B553E56AAB1AB7966B952 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 106D49302F1D944B45142836 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -103,6 +104,7 @@
 		85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkplaceStepView.swift; sourceTree = "<group>"; };
 		80E667ABF5C687BFB8A474FE /* Strings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strings.swift; sourceTree = "<group>"; };
 		C7436431232015D2024A1E6B /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
+		A102A102A102A102A102A102 /* AppointmentAdditionalInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppointmentAdditionalInfoView.swift; sourceTree = "<group>"; };
 		4CECECDBE9B2D7D9933D42AA /* MasterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MasterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -188,6 +190,7 @@
 		CA41F2FCE66003E3A2E57FB3 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
+				A102A102A102A102A102A102,
 				B5E1D7504DFEBB2C9FB8E9FA,
 				057EAD146B18CCB644A85162,
 				36835E5345775F9CA95CD07C,
@@ -397,6 +400,7 @@
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
 				D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */,
 				15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */,
+				A101A101A101A101A101A101 /* AppointmentAdditionalInfoView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

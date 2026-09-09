@@ -8,6 +8,7 @@ struct TodayAppointment: Identifiable {
     let service: String
     let duration: String
     let price: String
+    let additionalInfo: String?
 }
 
 /// Static mock data for the Home screen, matching the prototype's
@@ -26,9 +27,9 @@ enum HomeMocks {
     static let newRequestService = "Single-tone coloring · 2 h · 12 000 ₸"
 
     static let todayAppointments: [TodayAppointment] = [
-        TodayAppointment(time: "10:00", name: "Aisulu T.", service: "Root coloring", duration: "1 h 30 min", price: "12 000 ₸"),
-        TodayAppointment(time: "12:30", name: "Gulmira A.", service: "Haircut + styling", duration: "1 h", price: "9 000 ₸"),
-        TodayAppointment(time: "15:00", name: "Elena S.", service: "Manicure", duration: "45 min", price: "7 000 ₸"),
-        TodayAppointment(time: "18:30", name: "Marzhan K.", service: "Brows & lashes", duration: "30 min", price: "5 000 ₸"),
+        TodayAppointment(time: "10:00", name: "Aisulu T.", service: "Root coloring", duration: "1 h 30 min", price: "12 000 ₸", additionalInfo: "Please avoid getting color on the forehead — I have sensitive skin."),
+        TodayAppointment(time: "12:30", name: "Gulmira A.", service: "Haircut + styling", duration: "1 h", price: "9 000 ₸", additionalInfo: "I would like to keep the length."),
+        TodayAppointment(time: "15:00", name: "Elena S.", service: "Manicure", duration: "45 min", price: "7 000 ₸", additionalInfo: "I have a small cuticle sensitivity on my right hand. Please use a gentle file and avoid strong pressure around the ring finger. I have a small cuticle sensitivity on my right hand. Please use a gentle file and avoid strong pressure around the ring finger."),
+        TodayAppointment(time: "18:30", name: "Marzhan K.", service: "Brows & lashes", duration: "30 min", price: "5 000 ₸", additionalInfo: nil),
     ]
 }

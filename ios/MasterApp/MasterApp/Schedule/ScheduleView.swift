@@ -268,31 +268,37 @@ struct ScheduleView: View {
 
     private func entryRow(_ entry: ScheduleEntry) -> some View {
         Card(radius: Radius.cardSmall, padding: 11) {
-            HStack(spacing: 12) {
-                Text(entry.time)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.brand)
-                    .frame(width: 52, height: 52)
-                    .background(entry.isBreak ? AppColor.screenBackground : AppColor.brandTint)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 12) {
+                    Text(entry.time)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.brand)
+                        .frame(width: 52, height: 52)
+                        .background(entry.isBreak ? AppColor.screenBackground : AppColor.brandTint)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title)
-                        .font(AppFont.rowTitle)
-                        .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.ink)
-                    if !entry.subtitle.isEmpty {
-                        Text(entry.subtitle)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(AppColor.textSecondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title)
+                            .font(AppFont.rowTitle)
+                            .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.ink)
+                        if !entry.subtitle.isEmpty {
+                            Text(entry.subtitle)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(AppColor.textSecondary)
+                        }
+                    }
+
+                    Spacer()
+
+                    if let price = entry.price {
+                        Text(price)
+                            .font(AppFont.rowTitle)
+                            .foregroundColor(AppColor.ink)
                     }
                 }
 
-                Spacer()
-
-                if let price = entry.price {
-                    Text(price)
-                        .font(AppFont.rowTitle)
-                        .foregroundColor(AppColor.ink)
+                if let additionalInfo = entry.additionalInfo {
+                    AppointmentAdditionalInfoView(text: additionalInfo)
                 }
             }
         }
