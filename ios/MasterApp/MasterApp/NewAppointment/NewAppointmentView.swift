@@ -115,30 +115,33 @@ struct NewAppointmentView: View {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: { Text(errorMessage ?? "") }
         .sheet(item: $activeSheet) { sheet in
-            NavigationStack {
-                Group {
-                    switch sheet {
-                    case .client: clientPicker
-                    case .services: servicePicker
-                    case .date:
-                        DatePicker("Appointment date", selection: $selectedDate,
-                                   in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
-                            .datePickerStyle(.graphical).padding().navigationTitle("Choose date")
+            if sheet == .date {
+                AppCalendarSheet(selectedDate: selectedDate, minimumDate: Date()) { date in
+                    selectedDate = date
+                }
+            } else {
+                NavigationStack {
+                    Group {
+                        if sheet == .client {
+                            clientPicker
+                        } else {
+                            servicePicker
+                        }
+                    }
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbarColorScheme(.light, for: .navigationBar)
+                    .toolbarBackground(AppColor.screenBackground, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(Strings.NewAppointment.done) { activeSheet = nil }
+                        }
                     }
                 }
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarColorScheme(.light, for: .navigationBar)
-                .toolbarBackground(AppColor.screenBackground, for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(Strings.NewAppointment.done) { activeSheet = nil }
-                    }
-                }
+                .tint(AppColor.brand)
+                .preferredColorScheme(.light)
+                .presentationDetents([.large])
             }
-            .tint(AppColor.brand)
-            .preferredColorScheme(.light)
-            .presentationDetents([.large])
         }
         .onChange(of: selectedDate) { _ in selectedStart = nil }
         .onChange(of: services) { _ in revalidateTime() }

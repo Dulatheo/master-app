@@ -5,6 +5,15 @@ import Foundation
 /// translated into; this indirection is what makes future localization a
 /// find-and-replace instead of a hunt through SwiftUI views.
 enum Strings {
+    enum CalendarPicker {
+        static let title = "Choose date"
+        static let today = "Today"
+        static let cancel = "Cancel"
+        static let confirm = "Select date"
+        static let previousMonth = "Previous month"
+        static let nextMonth = "Next month"
+    }
+
     enum Auth {
         static let appBadge = "MasterApp"
 

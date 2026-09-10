@@ -74,6 +74,11 @@ enum AppSheetHeight {
         fitted(UIScreen.main.bounds.height * 0.72)
     }
 
+    /// Custom calendar: header, six week rows, and a confirmation button.
+    static var calendarPicker: CGFloat {
+        fitted(530)
+    }
+
     private static func fitted(_ height: CGFloat) -> CGFloat {
         min(height, UIScreen.main.bounds.height * 0.85)
     }
