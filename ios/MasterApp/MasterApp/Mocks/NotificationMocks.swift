@@ -20,11 +20,6 @@ enum NotificationTone {
     case neutral
 }
 
-/// **Data residency:** `title`/`subtitle` here are free text and often
-/// bake in a client's name directly (e.g. "Gulmira A. cancelled her
-/// appointment"). A real backend needs to render that text server-side
-/// from KZ-hosted client data rather than shipping raw client PII through
-/// a third-party push/notification pipeline running in AWS.
 struct NotificationItem: Identifiable {
     let id = UUID()
     let filter: NotificationFilter?

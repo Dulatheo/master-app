@@ -15,10 +15,7 @@ enum ClientSegment: CaseIterable, Hashable {
     }
 }
 
-/// One row in a client's visit history. No identifiers of its own, but
-/// it's nested inside `Client` -- see the data-residency note there --
-/// so a real backend record for this still has to live wherever the
-/// parent `Client` record lives.
+/// One row in a client's visit history.
 struct ClientVisit: Identifiable {
     let id = UUID()
     let service: String
@@ -29,18 +26,6 @@ struct ClientVisit: Identifiable {
 /// `Hashable` (by `id` alone) so `NavigationLink(value:)` /
 /// `.navigationDestination(for: Client.self)` can push a Client Detail
 /// screen straight from the Clients list `NavigationStack`.
-///
-/// **Data residency:** `name`, `phone`, and `note` are personal data of a
-/// Kazakhstani client (and `note` can drift into health-adjacent
-/// territory, e.g. allergy warnings -- a stricter special category under
-/// KZ law). Per Kazakhstan's Personal Data Law (No. 94-V), the real
-/// backend record this maps to must live in a database physically hosted
-/// in Kazakhstan, not directly in AWS. `segment`, `visitCount`,
-/// `lastVisit`, `totalSpent`, `averageCheck`, `upcomingVisit`, and
-/// `visitHistory` are derived/business data with no residency
-/// requirement on their own, but stay part of the same record here for
-/// simplicity -- a real split could compute them from KZ-hosted source
-/// data and cache the aggregates elsewhere.
 struct Client: Identifiable, Hashable {
     let id = UUID()
     let name: String

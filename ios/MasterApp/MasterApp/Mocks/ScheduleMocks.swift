@@ -2,12 +2,6 @@ import Foundation
 
 /// One row in the Schedule day list -- either a booked appointment or a
 /// blocked-off break.
-///
-/// **Data residency:** for a booking row, `title` (the client's name) and
-/// `additionalInfo` (a free-text client note, occasionally health-adjacent)
-/// are Kazakhstani personal data -- see `Client`/`TodayAppointment` for
-/// the same note. A "Break" row carries neither, since it isn't tied to
-/// a client at all.
 struct ScheduleEntry: Identifiable {
     let id = UUID()
     let time: String

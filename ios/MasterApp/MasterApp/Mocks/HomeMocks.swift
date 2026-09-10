@@ -1,13 +1,6 @@
 import Foundation
 
 /// One row in the "Today's appointments" list on Home.
-///
-/// **Data residency:** `name` (the client's) and `additionalInfo` (a
-/// free-text note from the client, which can touch on health -- see the
-/// prototype's own allergy/sensitivity examples below) are Kazakhstani
-/// personal data and need to come from a KZ-hosted store per Kazakhstan's
-/// Personal Data Law (No. 94-V). `time`/`service`/`duration`/`price` are
-/// plain booking/business data.
 struct TodayAppointment: Identifiable {
     let id = UUID()
     let time: String
