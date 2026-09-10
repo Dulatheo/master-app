@@ -7,14 +7,7 @@ struct SecondaryButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(AppColor.textSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-        }
-        .background(Color.white)
-        .clipShape(Capsule())
+        Button(title, action: action)
+            .buttonStyle(AppButtonStyle(variant: .secondary))
     }
 }
