@@ -9,11 +9,18 @@ struct ScheduleView: View {
     @State private var calendarExpansion: CGFloat = 0
     @State private var dragStartExpansion: CGFloat?
     @State private var isDraggingCalendar = false
+    @State private var calendarScrollAnchor = Date()
+    @State private var visibleMonth = Date()
+    @State private var weekDragOffset: CGFloat = 0
+    @State private var weekPagerWidth: CGFloat = 1
+    @State private var isSettlingWeekPage = false
     @State private var selectedDate = Date()
 
     private static let expandAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
     private static let calendarRowHeight: CGFloat = 48
     private static let calendarRowSpacing: CGFloat = 6
+    private static let calendarWeekScrollRange = -5_200...5_200
+    private static let alternateMonthBackground = Color(hex: 0xF4F6F7)
 
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -102,6 +109,10 @@ struct ScheduleView: View {
     }
 
     private func setMonthMode(_ value: Bool) {
+        if value {
+            resetMonthScroll(to: selectedDate)
+        }
+
         withAnimation(Self.expandAnimation) {
             calendarExpansion = value ? 1 : 0
         }
@@ -119,6 +130,10 @@ struct ScheduleView: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(AppColor.textMuted)
                 .rotationEffect(.degrees(180 * calendarExpansion))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    setMonthMode(!isMonthMode)
+                }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 6)
@@ -132,6 +147,9 @@ struct ScheduleView: View {
                     if dragStartExpansion == nil {
                         dragStartExpansion = calendarExpansion
                         isDraggingCalendar = true
+                        if calendarExpansion < 0.5 {
+                            resetMonthScroll(to: selectedDate)
+                        }
                     }
 
                     let start = dragStartExpansion ?? calendarExpansion
@@ -151,10 +169,15 @@ struct ScheduleView: View {
                     dragStartExpansion = nil
                     isDraggingCalendar = false
 
+                    if projectedProgress >= 0.5 {
+                        resetMonthScroll(to: selectedDate)
+                    }
+
                     withAnimation(Self.expandAnimation) {
                         calendarExpansion = projectedProgress >= 0.5 ? 1 : 0
                     }
-                }
+                },
+            including: .gesture
         )
     }
 
@@ -185,10 +208,10 @@ struct ScheduleView: View {
     private var weekNavButtons: some View {
         HStack(spacing: 8) {
             navButton(systemName: "chevron.left") {
-                shiftSelectedDate(byDays: -7)
+                selectWeek(by: -7)
             }
             navButton(systemName: "chevron.right") {
-                shiftSelectedDate(byDays: 7)
+                selectWeek(by: 7)
             }
         }
     }
@@ -215,58 +238,181 @@ struct ScheduleView: View {
         }
     }
 
-    /// One grid serves both layouts. When collapsed, the clipping window
-    /// shows only the selected week; as the window grows, the same grid
-    /// slides into its month position and reveals the surrounding weeks.
+    /// The week pager and vertical calendar share the same selected-week
+    /// anchor. During expansion the visible window simply grows around that
+    /// week; when it reaches month mode, the same calendar keeps scrolling.
     private var calendarGrid: some View {
-        let weeks = monthGrid(containing: selectedDate)
-        let selectedWeekIndex = weeks.firstIndex { week in
-            week.contains { calendar.isDate($0, inSameDayAs: selectedDate) }
-        } ?? 0
-        let progress = calendarExpansion
-        let collapsedOffset = -CGFloat(selectedWeekIndex) * calendarRowStride
+        ZStack(alignment: .top) {
+            weekPager
+                .opacity(1 - calendarExpansion)
 
-        return VStack(spacing: Self.calendarRowSpacing) {
-            ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
-                HStack(spacing: 4) {
-                    ForEach(week, id: \.self) { date in
-                        dayCell(
-                            date,
-                            dimmed: !calendar.isDate(date, equalTo: selectedDate, toGranularity: .month)
-                        )
-                    }
-                }
-                .frame(height: Self.calendarRowHeight)
-            }
+            infiniteMonthScroller
+                .opacity(calendarExpansion)
+                .allowsHitTesting(isMonthMode)
         }
-        .offset(y: collapsedOffset * (1 - progress))
-        .frame(maxWidth: .infinity, alignment: .top)
         .frame(height: calendarVisibleHeight, alignment: .top)
         .clipped()
     }
 
-    private func dayCell(_ date: Date, dimmed: Bool = false) -> some View {
+    /// The compact calendar keeps the previous, current, and next weeks in
+    /// one horizontal strip. Its offset is updated during the drag itself,
+    /// so the dates move with the user's finger before it is released.
+    private var weekPager: some View {
+        GeometryReader { proxy in
+            let pageWidth = proxy.size.width
+
+            HStack(spacing: 0) {
+                weekRow(for: -7)
+                    .frame(width: pageWidth)
+                weekRow(for: 0)
+                    .frame(width: pageWidth)
+                weekRow(for: 7)
+                    .frame(width: pageWidth)
+            }
+            .offset(x: -pageWidth + weekDragOffset)
+            .onAppear { weekPagerWidth = pageWidth }
+            .onChange(of: proxy.size.width) { weekPagerWidth = $0 }
+        }
+        .frame(height: Self.calendarRowHeight)
+        .clipped()
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .onChanged { value in
+                    guard !isSettlingWeekPage else { return }
+                    weekDragOffset = min(
+                        max(value.translation.width, -calendarPagerWidthLimit),
+                        calendarPagerWidthLimit
+                    )
+                }
+                .onEnded { value in
+                    guard !isSettlingWeekPage else { return }
+                    finishWeekDrag(translation: value.translation.width)
+                }
+        )
+    }
+
+    private func weekRow(for dayOffset: Int) -> some View {
+        let date = calendar.date(byAdding: .day, value: dayOffset, to: selectedDate) ?? selectedDate
+
+        return HStack(spacing: 4) {
+            ForEach(weekDates(containing: date), id: \.self) { date in
+                dayCell(date)
+            }
+        }
+    }
+
+    /// A lazy, vertically scrollable sequence of weeks. This keeps the
+    /// expanded state as one continuous calendar rather than stitching
+    /// together individual, overlapping month grids.
+    private var infiniteMonthScroller: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: Self.calendarRowSpacing) {
+                    ForEach(Self.calendarWeekScrollRange, id: \.self) { offset in
+                        calendarWeekRow(for: offset)
+                            .background(
+                                GeometryReader { geometry in
+                                    Color.clear.preference(
+                                        key: MonthScrollPositionKey.self,
+                                        value: [offset: geometry.frame(in: .named("monthScroller")).minY]
+                                    )
+                                }
+                            )
+                    }
+                }
+            }
+            .coordinateSpace(name: "monthScroller")
+            .onAppear {
+                proxy.scrollTo(0, anchor: .top)
+            }
+            .onChange(of: calendarScrollAnchor) { _ in
+                proxy.scrollTo(0, anchor: .top)
+            }
+            .onPreferenceChange(MonthScrollPositionKey.self) { positions in
+                guard let closestMonthOffset = positions.min(by: {
+                    abs($0.value) < abs($1.value)
+                })?.key else {
+                    return
+                }
+
+                let month = calendar.date(
+                    byAdding: .weekOfYear,
+                    value: closestMonthOffset,
+                    to: calendarScrollAnchor
+                ) ?? calendarScrollAnchor
+                visibleMonth = startOfMonth(for: month)
+            }
+        }
+        .frame(height: calendarVisibleHeight, alignment: .top)
+    }
+
+    private func calendarWeekRow(for weekOffset: Int) -> some View {
+        let week = calendar.date(
+            byAdding: .weekOfYear,
+            value: weekOffset,
+            to: calendarScrollAnchor
+        ) ?? calendarScrollAnchor
+
+        return HStack(spacing: 4) {
+            ForEach(weekDates(containing: week), id: \.self) { date in
+                dayCell(date, showsMonthContext: true)
+            }
+        }
+        .frame(height: Self.calendarRowHeight)
+        .id(weekOffset)
+    }
+
+    private func dayCell(
+        _ date: Date,
+        dimmed: Bool = false,
+        showsMonthContext: Bool = false
+    ) -> some View {
         let isSelected = calendar.isDate(date, inSameDayAs: selectedDate)
         let isToday = calendar.isDate(date, inSameDayAs: Date())
         let hasEntries = calendar.isDate(date, inSameDayAs: Date())
+        let isFirstDayOfMonth = calendar.component(.day, from: date) == 1
 
         return Button {
             selectedDate = date
         } label: {
-            VStack(spacing: 4) {
-                Text("\(calendar.component(.day, from: date))")
-                    .font(.system(size: 13, weight: isToday ? .bold : .semibold))
-                Circle()
-                    .fill(isSelected ? .white : AppColor.brand)
-                    .frame(width: 4, height: 4)
-                    .opacity(hasEntries ? 1 : 0)
+            ZStack {
+                if showsMonthContext && isFirstDayOfMonth {
+                    Text(monthAbbreviation(for: date))
+                        .font(.system(size: 8, weight: .bold))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 3)
+                }
+
+                VStack(spacing: 4) {
+                    Text("\(calendar.component(.day, from: date))")
+                        .font(.system(size: 13, weight: isToday ? .bold : .semibold))
+                    Circle()
+                        .fill(isSelected ? .white : AppColor.brand)
+                        .frame(width: 4, height: 4)
+                        .opacity(hasEntries ? 1 : 0)
+                }
+                .offset(y: showsMonthContext && isFirstDayOfMonth ? 6 : 0)
             }
             .foregroundColor(dayCellForeground(isSelected: isSelected, dimmed: dimmed))
             .frame(maxWidth: .infinity)
             .frame(height: Self.calendarRowHeight)
-            .background(isSelected ? AppColor.brand : Color.clear)
+            .background(
+                isSelected
+                    ? AppColor.brand
+                    : (showsMonthContext ? monthBackground(for: date) : Color.clear)
+            )
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+    }
+
+    private func monthBackground(for date: Date) -> Color {
+        calendar.component(.month, from: date).isMultiple(of: 2)
+            ? Self.alternateMonthBackground
+            : AppColor.cardBackground
+    }
+
+    private func monthAbbreviation(for date: Date) -> String {
+        String(Self.shortMonthFormatter.string(from: date).prefix(3))
     }
 
     private func dayCellForeground(isSelected: Bool, dimmed: Bool) -> Color {
@@ -361,6 +507,10 @@ struct ScheduleView: View {
         Self.calendarRowHeight + Self.calendarRowSpacing
     }
 
+    private var calendarPagerWidthLimit: CGFloat {
+        max(1, weekPagerWidth)
+    }
+
     private var calendarExpansionTravel: CGFloat {
         max(1, calendarFullHeight - Self.calendarRowHeight)
     }
@@ -382,6 +532,17 @@ struct ScheduleView: View {
     private func startOfWeek(for date: Date) -> Date {
         let components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
         return calendar.date(from: components) ?? date
+    }
+
+    private func startOfMonth(for date: Date) -> Date {
+        let components = calendar.dateComponents([.year, .month], from: date)
+        return calendar.date(from: components) ?? date
+    }
+
+    private func resetMonthScroll(to date: Date) {
+        let month = startOfMonth(for: date)
+        calendarScrollAnchor = startOfWeek(for: date)
+        visibleMonth = month
     }
 
     private func weekDates(containing date: Date) -> [Date] {
@@ -408,8 +569,45 @@ struct ScheduleView: View {
         return weeks
     }
 
-    private func shiftSelectedDate(byDays days: Int) {
-        selectedDate = calendar.date(byAdding: .day, value: days, to: selectedDate) ?? selectedDate
+    private func selectWeek(by days: Int) {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            selectedDate = calendar.date(byAdding: .day, value: days, to: selectedDate) ?? selectedDate
+        }
+    }
+
+    private func finishWeekDrag(translation: CGFloat) {
+        let threshold = calendarPagerWidthLimit * 0.25
+        let days: Int?
+
+        if translation <= -threshold {
+            days = 7
+        } else if translation >= threshold {
+            days = -7
+        } else {
+            days = nil
+        }
+
+        guard let days else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                weekDragOffset = 0
+            }
+            return
+        }
+
+        isSettlingWeekPage = true
+        withAnimation(.easeOut(duration: 0.2)) {
+            weekDragOffset = days > 0 ? -calendarPagerWidthLimit : calendarPagerWidthLimit
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            var transaction = Transaction()
+            transaction.animation = nil
+            withTransaction(transaction) {
+                selectedDate = calendar.date(byAdding: .day, value: days, to: selectedDate) ?? selectedDate
+                weekDragOffset = 0
+                isSettlingWeekPage = false
+            }
+        }
     }
 
     private static let weekdayFormatter: DateFormatter = {
@@ -430,9 +628,15 @@ struct ScheduleView: View {
         return formatter
     }()
 
+    private static let shortMonthFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM"
+        return formatter
+    }()
+
     private var rangeTitle: String {
         if isMonthMode {
-            return Self.monthYearFormatter.string(from: selectedDate)
+            return Self.monthYearFormatter.string(from: visibleMonth)
         }
         let dates = weekDates(containing: selectedDate)
         guard let first = dates.first, let last = dates.last else { return "" }
@@ -442,6 +646,14 @@ struct ScheduleView: View {
             return "\(Self.dayMonthFormatter.string(from: first)) – \(dayOnly.string(from: last))"
         }
         return "\(Self.dayMonthFormatter.string(from: first)) – \(Self.dayMonthFormatter.string(from: last))"
+    }
+}
+
+private struct MonthScrollPositionKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newest in newest })
     }
 }
 
