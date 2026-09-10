@@ -11,8 +11,8 @@ struct ClientsListView: View {
     @State private var selectedSegment: ClientSegment?
 
     private var filteredClients: [Client] {
-        guard let selectedSegment else { return ClientMocks.all }
-        return ClientMocks.all.filter { $0.segment == selectedSegment }
+        guard let selectedSegment else { return appState.clients }
+        return appState.clients.filter { $0.segment == selectedSegment }
     }
 
     var body: some View {
@@ -51,7 +51,7 @@ struct ClientsListView: View {
                 Text(Strings.Clients.title)
                     .font(AppFont.listTitle)
                     .foregroundColor(AppColor.ink)
-                Text(Strings.Clients.subtitle(count: ClientMocks.all.count, newCount: ClientMocks.newThisMonthCount))
+                Text(Strings.Clients.subtitle(count: appState.clients.count, newCount: appState.clients.filter { $0.segment == .new }.count))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundColor(AppColor.textSecondary)
             }

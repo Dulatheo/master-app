@@ -1,0 +1,89 @@
+import Foundation
+
+/// Values are captured per visit; editing them never changes the service catalog.
+struct BookingService: Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var minutes: Int
+    var price: Int
+}
+
+struct Booking: Identifiable {
+    var id = UUID()
+    var clientName: String
+    var clientPhone: String
+    var start: Date
+    var services: [BookingService]
+    var note: String
+    var remindClient: Bool
+
+    var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
+    var price: Int { services.reduce(0) { $0 + $1.price } }
+    var end: Date { start.addingTimeInterval(Double(minutes) * 60) }
+    var serviceNames: String { services.map(\.name).joined(separator: ", ") }
+}
+
+struct BookingHours {
+    var weekdays: Set<Int> // Monday = 0
+    var start: Int
+    var end: Int
+    var breakStart: Int
+    var breakEnd: Int
+}
+
+enum BookingCalendar {
+    static func minuteOfDay(_ date: Date, calendar: Calendar = .current) -> Int {
+        calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+    }
+
+    static func date(on day: Date, minute: Int, calendar: Calendar = .current) -> Date? {
+        calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day)
+    }
+
+    static func availableStarts(
+        on day: Date, minutes: Int, hours: BookingHours,
+        busy: [DateInterval], now: Date = Date(), calendar: Calendar = .current
+    ) -> [Date] {
+        let weekday = (calendar.component(.weekday, from: day) + 5) % 7
+        guard minutes > 0, hours.weekdays.contains(weekday),
+              hours.end - hours.start >= minutes else { return [] }
+
+        var intervals = busy
+        if hours.breakEnd > hours.breakStart,
+           let start = date(on: day, minute: hours.breakStart, calendar: calendar),
+           let end = date(on: day, minute: hours.breakEnd, calendar: calendar) {
+            intervals.append(DateInterval(start: start, end: end))
+        }
+
+        return stride(from: hours.start, through: hours.end - minutes, by: 15).compactMap { minute in
+            guard let start = date(on: day, minute: minute, calendar: calendar), start >= now,
+                  let end = calendar.date(byAdding: .minute, value: minutes, to: start),
+                  let close = date(on: day, minute: hours.end, calendar: calendar), end <= close,
+                  !intervals.contains(where: { start < $0.end && end > $0.start }) else { return nil }
+            return start
+        }
+    }
+
+    static func durationMinutes(_ label: String) -> Int {
+        let tokens = label.lowercased().split(separator: " ")
+        var result = 0
+        for index in tokens.indices {
+            guard let number = Int(tokens[index]), index + 1 < tokens.count else { continue }
+            if tokens[index + 1].hasPrefix("h") { result += number * 60 }
+            if tokens[index + 1].hasPrefix("min") { result += number }
+        }
+        return result
+    }
+
+    static func money(_ amount: Int) -> String {
+        "\(amount.formatted(.number.grouping(.automatic))) ₸"
+    }
+
+    static func time(_ date: Date) -> String { timeFormatter.string(from: date) }
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+}

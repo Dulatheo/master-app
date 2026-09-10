@@ -7,7 +7,18 @@ struct HomeView: View {
     @EnvironmentObject private var appState: AppState
     @State private var showNewRequest = true
 
-    private let hasAppointmentsToday = true
+    private var hasAppointmentsToday: Bool { !appState.todayAppointments.isEmpty }
+    private var todayRevenue: Int {
+        appState.todayAppointments.reduce(0) { $0 + (Int($1.price.filter(\.isNumber)) ?? 0) }
+    }
+    private var minutesUntilNext: Int? {
+        let now = Date()
+        return appState.todayAppointments.compactMap { appointment -> Date? in
+            let parts = appointment.time.split(separator: ":").compactMap { Int($0) }
+            guard parts.count == 2 else { return nil }
+            return BookingCalendar.date(on: now, minute: parts[0] * 60 + parts[1])
+        }.filter { $0 > now }.min().map { Int(ceil($0.timeIntervalSince(now) / 60)) }
+    }
 
     var body: some View {
         ScrollView {
@@ -50,7 +61,7 @@ struct HomeView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(HomeMocks.dateLabel.uppercased())
+                Text(Date().formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased())
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(0.8)
                     .foregroundColor(AppColor.textSecondary)
@@ -76,10 +87,10 @@ struct HomeView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(0.6)
                         .foregroundColor(.white.opacity(0.75))
-                    Text("\(HomeMocks.clientsToday)")
+                    Text("\(appState.todayAppointments.count)")
                         .font(.system(size: 32, weight: .bold))
                         .foregroundColor(.white)
-                    Text(HomeMocks.clientsTodayRevenue)
+                    Text(BookingCalendar.money(todayRevenue))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white.opacity(0.8))
                 }
@@ -92,7 +103,7 @@ struct HomeView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(0.6)
                         .foregroundColor(AppColor.textSecondary)
-                    Text("\(HomeMocks.minutesUntilNext)")
+                    Text(minutesUntilNext.map(String.init) ?? "—")
                         .font(.system(size: 32, weight: .bold))
                         .foregroundColor(AppColor.brand)
                     Text(Strings.Home.minutes)
@@ -149,7 +160,7 @@ struct HomeView: View {
                 .foregroundColor(AppColor.ink)
 
             VStack(spacing: 8) {
-                ForEach(HomeMocks.todayAppointments) { appointment in
+                ForEach(appState.todayAppointments) { appointment in
                     appointmentRow(appointment)
                 }
             }

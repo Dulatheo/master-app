@@ -88,7 +88,7 @@ struct ClientDetailView: View {
     private var actionChips: some View {
         HStack(spacing: 8) {
             actionChip(title: Strings.Clients.book, isPrimary: true) {
-                appState.openNewAppointment()
+                appState.openNewAppointment(client: client)
             }
             actionChip(title: Strings.Clients.call, isPrimary: false) {}
             actionChip(title: Strings.Clients.whatsApp, isPrimary: false) {}

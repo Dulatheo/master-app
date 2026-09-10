@@ -3,7 +3,7 @@ import Foundation
 /// One row in the Schedule day list -- either a booked appointment or a
 /// blocked-off break.
 struct ScheduleEntry: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let time: String
     let title: String
     let subtitle: String

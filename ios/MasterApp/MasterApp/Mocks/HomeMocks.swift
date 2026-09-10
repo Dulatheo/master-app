@@ -2,7 +2,7 @@ import Foundation
 
 /// One row in the "Today's appointments" list on Home.
 struct TodayAppointment: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let time: String
     let name: String
     let service: String

@@ -42,6 +42,7 @@
 		BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */; };
 		36A06A27C65FFA9B51DABF61 /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA81C5002160EAB5BD721E99 /* MoreView.swift */; };
 		298166DFD6F4900DFF736F61 /* NewAppointmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F5094A3B970A75175012F7 /* NewAppointmentView.swift */; };
+		B00C00000000000000000001 /* BookingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C00000000000000000002 /* BookingModels.swift */; };
 		D8F2E96DB564354E965EE334 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C2AC91274A44636E7D25499 /* NotificationsView.swift */; };
 		7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */; };
 		2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */; };
@@ -93,6 +94,7 @@
 		67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleMocks.swift; sourceTree = "<group>"; };
 		EA81C5002160EAB5BD721E99 /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
 		93F5094A3B970A75175012F7 /* NewAppointmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentView.swift; sourceTree = "<group>"; };
+		B00C00000000000000000002 /* BookingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingModels.swift; sourceTree = "<group>"; };
 		0C2AC91274A44636E7D25499 /* NotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsView.swift; sourceTree = "<group>"; };
 		6D465168A28293AFF3B2DAFD /* Preview Content */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Preview Content"; sourceTree = "<group>"; };
 		C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutYouStepView.swift; sourceTree = "<group>"; };
@@ -244,6 +246,7 @@
 			isa = PBXGroup;
 			children = (
 				93F5094A3B970A75175012F7,
+				B00C00000000000000000002,
 			);
 			path = NewAppointment;
 			sourceTree = "<group>";
@@ -390,6 +393,7 @@
 				BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */,
 				36A06A27C65FFA9B51DABF61 /* MoreView.swift in Sources */,
 				298166DFD6F4900DFF736F61 /* NewAppointmentView.swift in Sources */,
+				B00C00000000000000000001 /* BookingModels.swift in Sources */,
 				D8F2E96DB564354E965EE334 /* NotificationsView.swift in Sources */,
 				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,

@@ -11,6 +11,7 @@ import SwiftUI
 /// standard iOS tab+stack navigation.
 struct MainTabShell: View {
     @EnvironmentObject private var appState: AppState
+    @State private var showAppointmentNotice = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,8 +42,17 @@ struct MainTabShell: View {
             }
         }
         .background(AppColor.screenBackground.ignoresSafeArea())
-        .sheet(isPresented: $appState.isNewAppointmentPresented) {
-            NewAppointmentView()
+        .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
+            showAppointmentNotice = appState.appointmentNotice != nil
+        }) {
+            NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate)
+        }
+        .alert(appState.appointmentNotice ?? "Appointment created", isPresented: $showAppointmentNotice) {
+            Button("View in Schedule") {
+                appState.appointmentNotice = nil
+                appState.go(to: .schedule)
+            }
+            Button("Done", role: .cancel) { appState.appointmentNotice = nil }
         }
     }
 

@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Week/month calendar with the selected day's appointment list. Only
-/// "today" has mock entries (see `ScheduleMocks`) -- any other selected
-/// day shows the empty state, which is honest about the mock's scope
-/// rather than fabricating a full month of fake bookings.
+/// Week/month calendar with mock appointments and visits created in this session.
 struct ScheduleView: View {
     @EnvironmentObject private var appState: AppState
     @State private var calendarExpansion: CGFloat = 0
@@ -15,7 +12,12 @@ struct ScheduleView: View {
     @State private var weekDragOffset: CGFloat = 0
     @State private var weekPagerWidth: CGFloat = 1
     @State private var isSettlingWeekPage = false
-    @State private var selectedDate = Date()
+    private var selectedDate: Date {
+        get { appState.scheduleDate }
+        nonmutating set { appState.scheduleDate = newValue }
+    }
+
+    private var entries: [ScheduleEntry] { appState.scheduleEntries(on: selectedDate) }
 
     private static let expandAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
     private static let calendarRowHeight: CGFloat = 48
@@ -27,10 +29,6 @@ struct ScheduleView: View {
         var cal = Calendar.current
         cal.firstWeekday = 2 // Monday
         return cal
-    }
-
-    private var isSelectedToday: Bool {
-        calendar.isDate(selectedDate, inSameDayAs: Date())
     }
 
     private var isMonthMode: Bool {
@@ -49,9 +47,9 @@ struct ScheduleView: View {
                     .padding(.top, 18)
                     .padding(.bottom, 10)
 
-                if isSelectedToday {
+                if !entries.isEmpty {
                     VStack(spacing: 8) {
-                        ForEach(ScheduleMocks.todayEntries) { entry in
+                        ForEach(entries) { entry in
                             entryRow(entry)
                         }
                     }
@@ -371,7 +369,7 @@ struct ScheduleView: View {
     ) -> some View {
         let isSelected = calendar.isDate(date, inSameDayAs: selectedDate)
         let isToday = calendar.isDate(date, inSameDayAs: Date())
-        let hasEntries = calendar.isDate(date, inSameDayAs: Date())
+        let hasEntries = !appState.scheduleEntries(on: date).filter { !$0.isBreak }.isEmpty
         let isFirstDayOfMonth = calendar.component(.day, from: date) == 1
 
         return Button {
@@ -430,7 +428,7 @@ struct ScheduleView: View {
             Text("\(Self.weekdayFormatter.string(from: selectedDate)), \(Self.dayMonthFormatter.string(from: selectedDate))")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundColor(AppColor.ink)
-            Text(isSelectedToday ? Strings.Schedule.appointmentsCount(ScheduleMocks.todayEntries.filter { !$0.isBreak }.count) : Strings.Schedule.noAppointmentsTitle)
+            Text(entries.isEmpty ? Strings.Schedule.noAppointmentsTitle : Strings.Schedule.appointmentsCount(entries.filter { !$0.isBreak }.count))
                 .font(.system(size: 12.5))
                 .foregroundColor(AppColor.textSecondary)
         }
@@ -497,7 +495,7 @@ struct ScheduleView: View {
     private var actionRow: some View {
         HStack(spacing: 8) {
             PrimaryButton(title: Strings.Schedule.addAppointment, style: .brand) {
-                appState.openNewAppointment()
+                appState.openNewAppointment(date: selectedDate)
             }
             SecondaryButton(title: Strings.Schedule.addBreak) {}
         }
