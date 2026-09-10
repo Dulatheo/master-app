@@ -6,12 +6,14 @@ import SwiftUI
 /// rather than fabricating a full month of fake bookings.
 struct ScheduleView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var isMonthMode = false
+    @State private var calendarExpansion: CGFloat = 0
+    @State private var dragStartExpansion: CGFloat?
+    @State private var isDraggingCalendar = false
     @State private var selectedDate = Date()
-    @GestureState private var dragTranslation: CGFloat = 0
 
     private static let expandAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
-    private static let expandDragThreshold: CGFloat = 32
+    private static let calendarRowHeight: CGFloat = 48
+    private static let calendarRowSpacing: CGFloat = 6
 
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -21,6 +23,10 @@ struct ScheduleView: View {
 
     private var isSelectedToday: Bool {
         calendar.isDate(selectedDate, inSameDayAs: Date())
+    }
+
+    private var isMonthMode: Bool {
+        calendarExpansion >= 0.5
     }
 
     var body: some View {
@@ -58,6 +64,7 @@ struct ScheduleView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .scrollDisabled(isDraggingCalendar)
     }
 
     // MARK: - Header
@@ -96,15 +103,13 @@ struct ScheduleView: View {
 
     private func setMonthMode(_ value: Bool) {
         withAnimation(Self.expandAnimation) {
-            isMonthMode = value
+            calendarExpansion = value ? 1 : 0
         }
     }
 
-    /// Drag handle at the bottom of the calendar card: pull down to
-    /// expand into the month grid, pull up to collapse back to the week
-    /// row. The segmented Week/Month control above does the same thing
-    /// by tapping -- this is just the touch-drag alternative the
-    /// prototype's own calendar card offered.
+    /// Drag handle at the bottom of the calendar card. Its position follows
+    /// the finger because the single calendar grid grows and shrinks during
+    /// the drag; releasing it snaps cleanly to either a week or a month.
     private var expandCollapseHandle: some View {
         VStack(spacing: 6) {
             Capsule()
@@ -113,22 +118,41 @@ struct ScheduleView: View {
             Image(systemName: "chevron.down")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(AppColor.textMuted)
-                .rotationEffect(.degrees(isMonthMode ? 180 : 0))
+                .rotationEffect(.degrees(180 * calendarExpansion))
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 6)
         .contentShape(Rectangle())
-        .offset(y: max(-16, min(16, dragTranslation * 0.15)))
-        .gesture(
-            DragGesture(minimumDistance: 8)
-                .updating($dragTranslation) { value, state, _ in
-                    state = value.translation.height
+        .highPriorityGesture(
+            // The handle moves as the grid changes height. Measuring this
+            // pan in global coordinates keeps `translation` stable instead
+            // of recalculating it against the moving handle itself.
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { value in
+                    if dragStartExpansion == nil {
+                        dragStartExpansion = calendarExpansion
+                        isDraggingCalendar = true
+                    }
+
+                    let start = dragStartExpansion ?? calendarExpansion
+                    var transaction = Transaction()
+                    transaction.animation = nil
+                    withTransaction(transaction) {
+                        calendarExpansion = clamped(
+                            start + value.translation.height / calendarExpansionTravel
+                        )
+                    }
                 }
                 .onEnded { value in
-                    if value.translation.height > Self.expandDragThreshold {
-                        setMonthMode(true)
-                    } else if value.translation.height < -Self.expandDragThreshold {
-                        setMonthMode(false)
+                    let start = dragStartExpansion ?? calendarExpansion
+                    let projectedProgress = clamped(
+                        start + value.predictedEndTranslation.height / calendarExpansionTravel
+                    )
+                    dragStartExpansion = nil
+                    isDraggingCalendar = false
+
+                    withAnimation(Self.expandAnimation) {
+                        calendarExpansion = projectedProgress >= 0.5 ? 1 : 0
                     }
                 }
         )
@@ -151,19 +175,7 @@ struct ScheduleView: View {
 
                 weekdayHeader
 
-                Group {
-                    if isMonthMode {
-                        monthGridView
-                            .transition(.asymmetric(
-                                insertion: .opacity.combined(with: .move(edge: .top)),
-                                removal: .opacity
-                            ))
-                    } else {
-                        weekRow(weekDates(containing: selectedDate))
-                            .transition(.opacity)
-                    }
-                }
-                .animation(Self.expandAnimation, value: isMonthMode)
+                calendarGrid
 
                 expandCollapseHandle
             }
@@ -203,24 +215,34 @@ struct ScheduleView: View {
         }
     }
 
-    private func weekRow(_ dates: [Date]) -> some View {
-        HStack(spacing: 4) {
-            ForEach(dates, id: \.self) { date in
-                dayCell(date)
-            }
-        }
-    }
+    /// One grid serves both layouts. When collapsed, the clipping window
+    /// shows only the selected week; as the window grows, the same grid
+    /// slides into its month position and reveals the surrounding weeks.
+    private var calendarGrid: some View {
+        let weeks = monthGrid(containing: selectedDate)
+        let selectedWeekIndex = weeks.firstIndex { week in
+            week.contains { calendar.isDate($0, inSameDayAs: selectedDate) }
+        } ?? 0
+        let progress = calendarExpansion
+        let collapsedOffset = -CGFloat(selectedWeekIndex) * calendarRowStride
 
-    private var monthGridView: some View {
-        VStack(spacing: 6) {
-            ForEach(monthGrid(containing: selectedDate), id: \.self) { week in
+        return VStack(spacing: Self.calendarRowSpacing) {
+            ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
                 HStack(spacing: 4) {
                     ForEach(week, id: \.self) { date in
-                        dayCell(date, dimmed: !calendar.isDate(date, equalTo: selectedDate, toGranularity: .month))
+                        dayCell(
+                            date,
+                            dimmed: !calendar.isDate(date, equalTo: selectedDate, toGranularity: .month)
+                        )
                     }
                 }
+                .frame(height: Self.calendarRowHeight)
             }
         }
+        .offset(y: collapsedOffset * (1 - progress))
+        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(height: calendarVisibleHeight, alignment: .top)
+        .clipped()
     }
 
     private func dayCell(_ date: Date, dimmed: Bool = false) -> some View {
@@ -241,7 +263,7 @@ struct ScheduleView: View {
             }
             .foregroundColor(dayCellForeground(isSelected: isSelected, dimmed: dimmed))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
+            .frame(height: Self.calendarRowHeight)
             .background(isSelected ? AppColor.brand : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
@@ -334,6 +356,28 @@ struct ScheduleView: View {
     }
 
     // MARK: - Date math
+
+    private var calendarRowStride: CGFloat {
+        Self.calendarRowHeight + Self.calendarRowSpacing
+    }
+
+    private var calendarExpansionTravel: CGFloat {
+        max(1, calendarFullHeight - Self.calendarRowHeight)
+    }
+
+    private var calendarFullHeight: CGFloat {
+        let rowCount = monthGrid(containing: selectedDate).count
+        return CGFloat(rowCount) * Self.calendarRowHeight
+            + CGFloat(max(0, rowCount - 1)) * Self.calendarRowSpacing
+    }
+
+    private var calendarVisibleHeight: CGFloat {
+        Self.calendarRowHeight + calendarExpansionTravel * calendarExpansion
+    }
+
+    private func clamped(_ value: CGFloat) -> CGFloat {
+        min(max(value, 0), 1)
+    }
 
     private func startOfWeek(for date: Date) -> Date {
         let components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
