@@ -9,6 +9,7 @@ struct ScheduleView: View {
     @State private var calendarExpansion: CGFloat = 0
     @State private var dragStartExpansion: CGFloat?
     @State private var isDraggingCalendar = false
+    @State private var handleMovedBeyondTap = false
     @State private var calendarScrollAnchor = Date()
     @State private var visibleMonth = Date()
     @State private var weekDragOffset: CGFloat = 0
@@ -130,10 +131,6 @@ struct ScheduleView: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(AppColor.textMuted)
                 .rotationEffect(.degrees(180 * calendarExpansion))
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    setMonthMode(!isMonthMode)
-                }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 6)
@@ -146,10 +143,17 @@ struct ScheduleView: View {
                 .onChanged { value in
                     if dragStartExpansion == nil {
                         dragStartExpansion = calendarExpansion
+                        handleMovedBeyondTap = false
                         isDraggingCalendar = true
                         if calendarExpansion < 0.5 {
                             resetMonthScroll(to: selectedDate)
                         }
+                    }
+
+                    // Remember movement throughout the touch, so a drag
+                    // returning to its starting point is not treated as a tap.
+                    if hypot(value.translation.width, value.translation.height) >= 8 {
+                        handleMovedBeyondTap = true
                     }
 
                     let start = dragStartExpansion ?? calendarExpansion
@@ -163,11 +167,20 @@ struct ScheduleView: View {
                 }
                 .onEnded { value in
                     let start = dragStartExpansion ?? calendarExpansion
+                    let wasTap = !handleMovedBeyondTap
+                        && hypot(value.translation.width, value.translation.height) < 8
+                    dragStartExpansion = nil
+                    isDraggingCalendar = false
+                    handleMovedBeyondTap = false
+
+                    if wasTap {
+                        setMonthMode(start < 0.5)
+                        return
+                    }
+
                     let projectedProgress = clamped(
                         start + value.predictedEndTranslation.height / calendarExpansionTravel
                     )
-                    dragStartExpansion = nil
-                    isDraggingCalendar = false
 
                     if projectedProgress >= 0.5 {
                         resetMonthScroll(to: selectedDate)
@@ -176,9 +189,12 @@ struct ScheduleView: View {
                     withAnimation(Self.expandAnimation) {
                         calendarExpansion = projectedProgress >= 0.5 ? 1 : 0
                     }
-                },
-            including: .gesture
+                }
         )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isMonthMode ? Strings.Schedule.week : Strings.Schedule.month)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { setMonthMode(!isMonthMode) }
     }
 
     // MARK: - Calendar card
@@ -191,9 +207,6 @@ struct ScheduleView: View {
                         .font(.system(size: 15, weight: .bold))
                         .foregroundColor(AppColor.ink)
                     Spacer()
-                    if !isMonthMode {
-                        weekNavButtons
-                    }
                 }
 
                 weekdayHeader
@@ -201,17 +214,6 @@ struct ScheduleView: View {
                 calendarGrid
 
                 expandCollapseHandle
-            }
-        }
-    }
-
-    private var weekNavButtons: some View {
-        HStack(spacing: 8) {
-            navButton(systemName: "chevron.left") {
-                selectWeek(by: -7)
-            }
-            navButton(systemName: "chevron.right") {
-                selectWeek(by: 7)
             }
         }
     }
