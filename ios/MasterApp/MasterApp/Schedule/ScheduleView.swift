@@ -11,18 +11,9 @@ struct ScheduleView: View {
     @State private var isDraggingCalendar = false
     @State private var selectedDate = Date()
 
-    /// Live-follow offsets for the paging gesture on `calendarGrid` --
-    /// horizontal while collapsed (swipe = previous/next week), vertical
-    /// while expanded (swipe = previous/next month). Only one is ever
-    /// non-zero at a time; both snap back to 0 once the gesture ends.
-    @State private var weekDragOffset: CGFloat = 0
-    @State private var monthDragOffset: CGFloat = 0
-
     private static let expandAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
     private static let calendarRowHeight: CGFloat = 48
     private static let calendarRowSpacing: CGFloat = 6
-    private static let weekSwipeThreshold: CGFloat = 50
-    private static let monthSwipeThreshold: CGFloat = 60
 
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -167,50 +158,6 @@ struct ScheduleView: View {
         )
     }
 
-    /// Paging gesture on `calendarGrid`: collapsed reads it as a
-    /// horizontal swipe between weeks, expanded reads it as a vertical
-    /// swipe between months -- matching how a week strip pages
-    /// side-to-side and a month grid pages top-to-bottom elsewhere on
-    /// iOS. `onChanged` just follows the finger (no animation, mirroring
-    /// the handle-drag gesture above); `onEnded` uses the predicted end
-    /// translation, so a quick flick pages even with little on-screen
-    /// movement, then snaps back to 0 either way.
-    private var calendarPagingGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .local)
-            .onChanged { value in
-                isDraggingCalendar = true
-                var transaction = Transaction()
-                transaction.animation = nil
-                withTransaction(transaction) {
-                    if isMonthMode {
-                        monthDragOffset = value.translation.height
-                    } else {
-                        weekDragOffset = value.translation.width
-                    }
-                }
-            }
-            .onEnded { value in
-                isDraggingCalendar = false
-                withAnimation(Self.expandAnimation) {
-                    if isMonthMode {
-                        if value.predictedEndTranslation.height < -Self.monthSwipeThreshold {
-                            shiftSelectedDate(byMonths: 1)
-                        } else if value.predictedEndTranslation.height > Self.monthSwipeThreshold {
-                            shiftSelectedDate(byMonths: -1)
-                        }
-                        monthDragOffset = 0
-                    } else {
-                        if value.predictedEndTranslation.width < -Self.weekSwipeThreshold {
-                            shiftSelectedDate(byDays: 7)
-                        } else if value.predictedEndTranslation.width > Self.weekSwipeThreshold {
-                            shiftSelectedDate(byDays: -7)
-                        }
-                        weekDragOffset = 0
-                    }
-                }
-            }
-    }
-
     // MARK: - Calendar card
 
     private var calendarCard: some View {
@@ -292,11 +239,10 @@ struct ScheduleView: View {
                 .frame(height: Self.calendarRowHeight)
             }
         }
-        .offset(x: weekDragOffset, y: collapsedOffset * (1 - progress) + monthDragOffset)
+        .offset(y: collapsedOffset * (1 - progress))
         .frame(maxWidth: .infinity, alignment: .top)
         .frame(height: calendarVisibleHeight, alignment: .top)
         .clipped()
-        .gesture(calendarPagingGesture)
     }
 
     private func dayCell(_ date: Date, dimmed: Bool = false) -> some View {
@@ -464,10 +410,6 @@ struct ScheduleView: View {
 
     private func shiftSelectedDate(byDays days: Int) {
         selectedDate = calendar.date(byAdding: .day, value: days, to: selectedDate) ?? selectedDate
-    }
-
-    private func shiftSelectedDate(byMonths months: Int) {
-        selectedDate = calendar.date(byAdding: .month, value: months, to: selectedDate) ?? selectedDate
     }
 
     private static let weekdayFormatter: DateFormatter = {
