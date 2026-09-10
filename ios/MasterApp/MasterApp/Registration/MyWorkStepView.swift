@@ -1,0 +1,169 @@
+import SwiftUI
+
+/// Registration step 2 content: specialization, experience, portfolio.
+struct MyWorkStepView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var activeSheet: WorkSheet?
+
+    private enum WorkSheet: Identifiable {
+        case picker
+        case custom
+        var id: Int { hashValue }
+    }
+
+    private static let portfolioLimit = 6
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Strings.Registration.myWorkTitle)
+                    .font(AppFont.screenTitle)
+                    .foregroundColor(AppColor.ink)
+
+                Text(Strings.Registration.myWorkSubtitle)
+                    .font(AppFont.body)
+                    .foregroundColor(AppColor.textSecondary)
+                    .padding(.top, 8)
+                    .padding(.bottom, 14)
+
+                Card {
+                    VStack(spacing: 0) {
+                        FormDisclosureRow(
+                            label: Strings.Registration.specialization,
+                            value: appState.registrationDraft.specialization ?? Strings.Registration.specializationPlaceholder,
+                            isPlaceholder: appState.registrationDraft.specialization == nil
+                        ) {
+                            activeSheet = .picker
+                        }
+                        CardRowDivider()
+                        experienceSection
+                    }
+                }
+
+                portfolioCard
+                    .padding(.top, 12)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
+            .padding(.bottom, Spacing.lg)
+        }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .picker:
+                specializationPickerSheet
+            case .custom:
+                customSpecializationSheet
+            }
+        }
+    }
+
+    private var experienceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            EyebrowText(text: Strings.Registration.yearsOfExperience)
+            FlowLayout(spacing: 7) {
+                ForEach(Array(RegistrationMocks.experienceOptions.enumerated()), id: \.offset) { index, label in
+                    PillChip(title: label, isSelected: appState.registrationDraft.experienceIndex == index) {
+                        appState.registrationDraft.experienceIndex = index
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 14)
+    }
+
+    private var portfolioCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 11) {
+                EyebrowText(text: Strings.Registration.portfolioTitle)
+
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(Array(appState.registrationDraft.portfolioImages.enumerated()), id: \.offset) { _, image in
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 96, height: 96)
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+                    }
+
+                    if appState.registrationDraft.portfolioImages.count < Self.portfolioLimit {
+                        MediaPickerButton(selectionLimit: Self.portfolioLimit - appState.registrationDraft.portfolioImages.count) { images in
+                            appState.registrationDraft.portfolioImages.append(contentsOf: images)
+                        } label: {
+                            RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
+                                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                                .foregroundColor(AppColor.dashedBorder)
+                                .frame(width: 96, height: 96)
+                                .overlay(
+                                    VStack(spacing: 3) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 20))
+                                        Text(Strings.Registration.portfolioAdd)
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                    }
+                                    .foregroundColor(AppColor.brand)
+                                )
+                        }
+                    }
+                }
+
+                Text(Strings.Registration.portfolioHint)
+                    .font(.system(size: 12))
+                    .foregroundColor(AppColor.textMuted)
+            }
+        }
+    }
+
+    private var specializationPickerSheet: some View {
+        BottomSheetContainer(
+            title: Strings.Registration.specializationSheetTitle,
+            subtitle: Strings.Registration.specializationSheetSubtitle
+        ) {
+            ScrollView {
+                VStack(spacing: Spacing.sm) {
+                    ForEach(RegistrationMocks.specializations + appState.registrationDraft.customSpecializations, id: \.self) { option in
+                        SheetOptionRow(title: option, isSelected: appState.registrationDraft.specialization == option) {
+                            appState.registrationDraft.specialization = option
+                            activeSheet = nil
+                        }
+                    }
+                    Button {
+                        activeSheet = .custom
+                    } label: {
+                        Text(Strings.Registration.addCustomOption)
+                            .font(AppFont.rowTitle)
+                            .foregroundColor(AppColor.brand)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                                    .foregroundColor(AppColor.dashedBorder)
+                            )
+                    }
+                }
+            }
+        }
+        .appSheetStyle(
+            height: AppSheetHeight.optionList(
+                rows: RegistrationMocks.specializations.count + appState.registrationDraft.customSpecializations.count,
+                hasSubtitle: true,
+                extraRows: 1
+            )
+        )
+    }
+
+    private var customSpecializationSheet: some View {
+        CustomValueSheet(
+            title: Strings.Registration.customSpecializationTitle,
+            placeholder: Strings.Registration.customSpecializationPlaceholder
+        ) { value in
+            appState.registrationDraft.customSpecializations.append(value)
+            appState.registrationDraft.specialization = value
+            activeSheet = nil
+        }
+    }
+}
+
+#Preview {
+    MyWorkStepView().environmentObject(AppState())
+}

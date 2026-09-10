@@ -1,0 +1,153 @@
+import SwiftUI
+
+/// Registration step 1 content: basic profile info. Back/Next chrome and
+/// progress dots live once in `RegistrationView`, not here. Fields read
+/// and write straight into `AppState.registrationDraft` so nothing is
+/// lost if this view is torn down and rebuilt while paging.
+struct AboutYouStepView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var showBirthDateSheet = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Strings.Registration.aboutYouTitle)
+                    .font(AppFont.screenTitle)
+                    .foregroundColor(AppColor.ink)
+                    .padding(.bottom, 14)
+
+                photoCard
+
+                Card {
+                    VStack(spacing: 0) {
+                        FormFieldRow(label: Strings.Registration.firstName, text: $appState.registrationDraft.firstName, placeholder: Strings.Registration.firstNamePlaceholder)
+                        CardRowDivider()
+                        FormFieldRow(label: Strings.Registration.lastName, text: $appState.registrationDraft.lastName, placeholder: Strings.Registration.lastNamePlaceholder)
+                        CardRowDivider()
+                        FormDisclosureRow(
+                            label: Strings.Registration.dateOfBirth,
+                            value: Self.birthDateFormatter.string(from: displayedBirthDate),
+                            valueColor: AppColor.brand
+                        ) {
+                            showBirthDateSheet = true
+                        }
+                        CardRowDivider()
+                        FormFieldRow(label: Strings.Registration.email, text: $appState.registrationDraft.email, placeholder: Strings.Registration.emailPlaceholder, keyboardType: .emailAddress)
+                    }
+                }
+                .padding(.top, 12)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
+            .padding(.bottom, Spacing.lg)
+        }
+        .sheet(isPresented: $showBirthDateSheet) {
+            birthDateSheet
+        }
+    }
+
+    private var displayedBirthDate: Date {
+        appState.registrationDraft.dateOfBirth ?? Self.defaultBirthDate
+    }
+
+    private var photoCard: some View {
+        Card(radius: Radius.cardLarge) {
+            HStack(spacing: 14) {
+                MediaPickerButton(selectionLimit: 1) { images in
+                    if let image = images.first {
+                        appState.registrationDraft.avatarImage = image
+                        appState.registrationDraft.hasPhoto = true
+                    }
+                } label: {
+                    avatarThumbnail
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Strings.Registration.photoTitle)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(AppColor.ink)
+                    Text(Strings.Registration.photoSubtitle)
+                        .font(.system(size: 12))
+                        .foregroundColor(AppColor.textSecondary)
+                    Text(appState.registrationDraft.hasPhoto ? Strings.Registration.photoChange : Strings.Registration.photoUpload)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(AppColor.brand)
+                        .padding(.top, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var avatarThumbnail: some View {
+        Group {
+            if let image = appState.registrationDraft.avatarImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                AppColor.placeholderStripeLighter
+                    .overlay(
+                        Image(systemName: "camera")
+                            .foregroundColor(AppColor.textSecondary)
+                    )
+            }
+        }
+        .frame(width: 76, height: 76)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+    }
+
+    private var birthDateSheet: some View {
+        BirthDateSheet(date: displayedBirthDate) { date in
+            appState.registrationDraft.dateOfBirth = date
+        }
+    }
+
+    private static var defaultBirthDate: Date {
+        Calendar.current.date(byAdding: .year, value: -25, to: Date()) ?? Date()
+    }
+
+    private static let birthDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
+}
+
+private struct BirthDateSheet: View {
+    let onSave: (Date) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
+
+    init(date: Date, onSave: @escaping (Date) -> Void) {
+        self.onSave = onSave
+        _date = State(initialValue: date)
+    }
+
+    var body: some View {
+        BottomSheetContainer(title: Strings.Registration.dateOfBirth) {
+            VStack(spacing: Spacing.base) {
+                DatePicker("", selection: $date, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .tint(AppColor.brand)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: AppSheetHeight.timeWheel)
+
+                PrimaryButton(title: Strings.Registration.done, style: .brand) {
+                    onSave(date)
+                    dismiss()
+                }
+            }
+        }
+        .preferredColorScheme(.light)
+        .appSheetStyle(height: AppSheetHeight.dateWheel)
+    }
+}
+
+#Preview {
+    AboutYouStepView().environmentObject(AppState())
+}
