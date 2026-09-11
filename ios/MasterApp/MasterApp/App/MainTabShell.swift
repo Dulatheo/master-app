@@ -35,12 +35,12 @@ struct MainTabShell: View {
         }) {
             NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate)
         }
-        .alert(appState.appointmentNotice ?? "Appointment created", isPresented: $showAppointmentNotice) {
-            Button("View in Schedule") {
+        .alert(appState.appointmentNotice ?? Strings.NewAppointment.appointmentsCreated(1), isPresented: $showAppointmentNotice) {
+            Button(Strings.NewAppointment.viewInSchedule) {
                 appState.appointmentNotice = nil
                 appState.go(to: .schedule)
             }
-            Button("Done", role: .cancel) { appState.appointmentNotice = nil }
+            Button(Strings.Registration.done, role: .cancel) { appState.appointmentNotice = nil }
         }
     }
 

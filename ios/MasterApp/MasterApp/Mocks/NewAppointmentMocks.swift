@@ -12,11 +12,11 @@ struct TimeSlot: Identifiable {
 
 enum NewAppointmentMocks {
     static let services = [
-        MockService(name: "Manicure", duration: "45 min", price: "7 000 ₸"),
-        MockService(name: "Gel removal", duration: "30 min", price: "2 000 ₸"),
-        MockService(name: "Haircut + styling", duration: "1 h", price: "9 000 ₸"),
-        MockService(name: "Root coloring", duration: "1 h 30 min", price: "12 000 ₸"),
-        MockService(name: "Brows & lashes", duration: "30 min", price: "5 000 ₸"),
+        MockService(name: "Маникюр", duration: "45 мин", price: "7 000 ₸"),
+        MockService(name: "Снятие геля", duration: "30 мин", price: "2 000 ₸"),
+        MockService(name: "Стрижка и укладка", duration: "1 ч", price: "9 000 ₸"),
+        MockService(name: "Окрашивание корней", duration: "1 ч 30 мин", price: "12 000 ₸"),
+        MockService(name: "Брови и ресницы", duration: "30 мин", price: "5 000 ₸"),
     ]
     static let timeSlots: [TimeSlot] = [
         TimeSlot(time: "09:00", isAvailable: true),

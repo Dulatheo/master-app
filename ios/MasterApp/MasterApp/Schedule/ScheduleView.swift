@@ -20,16 +20,16 @@ private struct ScheduleBreakSheet: View {
             Form {
                 Section {
                     Text(date.formatted(date: .complete, time: .omitted))
-                    Picker("Duration", selection: $minutes) {
+                    Picker(Strings.Schedule.durationPickerLabel, selection: $minutes) {
                         ForEach([15, 30, 45, 60, 90, 120], id: \.self) { value in
-                            Text("\(value) min").tag(value)
+                            Text(Strings.Common.minutesShort(value)).tag(value)
                         }
                     }
                     if starts.isEmpty {
-                        Text("No free time for this break. Choose a shorter duration or another day.")
+                        Text(Strings.Schedule.noFreeTimeForBreak)
                             .foregroundColor(AppColor.textSecondary)
                     } else {
-                        Picker("Start", selection: Binding(
+                        Picker(Strings.Schedule.startPickerLabel, selection: Binding(
                             get: { selectedStart }, set: { start = $0 }
                         )) {
                             ForEach(starts, id: \.self) { value in
@@ -43,7 +43,7 @@ private struct ScheduleBreakSheet: View {
             .scrollContentBackground(.hidden)
             .background(AppColor.screenBackground)
             .foregroundColor(AppColor.ink)
-            .navigationTitle("Add break")
+            .navigationTitle(Strings.Schedule.addBreakTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar {
@@ -52,7 +52,7 @@ private struct ScheduleBreakSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton(title: "Add break", style: selectedStart == nil ? .disabled : .brand) {
+                PrimaryButton(title: Strings.Schedule.addBreakTitle, style: selectedStart == nil ? .disabled : .brand) {
                     guard let selectedStart else { return }
                     if appState.addBreak(start: selectedStart, minutes: minutes) {
                         dismiss()
@@ -67,7 +67,7 @@ private struct ScheduleBreakSheet: View {
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
         .presentationDetents([.medium, .large])
-        .alert("This time is no longer available", isPresented: $saveFailed) {
+        .alert(Strings.Schedule.timeUnavailableAlertTitle, isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         }
     }
@@ -130,13 +130,13 @@ struct ScheduleView: View {
                 .sheet(isPresented: $showBreakSheet) {
                     ScheduleBreakSheet(date: selectedDate)
                 }
-                .confirmationDialog("Close this day?", isPresented: $confirmCloseDay, titleVisibility: .visible) {
-                    Button("Close day", role: .destructive) {
+                .confirmationDialog(Strings.Schedule.closeDayConfirmTitle, isPresented: $confirmCloseDay, titleVisibility: .visible) {
+                    Button(Strings.Schedule.closeDayButton, role: .destructive) {
                         appState.setDayClosed(selectedDate, closed: true)
                     }
                     Button(Strings.Registration.cancel, role: .cancel) {}
                 } message: {
-                    Text("Appointments on \(selectedDate.formatted(date: .abbreviated, time: .omitted)) will be hidden and new bookings blocked. Reopening restores them. No client messages are sent in this preview.")
+                    Text(Strings.Schedule.closeDayMessage(date: selectedDate.formatted(date: .abbreviated, time: .omitted)))
                 }
         }
         .tint(AppColor.brand)
@@ -154,7 +154,7 @@ struct ScheduleView: View {
                     .padding(.bottom, 10)
 
                 if appState.isDayClosed(selectedDate) {
-                    Text("Day closed. Reopen it to restore appointments and available times.")
+                    Text(Strings.Schedule.dayClosedNotice)
                         .font(AppFont.body)
                         .foregroundColor(AppColor.textSecondary)
                         .padding(.vertical, Spacing.base)
@@ -171,7 +171,7 @@ struct ScheduleView: View {
                 actionRow
                     .padding(.top, 14)
 
-                Button(appState.isDayClosed(selectedDate) ? "Reopen day and restore appointments" : "Close day") {
+                Button(appState.isDayClosed(selectedDate) ? Strings.Schedule.reopenDayButton : Strings.Schedule.closeDayButton) {
                     if appState.isDayClosed(selectedDate) {
                         appState.setDayClosed(selectedDate, closed: false)
                     } else {

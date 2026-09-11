@@ -11,33 +11,107 @@ struct MockService: Identifiable, Equatable {
 
 /// Static option lists for the Registration flow, matching the
 /// prototype's `expOptions` / `specOptions` / `durOptions` / `BY_SPEC`
-/// data.
+/// data. Every value is looked up from `Localizable.xcstrings` via `L`
+/// (defined in `Resources/Strings.swift`) -- these are app-defined
+/// vocabulary (specializations, durations, weekday abbreviations), not
+/// user-entered data, so they follow the device language like the rest
+/// of the UI. `servicesBySpecialization` is deliberately keyed by the
+/// already-localized `specializations` strings, matching how
+/// `RegistrationDraft.specialization` stores whichever of those strings
+/// was picked -- see `MyWorkStepView`/`AddServiceView`.
+///
+/// Computed (`static var`, not `static let`): a `static let` would
+/// resolve `L(...)` once and cache it for the process's lifetime, so an
+/// in-app language switch (see `LocalizationManager`) would never
+/// change what these return.
 enum RegistrationMocks {
-    static let experienceOptions = ["Under 1 year", "1–3 years", "3–5 years", "5+ years"]
+    static var experienceOptions: [String] {
+        [
+            L("registrationMocks.experienceUnder1"),
+            L("registrationMocks.experience1to3"),
+            L("registrationMocks.experience3to5"),
+            L("registrationMocks.experience5plus"),
+        ]
+    }
 
-    static let durationOptions = ["30 min", "45 min", "1 h", "1 h 30 min", "2 h", "3 h"]
+    static var durationOptions: [String] {
+        [
+            L("registrationMocks.duration30min"),
+            L("registrationMocks.duration45min"),
+            L("registrationMocks.duration1h"),
+            L("registrationMocks.duration1h30min"),
+            L("registrationMocks.duration2h"),
+            L("registrationMocks.duration3h"),
+        ]
+    }
 
-    static let specializations = [
-        "Beauty salon specialist",
-        "Doctor",
-        "Psychiatrist",
-        "Massage therapist",
-        "Photographer",
-        "Business consultant",
-        "Trainer",
-    ]
+    static var specializations: [String] {
+        [
+            L("registrationMocks.specBeautySalon"),
+            L("registrationMocks.specDoctor"),
+            L("registrationMocks.specPsychiatrist"),
+            L("registrationMocks.specMassageTherapist"),
+            L("registrationMocks.specPhotographer"),
+            L("registrationMocks.specBusinessConsultant"),
+            L("registrationMocks.specTrainer"),
+        ]
+    }
 
     /// Suggested services per specialization, offered in the service
     /// picker sheet when adding a new service.
-    static let servicesBySpecialization: [String: [String]] = [
-        "Beauty salon specialist": ["Haircut", "Hair coloring", "Styling", "Manicure", "Pedicure", "Brows & lashes"],
-        "Doctor": ["Initial visit", "Follow-up visit", "Online consultation", "Check-up"],
-        "Psychiatrist": ["Initial consultation", "Follow-up session", "Online session", "Assessment"],
-        "Massage therapist": ["Relaxing massage", "Deep tissue massage", "Sports massage", "Back & neck massage"],
-        "Photographer": ["Portrait session", "Family photoshoot", "Event coverage", "Photo retouching"],
-        "Business consultant": ["Strategy session", "Business audit", "Online consultation", "Follow-up session"],
-        "Trainer": ["Personal training", "Group class", "Online coaching", "Fitness assessment"],
-    ]
+    static var servicesBySpecialization: [String: [String]] {
+        [
+            L("registrationMocks.specBeautySalon"): [
+                L("registrationMocks.serviceHaircut"),
+                L("registrationMocks.serviceHairColoring"),
+                L("registrationMocks.serviceStyling"),
+                L("registrationMocks.serviceManicure"),
+                L("registrationMocks.servicePedicure"),
+                L("registrationMocks.serviceBrowsLashes"),
+            ],
+            L("registrationMocks.specDoctor"): [
+                L("registrationMocks.serviceInitialVisit"),
+                L("registrationMocks.serviceFollowUpVisit"),
+                L("registrationMocks.serviceOnlineConsultation"),
+                L("registrationMocks.serviceCheckUp"),
+            ],
+            L("registrationMocks.specPsychiatrist"): [
+                L("registrationMocks.serviceInitialConsultation"),
+                L("registrationMocks.serviceFollowUpSession"),
+                L("registrationMocks.serviceOnlineSession"),
+                L("registrationMocks.serviceAssessment"),
+            ],
+            L("registrationMocks.specMassageTherapist"): [
+                L("registrationMocks.serviceRelaxingMassage"),
+                L("registrationMocks.serviceDeepTissueMassage"),
+                L("registrationMocks.serviceSportsMassage"),
+                L("registrationMocks.serviceBackNeckMassage"),
+            ],
+            L("registrationMocks.specPhotographer"): [
+                L("registrationMocks.servicePortraitSession"),
+                L("registrationMocks.serviceFamilyPhotoshoot"),
+                L("registrationMocks.serviceEventCoverage"),
+                L("registrationMocks.servicePhotoRetouching"),
+            ],
+            L("registrationMocks.specBusinessConsultant"): [
+                L("registrationMocks.serviceStrategySession"),
+                L("registrationMocks.serviceBusinessAudit"),
+                L("registrationMocks.serviceOnlineConsultation"),
+                L("registrationMocks.serviceFollowUpSession"),
+            ],
+            L("registrationMocks.specTrainer"): [
+                L("registrationMocks.servicePersonalTraining"),
+                L("registrationMocks.serviceGroupClass"),
+                L("registrationMocks.serviceOnlineCoaching"),
+                L("registrationMocks.serviceFitnessAssessment"),
+            ],
+        ]
+    }
 
-    static let weekdaySymbols = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    static var weekdaySymbols: [String] {
+        [
+            L("weekday.mon"), L("weekday.tue"), L("weekday.wed"), L("weekday.thu"),
+            L("weekday.fri"), L("weekday.sat"), L("weekday.sun"),
+        ]
+    }
 }

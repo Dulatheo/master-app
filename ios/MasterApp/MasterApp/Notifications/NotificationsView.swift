@@ -199,7 +199,7 @@ struct NotificationsView: View {
         .padding(.vertical, 12)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous))
-        .accessibilityValue(appState.notificationsRead || faded ? "Read" : "Unread")
+        .accessibilityValue(appState.notificationsRead || faded ? Strings.Notifications.accessibilityRead : Strings.Notifications.accessibilityUnread)
     }
 
     private func dotColor(for tone: NotificationTone) -> Color {

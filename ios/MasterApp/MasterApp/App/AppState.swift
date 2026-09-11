@@ -149,7 +149,7 @@ final class AppState: ObservableObject {
         let created = bookings.filter { Calendar.current.isDateInToday($0.start) }.map { booking in
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
-                             duration: "\(booking.minutes) min", price: BookingCalendar.money(booking.price),
+                             duration: Strings.Common.minutesShort(booking.minutes), price: BookingCalendar.money(booking.price),
                              additionalInfo: booking.note.isEmpty ? nil : booking.note)
         }
         return (HomeMocks.todayAppointments + created).sorted { $0.time < $1.time }
@@ -167,12 +167,12 @@ final class AppState: ObservableObject {
         }
         entries += bookings.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
-                          subtitle: "\($0.serviceNames) · \($0.minutes) min", price: BookingCalendar.money($0.price),
+                          subtitle: "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
                           isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note)
         }
         entries += addedBreaks.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
-            ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: "Break",
-                          subtitle: "\($0.minutes) min", price: nil, isBreak: true, additionalInfo: nil)
+            ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: Strings.Schedule.breakLabel,
+                          subtitle: Strings.Common.minutesShort($0.minutes), price: nil, isBreak: true, additionalInfo: nil)
         }
         return entries.sorted { $0.time < $1.time }
     }
@@ -222,7 +222,7 @@ final class AppState: ObservableObject {
                     services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient)
         }
         scheduleDate = starts[0]
-        appointmentNotice = starts.count == 1 ? "Appointment created" : "\(starts.count) appointments created"
+        appointmentNotice = Strings.NewAppointment.appointmentsCreated(starts.count)
         return true
     }
 

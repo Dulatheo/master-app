@@ -67,10 +67,10 @@ struct ClientDetailView: View {
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         }
-        .alert("Unable to open this action", isPresented: $contactUnavailable) {
+        .alert(Strings.Clients.contactUnavailableTitle, isPresented: $contactUnavailable) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: {
-            Text("Calling may be unavailable on this device. You can use the phone number shown on the profile.")
+            Text(Strings.Clients.contactUnavailableMessage)
         }
     }
 
