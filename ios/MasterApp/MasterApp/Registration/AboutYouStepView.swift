@@ -11,11 +11,6 @@ struct AboutYouStepView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Strings.Registration.aboutYouTitle)
-                    .font(AppFont.screenTitle)
-                    .foregroundColor(AppColor.ink)
-                    .padding(.bottom, 14)
-
                 photoCard
 
                 Card {
@@ -41,6 +36,7 @@ struct AboutYouStepView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showBirthDateSheet) {
             birthDateSheet
         }

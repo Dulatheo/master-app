@@ -20,10 +20,35 @@ struct AddServiceView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            form
+                .navigationTitle(Strings.Registration.addServiceTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(Strings.Registration.cancel) { dismiss() }
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    PrimaryButton(
+                        title: Strings.Registration.saveService,
+                        style: serviceName == nil ? .disabled : .dark
+                    ) {
+                        saveService()
+                    }
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.vertical, Spacing.base)
+                    .background(.bar)
+                }
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+    }
+
+    private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                topBar
-
                 Card {
                     VStack(spacing: 0) {
                         FormDisclosureRow(
@@ -42,18 +67,11 @@ struct AddServiceView: View {
                 priceCard
                     .padding(.top, 12)
 
-                Spacer(minLength: Spacing.xl)
-
-                PrimaryButton(
-                    title: Strings.Registration.saveService,
-                    style: serviceName == nil ? .disabled : .dark
-                ) {
-                    saveService()
-                }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.bottom, Spacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(AppColor.screenBackground.ignoresSafeArea())
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -68,30 +86,6 @@ struct AddServiceView: View {
                 }
             }
         }
-    }
-
-    private var topBar: some View {
-        HStack {
-            Button(Strings.Registration.cancel) {
-                dismiss()
-            }
-            .font(.system(size: 13.5, weight: .medium))
-            .foregroundColor(AppColor.textSecondary)
-
-            Spacer()
-
-            Text(Strings.Registration.addServiceTitle)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(AppColor.ink)
-
-            Spacer()
-
-            Text(Strings.Registration.cancel)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundColor(.clear)
-        }
-        .padding(.top, Spacing.sm)
-        .padding(.bottom, Spacing.sm)
     }
 
     private var durationSection: some View {

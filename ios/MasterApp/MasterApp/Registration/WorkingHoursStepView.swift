@@ -17,10 +17,6 @@ struct WorkingHoursStepView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Strings.Registration.workingHoursTitle)
-                    .font(AppFont.screenTitle)
-                    .foregroundColor(AppColor.ink)
-
                 Text(Strings.Registration.workingHoursSubtitle)
                     .font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary)
@@ -62,6 +58,7 @@ struct WorkingHoursStepView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .work:

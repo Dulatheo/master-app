@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// The five root sections of the app, in tab-bar order.
 enum AppTab: Int, CaseIterable, Identifiable {
@@ -45,50 +44,25 @@ enum AppTab: Int, CaseIterable, Identifiable {
     }
 }
 
-/// Persistent bottom tab bar (5 items, rounded top corners) shown on
-/// Home, Schedule, Clients, Notifications and More.
-struct TabBarView: View {
-    let selected: AppTab
-    let onSelect: (AppTab) -> Void
+/// Native tabs adopt Liquid Glass on iOS 26 and the system appearance on
+/// earlier versions. Keep stable tab identities so each navigation stack
+/// and scroll position survives switching sections.
+struct TabBarView<Content: View>: View {
+    @Binding var selection: AppTab
+    @ViewBuilder var content: (AppTab) -> Content
 
     var body: some View {
-        HStack(spacing: 0) {
+        TabView(selection: $selection) {
             ForEach(AppTab.allCases) { tab in
-                Button {
-                    onSelect(tab)
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 20, weight: tab == selected ? .semibold : .regular))
-                        Text(tab.title)
-                            .font(.system(size: 10, weight: tab == selected ? .semibold : .medium))
+                content(tab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(AppColor.screenBackground.ignoresSafeArea())
+                    .tabItem {
+                        Label(tab.title, systemImage: tab.icon)
                     }
-                    .foregroundColor(tab == selected ? AppColor.brand : AppColor.textMuted)
-                    .frame(maxWidth: .infinity)
-                }
+                    .tag(tab)
             }
         }
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(
-            Color.white
-                .clipShape(RoundedCorner(radius: 26, corners: [.topLeft, .topRight]))
-                .ignoresSafeArea(edges: .bottom)
-        )
-    }
-}
-
-/// Rounds only the specified corners (top corners of the tab bar / sheets).
-struct RoundedCorner: Shape {
-    var radius: CGFloat
-    var corners: UIRectCorner
-
-    func path(in rect: CGRect) -> Path {
-        let path = UIBezierPath(
-            roundedRect: rect,
-            byRoundingCorners: corners,
-            cornerRadii: CGSize(width: radius, height: radius)
-        )
-        return Path(path.cgPath)
+        .tint(AppColor.brand)
     }
 }

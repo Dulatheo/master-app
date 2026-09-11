@@ -16,10 +16,6 @@ struct MyWorkStepView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Strings.Registration.myWorkTitle)
-                    .font(AppFont.screenTitle)
-                    .foregroundColor(AppColor.ink)
-
                 Text(Strings.Registration.myWorkSubtitle)
                     .font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary)
@@ -47,6 +43,7 @@ struct MyWorkStepView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .picker:

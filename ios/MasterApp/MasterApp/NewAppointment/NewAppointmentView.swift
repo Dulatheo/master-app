@@ -130,8 +130,6 @@ struct NewAppointmentView: View {
                     }
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarColorScheme(.light, for: .navigationBar)
-                    .toolbarBackground(AppColor.screenBackground, for: .navigationBar)
-                    .toolbarBackground(.visible, for: .navigationBar)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(Strings.NewAppointment.done) { activeSheet = nil }
@@ -184,7 +182,8 @@ struct NewAppointmentView: View {
                                 services.removeAll { $0.id == service.id }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(AppColor.textMuted).frame(width: 32, height: 32)
+                                    .foregroundColor(AppColor.textMuted).frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .accessibilityLabel("Remove \(service.name)")
                         }
@@ -374,13 +373,7 @@ struct NewAppointmentView: View {
         let all = appState.clients.sorted {
             (phones.firstIndex(of: $0.phone) ?? Int.max) < (phones.firstIndex(of: $1.phone) ?? Int.max)
         }
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return all }
-        let digits = query.filter(\.isNumber)
-        return all.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-                || (!digits.isEmpty && $0.phone.filter(\.isNumber).contains(digits))
-        }
+        return all.filter { $0.matches(search: search) }
     }
 
     private var clientPicker: some View {

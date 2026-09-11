@@ -13,6 +13,8 @@ struct MoreView: View {
     @EnvironmentObject private var appState: AppState
     @State private var showQRSheet = false
     @State private var justCopied = false
+    @State private var destination: SettingsDestination?
+    @State private var confirmLogOut = false
 
     private var draft: RegistrationDraft { appState.registrationDraft }
 
@@ -51,12 +53,29 @@ struct MoreView: View {
     }()
 
     var body: some View {
+        NavigationStack {
+            settingsContent
+                .background(AppColor.screenBackground.ignoresSafeArea())
+                .navigationTitle(Strings.More.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+        .sheet(item: $destination) { destination in
+            SettingsDetailSheet(destination: destination, state: appState, bookingSlug: bookingSlug)
+        }
+        .confirmationDialog("Log out of this preview?", isPresented: $confirmLogOut, titleVisibility: .visible) {
+            Button(Strings.More.logOut, role: .destructive) { appState.logOut() }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        } message: {
+            Text("This clears the current session's profile, clients and appointments. Nothing is stored on disk.")
+        }
+    }
+
+    private var settingsContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Strings.More.title)
-                    .font(AppFont.listTitle)
-                    .foregroundColor(AppColor.ink)
-
                 profileCard
                     .padding(.top, 14)
 
@@ -87,6 +106,7 @@ struct MoreView: View {
     // MARK: - Profile
 
     private var profileCard: some View {
+        Button { destination = .profile } label: {
         Card(radius: Radius.cardLarge) {
             HStack(spacing: 14) {
                 avatarView
@@ -104,6 +124,8 @@ struct MoreView: View {
                     .foregroundColor(AppColor.chevron)
             }
         }
+        }
+        .buttonStyle(.plain)
     }
 
     private var avatarView: some View {
@@ -141,32 +163,16 @@ struct MoreView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Button {
-                        copyLink()
-                    } label: {
-                        linkActionLabel(title: justCopied ? Strings.More.copied : Strings.More.copy)
-                    }
-                    Button {
-                        showQRSheet = true
-                    } label: {
-                        linkActionLabel(title: Strings.More.showQR)
-                    }
+                    Button(justCopied ? Strings.More.copied : Strings.More.copy, action: copyLink)
+                    Button(Strings.More.showQR) { showQRSheet = true }
                     ShareLink(item: "https://\(bookingSlug)") {
-                        linkActionLabel(title: Strings.More.share)
+                        Text(Strings.More.share)
                     }
                 }
+                .buttonStyle(AppButtonStyle(variant: .secondary))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func linkActionLabel(title: String) -> some View {
-        Text(title)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(AppColor.brandTintText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color.white)
-            .clipShape(Capsule())
     }
 
     private func copyLink() {
@@ -185,38 +191,39 @@ struct MoreView: View {
     private var settingsGroup1: some View {
         Card {
             VStack(spacing: 0) {
-                settingsRow(title: Strings.More.myServices, value: "\(draft.services.count)")
+                settingsRow(.services, value: "\(draft.services.count)")
                 CardRowDivider()
-                settingsRow(title: Strings.More.workplace, value: workplaceValue)
+                settingsRow(.workplace, value: workplaceValue)
                 CardRowDivider()
-                settingsRow(title: Strings.More.workSchedule, value: workScheduleValue)
+                settingsRow(.hours, value: workScheduleValue)
                 CardRowDivider()
-                settingsRow(title: Strings.More.notifications, value: nil)
+                settingsRow(.notifications)
                 CardRowDivider()
-                settingsRow(title: Strings.More.bookingPage, value: nil)
+                settingsRow(.bookingPage)
             }
         }
     }
 
     private var settingsGroup2: some View {
         Card {
-            settingsRow(title: Strings.More.language, value: Strings.More.languageValue)
+            settingsRow(.language, value: Strings.More.languageValue)
         }
     }
 
     private var settingsGroup3: some View {
         Card {
             VStack(spacing: 0) {
-                settingsRow(title: Strings.More.helpAndSupport, value: nil)
+                settingsRow(.support)
                 CardRowDivider()
-                settingsRow(title: Strings.More.about, value: Strings.More.appVersion)
+                settingsRow(.about, value: Strings.More.appVersion)
             }
         }
     }
 
-    private func settingsRow(title: String, value: String?) -> some View {
+    private func settingsRow(_ target: SettingsDestination, value: String? = nil) -> some View {
+        Button { destination = target } label: {
         HStack {
-            Text(title)
+            Text(target.title)
                 .font(.system(size: 14.5, weight: .medium))
                 .foregroundColor(AppColor.ink)
             Spacer()
@@ -230,17 +237,19 @@ struct MoreView: View {
                 .foregroundColor(AppColor.chevron)
         }
         .padding(.vertical, 13)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Log out
 
     private var logOutButton: some View {
         Button(Strings.More.logOut) {
-            appState.logOut()
+            confirmLogOut = true
         }
-        .font(.system(size: 14, weight: .semibold))
-        .foregroundColor(AppColor.destructive)
-        .frame(maxWidth: .infinity)
+        .buttonStyle(AppButtonStyle(variant: .destructive))
     }
 
     // MARK: - QR sheet
@@ -276,6 +285,171 @@ struct MoreView: View {
         let context = CIContext()
         guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: cgImage)
+    }
+}
+
+private enum SettingsDestination: String, Identifiable {
+    case profile, services, workplace, hours, notifications, bookingPage, language, support, about
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .profile: return "Profile"
+        case .services: return Strings.More.myServices
+        case .workplace: return Strings.More.workplace
+        case .hours: return Strings.More.workSchedule
+        case .notifications: return Strings.More.notifications
+        case .bookingPage: return Strings.More.bookingPage
+        case .language: return Strings.More.language
+        case .support: return Strings.More.helpAndSupport
+        case .about: return Strings.More.about
+        }
+    }
+    var isEditable: Bool {
+        switch self {
+        case .profile, .services, .workplace, .hours, .notifications: return true
+        default: return false
+        }
+    }
+}
+
+/// Registration fields are reused against an isolated in-memory draft.
+/// Cancel discards edits; Save commits once without replaying registration.
+private struct SettingsDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var source: AppState
+    @StateObject private var editor: AppState
+    @State private var profileSection = 0
+    let destination: SettingsDestination
+    let bookingSlug: String
+
+    init(destination: SettingsDestination, state: AppState, bookingSlug: String) {
+        self.destination = destination
+        self.bookingSlug = bookingSlug
+        _source = ObservedObject(wrappedValue: state)
+        let draftState = AppState()
+        draftState.registrationDraft = state.registrationDraft
+        draftState.notifyBookingRequests = state.notifyBookingRequests
+        draftState.notifyCancellations = state.notifyCancellations
+        _editor = StateObject(wrappedValue: draftState)
+    }
+
+    private var hoursValid: Bool {
+        let draft = editor.registrationDraft
+        let start = BookingCalendar.minuteOfDay(draft.workStart)
+        let end = BookingCalendar.minuteOfDay(draft.workEnd)
+        let breakStart = BookingCalendar.minuteOfDay(draft.breakStart)
+        let breakEnd = BookingCalendar.minuteOfDay(draft.breakEnd)
+        return !draft.selectedWeekdays.isEmpty && end > start
+            && breakStart >= start && breakEnd <= end && breakEnd > breakStart
+    }
+
+    var body: some View {
+        NavigationStack {
+            content
+                .environmentObject(editor)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(AppColor.screenBackground.ignoresSafeArea())
+                .navigationTitle(destination.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(destination.isEditable ? Strings.Registration.cancel : Strings.Registration.done) {
+                            dismiss()
+                        }
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if destination.isEditable {
+                        VStack(spacing: 8) {
+                            if destination == .hours && !hoursValid {
+                                Text("Choose at least one workday and a break within working hours.")
+                                    .font(.caption).foregroundColor(AppColor.textSecondary)
+                            }
+                            PrimaryButton(title: "Save changes", style: destination == .hours && !hoursValid ? .disabled : .brand) {
+                                if destination == .notifications {
+                                    source.notifyBookingRequests = editor.notifyBookingRequests
+                                    source.notifyCancellations = editor.notifyCancellations
+                                } else {
+                                    source.registrationDraft = editor.registrationDraft
+                                }
+                                dismiss()
+                            }
+                        }
+                        .padding(Spacing.lg)
+                        .background(.bar)
+                    }
+                }
+        }
+        .preferredColorScheme(.light)
+        .tint(AppColor.brand)
+        .interactiveDismissDisabled(destination.isEditable)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch destination {
+        case .profile:
+            VStack(spacing: 0) {
+                Picker("Profile section", selection: $profileSection) {
+                    Text(Strings.Registration.aboutYouTitle).tag(0)
+                    Text(Strings.Registration.myWorkTitle).tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(Spacing.lg)
+                if profileSection == 0 { AboutYouStepView() } else { MyWorkStepView() }
+            }
+        case .services: MyServicesStepView()
+        case .workplace: WorkplaceStepView()
+        case .hours: WorkingHoursStepView()
+        case .notifications:
+            ScrollView {
+                Card {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Toggle("New booking requests", isOn: $editor.notifyBookingRequests)
+                        Toggle("Cancellations", isOn: $editor.notifyCancellations)
+                        Text("Preview preferences only. Saved for this session; push notifications and client messages are not sent.")
+                            .font(AppFont.body).foregroundColor(AppColor.textSecondary)
+                    }
+                }.padding(Spacing.lg)
+            }
+        case .bookingPage:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Booking page preview").font(AppFont.cardTitle)
+                    Text("This mock link is not a published booking page.")
+                        .font(AppFont.body).foregroundColor(AppColor.textSecondary)
+                    Text(bookingSlug).textSelection(.enabled)
+                    ForEach(source.bookingServices) { service in
+                        Card {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(service.name).font(AppFont.rowTitle)
+                                Text("\(service.duration) · \(service.price)")
+                                    .font(AppFont.body).foregroundColor(AppColor.textSecondary)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }.padding(Spacing.lg)
+            }
+        case .language:
+            information(title: "English", message: "English is the only language currently available in this preview. Russian and Kazakh translations are not yet included.")
+        case .support:
+            information(title: "Using the preview", message: "Use Clients to add contacts, Schedule to book visits or block time, and More to edit your profile and working hours.\n\nData lives only in the current session and resets when the app restarts or you log out. Online support is not connected yet.")
+        case .about:
+            information(title: "MasterApp · \(Strings.More.appVersion)", message: "Appointment management for independent professionals.\n\nThis is a mock-data preview. No backend, payments, SMS or push delivery is connected.")
+        }
+    }
+
+    private func information(title: String, message: String) -> some View {
+        ScrollView {
+            Card {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(title).font(AppFont.cardTitle)
+                    Text(message).font(AppFont.body).foregroundColor(AppColor.textSecondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(Spacing.lg)
+        }
+        .foregroundColor(AppColor.ink)
     }
 }
 

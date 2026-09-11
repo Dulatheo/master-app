@@ -8,50 +8,43 @@ struct PhoneEntryStepView: View {
     @State private var phoneText: String = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            badge
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Strings.Auth.phoneTitle)
+                    .font(AppFont.screenTitle)
+                    .foregroundColor(AppColor.ink)
+                    .padding(.top, 22)
 
-            Text(Strings.Auth.phoneTitle)
-                .font(AppFont.screenTitle)
-                .foregroundColor(AppColor.ink)
-                .padding(.top, 22)
+                Text(Strings.Auth.phoneSubtitle)
+                    .font(AppFont.body)
+                    .foregroundColor(AppColor.textSecondary)
+                    .padding(.top, 10)
 
-            Text(Strings.Auth.phoneSubtitle)
-                .font(AppFont.body)
-                .foregroundColor(AppColor.textSecondary)
-                .padding(.top, 10)
+                phoneField
+                    .padding(.top, 22)
 
-            phoneField
-                .padding(.top, 22)
-
-            featureList
-                .padding(.top, 22)
-
-            Spacer(minLength: Spacing.base)
-
-            Text(Strings.Auth.termsNotice)
-                .font(.system(size: 11.5))
-                .foregroundColor(AppColor.textMuted)
-                .padding(.bottom, Spacing.md)
-
-            PrimaryButton(title: Strings.Auth.getCode, style: .brand) {
-                appState.advanceAuthStep()
+                featureList
+                    .padding(.top, 22)
             }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.bottom, Spacing.lg)
         }
-        .padding(.horizontal, Spacing.lg)
-        .padding(.bottom, Spacing.lg)
+        .scrollDismissesKeyboard(.interactively)
         .background(AppColor.screenBackground.ignoresSafeArea())
-    }
+        .safeAreaInset(edge: .bottom) {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                Text(Strings.Auth.termsNotice)
+                    .font(.system(size: 11.5))
+                    .foregroundColor(AppColor.textMuted)
 
-    private var badge: some View {
-        Text(Strings.Auth.appBadge.uppercased())
-            .font(.system(size: 10, weight: .bold))
-            .tracking(1.5)
-            .foregroundColor(AppColor.brand)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(AppColor.brandTint)
-            .clipShape(Capsule())
+                PrimaryButton(title: Strings.Auth.getCode, style: .brand) {
+                    appState.advanceAuthStep()
+                }
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.vertical, Spacing.base)
+            .background(.bar)
+        }
     }
 
     private var phoneField: some View {

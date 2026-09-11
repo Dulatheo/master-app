@@ -89,6 +89,7 @@ extension View {
     /// so the card hugs its rows instead of opening at `.medium`/`.large`.
     func appSheetStyle(height: CGFloat, showDragIndicator: Bool = true) -> some View {
         self
+            .preferredColorScheme(.light)
             .presentationDetents([.height(height)])
             .presentationDragIndicator(showDragIndicator ? .visible : .hidden)
             .presentationBackground(Color.white)
@@ -98,6 +99,7 @@ extension View {
     /// System-sized sheet (Add Service and similar full forms).
     func appSheetStyle(showDragIndicator: Bool = true) -> some View {
         self
+            .preferredColorScheme(.light)
             .presentationDragIndicator(showDragIndicator ? .visible : .hidden)
             .presentationBackground(Color.white)
             .presentationCornerRadius(Radius.sheetTop)

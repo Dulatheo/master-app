@@ -16,6 +16,7 @@
 		64086E233744A8693919F3E9 /* PhoneEntryStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC4BA4A8D2571A3624B561B /* PhoneEntryStepView.swift */; };
 		FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */; };
 		628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 704C71D734B2E99C74AACE7A /* ClientDetailView.swift */; };
+		ADDCC0000000000000000001 /* AddClientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDCC0000000000000000002 /* AddClientView.swift */; };
 		CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2661052631FEB461391CABC /* ClientsListView.swift */; };
 		CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */; };
 		D7E7293EE7EAAEE526555F4B /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057EAD146B18CCB644A85162 /* Card.swift */; };
@@ -70,6 +71,7 @@
 		0BC4BA4A8D2571A3624B561B /* PhoneEntryStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneEntryStepView.swift; sourceTree = "<group>"; };
 		B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationCodeStepView.swift; sourceTree = "<group>"; };
 		704C71D734B2E99C74AACE7A /* ClientDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientDetailView.swift; sourceTree = "<group>"; };
+		ADDCC0000000000000000002 /* AddClientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddClientView.swift; sourceTree = "<group>"; };
 		F2661052631FEB461391CABC /* ClientsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsListView.swift; sourceTree = "<group>"; };
 		B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomSheetContainer.swift; sourceTree = "<group>"; };
 		057EAD146B18CCB644A85162 /* Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
@@ -188,6 +190,7 @@
 			isa = PBXGroup;
 			children = (
 				704C71D734B2E99C74AACE7A,
+				ADDCC0000000000000000002,
 				F2661052631FEB461391CABC,
 			);
 			path = Clients;
@@ -373,6 +376,7 @@
 				64086E233744A8693919F3E9 /* PhoneEntryStepView.swift in Sources */,
 				FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */,
 				628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */,
+				ADDCC0000000000000000001 /* AddClientView.swift in Sources */,
 				CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */,
 				CBB55672671DD2D8D4812FC4 /* BottomSheetContainer.swift in Sources */,
 				D7E7293EE7EAAEE526555F4B /* Card.swift in Sources */,

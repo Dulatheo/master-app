@@ -40,6 +40,13 @@ struct BookingCalendarTests {
         let booking = Booking(clientName: "Test", clientPhone: "1234567", start: at(15), services: services,
                               note: "Gentle file", remindClient: false)
         assert(booking.minutes == 75 && booking.price == 9000 && booking.end == at(16, 15))
+        let addedBreak = ScheduleBreak(start: at(16), minutes: 30)
+        assert(addedBreak.interval.end == at(16, 30))
+        let withBreak = BookingCalendar.availableStarts(on: day, minutes: 45, hours: hours,
+                                                        busy: [addedBreak.interval], now: at(9), calendar: calendar)
+        assert(!withBreak.contains(at(15, 30)), "A visit must not run into an added break")
+        assert(!withBreak.contains(at(16)), "An added break blocks new visits")
+        assert(withBreak.contains(at(16, 30)), "A visit can start at the break's end")
         print("BookingCalendar: availability, boundaries, dates, and multi-service totals passed")
     }
 }

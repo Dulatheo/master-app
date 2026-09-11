@@ -19,18 +19,28 @@ struct RegistrationView: View {
     @State private var isMovingForward = true
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(Strings.Registration.back) {
-                goBack()
-            }
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundColor(AppColor.textSecondary)
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .opacity(canGoBack ? 1 : 0)
-            .disabled(!canGoBack)
+        NavigationStack {
+            registrationContent
+                .navigationTitle(stepTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
+                .toolbar {
+                    if canGoBack {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button(action: goBack) {
+                                Image(systemName: "chevron.left")
+                            }
+                            .accessibilityLabel(Strings.Registration.back)
+                        }
+                    }
+                }
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+    }
 
+    private var registrationContent: some View {
+        VStack(spacing: 0) {
             ZStack {
                 switch appState.registrationStep {
                 case .aboutYou:
@@ -63,9 +73,20 @@ struct RegistrationView: View {
                     .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, Spacing.lg)
-            .padding(.bottom, Spacing.lg)
+            .padding(.vertical, Spacing.base)
+            .background(.bar)
         }
         .background(AppColor.screenBackground.ignoresSafeArea())
+    }
+
+    private var stepTitle: String {
+        switch appState.registrationStep {
+        case .aboutYou: return Strings.Registration.aboutYouTitle
+        case .myWork: return Strings.Registration.myWorkTitle
+        case .workplace: return Strings.Registration.workplaceTitle
+        case .myServices: return Strings.Registration.myServicesTitle
+        case .workingHours: return Strings.Registration.workingHoursTitle
+        }
     }
 
     private var canGoBack: Bool {

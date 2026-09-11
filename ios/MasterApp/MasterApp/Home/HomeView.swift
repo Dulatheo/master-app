@@ -5,7 +5,6 @@ import SwiftUI
 /// masters at their booking link.
 struct HomeView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var showNewRequest = true
 
     private var hasAppointmentsToday: Bool { !appState.todayAppointments.isEmpty }
     private var todayRevenue: Int {
@@ -21,6 +20,28 @@ struct HomeView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            dashboard
+                .background(AppColor.screenBackground.ignoresSafeArea())
+                .navigationTitle(Strings.TabBar.home)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            appState.go(to: .more)
+                        } label: {
+                            Image(systemName: "person.crop.circle")
+                        }
+                        .accessibilityLabel(Strings.TabBar.more)
+                    }
+                }
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+    }
+
+    private var dashboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -30,7 +51,7 @@ struct HomeView: View {
                         .padding(.top, 14)
                 }
 
-                if showNewRequest {
+                if appState.hasPendingRequest {
                     newRequestCard
                         .padding(.top, 16)
                 }
@@ -45,7 +66,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
-            .padding(.bottom, 90)
+            .padding(.bottom, Spacing.lg)
         }
         .safeAreaInset(edge: .bottom) {
             PrimaryButton(title: Strings.Home.addClient, style: .dark) {
@@ -54,7 +75,7 @@ struct HomeView: View {
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.sm)
-            .background(AppColor.screenBackground)
+            .background(.bar)
         }
     }
 
@@ -70,12 +91,6 @@ struct HomeView: View {
                     .foregroundColor(AppColor.ink)
             }
             Spacer()
-            Text(HomeMocks.masterInitials)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundColor(.white)
-                .frame(width: 46, height: 46)
-                .background(AppColor.brand)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 
@@ -141,11 +156,11 @@ struct HomeView: View {
 
                 HStack(spacing: 8) {
                     PrimaryButton(title: Strings.Home.confirm, style: .brand) {
-                        showNewRequest = false
+                        appState.hasPendingRequest = false
                         appState.go(to: .schedule)
                     }
                     SecondaryButton(title: Strings.Home.decline) {
-                        showNewRequest = false
+                        appState.hasPendingRequest = false
                     }
                 }
                 .padding(.top, 14)

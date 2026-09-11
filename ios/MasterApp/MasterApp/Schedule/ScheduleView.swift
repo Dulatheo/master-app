@@ -1,5 +1,78 @@
 import SwiftUI
 
+/// Offers only free, quarter-hour slots; saving never overlaps a visit.
+private struct ScheduleBreakSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    let date: Date
+    @State private var minutes = 30
+    @State private var start: Date?
+    @State private var saveFailed = false
+
+    private var starts: [Date] { appState.availableStarts(on: date, minutes: minutes) }
+    private var selectedStart: Date? {
+        if let start, starts.contains(start) { return start }
+        return starts.first
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(date.formatted(date: .complete, time: .omitted))
+                    Picker("Duration", selection: $minutes) {
+                        ForEach([15, 30, 45, 60, 90, 120], id: \.self) { value in
+                            Text("\(value) min").tag(value)
+                        }
+                    }
+                    if starts.isEmpty {
+                        Text("No free time for this break. Choose a shorter duration or another day.")
+                            .foregroundColor(AppColor.textSecondary)
+                    } else {
+                        Picker("Start", selection: Binding(
+                            get: { selectedStart }, set: { start = $0 }
+                        )) {
+                            ForEach(starts, id: \.self) { value in
+                                Text(BookingCalendar.time(value)).tag(Optional(value))
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(AppColor.cardBackground)
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppColor.screenBackground)
+            .foregroundColor(AppColor.ink)
+            .navigationTitle("Add break")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.light, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Strings.Registration.cancel) { dismiss() }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                PrimaryButton(title: "Add break", style: selectedStart == nil ? .disabled : .brand) {
+                    guard let selectedStart else { return }
+                    if appState.addBreak(start: selectedStart, minutes: minutes) {
+                        dismiss()
+                    } else {
+                        saveFailed = true
+                    }
+                }
+                .padding(Spacing.lg)
+                .background(.bar)
+            }
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+        .presentationDetents([.medium, .large])
+        .alert("This time is no longer available", isPresented: $saveFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        }
+    }
+}
+
 /// Week/month calendar with mock appointments and visits created in this session.
 struct ScheduleView: View {
     @EnvironmentObject private var appState: AppState
@@ -12,6 +85,8 @@ struct ScheduleView: View {
     @State private var weekDragOffset: CGFloat = 0
     @State private var weekPagerWidth: CGFloat = 1
     @State private var isSettlingWeekPage = false
+    @State private var showBreakSheet = false
+    @State private var confirmCloseDay = false
     private var selectedDate: Date {
         get { appState.scheduleDate }
         nonmutating set { appState.scheduleDate = newValue }
@@ -36,10 +111,41 @@ struct ScheduleView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            scheduleContent
+                .background(AppColor.screenBackground.ignoresSafeArea())
+                .navigationTitle(Strings.Schedule.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            setMonthMode(!isMonthMode)
+                        } label: {
+                            Image(systemName: isMonthMode ? "rectangle.compress.vertical" : "calendar")
+                        }
+                        .accessibilityLabel(isMonthMode ? Strings.Schedule.week : Strings.Schedule.month)
+                    }
+                }
+                .sheet(isPresented: $showBreakSheet) {
+                    ScheduleBreakSheet(date: selectedDate)
+                }
+                .confirmationDialog("Close this day?", isPresented: $confirmCloseDay, titleVisibility: .visible) {
+                    Button("Close day", role: .destructive) {
+                        appState.setDayClosed(selectedDate, closed: true)
+                    }
+                    Button(Strings.Registration.cancel, role: .cancel) {}
+                } message: {
+                    Text("Appointments on \(selectedDate.formatted(date: .abbreviated, time: .omitted)) will be hidden and new bookings blocked. Reopening restores them. No client messages are sent in this preview.")
+                }
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+    }
+
+    private var scheduleContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
-
                 calendarCard
                     .padding(.top, 14)
 
@@ -47,7 +153,12 @@ struct ScheduleView: View {
                     .padding(.top, 18)
                     .padding(.bottom, 10)
 
-                if !entries.isEmpty {
+                if appState.isDayClosed(selectedDate) {
+                    Text("Day closed. Reopen it to restore appointments and available times.")
+                        .font(AppFont.body)
+                        .foregroundColor(AppColor.textSecondary)
+                        .padding(.vertical, Spacing.base)
+                } else if !entries.isEmpty {
                     VStack(spacing: 8) {
                         ForEach(entries) { entry in
                             entryRow(entry)
@@ -60,10 +171,14 @@ struct ScheduleView: View {
                 actionRow
                     .padding(.top, 14)
 
-                Text(Strings.Schedule.cancelDay)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(AppColor.textMuted)
-                    .frame(maxWidth: .infinity)
+                Button(appState.isDayClosed(selectedDate) ? "Reopen day and restore appointments" : "Close day") {
+                    if appState.isDayClosed(selectedDate) {
+                        appState.setDayClosed(selectedDate, closed: false)
+                    } else {
+                        confirmCloseDay = true
+                    }
+                }
+                    .buttonStyle(AppButtonStyle(variant: .destructive))
                     .padding(.top, 12)
             }
             .padding(.horizontal, Spacing.lg)
@@ -71,39 +186,13 @@ struct ScheduleView: View {
             .padding(.bottom, Spacing.lg)
         }
         .scrollDisabled(isDraggingCalendar)
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        HStack {
-            Text(Strings.Schedule.title)
-                .font(AppFont.listTitle)
-                .foregroundColor(AppColor.ink)
-            Spacer()
-            modeToggle
-        }
-    }
-
-    private var modeToggle: some View {
-        HStack(spacing: 2) {
-            segmentButton(title: Strings.Schedule.week, isSelected: !isMonthMode) { setMonthMode(false) }
-            segmentButton(title: Strings.Schedule.month, isSelected: isMonthMode) { setMonthMode(true) }
-        }
-        .padding(4)
-        .background(AppColor.screenBackground)
-        .clipShape(Capsule())
-    }
-
-    private func segmentButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(isSelected ? .white : AppColor.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(isSelected ? AppColor.brand : Color.clear)
-                .clipShape(Capsule())
+        .onChange(of: appState.scheduleDate) { date in
+            // Native tabs retain this view while another tab or the booking
+            // sheet selects a date. Recenter only for those external changes;
+            // tapping a day in the month grid must not interrupt scrolling.
+            if isMonthMode && (appState.screen != .schedule || appState.isNewAppointmentPresented) {
+                resetMonthScroll(to: date)
+            }
         }
     }
 
@@ -497,8 +586,9 @@ struct ScheduleView: View {
             PrimaryButton(title: Strings.Schedule.addAppointment, style: .brand) {
                 appState.openNewAppointment(date: selectedDate)
             }
-            SecondaryButton(title: Strings.Schedule.addBreak) {}
+            SecondaryButton(title: Strings.Schedule.addBreak) { showBreakSheet = true }
         }
+        .disabled(appState.isDayClosed(selectedDate))
     }
 
     // MARK: - Date math

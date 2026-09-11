@@ -30,6 +30,10 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: destination)
+        .background(AppColor.screenBackground.ignoresSafeArea())
+        // Our palette is deliberately light; system chrome must match it.
+        .preferredColorScheme(.light)
+        .tint(AppColor.brand)
         .environmentObject(appState)
     }
 

@@ -88,8 +88,51 @@ final class AppState: ObservableObject {
     // Mock data plus newly created values, for this app session only.
     @Published private(set) var bookings: [Booking] = []
     @Published private(set) var addedClients: [Client] = []
+    @Published private(set) var addedBreaks: [ScheduleBreak] = []
+    @Published private(set) var closedDays: Set<Date> = []
+    @Published var notificationsRead = false
+    @Published var hasPendingRequest = true
+    @Published var notifyBookingRequests = true
+    @Published var notifyCancellations = true
+
+    func isDayClosed(_ date: Date) -> Bool {
+        closedDays.contains(Calendar.current.startOfDay(for: date))
+    }
+
+    /// Closing is reversible in the preview: keep appointments in memory,
+    /// exclude them from Home/Schedule and block new bookings until reopened.
+    func setDayClosed(_ date: Date, closed: Bool) {
+        let day = Calendar.current.startOfDay(for: date)
+        if closed { closedDays.insert(day) } else { closedDays.remove(day) }
+    }
+
+    @discardableResult
+    func addBreak(start: Date, minutes: Int) -> Bool {
+        guard availableStarts(on: start, minutes: minutes).contains(start) else { return false }
+        addedBreaks.append(ScheduleBreak(start: start, minutes: minutes))
+        return true
+    }
 
     var clients: [Client] { addedClients + ClientMocks.all }
+
+    /// Creates only a client in the mock session; no appointment is added.
+    @discardableResult
+    func addClient(name: String, phone: String, note: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digits = Client.phoneDigits(phone)
+        guard !name.isEmpty, (7...15).contains(digits.count), !phone.contains(where: \.isLetter),
+              !clients.contains(where: { Client.phoneDigits($0.phone) == digits }) else { return false }
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let client = Client(
+            name: name, phone: phone.trimmingCharacters(in: .whitespacesAndNewlines),
+            initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
+            segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
+            totalSpent: "0 ₸", averageCheck: "—", upcomingVisit: nil,
+            note: note.isEmpty ? nil : note, visitHistory: []
+        )
+        addedClients.insert(client, at: 0)
+        return true
+    }
 
     var bookingServices: [MockService] {
         registrationDraft.services.isEmpty ? NewAppointmentMocks.services : registrationDraft.services
@@ -102,6 +145,7 @@ final class AppState: ObservableObject {
     }
 
     var todayAppointments: [TodayAppointment] {
+        guard !isDayClosed(Date()) else { return [] }
         let created = bookings.filter { Calendar.current.isDateInToday($0.start) }.map { booking in
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
@@ -112,6 +156,7 @@ final class AppState: ObservableObject {
     }
 
     func scheduleEntries(on date: Date) -> [ScheduleEntry] {
+        guard !isDayClosed(date) else { return [] }
         var entries: [ScheduleEntry] = []
         if Calendar.current.isDateInToday(date) {
             entries = HomeMocks.todayAppointments.map {
@@ -125,10 +170,15 @@ final class AppState: ObservableObject {
                           subtitle: "\($0.serviceNames) · \($0.minutes) min", price: BookingCalendar.money($0.price),
                           isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note)
         }
+        entries += addedBreaks.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
+            ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: "Break",
+                          subtitle: "\($0.minutes) min", price: nil, isBreak: true, additionalInfo: nil)
+        }
         return entries.sorted { $0.time < $1.time }
     }
 
     func availableStarts(on date: Date, minutes: Int, now: Date = Date()) -> [Date] {
+        guard !isDayClosed(date) else { return [] }
         let draft = registrationDraft
         let hours = BookingHours(weekdays: draft.selectedWeekdays,
                                  start: BookingCalendar.minuteOfDay(draft.workStart),
@@ -136,6 +186,7 @@ final class AppState: ObservableObject {
                                  breakStart: BookingCalendar.minuteOfDay(draft.breakStart),
                                  breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd))
         var busy = bookings.map { DateInterval(start: $0.start, end: $0.end) }
+        busy += addedBreaks.map(\.interval)
         if Calendar.current.isDate(date, inSameDayAs: now) {
             for appointment in HomeMocks.todayAppointments {
                 let components = appointment.time.split(separator: ":").compactMap { Int($0) }
@@ -192,6 +243,12 @@ final class AppState: ObservableObject {
         isNewAppointmentPresented = false
         bookings = []
         addedClients = []
+        addedBreaks = []
+        closedDays = []
+        notificationsRead = false
+        hasPendingRequest = true
+        notifyBookingRequests = true
+        notifyCancellations = true
         newAppointmentClient = nil
         scheduleDate = Date()
         appointmentNotice = nil

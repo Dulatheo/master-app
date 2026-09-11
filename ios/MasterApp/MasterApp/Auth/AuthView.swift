@@ -10,13 +10,18 @@ struct AuthView: View {
     var body: some View {
         NavigationStack {
             PhoneEntryStepView()
-                .toolbar(.hidden, for: .navigationBar)
+                .navigationTitle(Strings.Auth.appBadge)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
                 .navigationDestination(isPresented: $appState.isVerificationCodePresented) {
                     VerificationCodeStepView()
-                        .toolbar(.hidden, for: .navigationBar)
-                        .navigationBarBackButtonHidden(true)
+                        .navigationTitle(Strings.Auth.codeTitle)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbarColorScheme(.light, for: .navigationBar)
                 }
         }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
     }
 }
 

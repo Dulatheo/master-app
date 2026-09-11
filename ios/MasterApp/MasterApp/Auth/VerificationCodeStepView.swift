@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Authorization step 2 content: 4-digit SMS code entry, pushed from
-/// phone entry. Back pops the stack via `AppState.goBackAuthStep()`;
+/// phone entry. The native Back button pops the auth stack;
 /// Confirm switches `RootView` to Registration via
 /// `AppState.beginRegistration()`.
 struct VerificationCodeStepView: View {
@@ -16,42 +16,36 @@ struct VerificationCodeStepView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button(Strings.Auth.back) {
-                appState.goBackAuthStep()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Strings.Auth.codeSubtitle(phone: mockPhone))
+                    .font(AppFont.body)
+                    .foregroundColor(AppColor.textSecondary)
+                    .padding(.top, 22)
+
+                otpBoxes
+                    .padding(.top, 26)
+                    .background(hiddenCodeField)
+                    .contentShape(Rectangle())
+                    .onTapGesture { isFieldFocused = true }
+
+                resendControl
+                    .padding(.top, 16)
             }
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundColor(AppColor.textSecondary)
-            .padding(.top, Spacing.sm)
-
-            Text(Strings.Auth.codeTitle)
-                .font(AppFont.screenTitle)
-                .foregroundColor(AppColor.ink)
-                .padding(.top, 22)
-
-            Text(Strings.Auth.codeSubtitle(phone: mockPhone))
-                .font(AppFont.body)
-                .foregroundColor(AppColor.textSecondary)
-                .padding(.top, 10)
-
-            otpBoxes
-                .padding(.top, 26)
-
-            resendControl
-                .padding(.top, 16)
-
-            Spacer(minLength: Spacing.base)
-
+            .padding(.horizontal, Spacing.lg)
+            .padding(.bottom, Spacing.lg)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(AppColor.screenBackground.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) {
             PrimaryButton(title: Strings.Auth.confirm, style: .brand) {
+                isFieldFocused = false
                 appState.beginRegistration()
             }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.vertical, Spacing.base)
+            .background(.bar)
         }
-        .padding(.horizontal, Spacing.lg)
-        .padding(.bottom, Spacing.lg)
-        .background(AppColor.screenBackground.ignoresSafeArea())
-        .contentShape(Rectangle())
-        .onTapGesture { isFieldFocused = true }
-        .background(hiddenCodeField)
         .onReceive(timer) { _ in
             if secondsRemaining > 0 { secondsRemaining -= 1 }
         }
@@ -61,6 +55,7 @@ struct VerificationCodeStepView: View {
     private var hiddenCodeField: some View {
         TextField("", text: $code)
             .keyboardType(.numberPad)
+            .textContentType(.oneTimeCode)
             .focused($isFieldFocused)
             .opacity(0.01)
             .onChange(of: code) { newValue in

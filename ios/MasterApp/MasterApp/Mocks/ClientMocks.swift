@@ -42,6 +42,19 @@ struct Client: Identifiable, Hashable {
 
     static func == (lhs: Client, rhs: Client) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    static func phoneDigits(_ value: String) -> String {
+        value.compactMap { $0.wholeNumberValue }.map(String.init).joined()
+    }
+
+    func matches(search: String) -> Bool {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        if name.localizedCaseInsensitiveContains(query) { return true }
+        let digits = Self.phoneDigits(query)
+        return !digits.isEmpty && !query.contains(where: \.isLetter)
+            && Self.phoneDigits(phone).contains(digits)
+    }
 }
 
 enum ClientMocks {
