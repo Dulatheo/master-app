@@ -8,9 +8,9 @@ enum ClientSegment: CaseIterable, Hashable {
 
     var chipTitle: String {
         switch self {
-        case .regular: return "Regular"
-        case .new: return "New"
-        case .longTimeNoSee: return "Haven't been in a while"
+        case .regular: return L("clientSegment.regular")
+        case .new: return L("clientSegment.new")
+        case .longTimeNoSee: return L("clientSegment.longTimeNoSee")
         }
     }
 }
@@ -60,115 +60,115 @@ struct Client: Identifiable, Hashable {
 enum ClientMocks {
     static let all: [Client] = [
         Client(
-            name: "Aisulu Tleubayeva",
+            name: "Айсулу Тлеубаева",
             phone: "+7 (701) 234 - 56 - 78",
-            initials: "AT",
+            initials: "АТ",
             segment: .regular,
             visitCount: 14,
-            lastVisit: "Aug 21",
+            lastVisit: "21 авг",
             totalSpent: "168 000 ₸",
             averageCheck: "12 000 ₸",
-            upcomingVisit: "Today, 10:00 · Root coloring",
-            note: "Allergic to ammonia -- ammonia-free dye only. Arrives 10 min early.",
+            upcomingVisit: "Сегодня, 10:00 · Окрашивание корней",
+            note: "Аллергия на аммиак — только безаммиачная краска. Приходит на 10 минут раньше.",
             visitHistory: [
-                ClientVisit(service: "Root coloring", date: "Aug 21", price: "12 000 ₸"),
-                ClientVisit(service: "Haircut + styling", date: "Aug 7", price: "9 000 ₸"),
-                ClientVisit(service: "Single-tone coloring", date: "Jul 17", price: "15 000 ₸"),
+                ClientVisit(service: "Окрашивание корней", date: "21 авг", price: "12 000 ₸"),
+                ClientVisit(service: "Стрижка и укладка", date: "7 авг", price: "9 000 ₸"),
+                ClientVisit(service: "Однотонное окрашивание", date: "17 июл", price: "15 000 ₸"),
             ]
         ),
         Client(
-            name: "Alina Dyussenova",
+            name: "Алина Дюсенова",
             phone: "+7 (702) 345 - 67 - 89",
-            initials: "AD",
+            initials: "АД",
             segment: .longTimeNoSee,
             visitCount: 3,
-            lastVisit: "Mar 14",
+            lastVisit: "14 мар",
             totalSpent: "27 000 ₸",
             averageCheck: "9 000 ₸",
             upcomingVisit: nil,
             note: nil,
             visitHistory: [
-                ClientVisit(service: "Manicure", date: "Mar 14", price: "7 000 ₸"),
-                ClientVisit(service: "Pedicure", date: "Feb 2", price: "8 000 ₸"),
+                ClientVisit(service: "Маникюр", date: "14 мар", price: "7 000 ₸"),
+                ClientVisit(service: "Педикюр", date: "2 фев", price: "8 000 ₸"),
             ]
         ),
         Client(
-            name: "Gulmira Abayeva",
+            name: "Гульмира Абаева",
             phone: "+7 (705) 456 - 78 - 90",
-            initials: "GA",
+            initials: "ГА",
             segment: .regular,
             visitCount: 9,
-            lastVisit: "Aug 30",
+            lastVisit: "30 авг",
             totalSpent: "81 000 ₸",
             averageCheck: "9 000 ₸",
             upcomingVisit: nil,
             note: nil,
             visitHistory: [
-                ClientVisit(service: "Haircut + styling", date: "Aug 30", price: "9 000 ₸"),
-                ClientVisit(service: "Brows & lashes", date: "Aug 2", price: "6 000 ₸"),
+                ClientVisit(service: "Стрижка и укладка", date: "30 авг", price: "9 000 ₸"),
+                ClientVisit(service: "Брови и ресницы", date: "2 авг", price: "6 000 ₸"),
             ]
         ),
         Client(
-            name: "Dana Zhumabekova",
+            name: "Дана Жумабекова",
             phone: "+7 (707) 123 - 45 - 67",
-            initials: "DZ",
+            initials: "ДЖ",
             segment: .new,
             visitCount: 1,
-            lastVisit: "Sep 6",
+            lastVisit: "6 сен",
             totalSpent: "12 000 ₸",
             averageCheck: "12 000 ₸",
-            upcomingVisit: "Sat, Sep 6 · 2:00 PM · Single-tone coloring",
+            upcomingVisit: "Сб, 6 сен · 14:00 · Однотонное окрашивание",
             note: nil,
             visitHistory: [
-                ClientVisit(service: "Single-tone coloring", date: "Sep 6", price: "12 000 ₸"),
+                ClientVisit(service: "Однотонное окрашивание", date: "6 сен", price: "12 000 ₸"),
             ]
         ),
         Client(
-            name: "Elena Sokolova",
+            name: "Елена Соколова",
             phone: "+7 (708) 234 - 56 - 78",
-            initials: "ES",
+            initials: "ЕС",
             segment: .regular,
             visitCount: 22,
-            lastVisit: "Sep 1",
+            lastVisit: "1 сен",
             totalSpent: "234 000 ₸",
             averageCheck: "10 500 ₸",
             upcomingVisit: nil,
             note: nil,
             visitHistory: [
-                ClientVisit(service: "Manicure", date: "Sep 1", price: "7 000 ₸"),
-                ClientVisit(service: "Pedicure", date: "Aug 18", price: "8 000 ₸"),
-                ClientVisit(service: "Manicure", date: "Aug 4", price: "7 000 ₸"),
+                ClientVisit(service: "Маникюр", date: "1 сен", price: "7 000 ₸"),
+                ClientVisit(service: "Педикюр", date: "18 авг", price: "8 000 ₸"),
+                ClientVisit(service: "Маникюр", date: "4 авг", price: "7 000 ₸"),
             ]
         ),
         Client(
-            name: "Zhanna Karimova",
+            name: "Жанна Каримова",
             phone: "+7 (747) 345 - 67 - 89",
-            initials: "ZK",
+            initials: "ЖК",
             segment: .regular,
             visitCount: 6,
-            lastVisit: "Aug 25",
+            lastVisit: "25 авг",
             totalSpent: "54 000 ₸",
             averageCheck: "9 000 ₸",
             upcomingVisit: nil,
             note: nil,
             visitHistory: [
-                ClientVisit(service: "Haircut", date: "Aug 25", price: "6 000 ₸"),
-                ClientVisit(service: "Styling", date: "Aug 1", price: "5 000 ₸"),
+                ClientVisit(service: "Стрижка", date: "25 авг", price: "6 000 ₸"),
+                ClientVisit(service: "Укладка", date: "1 авг", price: "5 000 ₸"),
             ]
         ),
         Client(
-            name: "Zarina Nurlan",
+            name: "Зарина Нурлан",
             phone: "+7 (775) 456 - 78 - 90",
-            initials: "ZN",
+            initials: "ЗН",
             segment: .longTimeNoSee,
             visitCount: 4,
-            lastVisit: "Feb 2",
+            lastVisit: "2 фев",
             totalSpent: "36 000 ₸",
             averageCheck: "9 000 ₸",
             upcomingVisit: nil,
             note: nil,
             visitHistory: [
-                ClientVisit(service: "Haircut + styling", date: "Feb 2", price: "9 000 ₸"),
+                ClientVisit(service: "Стрижка и укладка", date: "2 фев", price: "9 000 ₸"),
             ]
         ),
     ]

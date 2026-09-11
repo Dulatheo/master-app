@@ -17,12 +17,15 @@ struct ScheduleEntry: Identifiable {
 /// days render the empty state rather than fabricating a full month of
 /// fake bookings.
 enum ScheduleMocks {
-    static let weekdaySymbols = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    static let weekdaySymbols = [
+        L("weekday.mon"), L("weekday.tue"), L("weekday.wed"), L("weekday.thu"),
+        L("weekday.fri"), L("weekday.sat"), L("weekday.sun"),
+    ]
 
     static let todayEntries: [ScheduleEntry] = [
-        ScheduleEntry(time: "10:00", title: "Aisulu T.", subtitle: "Root coloring · 1 h 30 min", price: "12 000 ₸", isBreak: false, additionalInfo: "Please avoid getting color on the forehead — I have sensitive skin."),
-        ScheduleEntry(time: "12:30", title: "Gulmira A.", subtitle: "Haircut + styling · 1 h", price: "9 000 ₸", isBreak: false, additionalInfo: "I would like to keep the length."),
-        ScheduleEntry(time: "13:30", title: "Break", subtitle: "30 min", price: nil, isBreak: true, additionalInfo: nil),
-        ScheduleEntry(time: "15:00", title: "Elena S.", subtitle: "Manicure · 45 min", price: "7 000 ₸", isBreak: false, additionalInfo: "I have a small cuticle sensitivity on my right hand. Please use a gentle file and avoid strong pressure around the ring finger."),
+        ScheduleEntry(time: "10:00", title: "Айсулу Т.", subtitle: "Окрашивание корней · 1 ч 30 мин", price: "12 000 ₸", isBreak: false, additionalInfo: "Пожалуйста, не наносите краску на кожу лба — у меня чувствительная кожа."),
+        ScheduleEntry(time: "12:30", title: "Гульмира А.", subtitle: "Стрижка и укладка · 1 ч", price: "9 000 ₸", isBreak: false, additionalInfo: "Хотелось бы сохранить длину."),
+        ScheduleEntry(time: "13:30", title: Strings.Schedule.breakLabel, subtitle: Strings.Common.minutesShort(30), price: nil, isBreak: true, additionalInfo: nil),
+        ScheduleEntry(time: "15:00", title: "Елена С.", subtitle: "Маникюр · 45 мин", price: "7 000 ₸", isBreak: false, additionalInfo: "У меня небольшая чувствительность кутикулы на правой руке. Пожалуйста, используйте мягкую пилку и не давите сильно возле безымянного пальца."),
     ]
 }

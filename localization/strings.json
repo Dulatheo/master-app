@@ -234,6 +234,21 @@
     "ru": "Сегодня",
     "kk": "Бүгін"
   },
+  "clientSegment.longTimeNoSee": {
+    "en": "Haven't been in a while",
+    "ru": "Давно не был(а)",
+    "kk": "Ұзақ уақыт болмады"
+  },
+  "clientSegment.new": {
+    "en": "New",
+    "ru": "Новый",
+    "kk": "Жаңа"
+  },
+  "clientSegment.regular": {
+    "en": "Regular",
+    "ru": "Постоянный",
+    "kk": "Тұрақты"
+  },
   "clients.averageCheck": {
     "en": "average check",
     "ru": "средний чек",
@@ -1364,6 +1379,231 @@
     "ru": "Стаж работы",
     "kk": "Жұмыс өтілі"
   },
+  "registrationMocks.duration1h": {
+    "en": "1 h",
+    "ru": "1 ч",
+    "kk": "1 сағ"
+  },
+  "registrationMocks.duration1h30min": {
+    "en": "1 h 30 min",
+    "ru": "1 ч 30 мин",
+    "kk": "1 сағ 30 мин"
+  },
+  "registrationMocks.duration2h": {
+    "en": "2 h",
+    "ru": "2 ч",
+    "kk": "2 сағ"
+  },
+  "registrationMocks.duration30min": {
+    "en": "30 min",
+    "ru": "30 мин",
+    "kk": "30 мин"
+  },
+  "registrationMocks.duration3h": {
+    "en": "3 h",
+    "ru": "3 ч",
+    "kk": "3 сағ"
+  },
+  "registrationMocks.duration45min": {
+    "en": "45 min",
+    "ru": "45 мин",
+    "kk": "45 мин"
+  },
+  "registrationMocks.experience1to3": {
+    "en": "1–3 years",
+    "ru": "1–3 года",
+    "kk": "1–3 жыл"
+  },
+  "registrationMocks.experience3to5": {
+    "en": "3–5 years",
+    "ru": "3–5 лет",
+    "kk": "3–5 жыл"
+  },
+  "registrationMocks.experience5plus": {
+    "en": "5+ years",
+    "ru": "Более 5 лет",
+    "kk": "5 жылдан астам"
+  },
+  "registrationMocks.experienceUnder1": {
+    "en": "Under 1 year",
+    "ru": "Менее 1 года",
+    "kk": "1 жылдан аз"
+  },
+  "registrationMocks.serviceAssessment": {
+    "en": "Assessment",
+    "ru": "Оценка состояния",
+    "kk": "Жағдайды бағалау"
+  },
+  "registrationMocks.serviceBackNeckMassage": {
+    "en": "Back & neck massage",
+    "ru": "Массаж спины и шеи",
+    "kk": "Арқа және мойын массажы"
+  },
+  "registrationMocks.serviceBrowsLashes": {
+    "en": "Brows & lashes",
+    "ru": "Брови и ресницы",
+    "kk": "Қас пен кірпік"
+  },
+  "registrationMocks.serviceBusinessAudit": {
+    "en": "Business audit",
+    "ru": "Бизнес-аудит",
+    "kk": "Бизнес-аудит"
+  },
+  "registrationMocks.serviceCheckUp": {
+    "en": "Check-up",
+    "ru": "Осмотр",
+    "kk": "Тексеру"
+  },
+  "registrationMocks.serviceDeepTissueMassage": {
+    "en": "Deep tissue massage",
+    "ru": "Глубокий массаж тканей",
+    "kk": "Терең тіндік массаж"
+  },
+  "registrationMocks.serviceEventCoverage": {
+    "en": "Event coverage",
+    "ru": "Съёмка мероприятия",
+    "kk": "Іс-шараны түсіру"
+  },
+  "registrationMocks.serviceFamilyPhotoshoot": {
+    "en": "Family photoshoot",
+    "ru": "Семейная фотосессия",
+    "kk": "Отбасылық фотосессия"
+  },
+  "registrationMocks.serviceFitnessAssessment": {
+    "en": "Fitness assessment",
+    "ru": "Фитнес-оценка",
+    "kk": "Фитнес бағалауы"
+  },
+  "registrationMocks.serviceFollowUpSession": {
+    "en": "Follow-up session",
+    "ru": "Повторная консультация",
+    "kk": "Қайталама кеңес"
+  },
+  "registrationMocks.serviceFollowUpVisit": {
+    "en": "Follow-up visit",
+    "ru": "Повторный приём",
+    "kk": "Қайталама қабылдау"
+  },
+  "registrationMocks.serviceGroupClass": {
+    "en": "Group class",
+    "ru": "Групповое занятие",
+    "kk": "Топтық сабақ"
+  },
+  "registrationMocks.serviceHairColoring": {
+    "en": "Hair coloring",
+    "ru": "Окрашивание волос",
+    "kk": "Шашты бояу"
+  },
+  "registrationMocks.serviceHaircut": {
+    "en": "Haircut",
+    "ru": "Стрижка",
+    "kk": "Шаш қию"
+  },
+  "registrationMocks.serviceInitialConsultation": {
+    "en": "Initial consultation",
+    "ru": "Первичная консультация",
+    "kk": "Алғашқы кеңес"
+  },
+  "registrationMocks.serviceInitialVisit": {
+    "en": "Initial visit",
+    "ru": "Первичный приём",
+    "kk": "Алғашқы қабылдау"
+  },
+  "registrationMocks.serviceManicure": {
+    "en": "Manicure",
+    "ru": "Маникюр",
+    "kk": "Маникюр"
+  },
+  "registrationMocks.serviceOnlineCoaching": {
+    "en": "Online coaching",
+    "ru": "Онлайн-коучинг",
+    "kk": "Онлайн-коучинг"
+  },
+  "registrationMocks.serviceOnlineConsultation": {
+    "en": "Online consultation",
+    "ru": "Онлайн-консультация",
+    "kk": "Онлайн кеңес"
+  },
+  "registrationMocks.serviceOnlineSession": {
+    "en": "Online session",
+    "ru": "Онлайн-сессия",
+    "kk": "Онлайн сеанс"
+  },
+  "registrationMocks.servicePedicure": {
+    "en": "Pedicure",
+    "ru": "Педикюр",
+    "kk": "Педикюр"
+  },
+  "registrationMocks.servicePersonalTraining": {
+    "en": "Personal training",
+    "ru": "Персональная тренировка",
+    "kk": "Жеке жаттығу"
+  },
+  "registrationMocks.servicePhotoRetouching": {
+    "en": "Photo retouching",
+    "ru": "Ретушь фото",
+    "kk": "Фотоны ретушьдеу"
+  },
+  "registrationMocks.servicePortraitSession": {
+    "en": "Portrait session",
+    "ru": "Портретная съёмка",
+    "kk": "Портреттік түсірілім"
+  },
+  "registrationMocks.serviceRelaxingMassage": {
+    "en": "Relaxing massage",
+    "ru": "Расслабляющий массаж",
+    "kk": "Тыныштандыратын массаж"
+  },
+  "registrationMocks.serviceSportsMassage": {
+    "en": "Sports massage",
+    "ru": "Спортивный массаж",
+    "kk": "Спорттық массаж"
+  },
+  "registrationMocks.serviceStrategySession": {
+    "en": "Strategy session",
+    "ru": "Стратегическая сессия",
+    "kk": "Стратегиялық сессия"
+  },
+  "registrationMocks.serviceStyling": {
+    "en": "Styling",
+    "ru": "Укладка",
+    "kk": "Сәндеу"
+  },
+  "registrationMocks.specBeautySalon": {
+    "en": "Beauty salon specialist",
+    "ru": "Специалист салона красоты",
+    "kk": "Сұлулық салоны маманы"
+  },
+  "registrationMocks.specBusinessConsultant": {
+    "en": "Business consultant",
+    "ru": "Бизнес-консультант",
+    "kk": "Бизнес-кеңесші"
+  },
+  "registrationMocks.specDoctor": {
+    "en": "Doctor",
+    "ru": "Врач",
+    "kk": "Дәрігер"
+  },
+  "registrationMocks.specMassageTherapist": {
+    "en": "Massage therapist",
+    "ru": "Массажист",
+    "kk": "Массажшы"
+  },
+  "registrationMocks.specPhotographer": {
+    "en": "Photographer",
+    "ru": "Фотограф",
+    "kk": "Фотограф"
+  },
+  "registrationMocks.specPsychiatrist": {
+    "en": "Psychiatrist",
+    "ru": "Психиатр",
+    "kk": "Психиатр"
+  },
+  "registrationMocks.specTrainer": {
+    "en": "Trainer",
+    "ru": "Тренер",
+    "kk": "Жаттықтырушы"
+  },
   "schedule.addAppointment": {
     "en": "+ Appointment",
     "ru": "+ Запись",
@@ -1493,5 +1733,40 @@
     "en": "Schedule",
     "ru": "Расписание",
     "kk": "Кесте"
+  },
+  "weekday.fri": {
+    "en": "Fri",
+    "ru": "Пт",
+    "kk": "Жм"
+  },
+  "weekday.mon": {
+    "en": "Mon",
+    "ru": "Пн",
+    "kk": "Дс"
+  },
+  "weekday.sat": {
+    "en": "Sat",
+    "ru": "Сб",
+    "kk": "Сб"
+  },
+  "weekday.sun": {
+    "en": "Sun",
+    "ru": "Вс",
+    "kk": "Жс"
+  },
+  "weekday.thu": {
+    "en": "Thu",
+    "ru": "Чт",
+    "kk": "Бс"
+  },
+  "weekday.tue": {
+    "en": "Tue",
+    "ru": "Вт",
+    "kk": "Сс"
+  },
+  "weekday.wed": {
+    "en": "Wed",
+    "ru": "Ср",
+    "kk": "Ср"
   }
 }

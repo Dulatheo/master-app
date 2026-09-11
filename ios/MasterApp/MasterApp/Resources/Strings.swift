@@ -11,7 +11,11 @@ import Foundation
 /// the single cross-platform source of truth for copy, meant to also back
 /// an Android build sharing this repo later, so a translation only ever
 /// needs to be edited in one place.
-private func L(_ key: String) -> String {
+/// Not `private`: `RegistrationMocks` and `ClientMocks` also have a
+/// handful of catalog-backed option lists (specializations, weekday
+/// symbols, filter chip titles) and reuse this same lookup rather than
+/// duplicating it.
+func L(_ key: String) -> String {
     NSLocalizedString(key, tableName: "Localizable", bundle: .main, comment: "")
 }
 

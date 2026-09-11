@@ -34,16 +34,16 @@ enum NotificationMocks {
         NotificationItem(
             filter: .cancellations,
             tone: .destructive,
-            title: "Gulmira A. cancelled her appointment",
-            subtitle: "Aug 30 · 9 000 ₸",
-            timestamp: "1h"
+            title: "Гульмира А. отменила запись",
+            subtitle: "30 авг · 9 000 ₸",
+            timestamp: "1 ч"
         ),
         NotificationItem(
             filter: nil,
             tone: .brand,
-            title: "Aisulu T. confirmed her visit",
-            subtitle: "Today, 10:00",
-            timestamp: "3h"
+            title: "Айсулу Т. подтвердила визит",
+            subtitle: "Сегодня, 10:00",
+            timestamp: "3 ч"
         ),
     ]
 
@@ -51,16 +51,16 @@ enum NotificationMocks {
         NotificationItem(
             filter: nil,
             tone: .neutral,
-            title: "New client via your link",
-            subtitle: "Zarina N. booked for Sep 2",
-            timestamp: "yesterday"
+            title: "Новый клиент по вашей ссылке",
+            subtitle: "Зарина Н. записалась на 2 сен",
+            timestamp: "вчера"
         ),
         NotificationItem(
             filter: nil,
             tone: .neutral,
-            title: "Subscription renewed",
-            subtitle: "500 ₸ · next charge Oct 3",
-            timestamp: "yesterday"
+            title: "Подписка продлена",
+            subtitle: "500 ₸ · следующее списание 3 окт",
+            timestamp: "вчера"
         ),
     ]
 }
