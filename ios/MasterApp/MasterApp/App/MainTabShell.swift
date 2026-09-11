@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Hosts the current root tab's content above the persistent bottom tab
-/// bar. `AppState.screen` is both "which top-level screen is showing" and
+/// Hosts five stable sections in the native tab bar. `AppState.screen` is
+/// both "which top-level screen is showing" and
 /// "which tab is selected" for the 5 root tabs -- see `AppTab.screen`.
 /// "New appointment" is a `.sheet` attached once here, the common ancestor
 /// of every tab that can open it, rather than a separate top-level
@@ -14,34 +14,22 @@ struct MainTabShell: View {
     @State private var showAppointmentNotice = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Group {
-                switch appState.screen {
-                case .home:
-                    HomeView()
-                case .schedule:
-                    ScheduleView()
-                case .clients:
-                    ClientsListView()
-                case .notifications:
-                    NotificationsView()
-                case .more:
-                    MoreView()
-                case .auth, .registration:
-                    // Unreachable: RootView only ever shows MainTabShell
-                    // for the 5 tab cases above. Still required for
-                    // exhaustiveness since this switch covers the full
-                    // `Screen` type.
-                    EmptyView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            TabBarView(selected: currentTab) { tab in
-                appState.go(to: tab.screen)
+        TabBarView(selection: tabSelection) { tab in
+            switch tab {
+            case .home:
+                HomeView()
+            case .schedule:
+                ScheduleView()
+            case .clients:
+                ClientsListView()
+            case .notifications:
+                NotificationsView()
+            case .more:
+                MoreView()
             }
         }
         .background(AppColor.screenBackground.ignoresSafeArea())
+        .preferredColorScheme(.light)
         .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
             showAppointmentNotice = appState.appointmentNotice != nil
         }) {
@@ -56,8 +44,11 @@ struct MainTabShell: View {
         }
     }
 
-    private var currentTab: AppTab {
-        AppTab.allCases.first { $0.screen == appState.screen } ?? .home
+    private var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { AppTab.allCases.first { $0.screen == appState.screen } ?? .home },
+            set: { appState.go(to: $0.screen) }
+        )
     }
 }
 

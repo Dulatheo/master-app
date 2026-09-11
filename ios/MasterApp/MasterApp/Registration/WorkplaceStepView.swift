@@ -7,10 +7,6 @@ struct WorkplaceStepView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Strings.Registration.workplaceTitle)
-                    .font(AppFont.screenTitle)
-                    .foregroundColor(AppColor.ink)
-
                 Text(Strings.Registration.workplaceSubtitle)
                     .font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary)
@@ -41,6 +37,7 @@ struct WorkplaceStepView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private var notesCard: some View {

@@ -7,14 +7,16 @@ import SwiftUI
 /// shared lookup key.
 struct ClientDetailView: View {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var contactAction: ContactAction?
+    @State private var contactUnavailable = false
     let client: Client
+
+    private enum ContactAction { case call, whatsApp }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                topBar
-
                 profileHeader(client)
                     .padding(.top, 14)
 
@@ -41,20 +43,34 @@ struct ClientDetailView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-
-    private var topBar: some View {
-        HStack {
-            Button(Strings.Clients.backToClients) {
-                dismiss()
+        .background(AppColor.screenBackground.ignoresSafeArea())
+        .navigationTitle(client.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarColorScheme(.light, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(Strings.Clients.book) { appState.openNewAppointment(client: client) }
             }
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundColor(AppColor.textSecondary)
-            Spacer()
-            Text(Strings.Clients.edit)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(AppColor.textMuted)
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+        .confirmationDialog(client.phone, isPresented: Binding(
+            get: { contactAction != nil }, set: { if !$0 { contactAction = nil } }
+        ), titleVisibility: .visible) {
+            if let action = contactAction {
+                Button(action == .call ? Strings.Clients.call : Strings.Clients.whatsApp) {
+                    let digits = Client.phoneDigits(client.phone)
+                    let address = action == .call ? "tel:+\(digits)" : "https://wa.me/\(digits)"
+                    guard let url = URL(string: address) else { return }
+                    openURL(url) { accepted in contactUnavailable = !accepted }
+                }
+            }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        }
+        .alert("Unable to open this action", isPresented: $contactUnavailable) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: {
+            Text("Calling may be unavailable on this device. You can use the phone number shown on the profile.")
         }
     }
 
@@ -90,21 +106,14 @@ struct ClientDetailView: View {
             actionChip(title: Strings.Clients.book, isPrimary: true) {
                 appState.openNewAppointment(client: client)
             }
-            actionChip(title: Strings.Clients.call, isPrimary: false) {}
-            actionChip(title: Strings.Clients.whatsApp, isPrimary: false) {}
+            actionChip(title: Strings.Clients.call, isPrimary: false) { contactAction = .call }
+            actionChip(title: Strings.Clients.whatsApp, isPrimary: false) { contactAction = .whatsApp }
         }
     }
 
     private func actionChip(title: String, isPrimary: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(isPrimary ? .white : AppColor.textSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(isPrimary ? AppColor.brand : Color.white)
-                .clipShape(Capsule())
-        }
+        Button(title, action: action)
+            .buttonStyle(AppButtonStyle(variant: isPrimary ? .brand : .secondary))
     }
 
     private func statsRow(_ client: Client) -> some View {

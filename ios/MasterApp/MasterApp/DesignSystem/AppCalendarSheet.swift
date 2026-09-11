@@ -50,6 +50,8 @@ struct AppCalendarSheet: View {
                         .frame(height: 32)
                         .background(AppColor.brandTint)
                         .clipShape(Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .disabled(!isAllowed(Date()))
                 Button { dismiss() } label: {
@@ -59,6 +61,8 @@ struct AppCalendarSheet: View {
                         .frame(width: 32, height: 32)
                         .background(AppColor.screenBackground)
                         .clipShape(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Strings.CalendarPicker.cancel)
             }
@@ -117,6 +121,7 @@ struct AppCalendarSheet: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(canMoveMonth(by: offset) ? AppColor.ink : AppColor.textMuted.opacity(0.4))
                 .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .disabled(!canMoveMonth(by: offset))
         .accessibilityLabel(offset < 0 ? Strings.CalendarPicker.previousMonth : Strings.CalendarPicker.nextMonth)

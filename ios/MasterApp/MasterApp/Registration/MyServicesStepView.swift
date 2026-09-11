@@ -10,10 +10,6 @@ struct MyServicesStepView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Strings.Registration.myServicesTitle)
-                    .font(AppFont.screenTitle)
-                    .foregroundColor(AppColor.ink)
-
                 Text(Strings.Registration.myServicesSubtitle)
                     .font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary)
@@ -30,17 +26,16 @@ struct MyServicesStepView: View {
                     }
                 }
 
-                Button(Strings.Registration.addService) {
+                SecondaryButton(title: Strings.Registration.addService) {
                     showAddService = true
                 }
-                .font(.system(size: 12.5, weight: .bold))
-                .foregroundColor(AppColor.brand)
                 .padding(.top, 14)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showAddService) {
             AddServiceView()
                 .appSheetStyle(showDragIndicator: false)

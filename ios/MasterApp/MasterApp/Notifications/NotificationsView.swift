@@ -7,11 +7,10 @@ import SwiftUI
 /// isolates the one cancellation row.
 struct NotificationsView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var showRequest = true
     @State private var selectedFilter: NotificationFilter?
 
     private var showsRequestCard: Bool {
-        showRequest && (selectedFilter == nil || selectedFilter == .requests)
+        appState.hasPendingRequest && (selectedFilter == nil || selectedFilter == .requests)
     }
 
     private var visibleTodayItems: [NotificationItem] {
@@ -29,10 +28,31 @@ struct NotificationsView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            feed
+                .background(AppColor.screenBackground.ignoresSafeArea())
+                .navigationTitle(Strings.Notifications.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            appState.notificationsRead = true
+                        } label: {
+                            Image(systemName: "checkmark.message")
+                        }
+                        .accessibilityLabel(Strings.Notifications.markAllRead)
+                        .disabled(appState.notificationsRead)
+                    }
+                }
+        }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
+    }
+
+    private var feed: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
-
                 filterChips
                     .padding(.top, 14)
 
@@ -74,18 +94,6 @@ struct NotificationsView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            Text(Strings.Notifications.title)
-                .font(AppFont.listTitle)
-                .foregroundColor(AppColor.ink)
-            Spacer()
-            Text(Strings.Notifications.markAllRead)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(AppColor.brand)
-        }
-    }
-
     private var emptyState: some View {
         VStack(spacing: 5) {
             Text(Strings.Notifications.emptyTitle)
@@ -107,7 +115,7 @@ struct NotificationsView: View {
     }
 
     private var filterChips: some View {
-        HStack(spacing: 7) {
+        FlowLayout(spacing: 7) {
             PillChip(title: Strings.Notifications.filterAll, isSelected: selectedFilter == nil) {
                 selectedFilter = nil
             }
@@ -152,11 +160,11 @@ struct NotificationsView: View {
 
                 HStack(spacing: 8) {
                     PrimaryButton(title: Strings.Notifications.confirm, style: .brand) {
-                        showRequest = false
+                        appState.hasPendingRequest = false
                         appState.go(to: .schedule)
                     }
                     SecondaryButton(title: Strings.Notifications.decline) {
-                        showRequest = false
+                        appState.hasPendingRequest = false
                     }
                 }
                 .padding(.top, 14)
@@ -170,6 +178,7 @@ struct NotificationsView: View {
                 .fill(dotColor(for: item.tone))
                 .frame(width: 7, height: 7)
                 .padding(.top, 5)
+                .opacity(appState.notificationsRead || faded ? 0 : 1)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
@@ -190,7 +199,7 @@ struct NotificationsView: View {
         .padding(.vertical, 12)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous))
-        .opacity(faded ? 0.72 : 1)
+        .accessibilityValue(appState.notificationsRead || faded ? "Read" : "Unread")
     }
 
     private func dotColor(for tone: NotificationTone) -> Color {

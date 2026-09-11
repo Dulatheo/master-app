@@ -31,6 +31,16 @@ struct BookingHours {
     var breakEnd: Int
 }
 
+struct ScheduleBreak: Identifiable {
+    let id = UUID()
+    let start: Date
+    let minutes: Int
+
+    var interval: DateInterval {
+        DateInterval(start: start, duration: Double(minutes * 60))
+    }
+}
+
 enum BookingCalendar {
     static func minuteOfDay(_ date: Date, calendar: Calendar = .current) -> Int {
         calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)

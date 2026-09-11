@@ -1,35 +1,36 @@
 import SwiftUI
 
-/// Client roster: search bar (visual only), filter chips that actually
-/// filter the mock list by segment, and the client rows themselves. Its
-/// own `NavigationStack` pushes Client Detail -- so the tab bar (a sibling
-/// of this view inside `MainTabShell`, not part of the stack) stays
-/// visible there and the push/pop is a native animated stack transition
-/// instead of an instant `AppState.screen` swap.
+/// Searchable client roster with native navigation and standalone client creation.
 struct ClientsListView: View {
     @EnvironmentObject private var appState: AppState
     @State private var selectedSegment: ClientSegment?
+    @State private var searchText = ""
+    @State private var isAddingClient = false
 
     private var filteredClients: [Client] {
-        guard let selectedSegment else { return appState.clients }
-        return appState.clients.filter { $0.segment == selectedSegment }
+        appState.clients.filter {
+            (selectedSegment == nil || $0.segment == selectedSegment)
+                && $0.matches(search: searchText)
+        }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
-
-                    searchBar
-                        .padding(.top, 14)
+                    Text(Strings.Clients.subtitle(count: appState.clients.count, newCount: appState.clients.filter { $0.segment == .new }.count))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundColor(AppColor.textSecondary)
 
                     filterChips
                         .padding(.top, 12)
 
-                    VStack(spacing: 8) {
+                    LazyVStack(spacing: 8) {
                         ForEach(filteredClients) { client in
                             clientRow(client)
+                        }
+                        if filteredClients.isEmpty {
+                            emptyState
                         }
                     }
                     .padding(.top, 14)
@@ -38,50 +39,55 @@ struct ClientsListView: View {
                 .padding(.top, Spacing.sm)
                 .padding(.bottom, Spacing.lg)
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .scrollDismissesKeyboard(.interactively)
+            .background(AppColor.screenBackground.ignoresSafeArea())
+            .navigationTitle(Strings.Clients.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.light, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { isAddingClient = true } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel(Strings.AddClient.title)
+                }
+            }
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: Strings.Clients.searchPlaceholder)
             .navigationDestination(for: Client.self) { client in
                 ClientDetailView(client: client)
             }
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Strings.Clients.title)
-                    .font(AppFont.listTitle)
-                    .foregroundColor(AppColor.ink)
-                Text(Strings.Clients.subtitle(count: appState.clients.count, newCount: appState.clients.filter { $0.segment == .new }.count))
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundColor(AppColor.textSecondary)
-            }
-            Spacer()
-            Button {
-                appState.openNewAppointment()
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 40, height: 40)
-                    .background(AppColor.brand)
-                    .clipShape(Circle())
+            .sheet(isPresented: $isAddingClient) {
+                AddClientView {
+                    // Keep the newly added row visible even after a filtered search.
+                    searchText = ""
+                    selectedSegment = nil
+                }
             }
         }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "person.crop.circle.badge.questionmark")
+                .font(.system(size: 32))
                 .foregroundColor(AppColor.textMuted)
-            Text(Strings.Clients.searchPlaceholder)
-                .font(.system(size: 14))
-                .foregroundColor(AppColor.textMuted)
-            Spacer()
+            Text(Strings.Clients.noResults)
+                .font(AppFont.cardTitle)
+                .foregroundColor(AppColor.ink)
+            Text(Strings.Clients.noResultsHint)
+                .font(AppFont.body)
+                .foregroundColor(AppColor.textSecondary)
+                .multilineTextAlignment(.center)
+            Button(Strings.Clients.clearFilters) {
+                searchText = ""
+                selectedSegment = nil
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .background(Color.white)
-        .clipShape(Capsule())
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
     }
 
     private var filterChips: some View {

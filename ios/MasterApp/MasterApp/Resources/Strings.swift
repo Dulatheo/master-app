@@ -186,6 +186,9 @@ enum Strings {
     }
 
     enum Clients {
+        static let noResults = "No clients found"
+        static let noResultsHint = "Try another name, phone number, or filter."
+        static let clearFilters = "Clear search and filters"
         static let title = "Clients"
         static func subtitle(count: Int, newCount: Int) -> String {
             "\(count) people · \(newCount) new this month"
@@ -207,6 +210,29 @@ enum Strings {
 
         static let backToClients = "‹ Clients"
         static let edit = "Edit"
+    }
+
+    enum AddClient {
+        static let title = "New client"
+        static let subtitle = "Add contact details now. You can book an appointment later."
+        static let name = "Name"
+        static let namePlaceholder = "Full name"
+        static let phone = "Phone number"
+        static let phonePlaceholder = "+7 700 123 45 67"
+        static let note = "Note · optional"
+        static let notePlaceholder = "Preferences or other useful details"
+        static let nameRequired = "Enter the client's name"
+        static let phoneRequired = "Enter a phone number with 7–15 digits"
+        static func duplicatePhone(_ name: String) -> String { "This number already belongs to \(name)." }
+        static let noVisits = "No visits yet"
+        static let cancel = "Cancel"
+        static let done = "Done"
+        static let save = "Add client"
+        static let discardTitle = "Discard this client?"
+        static let discard = "Discard changes"
+        static let keepEditing = "Keep editing"
+        static let saveError = "Could not add client"
+        static let checkDetails = "Check the client's name and phone number."
     }
 
     enum NewAppointment {
