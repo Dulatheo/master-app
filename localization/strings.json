@@ -1,0 +1,1497 @@
+{
+  "addClient.cancel": {
+    "en": "Cancel",
+    "ru": "Отмена",
+    "kk": "Бас тарту"
+  },
+  "addClient.checkDetails": {
+    "en": "Check the client's name and phone number.",
+    "ru": "Проверьте имя и номер телефона клиента.",
+    "kk": "Клиенттің атын және телефон нөмірін тексеріңіз."
+  },
+  "addClient.discard": {
+    "en": "Discard changes",
+    "ru": "Отменить изменения",
+    "kk": "Өзгерістерден бас тарту"
+  },
+  "addClient.discardTitle": {
+    "en": "Discard this client?",
+    "ru": "Отменить добавление клиента?",
+    "kk": "Клиентті қосудан бас тарту керек пе?"
+  },
+  "addClient.done": {
+    "en": "Done",
+    "ru": "Готово",
+    "kk": "Дайын"
+  },
+  "addClient.duplicatePhone": {
+    "en": "This number already belongs to %@.",
+    "ru": "Этот номер уже принадлежит %@.",
+    "kk": "Бұл нөмір %@ адамына тиесілі."
+  },
+  "addClient.keepEditing": {
+    "en": "Keep editing",
+    "ru": "Продолжить редактирование",
+    "kk": "Өңдеуді жалғастыру"
+  },
+  "addClient.name": {
+    "en": "Name",
+    "ru": "Имя",
+    "kk": "Аты"
+  },
+  "addClient.namePlaceholder": {
+    "en": "Full name",
+    "ru": "Полное имя",
+    "kk": "Толық аты-жөні"
+  },
+  "addClient.nameRequired": {
+    "en": "Enter the client's name",
+    "ru": "Введите имя клиента",
+    "kk": "Клиенттің атын енгізіңіз"
+  },
+  "addClient.noVisits": {
+    "en": "No visits yet",
+    "ru": "Пока нет визитов",
+    "kk": "Әзірге жазылу болған жоқ"
+  },
+  "addClient.note": {
+    "en": "Note · optional",
+    "ru": "Заметка · необязательно",
+    "kk": "Ескертпе · міндетті емес"
+  },
+  "addClient.notePlaceholder": {
+    "en": "Preferences or other useful details",
+    "ru": "Предпочтения или другая полезная информация",
+    "kk": "Қалаулары немесе басқа пайдалы ақпарат"
+  },
+  "addClient.phone": {
+    "en": "Phone number",
+    "ru": "Номер телефона",
+    "kk": "Телефон нөмірі"
+  },
+  "addClient.phonePlaceholder": {
+    "en": "+7 700 123 45 67",
+    "ru": "+7 700 123 45 67",
+    "kk": "+7 700 123 45 67"
+  },
+  "addClient.phoneRequired": {
+    "en": "Enter a phone number with 7–15 digits",
+    "ru": "Введите номер телефона из 7–15 цифр",
+    "kk": "7–15 саннан тұратын телефон нөмірін енгізіңіз"
+  },
+  "addClient.save": {
+    "en": "Add client",
+    "ru": "Добавить клиента",
+    "kk": "Клиентті қосу"
+  },
+  "addClient.saveError": {
+    "en": "Could not add client",
+    "ru": "Не удалось добавить клиента",
+    "kk": "Клиентті қосу мүмкін болмады"
+  },
+  "addClient.subtitle": {
+    "en": "Add contact details now. You can book an appointment later.",
+    "ru": "Добавьте контактные данные сейчас. Запись можно сделать позже.",
+    "kk": "Байланыс деректерін қазір қосыңыз. Жазылуды кейін жасауға болады."
+  },
+  "addClient.title": {
+    "en": "New client",
+    "ru": "Новый клиент",
+    "kk": "Жаңа клиент"
+  },
+  "appointment.additionalInfo": {
+    "en": "Additional info",
+    "ru": "Дополнительная информация",
+    "kk": "Қосымша ақпарат"
+  },
+  "appointment.more": {
+    "en": "More",
+    "ru": "Ещё",
+    "kk": "Тағы"
+  },
+  "auth.appBadge": {
+    "en": "MasterApp",
+    "ru": "MasterApp",
+    "kk": "MasterApp"
+  },
+  "auth.back": {
+    "en": "‹ Back",
+    "ru": "‹ Назад",
+    "kk": "‹ Артқа"
+  },
+  "auth.codeSubtitle": {
+    "en": "Sent to %@",
+    "ru": "Отправлено на %@",
+    "kk": "%@ нөміріне жіберілді"
+  },
+  "auth.codeTitle": {
+    "en": "SMS code",
+    "ru": "Код из SMS",
+    "kk": "SMS коды"
+  },
+  "auth.confirm": {
+    "en": "Confirm",
+    "ru": "Подтвердить",
+    "kk": "Растау"
+  },
+  "auth.feature1Subtitle": {
+    "en": "All of the day's visits in one screen",
+    "ru": "Все визиты дня на одном экране",
+    "kk": "Күндегі барлық жазылулар бір экранда"
+  },
+  "auth.feature1Title": {
+    "en": "Schedule and appointments",
+    "ru": "Расписание и записи",
+    "kk": "Кесте және жазылулар"
+  },
+  "auth.feature2Subtitle": {
+    "en": "You send a link, the app holds the slots",
+    "ru": "Вы отправляете ссылку, приложение резервирует время",
+    "kk": "Сіз сілтеме жібересіз, қолданба уақытты броньдайды"
+  },
+  "auth.feature2Title": {
+    "en": "Clients book themselves",
+    "ru": "Клиенты записываются сами",
+    "kk": "Клиенттер өздері жазылады"
+  },
+  "auth.feature3Subtitle": {
+    "en": "The client gets an SMS before the visit",
+    "ru": "Клиент получает SMS перед визитом",
+    "kk": "Клиентке жазылу алдында SMS келеді"
+  },
+  "auth.feature3Title": {
+    "en": "Reminders without you",
+    "ru": "Напоминания без вашего участия",
+    "kk": "Сізсіз жіберілетін еске салулар"
+  },
+  "auth.getCode": {
+    "en": "Get code",
+    "ru": "Получить код",
+    "kk": "Кодты алу"
+  },
+  "auth.phoneCountryCode": {
+    "en": "+7",
+    "ru": "+7",
+    "kk": "+7"
+  },
+  "auth.phonePlaceholder": {
+    "en": "(777) 123 - 45 - 67",
+    "ru": "(777) 123 - 45 - 67",
+    "kk": "(777) 123 - 45 - 67"
+  },
+  "auth.phoneSubtitle": {
+    "en": "We'll send a verification code by SMS",
+    "ru": "Мы отправим код подтверждения по SMS",
+    "kk": "Растау кодын SMS арқылы жібереміз"
+  },
+  "auth.phoneTitle": {
+    "en": "Your phone\nnumber",
+    "ru": "Ваш номер\nтелефона",
+    "kk": "Телефон\nнөміріңіз"
+  },
+  "auth.resendIn": {
+    "en": "Resend in %@",
+    "ru": "Отправить повторно через %@",
+    "kk": "%@ кейін қайта жіберу"
+  },
+  "auth.resendNow": {
+    "en": "Resend code",
+    "ru": "Отправить код повторно",
+    "kk": "Кодты қайта жіберу"
+  },
+  "auth.termsNotice": {
+    "en": "By continuing, you agree to the Terms of Use",
+    "ru": "Продолжая, вы соглашаетесь с условиями использования",
+    "kk": "Жалғастыра отырып, сіз пайдалану шарттарымен келісесіз"
+  },
+  "calendarPicker.cancel": {
+    "en": "Cancel",
+    "ru": "Отмена",
+    "kk": "Бас тарту"
+  },
+  "calendarPicker.confirm": {
+    "en": "Select date",
+    "ru": "Выбрать дату",
+    "kk": "Күнді таңдау"
+  },
+  "calendarPicker.nextMonth": {
+    "en": "Next month",
+    "ru": "Следующий месяц",
+    "kk": "Келесі ай"
+  },
+  "calendarPicker.previousMonth": {
+    "en": "Previous month",
+    "ru": "Предыдущий месяц",
+    "kk": "Алдыңғы ай"
+  },
+  "calendarPicker.title": {
+    "en": "Choose date",
+    "ru": "Выбрать дату",
+    "kk": "Күнді таңдау"
+  },
+  "calendarPicker.today": {
+    "en": "Today",
+    "ru": "Сегодня",
+    "kk": "Бүгін"
+  },
+  "clients.averageCheck": {
+    "en": "average check",
+    "ru": "средний чек",
+    "kk": "орташа чек"
+  },
+  "clients.backToClients": {
+    "en": "‹ Clients",
+    "ru": "‹ Клиенты",
+    "kk": "‹ Клиенттер"
+  },
+  "clients.book": {
+    "en": "Book",
+    "ru": "Записать",
+    "kk": "Жазу"
+  },
+  "clients.call": {
+    "en": "Call",
+    "ru": "Позвонить",
+    "kk": "Қоңырау шалу"
+  },
+  "clients.clearFilters": {
+    "en": "Clear search and filters",
+    "ru": "Очистить поиск и фильтры",
+    "kk": "Іздеу мен сүзгілерді тазарту"
+  },
+  "clients.contactUnavailableMessage": {
+    "en": "Calling may be unavailable on this device. You can use the phone number shown on the profile.",
+    "ru": "Звонки могут быть недоступны на этом устройстве. Вы можете использовать номер телефона, указанный в профиле.",
+    "kk": "Бұл құрылғыда қоңырау шалу қолжетімсіз болуы мүмкін. Профильде көрсетілген телефон нөмірін пайдалана аласыз."
+  },
+  "clients.contactUnavailableTitle": {
+    "en": "Unable to open this action",
+    "ru": "Не удалось открыть это действие",
+    "kk": "Бұл әрекетті ашу мүмкін болмады"
+  },
+  "clients.edit": {
+    "en": "Edit",
+    "ru": "Изменить",
+    "kk": "Өзгерту"
+  },
+  "clients.filterAll": {
+    "en": "All",
+    "ru": "Все",
+    "kk": "Барлығы"
+  },
+  "clients.noResults": {
+    "en": "No clients found",
+    "ru": "Клиенты не найдены",
+    "kk": "Клиенттер табылмады"
+  },
+  "clients.noResultsHint": {
+    "en": "Try another name, phone number, or filter.",
+    "ru": "Попробуйте другое имя, номер телефона или фильтр.",
+    "kk": "Басқа атты, телефон нөмірін немесе сүзгіні қолданып көріңіз."
+  },
+  "clients.note": {
+    "en": "Note",
+    "ru": "Заметка",
+    "kk": "Ескертпе"
+  },
+  "clients.searchPlaceholder": {
+    "en": "Search by name or number",
+    "ru": "Поиск по имени или номеру",
+    "kk": "Аты немесе нөмірі бойынша іздеу"
+  },
+  "clients.subtitle": {
+    "en": "%d people · %d new this month",
+    "ru": "%d человек · %d новых в этом месяце",
+    "kk": "%d адам · осы айда %d жаңа"
+  },
+  "clients.title": {
+    "en": "Clients",
+    "ru": "Клиенты",
+    "kk": "Клиенттер"
+  },
+  "clients.totalSpent": {
+    "en": "total",
+    "ru": "всего",
+    "kk": "барлығы"
+  },
+  "clients.upcomingVisit": {
+    "en": "Upcoming visit",
+    "ru": "Ближайший визит",
+    "kk": "Алдағы жазылу"
+  },
+  "clients.visitHistory": {
+    "en": "Visit history",
+    "ru": "История визитов",
+    "kk": "Жазылулар тарихы"
+  },
+  "clients.visits": {
+    "en": "visits",
+    "ru": "визитов",
+    "kk": "рет келді"
+  },
+  "clients.whatsApp": {
+    "en": "WhatsApp",
+    "ru": "WhatsApp",
+    "kk": "WhatsApp"
+  },
+  "common.minutesShort": {
+    "en": "%d min",
+    "ru": "%d мин",
+    "kk": "%d мин"
+  },
+  "home.addClient": {
+    "en": "+ Add client",
+    "ru": "+ Записать клиента",
+    "kk": "+ Клиентті жазу"
+  },
+  "home.all": {
+    "en": "All",
+    "ru": "Все",
+    "kk": "Барлығы"
+  },
+  "home.clientsStat": {
+    "en": "Clients",
+    "ru": "Клиенты",
+    "kk": "Клиенттер"
+  },
+  "home.confirm": {
+    "en": "Confirm",
+    "ru": "Подтвердить",
+    "kk": "Растау"
+  },
+  "home.decline": {
+    "en": "Decline",
+    "ru": "Отклонить",
+    "kk": "Бас тарту"
+  },
+  "home.emptySubtitle": {
+    "en": "Send clients your link or QR code -- they'll book themselves",
+    "ru": "Отправьте клиентам ссылку или QR-код -- они запишутся сами",
+    "kk": "Клиенттерге сілтеме немесе QR-код жіберіңіз -- олар өздері жазылады"
+  },
+  "home.emptyTitle": {
+    "en": "No appointments today",
+    "ru": "Сегодня записей нет",
+    "kk": "Бүгін жазылу жоқ"
+  },
+  "home.greeting": {
+    "en": "Hi",
+    "ru": "Привет",
+    "kk": "Сәлем"
+  },
+  "home.minutes": {
+    "en": "minutes",
+    "ru": "минут",
+    "kk": "минут"
+  },
+  "home.moreToday": {
+    "en": "%d more at %@",
+    "ru": "ещё %d в %@",
+    "kk": "тағы %d, %@ уақытында"
+  },
+  "home.newRequest": {
+    "en": "New request",
+    "ru": "Новая заявка",
+    "kk": "Жаңа өтінім"
+  },
+  "home.shareLink": {
+    "en": "Share link",
+    "ru": "Поделиться ссылкой",
+    "kk": "Сілтемемен бөлісу"
+  },
+  "home.showQRCode": {
+    "en": "QR code",
+    "ru": "QR-код",
+    "kk": "QR-код"
+  },
+  "home.todayAppointments": {
+    "en": "Today's appointments",
+    "ru": "Записи на сегодня",
+    "kk": "Бүгінгі жазылулар"
+  },
+  "home.untilVisitStat": {
+    "en": "Until visit",
+    "ru": "До визита",
+    "kk": "Жазылуға дейін"
+  },
+  "media.cancel": {
+    "en": "Cancel",
+    "ru": "Отмена",
+    "kk": "Бас тарту"
+  },
+  "media.chooseFromLibrary": {
+    "en": "Choose from Library",
+    "ru": "Выбрать из галереи",
+    "kk": "Галереядан таңдау"
+  },
+  "media.chooseSource": {
+    "en": "Add Photo",
+    "ru": "Добавить фото",
+    "kk": "Сурет қосу"
+  },
+  "media.takePhoto": {
+    "en": "Take Photo",
+    "ru": "Сделать фото",
+    "kk": "Фотоға түсіру"
+  },
+  "more.about": {
+    "en": "About",
+    "ru": "О приложении",
+    "kk": "Қолданба туралы"
+  },
+  "more.aboutInfoMessage": {
+    "en": "Appointment management for independent professionals.\n\nThis is a mock-data preview. No backend, payments, SMS or push delivery is connected.",
+    "ru": "Управление записями для независимых специалистов.\n\nЭто версия с тестовыми данными. Бэкенд, платежи, SMS и push-уведомления не подключены.",
+    "kk": "Тәуелсіз мамандарға арналған жазылуларды басқару.\n\nБұл сынамалы деректері бар нұсқа. Бэкенд, төлемдер, SMS және push-хабарландырулар қосылмаған."
+  },
+  "more.aboutTitle": {
+    "en": "MasterApp · %@",
+    "ru": "MasterApp · %@",
+    "kk": "MasterApp · %@"
+  },
+  "more.appVersion": {
+    "en": "1.0.0",
+    "ru": "1.0.0",
+    "kk": "1.0.0"
+  },
+  "more.bookingPage": {
+    "en": "Booking page",
+    "ru": "Страница записи",
+    "kk": "Жазылу беті"
+  },
+  "more.bookingPagePreviewNote": {
+    "en": "This mock link is not a published booking page.",
+    "ru": "Эта ссылка тестовая и не ведёт на опубликованную страницу записи.",
+    "kk": "Бұл сынамалы сілтеме, ол жарияланған жазылу бетіне апармайды."
+  },
+  "more.bookingPagePreviewTitle": {
+    "en": "Booking page preview",
+    "ru": "Предпросмотр страницы записи",
+    "kk": "Жазылу бетінің алдын ала көрінісі"
+  },
+  "more.copied": {
+    "en": "Copied",
+    "ru": "Скопировано",
+    "kk": "Көшірілді"
+  },
+  "more.copy": {
+    "en": "Copy",
+    "ru": "Копировать",
+    "kk": "Көшіру"
+  },
+  "more.helpAndSupport": {
+    "en": "Help & support",
+    "ru": "Помощь и поддержка",
+    "kk": "Көмек және қолдау"
+  },
+  "more.hoursValidationHint": {
+    "en": "Choose at least one workday and a break within working hours.",
+    "ru": "Выберите хотя бы один рабочий день и перерыв в пределах рабочего времени.",
+    "kk": "Кемінде бір жұмыс күнін және жұмыс уақыты ішіндегі үзілісті таңдаңыз."
+  },
+  "more.language": {
+    "en": "Language",
+    "ru": "Язык",
+    "kk": "Тіл"
+  },
+  "more.languageInfoMessage": {
+    "en": "MasterApp follows your device's Language & Region setting. Currently supported: English, Русский, Қазақша. To change the app's language, update it in the iOS Settings app under General → Language & Region.",
+    "ru": "MasterApp использует язык, установленный в настройках устройства (Язык и регион). Сейчас поддерживаются: English, Русский, Қазақша. Чтобы изменить язык приложения, поменяйте его в настройках iOS: Основные → Язык и регион.",
+    "kk": "MasterApp құрылғының «Тіл және аймақ» баптауын пайдаланады. Қазір қолдау көрсетілетін тілдер: English, Русский, Қазақша. Қолданба тілін өзгерту үшін оны iOS баптауларында өзгертіңіз: Негізгі → Тіл және аймақ."
+  },
+  "more.linkLabel": {
+    "en": "Booking link",
+    "ru": "Ссылка для записи",
+    "kk": "Жазылу сілтемесі"
+  },
+  "more.logOut": {
+    "en": "Log out",
+    "ru": "Выйти",
+    "kk": "Шығу"
+  },
+  "more.logOutConfirmMessage": {
+    "en": "This clears the current session's profile, clients and appointments. Nothing is stored on disk.",
+    "ru": "Это очистит профиль, клиентов и записи текущей сессии. Ничего не сохраняется на устройстве.",
+    "kk": "Бұл ағымдағы сеанстың профилін, клиенттерін және жазылуларын тазартады. Ештеңе құрылғыда сақталмайды."
+  },
+  "more.logOutConfirmTitle": {
+    "en": "Log out of this preview?",
+    "ru": "Выйти из этой версии-превью?",
+    "kk": "Осы алдын ала нұсқадан шығу керек пе?"
+  },
+  "more.myServices": {
+    "en": "My services",
+    "ru": "Мои услуги",
+    "kk": "Менің қызметтерім"
+  },
+  "more.notSet": {
+    "en": "Not set",
+    "ru": "Не указано",
+    "kk": "Көрсетілмеген"
+  },
+  "more.notifications": {
+    "en": "Notifications",
+    "ru": "Уведомления",
+    "kk": "Хабарландырулар"
+  },
+  "more.notificationsPreviewNote": {
+    "en": "Preview preferences only. Saved for this session; push notifications and client messages are not sent.",
+    "ru": "Это только настройки для превью. Сохраняются на время сессии; push-уведомления и сообщения клиентам не отправляются.",
+    "kk": "Бұл тек алдын ала қарау баптаулары. Сеанс уақытына сақталады; push-хабарландырулар мен клиенттерге хабарламалар жіберілмейді."
+  },
+  "more.notifyBookingRequestsToggle": {
+    "en": "New booking requests",
+    "ru": "Новые заявки на запись",
+    "kk": "Жазылуға жаңа өтінімдер"
+  },
+  "more.profile": {
+    "en": "Profile",
+    "ru": "Профиль",
+    "kk": "Профиль"
+  },
+  "more.profileNamePlaceholder": {
+    "en": "Your name",
+    "ru": "Ваше имя",
+    "kk": "Атыңыз"
+  },
+  "more.profileRole": {
+    "en": "Specialist",
+    "ru": "Специалист",
+    "kk": "Маман"
+  },
+  "more.profileSectionLabel": {
+    "en": "Profile section",
+    "ru": "Раздел профиля",
+    "kk": "Профиль бөлімі"
+  },
+  "more.qrSheetTitle": {
+    "en": "Booking page",
+    "ru": "Страница записи",
+    "kk": "Жазылу беті"
+  },
+  "more.saveChanges": {
+    "en": "Save changes",
+    "ru": "Сохранить изменения",
+    "kk": "Өзгерістерді сақтау"
+  },
+  "more.share": {
+    "en": "Share",
+    "ru": "Поделиться",
+    "kk": "Бөлісу"
+  },
+  "more.showQR": {
+    "en": "Show QR",
+    "ru": "Показать QR",
+    "kk": "QR көрсету"
+  },
+  "more.supportInfoMessage": {
+    "en": "Use Clients to add contacts, Schedule to book visits or block time, and More to edit your profile and working hours.\n\nData lives only in the current session and resets when the app restarts or you log out. Online support is not connected yet.",
+    "ru": "Раздел «Клиенты» — для добавления контактов, «Расписание» — для записи визитов или блокировки времени, а «Ещё» — для редактирования профиля и рабочих часов.\n\nДанные существуют только в текущей сессии и сбрасываются при перезапуске приложения или выходе. Онлайн-поддержка пока не подключена.",
+    "kk": "«Клиенттер» бөлімі — байланыстарды қосуға, «Кесте» — жазылуларды жасауға немесе уақытты бұғаттауға, ал «Тағы» — профиль мен жұмыс уақытын өзгертуге арналған.\n\nДеректер тек ағымдағы сеанста сақталады және қолданба қайта іске қосылғанда немесе шыққанда тазаланады. Онлайн қолдау әлі қосылмаған."
+  },
+  "more.supportInfoTitle": {
+    "en": "Using the preview",
+    "ru": "Как пользоваться превью",
+    "kk": "Алдын ала нұсқаны пайдалану"
+  },
+  "more.title": {
+    "en": "More",
+    "ru": "Ещё",
+    "kk": "Тағы"
+  },
+  "more.workSchedule": {
+    "en": "Work schedule",
+    "ru": "График работы",
+    "kk": "Жұмыс кестесі"
+  },
+  "more.workplace": {
+    "en": "Workplace",
+    "ru": "Место работы",
+    "kk": "Жұмыс орны"
+  },
+  "newAppointment.addServiceLabel": {
+    "en": "Add service",
+    "ru": "Добавить услугу",
+    "kk": "Қызмет қосу"
+  },
+  "newAppointment.additionalInfoLabel": {
+    "en": "Additional information for the master",
+    "ru": "Дополнительная информация для мастера",
+    "kk": "Маман үшін қосымша ақпарат"
+  },
+  "newAppointment.adjustPriceAndDuration": {
+    "en": "Adjust price and duration",
+    "ru": "Изменить цену и длительность",
+    "kk": "Бағасы мен ұзақтығын өзгерту"
+  },
+  "newAppointment.appointmentCreatedOne": {
+    "en": "Appointment created",
+    "ru": "Запись создана",
+    "kk": "Жазылу жасалды"
+  },
+  "newAppointment.appointmentCreatedOther": {
+    "en": "%d appointments created",
+    "ru": "Создано %d записей",
+    "kk": "%d жазылу жасалды"
+  },
+  "newAppointment.calendarCell": {
+    "en": "Calendar",
+    "ru": "Календарь",
+    "kk": "Күнтізбе"
+  },
+  "newAppointment.cancel": {
+    "en": "Cancel",
+    "ru": "Отмена",
+    "kk": "Бас тарту"
+  },
+  "newAppointment.chooseClientTitle": {
+    "en": "Choose client",
+    "ru": "Выбор клиента",
+    "kk": "Клиентті таңдау"
+  },
+  "newAppointment.chooseNewClientButton": {
+    "en": "Choose new client",
+    "ru": "Выбрать нового клиента",
+    "kk": "Жаңа клиентті таңдау"
+  },
+  "newAppointment.chooseServicesHint": {
+    "en": "Choose services to see available times.",
+    "ru": "Выберите услуги, чтобы увидеть доступное время.",
+    "kk": "Қолжетімді уақытты көру үшін қызметтерді таңдаңыз."
+  },
+  "newAppointment.chooseServicesLabel": {
+    "en": "Choose services",
+    "ru": "Выбрать услуги",
+    "kk": "Қызметтерді таңдау"
+  },
+  "newAppointment.chooseServicesTitle": {
+    "en": "Choose services",
+    "ru": "Выбор услуг",
+    "kk": "Қызметтерді таңдау"
+  },
+  "newAppointment.client": {
+    "en": "Client",
+    "ru": "Клиент",
+    "kk": "Клиент"
+  },
+  "newAppointment.clientPlaceholder": {
+    "en": "Choose a client",
+    "ru": "Выберите клиента",
+    "kk": "Клиентті таңдаңыз"
+  },
+  "newAppointment.clientSheetTitle": {
+    "en": "Client",
+    "ru": "Клиент",
+    "kk": "Клиент"
+  },
+  "newAppointment.create": {
+    "en": "Create appointment",
+    "ru": "Создать запись",
+    "kk": "Жазылуды жасау"
+  },
+  "newAppointment.date": {
+    "en": "Date",
+    "ru": "Дата",
+    "kk": "Күні"
+  },
+  "newAppointment.datePickerTitle": {
+    "en": "Date",
+    "ru": "Дата",
+    "kk": "Күні"
+  },
+  "newAppointment.discardChanges": {
+    "en": "Discard changes",
+    "ru": "Отменить изменения",
+    "kk": "Өзгерістерден бас тарту"
+  },
+  "newAppointment.discardTitle": {
+    "en": "Discard this appointment?",
+    "ru": "Отменить создание записи?",
+    "kk": "Жазылуды жасаудан бас тарту керек пе?"
+  },
+  "newAppointment.done": {
+    "en": "Done",
+    "ru": "Готово",
+    "kk": "Дайын"
+  },
+  "newAppointment.errorAlertTitle": {
+    "en": "Appointment",
+    "ru": "Запись",
+    "kk": "Жазылу"
+  },
+  "newAppointment.findNextAvailableDay": {
+    "en": "Find next available day",
+    "ru": "Найти ближайший свободный день",
+    "kk": "Келесі бос күнді табу"
+  },
+  "newAppointment.findNextAvailableDayNoResult": {
+    "en": "No available time in the next 60 days. Try a shorter duration or review your working hours.",
+    "ru": "Нет свободного времени в ближайшие 60 дней. Попробуйте сократить длительность или пересмотреть рабочие часы.",
+    "kk": "Келесі 60 күнде бос уақыт жоқ. Ұзақтықты қысқартып көріңіз немесе жұмыс уақытыңызды қайта қараңыз."
+  },
+  "newAppointment.keepEditing": {
+    "en": "Keep editing",
+    "ru": "Продолжить редактирование",
+    "kk": "Өңдеуді жалғастыру"
+  },
+  "newAppointment.lastVisitLabel": {
+    "en": "Last visit: %@",
+    "ru": "Последний визит: %@",
+    "kk": "Соңғы жазылу: %@"
+  },
+  "newAppointment.moreOptions": {
+    "en": "More options",
+    "ru": "Дополнительные параметры",
+    "kk": "Қосымша параметрлер"
+  },
+  "newAppointment.newClientDisclosure": {
+    "en": "New client",
+    "ru": "Новый клиент",
+    "kk": "Жаңа клиент"
+  },
+  "newAppointment.newClientNamePlaceholder": {
+    "en": "Name",
+    "ru": "Имя",
+    "kk": "Аты"
+  },
+  "newAppointment.newClientPhonePlaceholder": {
+    "en": "Phone number",
+    "ru": "Номер телефона",
+    "kk": "Телефон нөмірі"
+  },
+  "newAppointment.noAvailableTimesTitle": {
+    "en": "No available times on this day",
+    "ru": "На этот день нет свободного времени",
+    "kk": "Бұл күнге қолжетімді уақыт жоқ"
+  },
+  "newAppointment.noClientsFoundHint": {
+    "en": "No clients found. You can add a new client above.",
+    "ru": "Клиенты не найдены. Вы можете добавить нового клиента выше.",
+    "kk": "Клиенттер табылмады. Жоғарыда жаңа клиентті қоса аласыз."
+  },
+  "newAppointment.noServicesHint": {
+    "en": "Add services in My Work first",
+    "ru": "Сначала добавьте услуги в разделе «Моя работа»",
+    "kk": "Алдымен «Менің жұмысым» бөлімінде қызметтерді қосыңыз"
+  },
+  "newAppointment.notePlaceholder": {
+    "en": "Client requests or procedure preferences (optional)",
+    "ru": "Пожелания клиента или предпочтения по процедуре (необязательно)",
+    "kk": "Клиенттің тілектері немесе процедураға қатысты қалаулары (міндетті емес)"
+  },
+  "newAppointment.ok": {
+    "en": "OK",
+    "ru": "ОК",
+    "kk": "ОК"
+  },
+  "newAppointment.perVisitCount": {
+    "en": "Per visit · %d visits",
+    "ru": "За визит · %d визитов",
+    "kk": "Бір реткі · %d рет"
+  },
+  "newAppointment.periodAfternoon": {
+    "en": "Afternoon",
+    "ru": "День",
+    "kk": "Түс"
+  },
+  "newAppointment.periodEvening": {
+    "en": "Evening",
+    "ru": "Вечер",
+    "kk": "Кеш"
+  },
+  "newAppointment.periodMorning": {
+    "en": "Morning",
+    "ru": "Утро",
+    "kk": "Таңертең"
+  },
+  "newAppointment.priceFieldLabel": {
+    "en": "Price, ₸",
+    "ru": "Цена, ₸",
+    "kk": "Бағасы, ₸"
+  },
+  "newAppointment.pricePlaceholder": {
+    "en": "Price",
+    "ru": "Цена",
+    "kk": "Бағасы"
+  },
+  "newAppointment.recentlyBookedSection": {
+    "en": "Recently booked first",
+    "ru": "Сначала недавно записанные",
+    "kk": "Ең соңғы жазылғандар алдымен"
+  },
+  "newAppointment.remindClient": {
+    "en": "Remind client 2 hours before",
+    "ru": "Напомнить клиенту за 2 часа",
+    "kk": "Клиентке 2 сағат бұрын еске салу"
+  },
+  "newAppointment.reminderPreviewNote": {
+    "en": "Reminder preference only; messages are not sent in this preview.",
+    "ru": "Это только настройка напоминания; в этой версии сообщения не отправляются.",
+    "kk": "Бұл тек еске салу баптауы; бұл нұсқада хабарламалар жіберілмейді."
+  },
+  "newAppointment.removeService": {
+    "en": "Remove %@",
+    "ru": "Удалить %@",
+    "kk": "%@ жою"
+  },
+  "newAppointment.repeatWeekly": {
+    "en": "Repeat every 4 weeks",
+    "ru": "Повторять каждые 4 недели",
+    "kk": "Әр 4 аптада қайталау"
+  },
+  "newAppointment.searchPrompt": {
+    "en": "Name or phone number",
+    "ru": "Имя или номер телефона",
+    "kk": "Аты немесе телефон нөмірі"
+  },
+  "newAppointment.service": {
+    "en": "Service",
+    "ru": "Услуга",
+    "kk": "Қызмет"
+  },
+  "newAppointment.servicePlaceholder": {
+    "en": "Choose a service",
+    "ru": "Выберите услугу",
+    "kk": "Қызметті таңдаңыз"
+  },
+  "newAppointment.serviceSheetTitle": {
+    "en": "Service",
+    "ru": "Услуга",
+    "kk": "Қызмет"
+  },
+  "newAppointment.servicesSectionLabel": {
+    "en": "Services",
+    "ru": "Услуги",
+    "kk": "Қызметтер"
+  },
+  "newAppointment.slotsFree": {
+    "en": "%d of %d free",
+    "ru": "%d из %d свободно",
+    "kk": "%d/%d бос"
+  },
+  "newAppointment.time": {
+    "en": "Time",
+    "ru": "Время",
+    "kk": "Уақыты"
+  },
+  "newAppointment.timeUnavailableMessage": {
+    "en": "This time is no longer available. Please choose another time.",
+    "ru": "Это время уже недоступно. Пожалуйста, выберите другое время.",
+    "kk": "Бұл уақыт енді қолжетімсіз. Басқа уақытты таңдаңыз."
+  },
+  "newAppointment.title": {
+    "en": "New appointment",
+    "ru": "Новая запись",
+    "kk": "Жаңа жазылу"
+  },
+  "newAppointment.total": {
+    "en": "Total",
+    "ru": "Итого",
+    "kk": "Барлығы"
+  },
+  "newAppointment.useDuplicateClient": {
+    "en": "Use %@",
+    "ru": "Использовать %@",
+    "kk": "%@ пайдалану"
+  },
+  "newAppointment.validationCheckPriceAndDuration": {
+    "en": "Check service price and duration",
+    "ru": "Проверьте цену и длительность услуги",
+    "kk": "Қызметтің бағасы мен ұзақтығын тексеріңіз"
+  },
+  "newAppointment.validationChooseClient": {
+    "en": "Choose a client",
+    "ru": "Выберите клиента",
+    "kk": "Клиентті таңдаңыз"
+  },
+  "newAppointment.validationChooseService": {
+    "en": "Choose at least one service",
+    "ru": "Выберите хотя бы одну услугу",
+    "kk": "Кемінде бір қызметті таңдаңыз"
+  },
+  "newAppointment.validationChooseTime": {
+    "en": "Choose an available time",
+    "ru": "Выберите доступное время",
+    "kk": "Қолжетімді уақытты таңдаңыз"
+  },
+  "newAppointment.validationTimeUnavailable": {
+    "en": "Time unavailable on %@. Choose another time.",
+    "ru": "Время недоступно %@. Выберите другое время.",
+    "kk": "%@ күні уақыт қолжетімсіз. Басқа уақытты таңдаңыз."
+  },
+  "newAppointment.viewInSchedule": {
+    "en": "View in Schedule",
+    "ru": "Посмотреть в расписании",
+    "kk": "Кестеден қарау"
+  },
+  "newAppointment.visitsInTotal": {
+    "en": "%d visits in total",
+    "ru": "%d визитов всего",
+    "kk": "барлығы %d рет"
+  },
+  "notifications.accessibilityRead": {
+    "en": "Read",
+    "ru": "Прочитано",
+    "kk": "Оқылды"
+  },
+  "notifications.accessibilityUnread": {
+    "en": "Unread",
+    "ru": "Не прочитано",
+    "kk": "Оқылмады"
+  },
+  "notifications.confirm": {
+    "en": "Confirm",
+    "ru": "Подтвердить",
+    "kk": "Растау"
+  },
+  "notifications.decline": {
+    "en": "Decline",
+    "ru": "Отклонить",
+    "kk": "Бас тарту"
+  },
+  "notifications.emptySubtitle": {
+    "en": "New requests and updates will show up here",
+    "ru": "Новые заявки и обновления появятся здесь",
+    "kk": "Жаңа өтінімдер мен жаңартулар осы жерде пайда болады"
+  },
+  "notifications.emptyTitle": {
+    "en": "Nothing here",
+    "ru": "Здесь пока пусто",
+    "kk": "Мұнда әзірге ештеңе жоқ"
+  },
+  "notifications.filterAll": {
+    "en": "All",
+    "ru": "Все",
+    "kk": "Барлығы"
+  },
+  "notifications.filterCancellations": {
+    "en": "Cancellations",
+    "ru": "Отмены",
+    "kk": "Бас тартулар"
+  },
+  "notifications.filterRequests": {
+    "en": "Requests",
+    "ru": "Заявки",
+    "kk": "Өтінімдер"
+  },
+  "notifications.markAllRead": {
+    "en": "Mark all read",
+    "ru": "Отметить все как прочитанные",
+    "kk": "Барлығын оқылды деп белгілеу"
+  },
+  "notifications.title": {
+    "en": "Alerts",
+    "ru": "Уведомления",
+    "kk": "Хабарландырулар"
+  },
+  "notifications.today": {
+    "en": "Today",
+    "ru": "Сегодня",
+    "kk": "Бүгін"
+  },
+  "notifications.yesterday": {
+    "en": "Yesterday",
+    "ru": "Вчера",
+    "kk": "Кеше"
+  },
+  "registration.aboutYouTitle": {
+    "en": "About you",
+    "ru": "О вас",
+    "kk": "Сіз туралы"
+  },
+  "registration.add": {
+    "en": "Add",
+    "ru": "Добавить",
+    "kk": "Қосу"
+  },
+  "registration.addCustomOption": {
+    "en": "Add your own",
+    "ru": "Добавить свой вариант",
+    "kk": "Өз нұсқаңызды қосыңыз"
+  },
+  "registration.addService": {
+    "en": "+ Add service",
+    "ru": "+ Добавить услугу",
+    "kk": "+ Қызмет қосу"
+  },
+  "registration.addServiceTitle": {
+    "en": "New service",
+    "ru": "Новая услуга",
+    "kk": "Жаңа қызмет"
+  },
+  "registration.additionalInfo": {
+    "en": "Additional info",
+    "ru": "Дополнительная информация",
+    "kk": "Қосымша ақпарат"
+  },
+  "registration.additionalInfoPlaceholder": {
+    "en": "Intercom code, how to find the entrance, landmarks",
+    "ru": "Код домофона, как найти вход, ориентиры",
+    "kk": "Домофон коды, кіреберісті қалай табу керектігі, бағдарлар"
+  },
+  "registration.address": {
+    "en": "Address",
+    "ru": "Адрес",
+    "kk": "Мекенжай"
+  },
+  "registration.addressPlaceholder": {
+    "en": "Street, building",
+    "ru": "Улица, дом",
+    "kk": "Көше, үй"
+  },
+  "registration.apartment": {
+    "en": "Apartment / office",
+    "ru": "Квартира / офис",
+    "kk": "Пәтер / кеңсе"
+  },
+  "registration.apartmentPlaceholder": {
+    "en": "Not set",
+    "ru": "Не указано",
+    "kk": "Көрсетілмеген"
+  },
+  "registration.back": {
+    "en": "‹ Back",
+    "ru": "‹ Назад",
+    "kk": "‹ Артқа"
+  },
+  "registration.breakTime": {
+    "en": "Break",
+    "ru": "Перерыв",
+    "kk": "Үзіліс"
+  },
+  "registration.cancel": {
+    "en": "Cancel",
+    "ru": "Отмена",
+    "kk": "Бас тарту"
+  },
+  "registration.city": {
+    "en": "City",
+    "ru": "Город",
+    "kk": "Қала"
+  },
+  "registration.cityPlaceholder": {
+    "en": "e.g. Almaty",
+    "ru": "например, Алматы",
+    "kk": "мысалы, Алматы"
+  },
+  "registration.currency": {
+    "en": "₸",
+    "ru": "₸",
+    "kk": "₸"
+  },
+  "registration.customDuration": {
+    "en": "+ Custom",
+    "ru": "+ Свой вариант",
+    "kk": "+ Өз нұсқасы"
+  },
+  "registration.customDurationTitle": {
+    "en": "Custom duration",
+    "ru": "Своя длительность",
+    "kk": "Өз ұзақтығы"
+  },
+  "registration.customServicePlaceholder": {
+    "en": "Service name",
+    "ru": "Название услуги",
+    "kk": "Қызмет атауы"
+  },
+  "registration.customServiceTitle": {
+    "en": "Your own service",
+    "ru": "Своя услуга",
+    "kk": "Өз қызметіңіз"
+  },
+  "registration.customSpecializationPlaceholder": {
+    "en": "e.g. Nutritionist",
+    "ru": "например, диетолог",
+    "kk": "мысалы, диетолог"
+  },
+  "registration.customSpecializationTitle": {
+    "en": "Your own specialization",
+    "ru": "Своя специализация",
+    "kk": "Өз мамандығыңыз"
+  },
+  "registration.dashPlaceholder": {
+    "en": "—",
+    "ru": "—",
+    "kk": "—"
+  },
+  "registration.dateOfBirth": {
+    "en": "Date of birth",
+    "ru": "Дата рождения",
+    "kk": "Туған күні"
+  },
+  "registration.done": {
+    "en": "Done",
+    "ru": "Готово",
+    "kk": "Дайын"
+  },
+  "registration.duration": {
+    "en": "Duration",
+    "ru": "Длительность",
+    "kk": "Ұзақтығы"
+  },
+  "registration.email": {
+    "en": "Email for notifications",
+    "ru": "Email для уведомлений",
+    "kk": "Хабарландыруларға арналған email"
+  },
+  "registration.emailPlaceholder": {
+    "en": "Not set",
+    "ru": "Не указано",
+    "kk": "Көрсетілмеген"
+  },
+  "registration.entrance": {
+    "en": "Entrance",
+    "ru": "Подъезд",
+    "kk": "Кіреберіс"
+  },
+  "registration.firstName": {
+    "en": "First name",
+    "ru": "Имя",
+    "kk": "Аты"
+  },
+  "registration.firstNamePlaceholder": {
+    "en": "Not set",
+    "ru": "Не указано",
+    "kk": "Көрсетілмеген"
+  },
+  "registration.floor": {
+    "en": "Floor",
+    "ru": "Этаж",
+    "kk": "Қабат"
+  },
+  "registration.hours": {
+    "en": "Hours",
+    "ru": "Часы",
+    "kk": "Сағат"
+  },
+  "registration.lastName": {
+    "en": "Last name",
+    "ru": "Фамилия",
+    "kk": "Тегі"
+  },
+  "registration.lastNamePlaceholder": {
+    "en": "Not set",
+    "ru": "Не указано",
+    "kk": "Көрсетілмеген"
+  },
+  "registration.minutes": {
+    "en": "Minutes",
+    "ru": "Минуты",
+    "kk": "Минут"
+  },
+  "registration.myServicesSubtitle": {
+    "en": "Clients choose from this list when booking",
+    "ru": "Клиенты выбирают из этого списка при записи",
+    "kk": "Клиенттер жазылу кезінде осы тізімнен таңдайды"
+  },
+  "registration.myServicesTitle": {
+    "en": "My services",
+    "ru": "Мои услуги",
+    "kk": "Менің қызметтерім"
+  },
+  "registration.myWorkSubtitle": {
+    "en": "Clients see this on the booking page",
+    "ru": "Клиенты видят это на странице записи",
+    "kk": "Клиенттер мұны жазылу бетінде көреді"
+  },
+  "registration.myWorkTitle": {
+    "en": "My work",
+    "ru": "Моя работа",
+    "kk": "Менің жұмысым"
+  },
+  "registration.next": {
+    "en": "Next",
+    "ru": "Далее",
+    "kk": "Келесі"
+  },
+  "registration.noServicesSubtitle": {
+    "en": "Add something clients can book",
+    "ru": "Добавьте то, на что клиенты смогут записаться",
+    "kk": "Клиенттер жазыла алатын нәрсені қосыңыз"
+  },
+  "registration.noServicesTitle": {
+    "en": "No services yet",
+    "ru": "Пока нет услуг",
+    "kk": "Әзірге қызметтер жоқ"
+  },
+  "registration.photoChange": {
+    "en": "Change photo",
+    "ru": "Изменить фото",
+    "kk": "Суретті өзгерту"
+  },
+  "registration.photoSubtitle": {
+    "en": "Clients see it on the booking page",
+    "ru": "Клиенты видят его на странице записи",
+    "kk": "Клиенттер оны жазылу бетінде көреді"
+  },
+  "registration.photoTitle": {
+    "en": "Profile photo",
+    "ru": "Фото профиля",
+    "kk": "Профиль суреті"
+  },
+  "registration.photoUpload": {
+    "en": "Upload",
+    "ru": "Загрузить",
+    "kk": "Жүктеу"
+  },
+  "registration.portfolioAdd": {
+    "en": "Add",
+    "ru": "Добавить",
+    "kk": "Қосу"
+  },
+  "registration.portfolioHint": {
+    "en": "Work photos, certificates and diplomas, or a photo of your workplace",
+    "ru": "Фото работ, сертификаты и дипломы или фото вашего рабочего места",
+    "kk": "Жұмыс фотосуреттері, сертификаттар мен дипломдар немесе жұмыс орныңыздың суреті"
+  },
+  "registration.portfolioTitle": {
+    "en": "Work samples & documents",
+    "ru": "Примеры работ и документы",
+    "kk": "Жұмыс үлгілері мен құжаттар"
+  },
+  "registration.price": {
+    "en": "Price",
+    "ru": "Цена",
+    "kk": "Баға"
+  },
+  "registration.promoSubtitle": {
+    "en": "Then 500 ₸ (~$1) per month. Cancel anytime.",
+    "ru": "Затем 500 ₸ (~$1) в месяц. Отменить можно в любой момент.",
+    "kk": "Одан кейін айына 500 ₸ (~$1). Кез келген уақытта бас тартуға болады."
+  },
+  "registration.promoTitle": {
+    "en": "First month free",
+    "ru": "Первый месяц бесплатно",
+    "kk": "Бірінші ай тегін"
+  },
+  "registration.region": {
+    "en": "Region",
+    "ru": "Область",
+    "kk": "Облыс"
+  },
+  "registration.regionPlaceholder": {
+    "en": "e.g. Almaty region",
+    "ru": "например, Алматинская область",
+    "kk": "мысалы, Алматы облысы"
+  },
+  "registration.saveService": {
+    "en": "Add service",
+    "ru": "Добавить услугу",
+    "kk": "Қызметті қосу"
+  },
+  "registration.service": {
+    "en": "Service",
+    "ru": "Услуга",
+    "kk": "Қызмет"
+  },
+  "registration.servicePlaceholder": {
+    "en": "Choose a service",
+    "ru": "Выберите услугу",
+    "kk": "Қызметті таңдаңыз"
+  },
+  "registration.serviceSheetSubtitle": {
+    "en": "Services for \"%@\"",
+    "ru": "Услуги для «%@»",
+    "kk": "«%@» үшін қызметтер"
+  },
+  "registration.serviceSheetSubtitleNoSpec": {
+    "en": "Choose a specialization on the \"My work\" step first",
+    "ru": "Сначала выберите специализацию на шаге «Моя работа»",
+    "kk": "Алдымен «Менің жұмысым» қадамында мамандықты таңдаңыз"
+  },
+  "registration.serviceSheetTitle": {
+    "en": "Service",
+    "ru": "Услуга",
+    "kk": "Қызмет"
+  },
+  "registration.specialization": {
+    "en": "Specialization",
+    "ru": "Специализация",
+    "kk": "Мамандығы"
+  },
+  "registration.specializationPlaceholder": {
+    "en": "Choose a specialization",
+    "ru": "Выберите специализацию",
+    "kk": "Мамандықты таңдаңыз"
+  },
+  "registration.specializationSheetSubtitle": {
+    "en": "Pick one",
+    "ru": "Выберите один вариант",
+    "kk": "Бірін таңдаңыз"
+  },
+  "registration.specializationSheetTitle": {
+    "en": "Specialization",
+    "ru": "Специализация",
+    "kk": "Мамандығы"
+  },
+  "registration.timeFrom": {
+    "en": "From",
+    "ru": "С",
+    "kk": "Бастап"
+  },
+  "registration.timeTo": {
+    "en": "To",
+    "ru": "До",
+    "kk": "Дейін"
+  },
+  "registration.workingHours": {
+    "en": "Working hours",
+    "ru": "Рабочие часы",
+    "kk": "Жұмыс уақыты"
+  },
+  "registration.workingHoursSubtitle": {
+    "en": "Which days do you work?",
+    "ru": "В какие дни вы работаете?",
+    "kk": "Қай күндері жұмыс істейсіз?"
+  },
+  "registration.workingHoursTitle": {
+    "en": "Work schedule",
+    "ru": "График работы",
+    "kk": "Жұмыс кестесі"
+  },
+  "registration.workplaceSubtitle": {
+    "en": "The client sees the address in their booking confirmation",
+    "ru": "Клиент видит адрес в подтверждении записи",
+    "kk": "Клиент мекенжайды жазылуды растау кезінде көреді"
+  },
+  "registration.workplaceTitle": {
+    "en": "Workplace",
+    "ru": "Место работы",
+    "kk": "Жұмыс орны"
+  },
+  "registration.yearsOfExperience": {
+    "en": "Years of experience",
+    "ru": "Стаж работы",
+    "kk": "Жұмыс өтілі"
+  },
+  "schedule.addAppointment": {
+    "en": "+ Appointment",
+    "ru": "+ Запись",
+    "kk": "+ Жазылу"
+  },
+  "schedule.addBreak": {
+    "en": "Break",
+    "ru": "Перерыв",
+    "kk": "Үзіліс"
+  },
+  "schedule.addBreakTitle": {
+    "en": "Add break",
+    "ru": "Добавить перерыв",
+    "kk": "Үзіліс қосу"
+  },
+  "schedule.appointmentsCountOne": {
+    "en": "1 appointment",
+    "ru": "1 запись",
+    "kk": "1 жазылу"
+  },
+  "schedule.appointmentsCountOther": {
+    "en": "%d appointments",
+    "ru": "%d записей",
+    "kk": "%d жазылу"
+  },
+  "schedule.breakLabel": {
+    "en": "Break",
+    "ru": "Перерыв",
+    "kk": "Үзіліс"
+  },
+  "schedule.cancelDay": {
+    "en": "Cancel all appointments · close the day",
+    "ru": "Отменить все записи · закрыть день",
+    "kk": "Барлық жазылуларды бас тарту · күнді жабу"
+  },
+  "schedule.closeDayButton": {
+    "en": "Close day",
+    "ru": "Закрыть день",
+    "kk": "Күнді жабу"
+  },
+  "schedule.closeDayConfirmTitle": {
+    "en": "Close this day?",
+    "ru": "Закрыть этот день?",
+    "kk": "Бұл күнді жабу керек пе?"
+  },
+  "schedule.closeDayMessage": {
+    "en": "Appointments on %@ will be hidden and new bookings blocked. Reopening restores them. No client messages are sent in this preview.",
+    "ru": "Записи на %@ будут скрыты, а новые записи заблокированы. Повторное открытие дня восстановит их. В этой версии сообщения клиентам не отправляются.",
+    "kk": "%@ күнінідегі жазылулар жасырылады, жаңа жазылулар бұғатталады. Күнді қайта ашу оларды қалпына келтіреді. Бұл нұсқада клиенттерге хабарлама жіберілмейді."
+  },
+  "schedule.dayClosedNotice": {
+    "en": "Day closed. Reopen it to restore appointments and available times.",
+    "ru": "День закрыт. Откройте его снова, чтобы восстановить записи и доступное время.",
+    "kk": "Күн жабық. Жазылулар мен қолжетімді уақытты қалпына келтіру үшін оны қайта ашыңыз."
+  },
+  "schedule.durationPickerLabel": {
+    "en": "Duration",
+    "ru": "Длительность",
+    "kk": "Ұзақтығы"
+  },
+  "schedule.month": {
+    "en": "Month",
+    "ru": "Месяц",
+    "kk": "Ай"
+  },
+  "schedule.noAppointmentsSubtitle": {
+    "en": "If it's a work day, clients will see it as open",
+    "ru": "Если это рабочий день, клиенты увидят его как свободный",
+    "kk": "Егер бұл жұмыс күні болса, клиенттер оны бос деп көреді"
+  },
+  "schedule.noAppointmentsTitle": {
+    "en": "No appointments",
+    "ru": "Нет записей",
+    "kk": "Жазылу жоқ"
+  },
+  "schedule.noFreeTimeForBreak": {
+    "en": "No free time for this break. Choose a shorter duration or another day.",
+    "ru": "Нет свободного времени для этого перерыва. Выберите меньшую длительность или другой день.",
+    "kk": "Бұл үзіліс үшін бос уақыт жоқ. Қысқа ұзақтықты немесе басқа күнді таңдаңыз."
+  },
+  "schedule.reopenDayButton": {
+    "en": "Reopen day and restore appointments",
+    "ru": "Открыть день и восстановить записи",
+    "kk": "Күнді қайта ашып, жазылуларды қалпына келтіру"
+  },
+  "schedule.startPickerLabel": {
+    "en": "Start",
+    "ru": "Начало",
+    "kk": "Басталуы"
+  },
+  "schedule.timeUnavailableAlertTitle": {
+    "en": "This time is no longer available",
+    "ru": "Это время уже недоступно",
+    "kk": "Бұл уақыт енді қолжетімсіз"
+  },
+  "schedule.title": {
+    "en": "Schedule",
+    "ru": "Расписание",
+    "kk": "Кесте"
+  },
+  "schedule.week": {
+    "en": "Week",
+    "ru": "Неделя",
+    "kk": "Апта"
+  },
+  "tabBar.clients": {
+    "en": "Clients",
+    "ru": "Клиенты",
+    "kk": "Клиенттер"
+  },
+  "tabBar.home": {
+    "en": "Home",
+    "ru": "Главная",
+    "kk": "Басты бет"
+  },
+  "tabBar.more": {
+    "en": "More",
+    "ru": "Ещё",
+    "kk": "Тағы"
+  },
+  "tabBar.notifications": {
+    "en": "Alerts",
+    "ru": "Уведомления",
+    "kk": "Хабарландырулар"
+  },
+  "tabBar.schedule": {
+    "en": "Schedule",
+    "ru": "Расписание",
+    "kk": "Кесте"
+  }
+}

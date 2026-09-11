@@ -58,14 +58,14 @@ struct NewAppointmentView: View {
         occurrenceStarts.first { !appState.availableStarts(on: $0, minutes: totalMinutes).contains($0) }
     }
     private var validationMessage: String? {
-        if selectedClient == nil { return "Choose a client" }
-        if services.isEmpty { return "Choose at least one service" }
+        if selectedClient == nil { return Strings.NewAppointment.validationChooseClient }
+        if services.isEmpty { return Strings.NewAppointment.validationChooseService }
         if services.contains(where: { $0.price < 0 || $0.price > 10_000_000 || $0.minutes <= 0 }) {
-            return "Check service price and duration"
+            return Strings.NewAppointment.validationCheckPriceAndDuration
         }
-        if selectedStart == nil { return "Choose an available time" }
+        if selectedStart == nil { return Strings.NewAppointment.validationChooseTime }
         if let conflict = conflictingOccurrence {
-            return "Time unavailable on \(conflict.formatted(date: .abbreviated, time: .shortened)). Choose another time."
+            return Strings.NewAppointment.validationTimeUnavailable(date: conflict.formatted(date: .abbreviated, time: .shortened))
         }
         return nil
     }
@@ -105,14 +105,14 @@ struct NewAppointmentView: View {
         // use the same appearance even when the device is in dark mode.
         .preferredColorScheme(.light)
         .interactiveDismissDisabled(isDirty)
-        .confirmationDialog("Discard this appointment?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("Discard changes", role: .destructive) { dismiss() }
-            Button("Keep editing", role: .cancel) {}
+        .confirmationDialog(Strings.NewAppointment.discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button(Strings.NewAppointment.discardChanges, role: .destructive) { dismiss() }
+            Button(Strings.NewAppointment.keepEditing, role: .cancel) {}
         }
-        .alert("Appointment", isPresented: Binding(
+        .alert(Strings.NewAppointment.errorAlertTitle, isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) {
-            Button("OK", role: .cancel) { errorMessage = nil }
+            Button(Strings.NewAppointment.ok, role: .cancel) { errorMessage = nil }
         } message: { Text(errorMessage ?? "") }
         .sheet(item: $activeSheet) { sheet in
             if sheet == .date {
@@ -167,14 +167,14 @@ struct NewAppointmentView: View {
 
     private var servicesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            EyebrowText(text: "Services")
+            EyebrowText(text: Strings.NewAppointment.servicesSectionLabel)
             ForEach($services) { $service in
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(service.name).font(AppFont.rowTitle).foregroundColor(AppColor.ink)
-                                Text("\(service.minutes) min · \(BookingCalendar.money(service.price))")
+                                Text("\(Strings.Common.minutesShort(service.minutes)) · \(BookingCalendar.money(service.price))")
                                     .font(.subheadline).foregroundColor(AppColor.textSecondary)
                             }
                             Spacer()
@@ -185,15 +185,15 @@ struct NewAppointmentView: View {
                                     .foregroundColor(AppColor.textMuted).frame(width: 44, height: 44)
                                     .contentShape(Rectangle())
                             }
-                            .accessibilityLabel("Remove \(service.name)")
+                            .accessibilityLabel(Strings.NewAppointment.removeService(name: service.name))
                         }
-                        DisclosureGroup("Adjust price and duration") {
+                        DisclosureGroup(Strings.NewAppointment.adjustPriceAndDuration) {
                             VStack(spacing: 14) {
-                                Stepper("\(service.minutes) min", value: $service.minutes, in: 5...720, step: 5)
+                                Stepper(Strings.Common.minutesShort(service.minutes), value: $service.minutes, in: 5...720, step: 5)
                                 HStack {
-                                    Text("Price, ₸")
+                                    Text(Strings.NewAppointment.priceFieldLabel)
                                     Spacer()
-                                    TextField("Price", value: Binding(
+                                    TextField(Strings.NewAppointment.pricePlaceholder, value: Binding(
                                         get: { service.price },
                                         set: { service.price = min(10_000_000, max(0, $0)) }
                                     ), format: .number.grouping(.never))
@@ -210,7 +210,7 @@ struct NewAppointmentView: View {
                 }
             }
             Button { activeSheet = .services } label: {
-                Label(services.isEmpty ? "Choose services" : "Add service", systemImage: "plus.circle.fill")
+                Label(services.isEmpty ? Strings.NewAppointment.chooseServicesLabel : Strings.NewAppointment.addServiceLabel, systemImage: "plus.circle.fill")
                     .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 16))
             }
@@ -266,17 +266,17 @@ struct NewAppointmentView: View {
                 EyebrowText(text: Strings.NewAppointment.time)
                 Spacer()
                 if totalMinutes > 0 {
-                    Text("\(totalMinutes) min").font(.caption).foregroundColor(AppColor.textSecondary)
+                    Text(Strings.Common.minutesShort(totalMinutes)).font(.caption).foregroundColor(AppColor.textSecondary)
                 }
             }
             if services.isEmpty {
-                Text("Choose services to see available times.")
+                Text(Strings.NewAppointment.chooseServicesHint)
                     .font(.subheadline).foregroundColor(AppColor.textSecondary)
             } else if availableStarts.isEmpty {
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("No available times on this day").font(.subheadline.weight(.semibold))
-                        Button("Find next available day") { findNextDay() }
+                        Text(Strings.NewAppointment.noAvailableTimesTitle).font(.subheadline.weight(.semibold))
+                        Button(Strings.NewAppointment.findNextAvailableDay) { findNextDay() }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
@@ -296,7 +296,7 @@ struct NewAppointmentView: View {
             return period == 0 ? hour < 12 : (period == 1 ? hour >= 12 && hour < 17 : hour >= 17)
         }
         if !slots.isEmpty {
-            Text(["Morning", "Afternoon", "Evening"][period])
+            Text([Strings.NewAppointment.periodMorning, Strings.NewAppointment.periodAfternoon, Strings.NewAppointment.periodEvening][period])
                 .font(.caption).foregroundColor(AppColor.textSecondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(slots, id: \.self) { start in
@@ -318,23 +318,23 @@ struct NewAppointmentView: View {
         VStack(alignment: .leading, spacing: 14) {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Additional information for the master").font(.subheadline.weight(.semibold))
-                    TextField("Client requests or procedure preferences (optional)", text: $note, axis: .vertical)
+                    Text(Strings.NewAppointment.additionalInfoLabel).font(.subheadline.weight(.semibold))
+                    TextField(Strings.NewAppointment.notePlaceholder, text: $note, axis: .vertical)
                         .focused($isEditing)
                         .lineLimit(3...6).font(.subheadline)
                 }
             }
             Card {
-                DisclosureGroup("More options") {
+                DisclosureGroup(Strings.NewAppointment.moreOptions) {
                     VStack(alignment: .leading, spacing: 16) {
                         Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient)
-                        Text("Reminder preference only; messages are not sent in this preview.")
+                        Text(Strings.NewAppointment.reminderPreviewNote)
                             .font(.caption).foregroundColor(AppColor.textSecondary)
-                        Toggle("Repeat every 4 weeks", isOn: $repeatEveryFourWeeks)
+                        Toggle(Strings.NewAppointment.repeatWeekly, isOn: $repeatEveryFourWeeks)
                         if repeatEveryFourWeeks {
-                            Stepper("\(occurrenceCount) visits in total", value: $occurrenceCount, in: 2...12)
+                            Stepper(Strings.NewAppointment.visitsInTotal(occurrenceCount), value: $occurrenceCount, in: 2...12)
                             if let last = occurrenceStarts.last {
-                                Text("Last visit: \(last.formatted(date: .abbreviated, time: .shortened))")
+                                Text(Strings.NewAppointment.lastVisitLabel(last.formatted(date: .abbreviated, time: .shortened)))
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
                             }
                         }
@@ -351,7 +351,7 @@ struct NewAppointmentView: View {
                     Text(selectedStart.map(timeRange) ?? "\(totalMinutes) min")
                         .font(.subheadline.weight(.semibold))
                     if repeatEveryFourWeeks {
-                        Text("Per visit · \(occurrenceCount) visits").font(.caption).foregroundColor(AppColor.textSecondary)
+                        Text(Strings.NewAppointment.perVisitCount(occurrenceCount)).font(.caption).foregroundColor(AppColor.textSecondary)
                     }
                 }
                 Spacer()
@@ -379,25 +379,25 @@ struct NewAppointmentView: View {
     private var clientPicker: some View {
         List {
             Section {
-                DisclosureGroup("New client", isExpanded: $showNewClient) {
-                    TextField("Name", text: $newClientName).textContentType(.name)
-                    TextField("Phone number", text: $newClientPhone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+                DisclosureGroup(Strings.NewAppointment.newClientDisclosure, isExpanded: $showNewClient) {
+                    TextField(Strings.NewAppointment.newClientNamePlaceholder, text: $newClientName).textContentType(.name)
+                    TextField(Strings.NewAppointment.newClientPhonePlaceholder, text: $newClientPhone).keyboardType(.phonePad).textContentType(.telephoneNumber)
                     if let duplicate = duplicateClient {
-                        Button("Use \(duplicate.name)") {
+                        Button(Strings.NewAppointment.useDuplicateClient(name: duplicate.name)) {
                             selectedClient = duplicate
                             activeSheet = nil
                         }
                     } else {
-                        Button("Choose new client") { chooseNewClient() }
+                        Button(Strings.NewAppointment.chooseNewClientButton) { chooseNewClient() }
                             .disabled(newClientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                       || !(7...15).contains(newClientPhone.filter(\.isNumber).count))
                     }
                 }
             }
             .listRowBackground(AppColor.cardBackground)
-            Section(search.isEmpty && !appState.bookings.isEmpty ? "Recently booked first" : "Clients") {
+            Section(search.isEmpty && !appState.bookings.isEmpty ? Strings.NewAppointment.recentlyBookedSection : Strings.Clients.title) {
                 if orderedClients.isEmpty {
-                    Text("No clients found. You can add a new client above.").foregroundColor(AppColor.textSecondary)
+                    Text(Strings.NewAppointment.noClientsFoundHint).foregroundColor(AppColor.textSecondary)
                 }
                 ForEach(orderedClients) { client in
                     Button {
@@ -419,8 +419,8 @@ struct NewAppointmentView: View {
         }
         .scrollContentBackground(.hidden)
         .background(AppColor.screenBackground)
-        .searchable(text: $search, prompt: "Name or phone number")
-        .navigationTitle("Choose client")
+        .searchable(text: $search, prompt: Strings.NewAppointment.searchPrompt)
+        .navigationTitle(Strings.NewAppointment.chooseClientTitle)
     }
 
     private var duplicateClient: Client? {
@@ -455,14 +455,14 @@ struct NewAppointmentView: View {
         }
         .scrollContentBackground(.hidden)
         .background(AppColor.screenBackground)
-        .navigationTitle("Choose services")
+        .navigationTitle(Strings.NewAppointment.chooseServicesTitle)
     }
 
     private func chooseNewClient() {
         let name = newClientName.trimmingCharacters(in: .whitespacesAndNewlines)
         selectedClient = Client(name: name, phone: newClientPhone.trimmingCharacters(in: .whitespacesAndNewlines),
                                 initials: name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
-                                segment: .new, visitCount: 0, lastVisit: "No visits yet", totalSpent: "0 ₸", averageCheck: "—",
+                                segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits, totalSpent: "0 ₸", averageCheck: "—",
                                 upcomingVisit: nil, note: nil, visitHistory: [])
         activeSheet = nil
     }
@@ -484,7 +484,7 @@ struct NewAppointmentView: View {
                 return
             }
         }
-        errorMessage = "No available time in the next 60 days. Try a shorter duration or review your working hours."
+        errorMessage = Strings.NewAppointment.findNextAvailableDayNoResult
     }
 
     private func create() {
@@ -496,7 +496,7 @@ struct NewAppointmentView: View {
         } else {
             isCreating = false
             revalidateTime()
-            errorMessage = "This time is no longer available. Please choose another time."
+            errorMessage = Strings.NewAppointment.timeUnavailableMessage
         }
     }
 }

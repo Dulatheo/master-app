@@ -1,316 +1,447 @@
 import Foundation
 
 /// All user-facing copy lives here, grouped by screen/section, instead of
-/// being inlined in views. English is the source language the mockup was
-/// translated into; this indirection is what makes future localization a
-/// find-and-replace instead of a hunt through SwiftUI views.
+/// being inlined in views. Every value is looked up from
+/// `Resources/Localizable.xcstrings` (English/Russian/Kazakh) via
+/// `NSLocalizedString`, which follows the device's Language & Region
+/// setting automatically -- so nothing here needs to change when a new
+/// language is added, only the catalog. `Localizable.xcstrings` itself is
+/// generated from `/localization/strings.json` at the repo root (run
+/// `tools/gen_localizable_xcstrings.py` after editing it) -- that JSON is
+/// the single cross-platform source of truth for copy, meant to also back
+/// an Android build sharing this repo later, so a translation only ever
+/// needs to be edited in one place.
+private func L(_ key: String) -> String {
+    NSLocalizedString(key, tableName: "Localizable", bundle: .main, comment: "")
+}
+
 enum Strings {
     enum CalendarPicker {
-        static let title = "Choose date"
-        static let today = "Today"
-        static let cancel = "Cancel"
-        static let confirm = "Select date"
-        static let previousMonth = "Previous month"
-        static let nextMonth = "Next month"
+        static let title = L("calendarPicker.title")
+        static let today = L("calendarPicker.today")
+        static let cancel = L("calendarPicker.cancel")
+        static let confirm = L("calendarPicker.confirm")
+        static let previousMonth = L("calendarPicker.previousMonth")
+        static let nextMonth = L("calendarPicker.nextMonth")
     }
 
     enum Auth {
-        static let appBadge = "MasterApp"
+        static let appBadge = L("auth.appBadge")
 
-        static let phoneTitle = "Your phone\nnumber"
-        static let phoneSubtitle = "We'll send a verification code by SMS"
-        static let phoneCountryCode = "+7"
-        static let phonePlaceholder = "(777) 123 - 45 - 67"
+        static let phoneTitle = L("auth.phoneTitle")
+        static let phoneSubtitle = L("auth.phoneSubtitle")
+        static let phoneCountryCode = L("auth.phoneCountryCode")
+        static let phonePlaceholder = L("auth.phonePlaceholder")
 
-        static let feature1Title = "Schedule and appointments"
-        static let feature1Subtitle = "All of the day's visits in one screen"
-        static let feature2Title = "Clients book themselves"
-        static let feature2Subtitle = "You send a link, the app holds the slots"
-        static let feature3Title = "Reminders without you"
-        static let feature3Subtitle = "The client gets an SMS before the visit"
+        static let feature1Title = L("auth.feature1Title")
+        static let feature1Subtitle = L("auth.feature1Subtitle")
+        static let feature2Title = L("auth.feature2Title")
+        static let feature2Subtitle = L("auth.feature2Subtitle")
+        static let feature3Title = L("auth.feature3Title")
+        static let feature3Subtitle = L("auth.feature3Subtitle")
 
-        static let termsNotice = "By continuing, you agree to the Terms of Use"
-        static let getCode = "Get code"
+        static let termsNotice = L("auth.termsNotice")
+        static let getCode = L("auth.getCode")
 
-        static let back = "‹ Back"
-        static let codeTitle = "SMS code"
-        static func codeSubtitle(phone: String) -> String { "Sent to \(phone)" }
-        static func resendIn(seconds: Int) -> String { "Resend in 0:\(String(format: "%02d", seconds))" }
-        static let resendNow = "Resend code"
-        static let confirm = "Confirm"
+        static let back = L("auth.back")
+        static let codeTitle = L("auth.codeTitle")
+        static func codeSubtitle(phone: String) -> String { String(format: L("auth.codeSubtitle"), phone) }
+        static func resendIn(seconds: Int) -> String {
+            let clock = "0:" + String(format: "%02d", seconds)
+            return String(format: L("auth.resendIn"), clock)
+        }
+        static let resendNow = L("auth.resendNow")
+        static let confirm = L("auth.confirm")
     }
 
     enum Registration {
-        static let back = "‹ Back"
-        static let next = "Next"
-        static let done = "Done"
+        static let back = L("registration.back")
+        static let next = L("registration.next")
+        static let done = L("registration.done")
+        static let cancel = L("registration.cancel")
+        static let add = L("registration.add")
 
         // About you
-        static let aboutYouTitle = "About you"
-        static let photoTitle = "Profile photo"
-        static let photoSubtitle = "Clients see it on the booking page"
-        static let photoUpload = "Upload"
-        static let photoChange = "Change photo"
-        static let firstName = "First name"
-        static let firstNamePlaceholder = "Not set"
-        static let lastName = "Last name"
-        static let lastNamePlaceholder = "Not set"
-        static let dateOfBirth = "Date of birth"
-        static let email = "Email for notifications"
-        static let emailPlaceholder = "Not set"
+        static let aboutYouTitle = L("registration.aboutYouTitle")
+        static let photoTitle = L("registration.photoTitle")
+        static let photoSubtitle = L("registration.photoSubtitle")
+        static let photoUpload = L("registration.photoUpload")
+        static let photoChange = L("registration.photoChange")
+        static let firstName = L("registration.firstName")
+        static let firstNamePlaceholder = L("registration.firstNamePlaceholder")
+        static let lastName = L("registration.lastName")
+        static let lastNamePlaceholder = L("registration.lastNamePlaceholder")
+        static let dateOfBirth = L("registration.dateOfBirth")
+        static let email = L("registration.email")
+        static let emailPlaceholder = L("registration.emailPlaceholder")
 
         // My work
-        static let myWorkTitle = "My work"
-        static let myWorkSubtitle = "Clients see this on the booking page"
-        static let specialization = "Specialization"
-        static let specializationPlaceholder = "Choose a specialization"
-        static let yearsOfExperience = "Years of experience"
-        static let portfolioTitle = "Work samples & documents"
-        static let portfolioAdd = "Add"
-        static let portfolioHint = "Work photos, certificates and diplomas, or a photo of your workplace"
+        static let myWorkTitle = L("registration.myWorkTitle")
+        static let myWorkSubtitle = L("registration.myWorkSubtitle")
+        static let specialization = L("registration.specialization")
+        static let specializationPlaceholder = L("registration.specializationPlaceholder")
+        static let yearsOfExperience = L("registration.yearsOfExperience")
+        static let portfolioTitle = L("registration.portfolioTitle")
+        static let portfolioAdd = L("registration.portfolioAdd")
+        static let portfolioHint = L("registration.portfolioHint")
 
-        static let specializationSheetTitle = "Specialization"
-        static let specializationSheetSubtitle = "Pick one"
-        static let addCustomOption = "Add your own"
-        static let customSpecializationTitle = "Your own specialization"
-        static let customSpecializationPlaceholder = "e.g. Nutritionist"
-        static let add = "Add"
+        static let specializationSheetTitle = L("registration.specializationSheetTitle")
+        static let specializationSheetSubtitle = L("registration.specializationSheetSubtitle")
+        static let addCustomOption = L("registration.addCustomOption")
+        static let customSpecializationTitle = L("registration.customSpecializationTitle")
+        static let customSpecializationPlaceholder = L("registration.customSpecializationPlaceholder")
 
         // Workplace
-        static let workplaceTitle = "Workplace"
-        static let workplaceSubtitle = "The client sees the address in their booking confirmation"
-        static let city = "City"
-        static let cityPlaceholder = "e.g. Almaty"
-        static let region = "Region"
-        static let regionPlaceholder = "e.g. Almaty region"
-        static let address = "Address"
-        static let addressPlaceholder = "Street, building"
-        static let apartment = "Apartment / office"
-        static let apartmentPlaceholder = "Not set"
-        static let floor = "Floor"
-        static let entrance = "Entrance"
-        static let dashPlaceholder = "—"
-        static let additionalInfo = "Additional info"
-        static let additionalInfoPlaceholder = "Intercom code, how to find the entrance, landmarks"
+        static let workplaceTitle = L("registration.workplaceTitle")
+        static let workplaceSubtitle = L("registration.workplaceSubtitle")
+        static let city = L("registration.city")
+        static let cityPlaceholder = L("registration.cityPlaceholder")
+        static let region = L("registration.region")
+        static let regionPlaceholder = L("registration.regionPlaceholder")
+        static let address = L("registration.address")
+        static let addressPlaceholder = L("registration.addressPlaceholder")
+        static let apartment = L("registration.apartment")
+        static let apartmentPlaceholder = L("registration.apartmentPlaceholder")
+        static let floor = L("registration.floor")
+        static let entrance = L("registration.entrance")
+        static let dashPlaceholder = L("registration.dashPlaceholder")
+        static let additionalInfo = L("registration.additionalInfo")
+        static let additionalInfoPlaceholder = L("registration.additionalInfoPlaceholder")
 
         // My services
-        static let myServicesTitle = "My services"
-        static let myServicesSubtitle = "Clients choose from this list when booking"
-        static let noServicesTitle = "No services yet"
-        static let noServicesSubtitle = "Add something clients can book"
-        static let addService = "+ Add service"
+        static let myServicesTitle = L("registration.myServicesTitle")
+        static let myServicesSubtitle = L("registration.myServicesSubtitle")
+        static let noServicesTitle = L("registration.noServicesTitle")
+        static let noServicesSubtitle = L("registration.noServicesSubtitle")
+        static let addService = L("registration.addService")
 
         // Add service
-        static let addServiceTitle = "New service"
-        static let cancel = "Cancel"
-        static let service = "Service"
-        static let servicePlaceholder = "Choose a service"
-        static let duration = "Duration"
-        static let price = "Price"
-        static let currency = "₸"
-        static let saveService = "Add service"
+        static let addServiceTitle = L("registration.addServiceTitle")
+        static let service = L("registration.service")
+        static let servicePlaceholder = L("registration.servicePlaceholder")
+        static let duration = L("registration.duration")
+        static let price = L("registration.price")
+        static let currency = L("registration.currency")
+        static let saveService = L("registration.saveService")
 
-        static let serviceSheetTitle = "Service"
-        static func serviceSheetSubtitle(specialization: String) -> String { "Services for \"\(specialization)\"" }
-        static let serviceSheetSubtitleNoSpec = "Choose a specialization on the \"My work\" step first"
-        static let customServiceTitle = "Your own service"
-        static let customServicePlaceholder = "Service name"
-        static let customDuration = "+ Custom"
-        static let customDurationTitle = "Custom duration"
-        static let hours = "Hours"
-        static let minutes = "Minutes"
+        static let serviceSheetTitle = L("registration.serviceSheetTitle")
+        static func serviceSheetSubtitle(specialization: String) -> String {
+            String(format: L("registration.serviceSheetSubtitle"), specialization)
+        }
+        static let serviceSheetSubtitleNoSpec = L("registration.serviceSheetSubtitleNoSpec")
+        static let customServiceTitle = L("registration.customServiceTitle")
+        static let customServicePlaceholder = L("registration.customServicePlaceholder")
+        static let customDuration = L("registration.customDuration")
+        static let customDurationTitle = L("registration.customDurationTitle")
+        static let hours = L("registration.hours")
+        static let minutes = L("registration.minutes")
 
         // Working hours
-        static let workingHoursTitle = "Work schedule"
-        static let workingHoursSubtitle = "Which days do you work?"
-        static let workingHours = "Working hours"
-        static let breakTime = "Break"
-        static let timeFrom = "From"
-        static let timeTo = "To"
-        static let promoTitle = "First month free"
-        static let promoSubtitle = "Then 500 ₸ (~$1) per month. Cancel anytime."
+        static let workingHoursTitle = L("registration.workingHoursTitle")
+        static let workingHoursSubtitle = L("registration.workingHoursSubtitle")
+        static let workingHours = L("registration.workingHours")
+        static let breakTime = L("registration.breakTime")
+        static let timeFrom = L("registration.timeFrom")
+        static let timeTo = L("registration.timeTo")
+        static let promoTitle = L("registration.promoTitle")
+        static let promoSubtitle = L("registration.promoSubtitle")
     }
 
     enum Media {
-        static let chooseSource = "Add Photo"
-        static let takePhoto = "Take Photo"
-        static let chooseFromLibrary = "Choose from Library"
-        static let cancel = "Cancel"
+        static let chooseSource = L("media.chooseSource")
+        static let takePhoto = L("media.takePhoto")
+        static let chooseFromLibrary = L("media.chooseFromLibrary")
+        static let cancel = L("media.cancel")
     }
 
     enum Home {
-        static let greeting = "Hi"
-        static let clientsStat = "Clients"
-        static let untilVisitStat = "Until visit"
-        static let minutes = "minutes"
+        static let greeting = L("home.greeting")
+        static let clientsStat = L("home.clientsStat")
+        static let untilVisitStat = L("home.untilVisitStat")
+        static let minutes = L("home.minutes")
 
-        static let newRequest = "New request"
-        static let confirm = "Confirm"
-        static let decline = "Decline"
+        static let newRequest = L("home.newRequest")
+        static let confirm = L("home.confirm")
+        static let decline = L("home.decline")
 
-        static let todayAppointments = "Today's appointments"
-        static let all = "All"
+        static let todayAppointments = L("home.todayAppointments")
+        static let all = L("home.all")
         static func moreToday(count: Int, time: String) -> String {
-            "\(count) more at \(time)"
+            String(format: L("home.moreToday"), count, time)
         }
 
-        static let emptyTitle = "No appointments today"
-        static let emptySubtitle = "Send clients your link or QR code -- they'll book themselves"
-        static let shareLink = "Share link"
-        static let showQRCode = "QR code"
+        static let emptyTitle = L("home.emptyTitle")
+        static let emptySubtitle = L("home.emptySubtitle")
+        static let shareLink = L("home.shareLink")
+        static let showQRCode = L("home.showQRCode")
 
-        static let addClient = "+ Add client"
+        static let addClient = L("home.addClient")
     }
 
     enum Appointment {
-        static let additionalInfo = "Additional info"
-        static let more = "More"
+        static let additionalInfo = L("appointment.additionalInfo")
+        static let more = L("appointment.more")
     }
 
     enum Schedule {
-        static let title = "Schedule"
-        static let week = "Week"
-        static let month = "Month"
-        static let breakLabel = "Break"
+        static let title = L("schedule.title")
+        static let week = L("schedule.week")
+        static let month = L("schedule.month")
+        static let breakLabel = L("schedule.breakLabel")
 
-        static let noAppointmentsTitle = "No appointments"
-        static let noAppointmentsSubtitle = "If it's a work day, clients will see it as open"
+        static let noAppointmentsTitle = L("schedule.noAppointmentsTitle")
+        static let noAppointmentsSubtitle = L("schedule.noAppointmentsSubtitle")
 
         static func appointmentsCount(_ count: Int) -> String {
-            count == 1 ? "1 appointment" : "\(count) appointments"
+            count == 1 ? L("schedule.appointmentsCountOne") : String(format: L("schedule.appointmentsCountOther"), count)
         }
 
-        static let addAppointment = "+ Appointment"
-        static let addBreak = "Break"
-        static let cancelDay = "Cancel all appointments · close the day"
+        static let addAppointment = L("schedule.addAppointment")
+        static let addBreak = L("schedule.addBreak")
+        static let cancelDay = L("schedule.cancelDay")
+
+        static let durationPickerLabel = L("schedule.durationPickerLabel")
+        static let startPickerLabel = L("schedule.startPickerLabel")
+        static let noFreeTimeForBreak = L("schedule.noFreeTimeForBreak")
+        static let addBreakTitle = L("schedule.addBreakTitle")
+        static let timeUnavailableAlertTitle = L("schedule.timeUnavailableAlertTitle")
+        static let closeDayConfirmTitle = L("schedule.closeDayConfirmTitle")
+        static let closeDayButton = L("schedule.closeDayButton")
+        static func closeDayMessage(date: String) -> String {
+            String(format: L("schedule.closeDayMessage"), date)
+        }
+        static let dayClosedNotice = L("schedule.dayClosedNotice")
+        static let reopenDayButton = L("schedule.reopenDayButton")
     }
 
     enum Clients {
-        static let noResults = "No clients found"
-        static let noResultsHint = "Try another name, phone number, or filter."
-        static let clearFilters = "Clear search and filters"
-        static let title = "Clients"
+        static let noResults = L("clients.noResults")
+        static let noResultsHint = L("clients.noResultsHint")
+        static let clearFilters = L("clients.clearFilters")
+        static let title = L("clients.title")
         static func subtitle(count: Int, newCount: Int) -> String {
-            "\(count) people · \(newCount) new this month"
+            String(format: L("clients.subtitle"), count, newCount)
         }
-        static let searchPlaceholder = "Search by name or number"
-        static let filterAll = "All"
-        static let visits = "visits"
+        static let searchPlaceholder = L("clients.searchPlaceholder")
+        static let filterAll = L("clients.filterAll")
+        static let visits = L("clients.visits")
 
-        static let totalSpent = "total"
-        static let averageCheck = "average check"
+        static let totalSpent = L("clients.totalSpent")
+        static let averageCheck = L("clients.averageCheck")
 
-        static let book = "Book"
-        static let call = "Call"
-        static let whatsApp = "WhatsApp"
+        static let book = L("clients.book")
+        static let call = L("clients.call")
+        static let whatsApp = L("clients.whatsApp")
 
-        static let upcomingVisit = "Upcoming visit"
-        static let note = "Note"
-        static let visitHistory = "Visit history"
+        static let upcomingVisit = L("clients.upcomingVisit")
+        static let note = L("clients.note")
+        static let visitHistory = L("clients.visitHistory")
 
-        static let backToClients = "‹ Clients"
-        static let edit = "Edit"
+        static let backToClients = L("clients.backToClients")
+        static let edit = L("clients.edit")
+
+        static let contactUnavailableTitle = L("clients.contactUnavailableTitle")
+        static let contactUnavailableMessage = L("clients.contactUnavailableMessage")
     }
 
     enum AddClient {
-        static let title = "New client"
-        static let subtitle = "Add contact details now. You can book an appointment later."
-        static let name = "Name"
-        static let namePlaceholder = "Full name"
-        static let phone = "Phone number"
-        static let phonePlaceholder = "+7 700 123 45 67"
-        static let note = "Note · optional"
-        static let notePlaceholder = "Preferences or other useful details"
-        static let nameRequired = "Enter the client's name"
-        static let phoneRequired = "Enter a phone number with 7–15 digits"
-        static func duplicatePhone(_ name: String) -> String { "This number already belongs to \(name)." }
-        static let noVisits = "No visits yet"
-        static let cancel = "Cancel"
-        static let done = "Done"
-        static let save = "Add client"
-        static let discardTitle = "Discard this client?"
-        static let discard = "Discard changes"
-        static let keepEditing = "Keep editing"
-        static let saveError = "Could not add client"
-        static let checkDetails = "Check the client's name and phone number."
+        static let title = L("addClient.title")
+        static let subtitle = L("addClient.subtitle")
+        static let name = L("addClient.name")
+        static let namePlaceholder = L("addClient.namePlaceholder")
+        static let phone = L("addClient.phone")
+        static let phonePlaceholder = L("addClient.phonePlaceholder")
+        static let note = L("addClient.note")
+        static let notePlaceholder = L("addClient.notePlaceholder")
+        static let nameRequired = L("addClient.nameRequired")
+        static let phoneRequired = L("addClient.phoneRequired")
+        static func duplicatePhone(_ name: String) -> String { String(format: L("addClient.duplicatePhone"), name) }
+        static let noVisits = L("addClient.noVisits")
+        static let cancel = L("addClient.cancel")
+        static let done = L("addClient.done")
+        static let save = L("addClient.save")
+        static let discardTitle = L("addClient.discardTitle")
+        static let discard = L("addClient.discard")
+        static let keepEditing = L("addClient.keepEditing")
+        static let saveError = L("addClient.saveError")
+        static let checkDetails = L("addClient.checkDetails")
     }
 
     enum NewAppointment {
-        static let title = "New appointment"
-        static let cancel = "Cancel"
+        static let title = L("newAppointment.title")
+        static let cancel = L("newAppointment.cancel")
 
-        static let client = "Client"
-        static let clientPlaceholder = "Choose a client"
-        static let service = "Service"
-        static let servicePlaceholder = "Choose a service"
-        static let noServicesHint = "Add services in My Work first"
+        static let client = L("newAppointment.client")
+        static let clientPlaceholder = L("newAppointment.clientPlaceholder")
+        static let service = L("newAppointment.service")
+        static let servicePlaceholder = L("newAppointment.servicePlaceholder")
+        static let noServicesHint = L("newAppointment.noServicesHint")
 
-        static let date = "Date"
-        static let calendarCell = "Calendar"
-        static let time = "Time"
-        static func slotsFree(_ free: Int, of total: Int) -> String { "\(free) of \(total) free" }
+        static let date = L("newAppointment.date")
+        static let calendarCell = L("newAppointment.calendarCell")
+        static let time = L("newAppointment.time")
+        static func slotsFree(_ free: Int, of total: Int) -> String {
+            String(format: L("newAppointment.slotsFree"), free, total)
+        }
 
-        static let remindClient = "Remind client 2 hours before"
-        static let repeatWeekly = "Repeat every 4 weeks"
+        static let remindClient = L("newAppointment.remindClient")
+        static let repeatWeekly = L("newAppointment.repeatWeekly")
 
-        static let total = "Total"
-        static let create = "Create appointment"
+        static let total = L("newAppointment.total")
+        static let create = L("newAppointment.create")
 
-        static let clientSheetTitle = "Client"
-        static let serviceSheetTitle = "Service"
-        static let datePickerTitle = "Date"
-        static let done = "Done"
+        static let clientSheetTitle = L("newAppointment.clientSheetTitle")
+        static let serviceSheetTitle = L("newAppointment.serviceSheetTitle")
+        static let datePickerTitle = L("newAppointment.datePickerTitle")
+        static let done = L("newAppointment.done")
+
+        static let discardTitle = L("newAppointment.discardTitle")
+        static let discardChanges = L("newAppointment.discardChanges")
+        static let keepEditing = L("newAppointment.keepEditing")
+        static let errorAlertTitle = L("newAppointment.errorAlertTitle")
+        static let ok = L("newAppointment.ok")
+
+        static let validationChooseClient = L("newAppointment.validationChooseClient")
+        static let validationChooseService = L("newAppointment.validationChooseService")
+        static let validationCheckPriceAndDuration = L("newAppointment.validationCheckPriceAndDuration")
+        static let validationChooseTime = L("newAppointment.validationChooseTime")
+        static func validationTimeUnavailable(date: String) -> String {
+            String(format: L("newAppointment.validationTimeUnavailable"), date)
+        }
+
+        static let servicesSectionLabel = L("newAppointment.servicesSectionLabel")
+        static let adjustPriceAndDuration = L("newAppointment.adjustPriceAndDuration")
+        static let priceFieldLabel = L("newAppointment.priceFieldLabel")
+        static let pricePlaceholder = L("newAppointment.pricePlaceholder")
+        static func removeService(name: String) -> String { String(format: L("newAppointment.removeService"), name) }
+
+        static let chooseServicesHint = L("newAppointment.chooseServicesHint")
+        static let noAvailableTimesTitle = L("newAppointment.noAvailableTimesTitle")
+        static let findNextAvailableDay = L("newAppointment.findNextAvailableDay")
+        static let findNextAvailableDayNoResult = L("newAppointment.findNextAvailableDayNoResult")
+
+        static let additionalInfoLabel = L("newAppointment.additionalInfoLabel")
+        static let notePlaceholder = L("newAppointment.notePlaceholder")
+        static let moreOptions = L("newAppointment.moreOptions")
+        static let reminderPreviewNote = L("newAppointment.reminderPreviewNote")
+        static func visitsInTotal(_ count: Int) -> String { String(format: L("newAppointment.visitsInTotal"), count) }
+        static func lastVisitLabel(_ date: String) -> String { String(format: L("newAppointment.lastVisitLabel"), date) }
+        static func perVisitCount(_ count: Int) -> String { String(format: L("newAppointment.perVisitCount"), count) }
+
+        static let newClientDisclosure = L("newAppointment.newClientDisclosure")
+        static let newClientNamePlaceholder = L("newAppointment.newClientNamePlaceholder")
+        static let newClientPhonePlaceholder = L("newAppointment.newClientPhonePlaceholder")
+        static func useDuplicateClient(name: String) -> String { String(format: L("newAppointment.useDuplicateClient"), name) }
+        static let chooseNewClientButton = L("newAppointment.chooseNewClientButton")
+        static let noClientsFoundHint = L("newAppointment.noClientsFoundHint")
+        static let recentlyBookedSection = L("newAppointment.recentlyBookedSection")
+        static let searchPrompt = L("newAppointment.searchPrompt")
+        static let chooseClientTitle = L("newAppointment.chooseClientTitle")
+        static let chooseServicesTitle = L("newAppointment.chooseServicesTitle")
+
+        static let timeUnavailableMessage = L("newAppointment.timeUnavailableMessage")
+
+        static let periodMorning = L("newAppointment.periodMorning")
+        static let periodAfternoon = L("newAppointment.periodAfternoon")
+        static let periodEvening = L("newAppointment.periodEvening")
+
+        static let chooseServicesLabel = L("newAppointment.chooseServicesLabel")
+        static let addServiceLabel = L("newAppointment.addServiceLabel")
+        static let viewInSchedule = L("newAppointment.viewInSchedule")
+        static func appointmentsCreated(_ count: Int) -> String {
+            count == 1 ? L("newAppointment.appointmentCreatedOne") : String(format: L("newAppointment.appointmentCreatedOther"), count)
+        }
     }
 
     enum Notifications {
-        static let title = "Alerts"
-        static let markAllRead = "Mark all read"
-        static let filterAll = "All"
-        static let filterRequests = "Requests"
-        static let filterCancellations = "Cancellations"
-        static let today = "Today"
-        static let yesterday = "Yesterday"
-        static let confirm = "Confirm"
-        static let decline = "Decline"
-        static let emptyTitle = "Nothing here"
-        static let emptySubtitle = "New requests and updates will show up here"
+        static let title = L("notifications.title")
+        static let markAllRead = L("notifications.markAllRead")
+        static let filterAll = L("notifications.filterAll")
+        static let filterRequests = L("notifications.filterRequests")
+        static let filterCancellations = L("notifications.filterCancellations")
+        static let today = L("notifications.today")
+        static let yesterday = L("notifications.yesterday")
+        static let confirm = L("notifications.confirm")
+        static let decline = L("notifications.decline")
+        static let emptyTitle = L("notifications.emptyTitle")
+        static let emptySubtitle = L("notifications.emptySubtitle")
+        static let accessibilityRead = L("notifications.accessibilityRead")
+        static let accessibilityUnread = L("notifications.accessibilityUnread")
     }
 
     enum More {
-        static let title = "More"
+        static let title = L("more.title")
+        static let profile = L("more.profile")
 
-        static let profileRole = "Specialist"
-        static let profileNamePlaceholder = "Your name"
+        static let profileRole = L("more.profileRole")
+        static let profileNamePlaceholder = L("more.profileNamePlaceholder")
 
-        static let linkLabel = "Booking link"
-        static let copy = "Copy"
-        static let copied = "Copied"
-        static let showQR = "Show QR"
-        static let share = "Share"
-        static let qrSheetTitle = "Booking page"
+        static let linkLabel = L("more.linkLabel")
+        static let copy = L("more.copy")
+        static let copied = L("more.copied")
+        static let showQR = L("more.showQR")
+        static let share = L("more.share")
+        static let qrSheetTitle = L("more.qrSheetTitle")
 
-        static let myServices = "My services"
-        static let workplace = "Workplace"
-        static let workSchedule = "Work schedule"
-        static let notifications = "Notifications"
-        static let bookingPage = "Booking page"
+        static let myServices = L("more.myServices")
+        static let workplace = L("more.workplace")
+        static let workSchedule = L("more.workSchedule")
+        static let notifications = L("more.notifications")
+        static let bookingPage = L("more.bookingPage")
 
-        static let language = "Language"
-        static let languageValue = "English"
+        static let language = L("more.language")
+        /// The current app language's own name (an autonym, e.g. "Русский"
+        /// for Russian even when read from an English-language device) --
+        /// these three names aren't translated prose, so they're fixed
+        /// here rather than routed through the catalog. Reflects
+        /// `Bundle.main.preferredLocalizations`, i.e. whichever of our 3
+        /// supported languages the system actually resolved for this
+        /// launch (device Language & Region, or a per-app language
+        /// override set in iOS Settings).
+        static var languageValue: String {
+            switch Bundle.main.preferredLocalizations.first {
+            case "ru": return "Русский"
+            case "kk": return "Қазақша"
+            default: return "English"
+            }
+        }
+        static let languageInfoMessage = L("more.languageInfoMessage")
 
-        static let helpAndSupport = "Help & support"
-        static let about = "About"
-        static let appVersion = "1.0.0"
+        static let helpAndSupport = L("more.helpAndSupport")
+        static let about = L("more.about")
+        static let appVersion = L("more.appVersion")
 
-        static let logOut = "Log out"
-        static let notSet = "Not set"
+        static let logOut = L("more.logOut")
+        static let notSet = L("more.notSet")
+
+        static let logOutConfirmTitle = L("more.logOutConfirmTitle")
+        static let logOutConfirmMessage = L("more.logOutConfirmMessage")
+        static let hoursValidationHint = L("more.hoursValidationHint")
+        static let saveChanges = L("more.saveChanges")
+        static let profileSectionLabel = L("more.profileSectionLabel")
+        static let notifyBookingRequestsToggle = L("more.notifyBookingRequestsToggle")
+        static let notificationsPreviewNote = L("more.notificationsPreviewNote")
+        static let bookingPagePreviewTitle = L("more.bookingPagePreviewTitle")
+        static let bookingPagePreviewNote = L("more.bookingPagePreviewNote")
+        static let supportInfoTitle = L("more.supportInfoTitle")
+        static let supportInfoMessage = L("more.supportInfoMessage")
+        static func aboutTitle(version: String) -> String { String(format: L("more.aboutTitle"), version) }
+        static let aboutInfoMessage = L("more.aboutInfoMessage")
     }
 
     enum TabBar {
-        static let home = "Home"
-        static let schedule = "Schedule"
-        static let clients = "Clients"
-        static let notifications = "Alerts"
-        static let more = "More"
+        static let home = L("tabBar.home")
+        static let schedule = L("tabBar.schedule")
+        static let clients = L("tabBar.clients")
+        static let notifications = L("tabBar.notifications")
+        static let more = L("tabBar.more")
+    }
+
+    /// Small pieces of copy reused verbatim across more than one screen
+    /// (e.g. both Schedule's break picker and New Appointment show a
+    /// plain "N min" label) -- one catalog key instead of duplicating the
+    /// same translation under multiple namespaces.
+    enum Common {
+        static func minutesShort(_ count: Int) -> String { String(format: L("common.minutesShort"), count) }
     }
 }

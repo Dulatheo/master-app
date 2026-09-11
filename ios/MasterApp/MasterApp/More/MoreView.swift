@@ -65,11 +65,11 @@ struct MoreView: View {
         .sheet(item: $destination) { destination in
             SettingsDetailSheet(destination: destination, state: appState, bookingSlug: bookingSlug)
         }
-        .confirmationDialog("Log out of this preview?", isPresented: $confirmLogOut, titleVisibility: .visible) {
+        .confirmationDialog(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut, titleVisibility: .visible) {
             Button(Strings.More.logOut, role: .destructive) { appState.logOut() }
             Button(Strings.Registration.cancel, role: .cancel) {}
         } message: {
-            Text("This clears the current session's profile, clients and appointments. Nothing is stored on disk.")
+            Text(Strings.More.logOutConfirmMessage)
         }
     }
 
@@ -293,7 +293,7 @@ private enum SettingsDestination: String, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .profile: return "Profile"
+        case .profile: return Strings.More.profile
         case .services: return Strings.More.myServices
         case .workplace: return Strings.More.workplace
         case .hours: return Strings.More.workSchedule
@@ -363,10 +363,10 @@ private struct SettingsDetailSheet: View {
                     if destination.isEditable {
                         VStack(spacing: 8) {
                             if destination == .hours && !hoursValid {
-                                Text("Choose at least one workday and a break within working hours.")
+                                Text(Strings.More.hoursValidationHint)
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
                             }
-                            PrimaryButton(title: "Save changes", style: destination == .hours && !hoursValid ? .disabled : .brand) {
+                            PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && !hoursValid ? .disabled : .brand) {
                                 if destination == .notifications {
                                     source.notifyBookingRequests = editor.notifyBookingRequests
                                     source.notifyCancellations = editor.notifyCancellations
@@ -391,7 +391,7 @@ private struct SettingsDetailSheet: View {
         switch destination {
         case .profile:
             VStack(spacing: 0) {
-                Picker("Profile section", selection: $profileSection) {
+                Picker(Strings.More.profileSectionLabel, selection: $profileSection) {
                     Text(Strings.Registration.aboutYouTitle).tag(0)
                     Text(Strings.Registration.myWorkTitle).tag(1)
                 }
@@ -406,9 +406,9 @@ private struct SettingsDetailSheet: View {
             ScrollView {
                 Card {
                     VStack(alignment: .leading, spacing: 18) {
-                        Toggle("New booking requests", isOn: $editor.notifyBookingRequests)
-                        Toggle("Cancellations", isOn: $editor.notifyCancellations)
-                        Text("Preview preferences only. Saved for this session; push notifications and client messages are not sent.")
+                        Toggle(Strings.More.notifyBookingRequestsToggle, isOn: $editor.notifyBookingRequests)
+                        Toggle(Strings.Notifications.filterCancellations, isOn: $editor.notifyCancellations)
+                        Text(Strings.More.notificationsPreviewNote)
                             .font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     }
                 }.padding(Spacing.lg)
@@ -416,8 +416,8 @@ private struct SettingsDetailSheet: View {
         case .bookingPage:
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Booking page preview").font(AppFont.cardTitle)
-                    Text("This mock link is not a published booking page.")
+                    Text(Strings.More.bookingPagePreviewTitle).font(AppFont.cardTitle)
+                    Text(Strings.More.bookingPagePreviewNote)
                         .font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     Text(bookingSlug).textSelection(.enabled)
                     ForEach(source.bookingServices) { service in
@@ -432,11 +432,11 @@ private struct SettingsDetailSheet: View {
                 }.padding(Spacing.lg)
             }
         case .language:
-            information(title: "English", message: "English is the only language currently available in this preview. Russian and Kazakh translations are not yet included.")
+            information(title: Strings.More.languageValue, message: Strings.More.languageInfoMessage)
         case .support:
-            information(title: "Using the preview", message: "Use Clients to add contacts, Schedule to book visits or block time, and More to edit your profile and working hours.\n\nData lives only in the current session and resets when the app restarts or you log out. Online support is not connected yet.")
+            information(title: Strings.More.supportInfoTitle, message: Strings.More.supportInfoMessage)
         case .about:
-            information(title: "MasterApp · \(Strings.More.appVersion)", message: "Appointment management for independent professionals.\n\nThis is a mock-data preview. No backend, payments, SMS or push delivery is connected.")
+            information(title: Strings.More.aboutTitle(version: Strings.More.appVersion), message: Strings.More.aboutInfoMessage)
         }
     }
 
