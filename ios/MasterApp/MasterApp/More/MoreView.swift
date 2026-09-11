@@ -318,6 +318,7 @@ private struct SettingsDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var source: AppState
     @StateObject private var editor: AppState
+    @ObservedObject private var localization = LocalizationManager.shared
     @State private var profileSection = 0
     let destination: SettingsDestination
     let bookingSlug: String
@@ -432,12 +433,44 @@ private struct SettingsDetailSheet: View {
                 }.padding(Spacing.lg)
             }
         case .language:
-            information(title: Strings.More.languageValue, message: Strings.More.languageInfoMessage)
+            languagePicker
         case .support:
             information(title: Strings.More.supportInfoTitle, message: Strings.More.supportInfoMessage)
         case .about:
             information(title: Strings.More.aboutTitle(version: Strings.More.appVersion), message: Strings.More.aboutInfoMessage)
         }
+    }
+
+    /// Tapping a row applies it immediately (`LocalizationManager` pushes
+    /// it through `Bundle.setLanguage` and `RootView`'s `.id()` rebuild --
+    /// see both) and closes the sheet, matching every other picker sheet
+    /// in this app (pick a value, it's applied, the sheet goes away).
+    private var languagePicker: some View {
+        List {
+            Section {
+                ForEach(AppLanguage.allCases) { language in
+                    Button {
+                        localization.currentLanguage = language
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(language.displayName)
+                                .foregroundColor(AppColor.ink)
+                            Spacer()
+                            if localization.currentLanguage == language {
+                                Image(systemName: "checkmark")
+                                    .foregroundColor(AppColor.brand)
+                            }
+                        }
+                    }
+                    .listRowBackground(AppColor.cardBackground)
+                }
+            } footer: {
+                Text(Strings.More.languageHint)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(AppColor.screenBackground)
     }
 
     private func information(title: String, message: String) -> some View {

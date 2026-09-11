@@ -17,10 +17,12 @@ struct ScheduleEntry: Identifiable {
 /// days render the empty state rather than fabricating a full month of
 /// fake bookings.
 enum ScheduleMocks {
-    static let weekdaySymbols = [
-        L("weekday.mon"), L("weekday.tue"), L("weekday.wed"), L("weekday.thu"),
-        L("weekday.fri"), L("weekday.sat"), L("weekday.sun"),
-    ]
+    static var weekdaySymbols: [String] {
+        [
+            L("weekday.mon"), L("weekday.tue"), L("weekday.wed"), L("weekday.thu"),
+            L("weekday.fri"), L("weekday.sat"), L("weekday.sun"),
+        ]
+    }
 
     static let todayEntries: [ScheduleEntry] = [
         ScheduleEntry(time: "10:00", title: "Айсулу Т.", subtitle: "Окрашивание корней · 1 ч 30 мин", price: "12 000 ₸", isBreak: false, additionalInfo: "Пожалуйста, не наносите краску на кожу лба — у меня чувствительная кожа."),

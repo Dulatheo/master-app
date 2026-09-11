@@ -14,6 +14,7 @@ import SwiftUI
 /// Registration, Main). Tab switches inside MainTabShell stay instant.
 struct RootView: View {
     @StateObject private var appState = AppState()
+    @ObservedObject private var localization = LocalizationManager.shared
 
     var body: some View {
         ZStack {
@@ -29,6 +30,13 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        // Forces every already-rendered Text/label in the switch above to
+        // re-evaluate against the newly active language -- `Strings.*`
+        // values are computed properties, but SwiftUI still needs a
+        // reason to redraw views it already built. `appState` itself
+        // lives on this struct, not inside this identified subtree, so
+        // switching languages mid-session doesn't lose it.
+        .id(localization.currentLanguage)
         .animation(.easeInOut(duration: 0.3), value: destination)
         .background(AppColor.screenBackground.ignoresSafeArea())
         // Our palette is deliberately light; system chrome must match it.

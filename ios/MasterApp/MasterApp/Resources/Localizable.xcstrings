@@ -2347,25 +2347,48 @@
         }
       }
     },
-    "more.languageInfoMessage": {
+    "more.languageHint": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "MasterApp follows your device's Language & Region setting. Currently supported: English, Русский, Қазақша. To change the app's language, update it in the iOS Settings app under General → Language & Region."
+            "value": "The app follows this choice everywhere, right away."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "MasterApp использует язык, установленный в настройках устройства (Язык и регион). Сейчас поддерживаются: English, Русский, Қазақша. Чтобы изменить язык приложения, поменяйте его в настройках iOS: Основные → Язык и регион."
+            "value": "Приложение сразу применяет этот выбор везде."
           }
         },
         "kk": {
           "stringUnit": {
             "state": "translated",
-            "value": "MasterApp құрылғының «Тіл және аймақ» баптауын пайдаланады. Қазір қолдау көрсетілетін тілдер: English, Русский, Қазақша. Қолданба тілін өзгерту үшін оны iOS баптауларында өзгертіңіз: Негізгі → Тіл және аймақ."
+            "value": "Қолданба бұл таңдауды бірден барлық жерде қолданады."
+          }
+        }
+      }
+    },
+    "more.languageSystemOption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System default"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в системе"
+          }
+        },
+        "kk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жүйедегідей"
           }
         }
       }
