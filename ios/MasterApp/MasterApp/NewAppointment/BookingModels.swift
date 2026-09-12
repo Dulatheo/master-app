@@ -29,6 +29,12 @@ struct BookingHours {
     var end: Int
     var breakStart: Int
     var breakEnd: Int
+
+    func range(on day: Date, calendar: Calendar = .current) -> Range<Int>? {
+        let weekday = (calendar.component(.weekday, from: day) + 5) % 7
+        guard weekdays.contains(weekday), start >= 0, end <= 1440, start < end else { return nil }
+        return start..<end
+    }
 }
 
 struct ScheduleBreak: Identifiable {
@@ -79,8 +85,9 @@ enum BookingCalendar {
         var result = 0
         for index in tokens.indices {
             guard let number = Int(tokens[index]), index + 1 < tokens.count else { continue }
-            if tokens[index + 1].hasPrefix("h") { result += number * 60 }
-            if tokens[index + 1].hasPrefix("min") { result += number }
+            let unit = tokens[index + 1]
+            if ["h", "ч", "сағ"].contains(where: { unit.hasPrefix($0) }) { result += number * 60 }
+            if ["min", "мин"].contains(where: { unit.hasPrefix($0) }) { result += number }
         }
         return result
     }

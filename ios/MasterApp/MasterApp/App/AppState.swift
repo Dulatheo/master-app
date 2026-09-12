@@ -82,6 +82,7 @@ final class AppState: ObservableObject {
     @Published var isNewAppointmentPresented = false
     @Published var newAppointmentClient: Client?
     @Published var newAppointmentDate = Date()
+    @Published var newAppointmentStart: Date?
     @Published var scheduleDate = Date()
     @Published var appointmentNotice: String?
 
@@ -138,9 +139,10 @@ final class AppState: ObservableObject {
         registrationDraft.services.isEmpty ? NewAppointmentMocks.services : registrationDraft.services
     }
 
-    func openNewAppointment(client: Client? = nil, date: Date = Date()) {
+    func openNewAppointment(client: Client? = nil, date: Date = Date(), start: Date? = nil) {
         newAppointmentClient = client
-        newAppointmentDate = max(Calendar.current.startOfDay(for: date), Calendar.current.startOfDay(for: Date()))
+        newAppointmentDate = max(Calendar.current.startOfDay(for: start ?? date), Calendar.current.startOfDay(for: Date()))
+        newAppointmentStart = start.flatMap { Calendar.current.isDate($0, inSameDayAs: newAppointmentDate) ? $0 : nil }
         isNewAppointmentPresented = true
     }
 
@@ -162,29 +164,38 @@ final class AppState: ObservableObject {
             entries = HomeMocks.todayAppointments.map {
                 ScheduleEntry(id: $0.id, time: $0.time, title: $0.name,
                               subtitle: "\($0.service) · \($0.duration)", price: $0.price,
-                              isBreak: false, additionalInfo: $0.additionalInfo)
+                              isBreak: false, additionalInfo: $0.additionalInfo,
+                              durationMinutes: BookingCalendar.durationMinutes($0.duration))
             } + ScheduleMocks.todayEntries.filter(\.isBreak)
         }
         entries += bookings.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
                           subtitle: "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
-                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note)
+                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes)
         }
         entries += addedBreaks.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: Strings.Schedule.breakLabel,
-                          subtitle: Strings.Common.minutesShort($0.minutes), price: nil, isBreak: true, additionalInfo: nil)
+                          subtitle: Strings.Common.minutesShort($0.minutes), price: nil, isBreak: true, additionalInfo: nil, durationMinutes: $0.minutes)
         }
         return entries.sorted { $0.time < $1.time }
     }
 
-    func availableStarts(on date: Date, minutes: Int, now: Date = Date()) -> [Date] {
-        guard !isDayClosed(date) else { return [] }
+    var bookingHours: BookingHours {
         let draft = registrationDraft
-        let hours = BookingHours(weekdays: draft.selectedWeekdays,
+        return BookingHours(weekdays: draft.selectedWeekdays,
                                  start: BookingCalendar.minuteOfDay(draft.workStart),
                                  end: BookingCalendar.minuteOfDay(draft.workEnd),
                                  breakStart: BookingCalendar.minuteOfDay(draft.breakStart),
                                  breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd))
+    }
+
+    func workingRange(on date: Date) -> Range<Int>? {
+        isDayClosed(date) ? nil : bookingHours.range(on: date)
+    }
+
+    func availableStarts(on date: Date, minutes: Int, now: Date = Date()) -> [Date] {
+        guard !isDayClosed(date) else { return [] }
+        let hours = bookingHours
         var busy = bookings.map { DateInterval(start: $0.start, end: $0.end) }
         busy += addedBreaks.map(\.interval)
         if Calendar.current.isDate(date, inSameDayAs: now) {

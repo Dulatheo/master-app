@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        CA1E00000000000000000011 /* ScheduleCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1E00000000000000000012; };
+        CA1E00000000000000000013 /* ScheduleCalendarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1E00000000000000000014; };
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		BDB60D4DCF561D5AEFF315E4 /* Bundle+Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */; };
 		FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695BE665CE82410F4659C4D8 /* LocalizationManager.swift */; };
@@ -64,6 +66,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+        CA1E00000000000000000012 /* ScheduleCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCalendarView.swift; sourceTree = "<group>"; };
+        CA1E00000000000000000014 /* ScheduleCalendarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCalendarLayout.swift; sourceTree = "<group>"; };
 		CCF2B423F51FA2E6527CA963 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bundle+Language.swift"; sourceTree = "<group>"; };
 		695BE665CE82410F4659C4D8 /* LocalizationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationManager.swift; sourceTree = "<group>"; };
@@ -302,6 +306,8 @@
 		EF42C67C786BC879E4B0E181 /* Schedule */ = {
 			isa = PBXGroup;
 			children = (
+                CA1E00000000000000000012,
+                CA1E00000000000000000014,
 				C7436431232015D2024A1E6B,
 			);
 			path = Schedule;
@@ -431,6 +437,8 @@
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
 				D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */,
 				15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */,
+                CA1E00000000000000000011 /* ScheduleCalendarView.swift in Sources */,
+                CA1E00000000000000000013 /* ScheduleCalendarLayout.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

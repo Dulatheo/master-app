@@ -10,6 +10,7 @@ struct ScheduleEntry: Identifiable {
     let price: String?
     let isBreak: Bool
     let additionalInfo: String?
+    var durationMinutes: Int = 30
 }
 
 /// Static mock data for the Schedule screen. Kept intentionally small:

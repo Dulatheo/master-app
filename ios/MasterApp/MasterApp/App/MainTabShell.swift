@@ -33,7 +33,7 @@ struct MainTabShell: View {
         .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
             showAppointmentNotice = appState.appointmentNotice != nil
         }) {
-            NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate)
+            NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate, start: appState.newAppointmentStart)
         }
         .alert(appState.appointmentNotice ?? Strings.NewAppointment.appointmentsCreated(1), isPresented: $showAppointmentNotice) {
             Button(Strings.NewAppointment.viewInSchedule) {
