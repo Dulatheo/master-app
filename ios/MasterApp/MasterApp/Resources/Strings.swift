@@ -20,6 +20,16 @@ func L(_ key: String) -> String {
 }
 
 enum Strings {
+    enum AppointmentCancellation {
+        static var action: String { L("appointmentCancellation.action") }
+        static var title: String { L("appointmentCancellation.title") }
+        static var confirm: String { L("appointmentCancellation.confirm") }
+        static var keep: String { L("appointmentCancellation.keep") }
+        static func message(name: String) -> String {
+            String(format: L("appointmentCancellation.message"), name)
+        }
+    }
+
     enum CalendarPicker {
         static var title: String { L("calendarPicker.title") }
         static var today: String { L("calendarPicker.today") }
@@ -188,6 +198,14 @@ enum Strings {
     }
 
     enum Schedule {
+        static var displayMode: String { L("schedule.displayMode") }
+        static var listMode: String { L("schedule.listMode") }
+        static var calendarMode: String { L("schedule.calendarMode") }
+        static var appointmentDetails: String { L("schedule.appointmentDetails") }
+        static var previousWeek: String { L("schedule.previousWeek") }
+        static var nextWeek: String { L("schedule.nextWeek") }
+        static var previousMonths: String { L("schedule.previousMonths") }
+        static var nextMonths: String { L("schedule.nextMonths") }
         static var title: String { L("schedule.title") }
         static var week: String { L("schedule.week") }
         static var month: String { L("schedule.month") }

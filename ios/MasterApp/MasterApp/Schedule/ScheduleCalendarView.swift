@@ -1,0 +1,737 @@
+import SwiftUI
+
+private enum ScheduleCalendarFormatting {
+    static var locale: Locale {
+        let language = LocalizationManager.shared.currentLanguage
+        return language == .system ? .current : Locale(identifier: language.rawValue)
+    }
+    static var style: Date.FormatStyle { .dateTime.locale(locale) }
+    static func fullDate(_ date: Date) -> String {
+        date.formatted(style.weekday(.wide).day().month(.wide).year())
+    }
+}
+
+private struct MonthDateFrames: PreferenceKey {
+    static var defaultValue: [Date: CGRect] = [:]
+    static func reduce(value: inout [Date: CGRect], nextValue: () -> [Date: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct WeekDateFrames: PreferenceKey {
+    static var defaultValue: [Date: CGRect] = [:]
+    static func reduce(value: inout [Date: CGRect], nextValue: () -> [Date: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct MonthRowFrames: PreferenceKey {
+    static var defaultValue: [Date: CGRect] = [:]
+    static func reduce(value: inout [Date: CGRect], nextValue: () -> [Date: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+/// One calendar surface: the selected month row folds into the week selector.
+/// Both modes read the same session data as the original appointment list.
+struct ScheduleCalendarView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var referenceMonth = ScheduleCalendarLayout.calendar.dateInterval(of: .month, for: Date())!.start
+    @State private var lowerMonth = -120
+    @State private var upperMonth = 120
+    @State private var showTimeline = false
+    @State private var progress: CGFloat = 0
+    @State private var isTransitioning = false
+    @State private var animationRunning = false
+    @State private var pendingCollapse = false
+    @State private var monthFrames: [Date: CGRect] = [:]
+    @State private var monthRowFrames: [Date: CGRect] = [:]
+    @State private var sourceRowBottom: CGFloat = ScheduleCalendarLayout.weekHeaderHeight
+    @State private var weekFrames: [Date: CGRect] = [:]
+    @State private var departureFrames: [Date: CGRect] = [:]
+    @State private var movingWeek: [Date] = []
+    private var calendar: Calendar {
+        var value = ScheduleCalendarLayout.calendar
+        value.locale = ScheduleCalendarFormatting.locale
+        return value
+    }
+
+    private func month(_ offset: Int) -> Date {
+        calendar.date(byAdding: .month, value: offset, to: referenceMonth) ?? referenceMonth
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            GeometryReader { geometry in
+                let transition = ScheduleCalendarLayout.Transition(
+                    sourceRowBottom: sourceRowBottom, viewportHeight: geometry.size.height, progress: progress)
+                ZStack(alignment: .top) {
+                    monthOverview(proxy: proxy)
+                        // Measure before applying the visual offset: reverse transitions
+                        // must use the original scroll position, not translated coordinates.
+                        .coordinateSpace(name: "scheduleMonthSurface")
+                        .offset(y: reduceMotion ? 0 : transition.monthOffset)
+                        .opacity(reduceMotion ? 1 - progress : 1 - max(0, (progress - 0.75) / 0.25))
+                        .allowsHitTesting(!showTimeline && !isTransitioning)
+                        .accessibilityHidden(showTimeline)
+
+                    if showTimeline {
+                        ScheduleDayTimelineView(
+                            revealProgress: progress,
+                            hidesWeekDates: isTransitioning && !reduceMotion,
+                            sourceRowBottom: sourceRowBottom
+                        )
+                        .allowsHitTesting(!isTransitioning && !pendingCollapse)
+                    }
+
+                    if isTransitioning && !reduceMotion {
+                        movingDates
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .coordinateSpace(name: "scheduleCalendarTransition")
+                .clipped()
+                .onPreferenceChange(MonthDateFrames.self) { frames in
+                    monthFrames = frames
+                    if pendingCollapse {
+                        beginCollapseIfVisible(in: geometry.size)
+                    }
+                }
+                .onPreferenceChange(MonthRowFrames.self) { frames in
+                    monthRowFrames = frames
+                    if pendingCollapse { beginCollapseIfVisible(in: geometry.size) }
+                }
+                .onPreferenceChange(WeekDateFrames.self) { frames in
+                    weekFrames = frames
+                    if isTransitioning && !animationRunning && !pendingCollapse && progress == 0,
+                        frames[calendar.startOfDay(for: appState.scheduleDate)] != nil
+                    {
+                        animate(to: 1)
+                    }
+                }
+                .toolbar {
+                    if showTimeline {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button {
+                                pendingCollapse = true
+                                if !beginCollapseIfVisible(in: geometry.size) {
+                                    scroll(to: appState.scheduleDate, proxy: proxy)
+                                }
+                            } label: {
+                                Label(
+                                    appState.scheduleDate.formatted(ScheduleCalendarFormatting.style.month(.wide)),
+                                    systemImage: "chevron.left")
+                            }
+                            .disabled(isTransitioning || pendingCollapse)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func monthOverview(proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 0) {
+            weekdayLabels
+                .padding(.horizontal, Spacing.lg)
+                .padding(.vertical, 10)
+            ScrollView {
+                LazyVStack(spacing: 20) {
+                    Button(Strings.Schedule.previousMonths) {
+                        let anchor = lowerMonth
+                        lowerMonth -= 120
+                        DispatchQueue.main.async { proxy.scrollTo(anchor, anchor: .top) }
+                    }
+                    ForEach(lowerMonth...upperMonth, id: \.self) { offset in
+                        monthSection(month(offset)).id(offset)
+                    }
+                    Button(Strings.Schedule.nextMonths) { upperMonth += 120 }
+                }
+                .padding(.horizontal, Spacing.lg)
+                .padding(.bottom, Spacing.lg)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Button(Strings.CalendarPicker.today) {
+                    appState.scheduleDate = Date()
+                    scroll(to: Date(), proxy: proxy)
+                }
+                .buttonStyle(AppButtonStyle(variant: .secondary))
+                Spacer(minLength: 180)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.vertical, Spacing.sm)
+        }
+        .onAppear { scroll(to: appState.scheduleDate, proxy: proxy) }
+    }
+
+    private func openTimeline(on date: Date) {
+        guard !isTransitioning else { return }
+        appState.scheduleDate = date
+        movingWeek = ScheduleCalendarLayout.week(containing: date)
+        departureFrames = monthFrames
+        sourceRowBottom =
+            monthRowFrames[calendar.startOfDay(for: date)]?.maxY
+            ?? (monthFrames[calendar.startOfDay(for: date)]?.maxY ?? 50) + 26
+        isTransitioning = true
+        showTimeline = true
+    }
+
+    @discardableResult
+    private func beginCollapseIfVisible(in size: CGSize) -> Bool {
+        let selected = calendar.startOfDay(for: appState.scheduleDate)
+        guard let frame = monthFrames[selected], frame.midY > 0, frame.midY < size.height,
+            let row = monthRowFrames[selected], row.minY <= frame.minY, row.maxY >= frame.maxY
+        else { return false }
+        movingWeek = ScheduleCalendarLayout.week(containing: selected)
+        departureFrames = monthFrames
+        sourceRowBottom = row.maxY
+        pendingCollapse = false
+        isTransitioning = true
+        animate(to: 0)
+        return true
+    }
+
+    private func animate(to target: CGFloat) {
+        guard !animationRunning else { return }
+        animationRunning = true
+        let duration = reduceMotion ? 0.15 : 0.42
+        withAnimation(.easeInOut(duration: duration)) { progress = target }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            if target == 0 { showTimeline = false }
+            isTransitioning = false
+            animationRunning = false
+        }
+    }
+
+    private var movingDates: some View {
+        GeometryReader { geometry in
+            let selected = calendar.startOfDay(for: appState.scheduleDate)
+            let selectedColumn = movingWeek.firstIndex(of: selected) ?? 0
+            // A week can span two month sections. Keep its dates on the tapped row,
+            // including the neighbouring month's dates that were blank in that row.
+            let cellWidth = (geometry.size.width - Spacing.lg * 2) / 7
+            ForEach(Array(movingWeek.enumerated()), id: \.element) { column, day in
+                if let origin = departureFrames[selected] {
+                    let from = CGPoint(x: origin.midX + CGFloat(column - selectedColumn) * cellWidth, y: origin.midY)
+                    let to = weekFrames[day].map { CGPoint(x: $0.midX, y: $0.midY) } ?? from
+                    Text(day.formatted(ScheduleCalendarFormatting.style.day()))
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(day == selected ? .white : AppColor.ink)
+                        .frame(width: 38, height: 38)
+                        .background(day == selected ? AppColor.brand : .clear)
+                        .clipShape(Circle())
+                        .position(
+                            x: from.x + (to.x - from.x) * progress,
+                            y: from.y + (to.y - from.y) * progress)
+                }
+            }
+        }
+    }
+
+    private func scroll(to date: Date, proxy: ScrollViewProxy) {
+        let target = calendar.dateInterval(of: .month, for: date)!.start
+        let offset = calendar.dateComponents([.month], from: referenceMonth, to: target).month ?? 0
+        lowerMonth = min(lowerMonth, offset)
+        upperMonth = max(upperMonth, offset)
+        // Wait for a newly extended lazy range to participate in layout.
+        DispatchQueue.main.async { proxy.scrollTo(offset, anchor: .top) }
+    }
+
+    private var weekdayLabels: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { index in
+                Text(calendar.shortStandaloneWeekdaySymbols[(index + 1) % 7])
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(AppColor.textSecondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func monthSection(_ month: Date) -> some View {
+        let cells = ScheduleCalendarLayout.monthCells(month)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(month.formatted(ScheduleCalendarFormatting.style.month(.wide).year()))
+                .font(AppFont.screenTitle)
+                .foregroundColor(AppColor.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(0..<(cells.count / 7), id: \.self) { row in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { column in
+                            if let date = cells[row * 7 + column] {
+                                monthDay(date)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity).frame(height: 76)
+                            }
+                        }
+                    }
+                    .background(
+                        GeometryReader { geometry in
+                            Color.clear.preference(
+                                key: MonthRowFrames.self,
+                                value: Dictionary(
+                                    uniqueKeysWithValues: cells[(row * 7)..<(row * 7 + 7)].compactMap { $0 }.map {
+                                        (
+                                            calendar.startOfDay(for: $0),
+                                            geometry.frame(in: .named("scheduleMonthSurface"))
+                                        )
+                                    }))
+                        })
+                    Rectangle().fill(AppColor.divider).frame(height: 1)
+                }
+            }
+            .background(AppColor.cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.cardSmall))
+        }
+    }
+
+    private func monthDay(_ date: Date) -> some View {
+        let entries = appState.scheduleEntries(on: date)
+        let today = calendar.isDateInToday(date)
+        let selected = calendar.isDate(date, inSameDayAs: appState.scheduleDate)
+        return Button {
+            openTimeline(on: date)
+        } label: {
+            VStack(spacing: 6) {
+                Text(date.formatted(ScheduleCalendarFormatting.style.day()))
+                    .font(.system(size: 17, weight: today || selected ? .bold : .medium))
+                    .foregroundColor(
+                        today ? .white : (calendar.isDateInWeekend(date) ? AppColor.textSecondary : AppColor.ink)
+                    )
+                    .frame(width: 38, height: 38)
+                    .background(today ? AppColor.brand : (selected ? AppColor.brandTint : .clear))
+                    .clipShape(Circle())
+                    .background(
+                        GeometryReader { geometry in
+                            Color.clear.preference(
+                                key: MonthDateFrames.self,
+                                value: [
+                                    calendar.startOfDay(for: date): geometry.frame(
+                                        in: .named("scheduleMonthSurface"))
+                                ])
+                        }
+                    )
+                    .opacity(
+                        isTransitioning && !reduceMotion && movingWeek.contains(calendar.startOfDay(for: date)) ? 0 : 1)
+                HStack(spacing: 3) {
+                    ForEach(Array(entries.prefix(3))) { entry in
+                        Circle().fill(entry.isBreak ? AppColor.textMuted : AppColor.brand)
+                            .frame(width: 5, height: 5)
+                    }
+                    if appState.isDayClosed(date) {
+                        Image(systemName: "lock.fill").font(.system(size: 8)).foregroundColor(AppColor.textMuted)
+                    }
+                }.frame(height: 8)
+            }
+            .frame(maxWidth: .infinity).frame(height: 76)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ScheduleCalendarFormatting.fullDate(date))
+        .accessibilityValue(
+            appState.isDayClosed(date)
+                ? Strings.Schedule.dayClosedNotice
+                : Strings.Schedule.appointmentsCount(entries.filter { !$0.isBreak }.count))
+    }
+}
+
+private struct ScheduleDayTimelineView: View {
+    let revealProgress: CGFloat
+    let hidesWeekDates: Bool
+    let sourceRowBottom: CGFloat
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dragOffset: CGFloat = 0
+    @State private var settling = false
+    @State private var selectedEntry: ScheduleEntry?
+    @State private var showCreationMenu = false
+    @State private var showBreakSheet = false
+    @State private var tappedStart: Date?
+    @State private var tappedPoint = CGPoint.zero
+    @State private var pendingCreation: CreationAction?
+    private enum CreationAction {
+        case appointment(Date)
+        case `break`(Date)
+    }
+    private let hourHeight: CGFloat = 80
+    private var calendar: Calendar { ScheduleCalendarLayout.calendar }
+    private var date: Date { appState.scheduleDate }
+    private var entries: [ScheduleEntry] { appState.scheduleEntries(on: date) }
+    private var workingRange: Range<Int>? { appState.workingRange(on: date) }
+    private var firstMinute: Int { workingRange?.lowerBound ?? 0 }
+    private var lastMinute: Int { workingRange?.upperBound ?? 0 }
+    private var timeMarkers: [Int] {
+        guard firstMinute < lastMinute else { return [] }
+        return [firstMinute] + Array(stride(from: (firstMinute / 60 + 1) * 60, to: lastMinute, by: 60)) + [lastMinute]
+    }
+    private var placements: [ScheduleCalendarLayout.Placement] {
+        ScheduleCalendarLayout.placements(
+            entries.compactMap { entry in
+                let parts = entry.time.split(separator: ":").compactMap { Int($0) }
+                guard parts.count == 2, workingRange != nil else { return nil }
+                let originalStart = parts[0] * 60 + parts[1]
+                let start = max(firstMinute, originalStart)
+                let end = min(lastMinute, originalStart + entry.durationMinutes)
+                guard end > start else { return nil }
+                return .init(id: entry.id, start: start, duration: end - start)
+            })
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let transition = ScheduleCalendarLayout.Transition(
+                sourceRowBottom: sourceRowBottom, viewportHeight: geometry.size.height, progress: revealProgress)
+            VStack(spacing: 0) {
+                weekSelector
+                    .zIndex(1)
+                VStack(spacing: 0) {
+                    Text(ScheduleCalendarFormatting.fullDate(date))
+                        .font(AppFont.cardTitle).foregroundColor(AppColor.ink)
+                        .padding(.vertical, 12)
+                    if workingRange == nil {
+                        Text(Strings.Schedule.dayClosedNotice).font(AppFont.body)
+                            .foregroundColor(AppColor.textSecondary).padding()
+                    } else if entries.isEmpty {
+                        Text(Strings.Schedule.noAppointmentsTitle).font(.caption)
+                            .foregroundColor(AppColor.textSecondary).padding(.bottom, 8)
+                    }
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            if workingRange != nil { timeline }
+                        }
+                        .onAppear { scrollToStart(proxy) }
+                        .onChange(of: calendar.startOfDay(for: date)) { _ in scrollToStart(proxy) }
+                        .safeAreaInset(edge: .bottom) {
+                            HStack {
+                                Button(Strings.CalendarPicker.today) {
+                                    appState.scheduleDate = Date()
+                                    scrollToStart(proxy)
+                                }
+                                .buttonStyle(AppButtonStyle(variant: .secondary))
+                                Spacer(minLength: 180)
+                            }
+                            .padding(.horizontal, Spacing.lg).padding(.vertical, Spacing.sm)
+                        }
+                    }
+                }
+                .background(AppColor.screenBackground)
+                // Reveal from the lower edge of the moving week, never from the
+                // screen bottom. The opaque surface replaces the following weeks.
+                .mask(alignment: .top) {
+                    Rectangle().frame(height: reduceMotion ? geometry.size.height : transition.revealedHeight)
+                }
+                .offset(y: reduceMotion ? 0 : transition.timelineOffset)
+                .opacity(reduceMotion ? revealProgress : 1)
+            }
+        }
+        .onChange(of: calendar.startOfDay(for: date)) { _ in
+            tappedStart = nil
+            pendingCreation = nil
+            showCreationMenu = false
+        }
+        .sheet(isPresented: $showBreakSheet) {
+            ScheduleBreakSheet(date: tappedStart ?? date, initialStart: tappedStart)
+                .environmentObject(appState)
+        }
+        .sheet(item: $selectedEntry) { entry in
+            NavigationStack {
+                ScrollView {
+                    Card {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text(entry.title).font(AppFont.screenTitle)
+                            Text("\(entry.time) · \(Strings.Common.minutesShort(entry.durationMinutes))")
+                                .foregroundColor(AppColor.brand)
+                            Text(entry.subtitle)
+                            if let price = entry.price { Text(price).font(AppFont.cardTitle) }
+                            if let note = entry.additionalInfo { Text(note).font(AppFont.body) }
+                            if !entry.isBreak {
+                                Divider()
+                                CancelAppointmentButton(appointmentID: entry.id, clientName: entry.title) {
+                                    selectedEntry = nil
+                                }
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.padding(Spacing.lg)
+                }
+                .foregroundColor(AppColor.ink)
+                .background(AppColor.screenBackground)
+                .navigationTitle(Strings.Schedule.appointmentDetails)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Strings.Registration.done) { selectedEntry = nil }
+                    }
+                }
+            }
+            .preferredColorScheme(.light)
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var creationMenu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label(tappedStart.map(BookingCalendar.time) ?? "", systemImage: "clock")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(AppColor.brand)
+                .padding(16)
+            Divider()
+            Button {
+                guard let tappedStart else { return }
+                pendingCreation = .appointment(tappedStart)
+                showCreationMenu = false
+            } label: {
+                Label(Strings.Schedule.addAppointment, systemImage: "calendar.badge.plus")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .contentShape(Rectangle())
+            }
+            Divider()
+            Button {
+                guard let tappedStart else { return }
+                pendingCreation = .break(tappedStart)
+                showCreationMenu = false
+            } label: {
+                Label(Strings.Schedule.addBreak, systemImage: "cup.and.saucer")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(AppColor.ink)
+        .frame(width: 280)
+        .fixedSize(horizontal: false, vertical: true)
+        .preferredColorScheme(.light)
+        // Keep a point-anchored popover on iPhone instead of adapting to a sheet.
+        .presentationCompactAdaptation(.popover)
+        .onDisappear { finishCreationMenu() }
+    }
+
+    private func openCreationMenu(at point: CGPoint, start: Date) {
+        guard start >= Date(), workingRange != nil else { return }
+        tappedStart = start
+        tappedPoint = point
+        pendingCreation = nil
+        showCreationMenu = true
+    }
+
+    private func finishCreationMenu() {
+        guard let action = pendingCreation else { return }
+        pendingCreation = nil
+        // Present the form only after the popover has left the presentation stack.
+        switch action {
+        case .appointment(let start):
+            appState.openNewAppointment(date: start, start: start)
+        case .break(let start):
+            tappedStart = start
+            showBreakSheet = true
+        }
+    }
+
+    private var weekSelector: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            HStack(spacing: 0) {
+                ForEach([-7, 0, 7], id: \.self) { offset in
+                    weekRow(
+                        containing: calendar.date(byAdding: .day, value: offset, to: date) ?? date,
+                        reportsFrames: offset == 0
+                    )
+                    .frame(width: width)
+                }
+            }
+            .offset(x: -width + dragOffset)
+            .gesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                    .onChanged { value in
+                        guard !settling else { return }
+                        dragOffset = max(-width, min(width, value.translation.width))
+                    }
+                    .onEnded { value in
+                        guard !settling else { return }
+                        let travel = value.predictedEndTranslation.width
+                        let direction = abs(travel) > width * 0.25 ? (travel < 0 ? 1 : -1) : 0
+                        settling = true
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                            dragOffset = CGFloat(-direction) * width
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0 : 0.2)) {
+                            var transaction = Transaction()
+                            transaction.disablesAnimations = true
+                            withTransaction(transaction) {
+                                appState.scheduleDate =
+                                    calendar.date(byAdding: .day, value: direction * 7, to: date) ?? date
+                                dragOffset = 0
+                                settling = false
+                            }
+                        }
+                    })
+        }
+        .frame(height: ScheduleCalendarLayout.weekHeaderHeight).clipped()
+        .background(AppColor.cardBackground.opacity(revealProgress))
+        .accessibilityAction(named: Text(Strings.Schedule.previousWeek)) { moveWeek(-1) }
+        .accessibilityAction(named: Text(Strings.Schedule.nextWeek)) { moveWeek(1) }
+    }
+
+    private func moveWeek(_ offset: Int) {
+        appState.scheduleDate = calendar.date(byAdding: .day, value: offset * 7, to: date) ?? date
+    }
+
+    private func weekRow(containing day: Date, reportsFrames: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(ScheduleCalendarLayout.week(containing: day), id: \.self) { day in
+                let selected = calendar.isDate(day, inSameDayAs: date)
+                Button {
+                    appState.scheduleDate = day
+                } label: {
+                    VStack(spacing: 5) {
+                        Text(day.formatted(ScheduleCalendarFormatting.style.weekday(.abbreviated))).font(.caption2)
+                            .opacity(revealProgress)
+                        Text(day.formatted(ScheduleCalendarFormatting.style.day())).font(
+                            .system(size: 17, weight: .semibold)
+                        )
+                        .foregroundColor(selected ? .white : AppColor.ink)
+                        .frame(width: 38, height: 38)
+                        .background(selected ? AppColor.brand : .clear).clipShape(Circle())
+                        .background(
+                            GeometryReader { geometry in
+                                Color.clear.preference(
+                                    key: WeekDateFrames.self,
+                                    value: reportsFrames
+                                        ? [
+                                            calendar.startOfDay(for: day): geometry.frame(
+                                                in: .named("scheduleCalendarTransition"))
+                                        ] : [:])
+                            }
+                        )
+                        .opacity(hidesWeekDates ? 0 : revealProgress)
+                    }
+                    .foregroundColor(selected ? AppColor.brand : AppColor.textSecondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 8).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(settling)
+                .accessibilityLabel(ScheduleCalendarFormatting.fullDate(day))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private var timeline: some View {
+        GeometryReader { geometry in
+            let contentWidth = max(1, geometry.size.width - 62)
+            ZStack(alignment: .topLeading) {
+                // Capture the actual finger position in the timeline's coordinate
+                // space. Event buttons remain above this layer and open details.
+                ForEach(Array(stride(from: firstMinute, to: lastMinute, by: 15)), id: \.self) { minute in
+                    if let start = BookingCalendar.date(on: date, minute: minute) {
+                        let slotTop = 8 + CGFloat(minute - firstMinute) / 60 * hourHeight
+                        let slotHeight = CGFloat(min(15, lastMinute - minute)) / 60 * hourHeight
+                        Color.clear
+                            .frame(width: contentWidth, height: slotHeight)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                SpatialTapGesture().onEnded { tap in
+                                    openCreationMenu(
+                                        at: CGPoint(x: 56 + tap.location.x, y: slotTop + tap.location.y), start: start)
+                                }
+                            )
+                            .offset(x: 56, y: slotTop)
+                            .disabled(start < Date())
+                            .accessibilityElement()
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction {
+                                openCreationMenu(
+                                    at: CGPoint(x: 56 + contentWidth / 2, y: slotTop + slotHeight / 2), start: start)
+                            }
+                            .accessibilityLabel(
+                                "\(BookingCalendar.time(start)), \(Strings.Schedule.addAppointment), \(Strings.Schedule.addBreak)"
+                            )
+                    }
+                }
+                ForEach(timeMarkers, id: \.self) { minute in
+                    HStack(spacing: 8) {
+                        Text(String(format: "%02d:%02d", minute / 60, minute % 60)).font(
+                            .system(size: 11, weight: .medium)
+                        )
+                        .foregroundColor(AppColor.textSecondary).frame(width: 46, alignment: .trailing)
+                        Rectangle().fill(AppColor.textMuted.opacity(0.25)).frame(height: 1)
+                    }
+                    .frame(height: 16)
+                    .offset(y: CGFloat(minute - firstMinute) / 60 * hourHeight)
+                    .allowsHitTesting(false)
+                    .id(minute)
+                }
+                ForEach(placements) { position in
+                    if let entry = entries.first(where: { $0.id == position.id }) {
+                        let width = contentWidth / CGFloat(position.columns)
+                        let height = CGFloat(position.item.end - position.item.start) / 60 * hourHeight
+                        Button {
+                            selectedEntry = entry
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                                if height >= 44 { Text(entry.subtitle).font(.system(size: 10)).lineLimit(1) }
+                            }
+                            .padding(.horizontal, 7)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(.top, height >= 24 ? 5 : 0)
+                            .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.brandDark)
+                            .background(entry.isBreak ? AppColor.disabledBackground : AppColor.brandTint)
+                            .overlay(alignment: .leading) {
+                                Rectangle().fill(entry.isBreak ? AppColor.textMuted : AppColor.brand).frame(width: 3)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: max(1, width - 4), height: max(2, height - 2))
+                        .clipped()
+                        .offset(
+                            x: 56 + CGFloat(position.column) * width,
+                            y: 8 + CGFloat(position.item.start - firstMinute) / 60 * hourHeight
+                        )
+                        .accessibilityLabel(
+                            "\(entry.time), \(entry.title), \(Strings.Common.minutesShort(entry.durationMinutes))")
+                    }
+                }
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    if calendar.isDate(date, inSameDayAs: context.date) {
+                        let minute =
+                            calendar.component(.hour, from: context.date) * 60
+                            + calendar.component(.minute, from: context.date)
+                        if minute >= firstMinute && minute < lastMinute {
+                            HStack(spacing: 0) {
+                                Circle().fill(AppColor.brand).frame(width: 6, height: 6)
+                                Rectangle().fill(AppColor.brand).frame(height: 1)
+                            }
+                            .offset(x: 52, y: 8 + CGFloat(minute - firstMinute) / 60 * hourHeight)
+                            .frame(width: contentWidth)
+                            .allowsHitTesting(false)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: CGFloat(lastMinute - firstMinute) / 60 * hourHeight + 24)
+        .popover(
+            isPresented: $showCreationMenu,
+            attachmentAnchor: .rect(.rect(CGRect(origin: tappedPoint, size: CGSize(width: 1, height: 1)))),
+            arrowEdge: .top
+        ) {
+            creationMenu
+        }
+        .padding(.horizontal, 8)
+    }
+
+    private func scrollToStart(_ proxy: ScrollViewProxy) {
+        guard workingRange != nil else { return }
+        let target = max(firstMinute, (placements.map(\.item.start).min() ?? firstMinute) - 60)
+        let marker = timeMarkers.last(where: { $0 <= target }) ?? firstMinute
+        DispatchQueue.main.async { proxy.scrollTo(marker, anchor: .top) }
+    }
+}

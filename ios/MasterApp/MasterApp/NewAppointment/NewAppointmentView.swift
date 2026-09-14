@@ -9,6 +9,7 @@ struct NewAppointmentView: View {
 
     let initialClient: Client?
     let initialDate: Date
+    let initialStart: Date?
     @State private var selectedClient: Client?
     @State private var services: [BookingService] = []
     @State private var selectedDate: Date
@@ -31,11 +32,13 @@ struct NewAppointmentView: View {
         var id: Self { self }
     }
 
-    init(client: Client? = nil, date: Date = Date()) {
+    init(client: Client? = nil, date: Date = Date(), start: Date? = nil) {
         initialClient = client
-        initialDate = Calendar.current.startOfDay(for: date)
+        initialDate = Calendar.current.startOfDay(for: start ?? date)
+        initialStart = start
         _selectedClient = State(initialValue: client)
-        _selectedDate = State(initialValue: Calendar.current.startOfDay(for: date))
+        _selectedDate = State(initialValue: Calendar.current.startOfDay(for: start ?? date))
+        _selectedStart = State(initialValue: start)
     }
 
     private var totalMinutes: Int { services.reduce(0) { $0 + $1.minutes } }
@@ -45,7 +48,7 @@ struct NewAppointmentView: View {
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
-            || selectedStart != nil || !note.isEmpty || !remindClient || repeatEveryFourWeeks
+            || selectedStart != initialStart || !note.isEmpty || !remindClient || repeatEveryFourWeeks
             || !newClientName.isEmpty || !newClientPhone.isEmpty
     }
     private var occurrenceStarts: [Date] {
@@ -285,6 +288,10 @@ struct NewAppointmentView: View {
             if let selectedStart {
                 Label(timeRange(selectedStart), systemImage: "clock")
                     .font(.subheadline.weight(.semibold)).foregroundColor(AppColor.brand)
+                if totalMinutes > 0 && !availableStarts.contains(selectedStart) {
+                    Text(Strings.Schedule.timeUnavailableAlertTitle)
+                        .font(.caption).foregroundColor(.red)
+                }
             }
         }
     }
@@ -468,11 +475,15 @@ struct NewAppointmentView: View {
     }
 
     private func timeRange(_ start: Date) -> String {
+        guard totalMinutes > 0 else { return BookingCalendar.time(start) }
         let end = start.addingTimeInterval(Double(totalMinutes * 60))
         return "\(BookingCalendar.time(start))–\(BookingCalendar.time(end))"
     }
 
     private func revalidateTime() {
+        // A timeline selection is intentional. Preserve it and show validation
+        // if the chosen services no longer fit, rather than replacing the time.
+        if selectedStart == initialStart { return }
         if let selectedStart, !availableStarts.contains(selectedStart) { self.selectedStart = nil }
     }
 

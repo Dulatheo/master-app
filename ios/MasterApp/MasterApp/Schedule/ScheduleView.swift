@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Offers only free, quarter-hour slots; saving never overlaps a visit.
-private struct ScheduleBreakSheet: View {
+struct ScheduleBreakSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     let date: Date
@@ -9,11 +9,17 @@ private struct ScheduleBreakSheet: View {
     @State private var start: Date?
     @State private var saveFailed = false
 
+    init(date: Date, initialStart: Date? = nil) {
+        self.date = date
+        _start = State(initialValue: initialStart)
+    }
+
     private var starts: [Date] { appState.availableStarts(on: date, minutes: minutes) }
     private var selectedStart: Date? {
-        if let start, starts.contains(start) { return start }
+        if let start { return start }
         return starts.first
     }
+    private var isTimeAvailable: Bool { selectedStart.map { starts.contains($0) } ?? false }
 
     var body: some View {
         NavigationStack {
@@ -32,10 +38,17 @@ private struct ScheduleBreakSheet: View {
                         Picker(Strings.Schedule.startPickerLabel, selection: Binding(
                             get: { selectedStart }, set: { start = $0 }
                         )) {
+                            if let selectedStart, !starts.contains(selectedStart) {
+                                Text(BookingCalendar.time(selectedStart)).tag(Optional(selectedStart))
+                            }
                             ForEach(starts, id: \.self) { value in
                                 Text(BookingCalendar.time(value)).tag(Optional(value))
                             }
                         }
+                    }
+                    if let selectedStart, !isTimeAvailable {
+                        Text("\(BookingCalendar.time(selectedStart)) · \(Strings.Schedule.timeUnavailableAlertTitle)")
+                            .font(.caption).foregroundColor(.red)
                     }
                 }
                 .listRowBackground(AppColor.cardBackground)
@@ -52,8 +65,8 @@ private struct ScheduleBreakSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton(title: Strings.Schedule.addBreakTitle, style: selectedStart == nil ? .disabled : .brand) {
-                    guard let selectedStart else { return }
+                PrimaryButton(title: Strings.Schedule.addBreakTitle, style: isTimeAvailable ? .brand : .disabled) {
+                    guard isTimeAvailable, let selectedStart else { return }
                     if appState.addBreak(start: selectedStart, minutes: minutes) {
                         dismiss()
                     } else {
@@ -76,6 +89,7 @@ private struct ScheduleBreakSheet: View {
 /// Week/month calendar with mock appointments and visits created in this session.
 struct ScheduleView: View {
     @EnvironmentObject private var appState: AppState
+    @AppStorage("schedule.displayMode") private var displayMode = "list"
     @State private var calendarExpansion: CGFloat = 0
     @State private var dragStartExpansion: CGFloat?
     @State private var isDraggingCalendar = false
@@ -112,7 +126,21 @@ struct ScheduleView: View {
 
     var body: some View {
         NavigationStack {
-            scheduleContent
+            VStack(spacing: 0) {
+                Picker(Strings.Schedule.displayMode, selection: $displayMode) {
+                    Text(Strings.Schedule.listMode).tag("list")
+                    Text(Strings.Schedule.calendarMode).tag("calendar")
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, Spacing.lg)
+                .padding(.vertical, Spacing.sm)
+
+                if displayMode == "calendar" {
+                    ScheduleCalendarView()
+                } else {
+                    scheduleContent
+                }
+            }
                 .background(AppColor.screenBackground.ignoresSafeArea())
                 .navigationTitle(Strings.Schedule.title)
                 .navigationBarTitleDisplayMode(.inline)
@@ -120,11 +148,16 @@ struct ScheduleView: View {
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
-                            setMonthMode(!isMonthMode)
+                            if displayMode == "calendar" {
+                                appState.openNewAppointment(date: selectedDate)
+                            } else {
+                                setMonthMode(!isMonthMode)
+                            }
                         } label: {
-                            Image(systemName: isMonthMode ? "rectangle.compress.vertical" : "calendar")
+                            Image(systemName: displayMode == "calendar" ? "plus" : (isMonthMode ? "rectangle.compress.vertical" : "calendar"))
                         }
-                        .accessibilityLabel(isMonthMode ? Strings.Schedule.week : Strings.Schedule.month)
+                        .accessibilityLabel(displayMode == "calendar" ? Strings.Schedule.addAppointment : (isMonthMode ? Strings.Schedule.week : Strings.Schedule.month))
+                        .disabled(displayMode == "calendar" && appState.isDayClosed(selectedDate))
                     }
                 }
                 .sheet(isPresented: $showBreakSheet) {
@@ -141,6 +174,9 @@ struct ScheduleView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
+        .onAppear {
+            if displayMode != "list" && displayMode != "calendar" { displayMode = "list" }
+        }
     }
 
     private var scheduleContent: some View {
@@ -559,6 +595,7 @@ struct ScheduleView: View {
                 }
             }
         }
+        .modifier(AppointmentRowMenu(appointmentID: entry.id, clientName: entry.title, isEnabled: !entry.isBreak))
     }
 
     private var emptyState: some View {
