@@ -20,6 +20,16 @@ func L(_ key: String) -> String {
 }
 
 enum Strings {
+    enum AppointmentCancellation {
+        static var action: String { L("appointmentCancellation.action") }
+        static var title: String { L("appointmentCancellation.title") }
+        static var confirm: String { L("appointmentCancellation.confirm") }
+        static var keep: String { L("appointmentCancellation.keep") }
+        static func message(name: String) -> String {
+            String(format: L("appointmentCancellation.message"), name)
+        }
+    }
+
     enum CalendarPicker {
         static var title: String { L("calendarPicker.title") }
         static var today: String { L("calendarPicker.today") }

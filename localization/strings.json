@@ -1,4 +1,29 @@
 {
+  "appointmentCancellation.action": {
+    "en": "Cancel appointment",
+    "ru": "Отменить",
+    "kk": "Бас тарту"
+  },
+  "appointmentCancellation.title": {
+    "en": "Cancel appointment",
+    "ru": "Отменить запись",
+    "kk": "Жазылудан бас тарту"
+  },
+  "appointmentCancellation.confirm": {
+    "en": "Yes, cancel",
+    "ru": "Да, отменить",
+    "kk": "Иә, бас тарту"
+  },
+  "appointmentCancellation.keep": {
+    "en": "Keep appointment",
+    "ru": "Не отменять",
+    "kk": "Жазылуды сақтау"
+  },
+  "appointmentCancellation.message": {
+    "en": "Are you sure you want to cancel the appointment with %@?",
+    "ru": "Вы уверены, что хотите отменить запись у %@?",
+    "kk": "%@ клиентінің жазылуынан бас тартқыңыз келетініне сенімдісіз бе?"
+  },
   "schedule.displayMode": {"en": "Schedule view", "ru": "Вид расписания", "kk": "Кесте көрінісі"},
   "schedule.listMode": {"en": "List", "ru": "Список", "kk": "Тізім"},
   "schedule.calendarMode": {"en": "Calendar", "ru": "Календарь", "kk": "Күнтізбе"},

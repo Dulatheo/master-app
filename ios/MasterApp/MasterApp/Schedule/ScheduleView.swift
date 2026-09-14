@@ -595,6 +595,7 @@ struct ScheduleView: View {
                 }
             }
         }
+        .modifier(AppointmentRowMenu(appointmentID: entry.id, clientName: entry.title, isEnabled: !entry.isBreak))
     }
 
     private var emptyState: some View {

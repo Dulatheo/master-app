@@ -214,6 +214,7 @@ struct HomeView: View {
                 }
             }
         }
+        .modifier(AppointmentRowMenu(appointmentID: appointment.id, clientName: appointment.name))
     }
 
     private var emptyState: some View {

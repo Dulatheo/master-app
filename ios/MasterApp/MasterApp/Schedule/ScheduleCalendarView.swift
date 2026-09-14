@@ -449,6 +449,12 @@ private struct ScheduleDayTimelineView: View {
                             Text(entry.subtitle)
                             if let price = entry.price { Text(price).font(AppFont.cardTitle) }
                             if let note = entry.additionalInfo { Text(note).font(AppFont.body) }
+                            if !entry.isBreak {
+                                Divider()
+                                CancelAppointmentButton(appointmentID: entry.id, clientName: entry.title) {
+                                    selectedEntry = nil
+                                }
+                            }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }.padding(Spacing.lg)
                 }

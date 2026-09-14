@@ -91,6 +91,7 @@ final class AppState: ObservableObject {
     @Published private(set) var addedClients: [Client] = []
     @Published private(set) var addedBreaks: [ScheduleBreak] = []
     @Published private(set) var closedDays: Set<Date> = []
+    @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
     @Published var notificationsRead = false
     @Published var hasPendingRequest = true
     @Published var notifyBookingRequests = true
@@ -115,6 +116,25 @@ final class AppState: ObservableObject {
     }
 
     var clients: [Client] { addedClients + ClientMocks.all }
+
+    private var activeBookings: [Booking] {
+        bookings.filter { !cancelledAppointmentIDs.contains($0.id) }
+    }
+
+    private var activeMockAppointments: [TodayAppointment] {
+        HomeMocks.todayAppointments.filter { !cancelledAppointmentIDs.contains($0.id) }
+    }
+
+    /// Cancel one occurrence, not the client or a recurring series. Keep the
+    /// original mock/session data so cancellation is distinct from deletion.
+    @discardableResult
+    func cancelAppointment(id: UUID) -> Bool {
+        guard !cancelledAppointmentIDs.contains(id),
+              bookings.contains(where: { $0.id == id }) || HomeMocks.todayAppointments.contains(where: { $0.id == id })
+        else { return false }
+        cancelledAppointmentIDs.insert(id)
+        return true
+    }
 
     /// Creates only a client in the mock session; no appointment is added.
     @discardableResult
@@ -148,27 +168,27 @@ final class AppState: ObservableObject {
 
     var todayAppointments: [TodayAppointment] {
         guard !isDayClosed(Date()) else { return [] }
-        let created = bookings.filter { Calendar.current.isDateInToday($0.start) }.map { booking in
+        let created = activeBookings.filter { Calendar.current.isDateInToday($0.start) }.map { booking in
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
                              duration: Strings.Common.minutesShort(booking.minutes), price: BookingCalendar.money(booking.price),
                              additionalInfo: booking.note.isEmpty ? nil : booking.note)
         }
-        return (HomeMocks.todayAppointments + created).sorted { $0.time < $1.time }
+        return (activeMockAppointments + created).sorted { $0.time < $1.time }
     }
 
     func scheduleEntries(on date: Date) -> [ScheduleEntry] {
         guard !isDayClosed(date) else { return [] }
         var entries: [ScheduleEntry] = []
         if Calendar.current.isDateInToday(date) {
-            entries = HomeMocks.todayAppointments.map {
+            entries = activeMockAppointments.map {
                 ScheduleEntry(id: $0.id, time: $0.time, title: $0.name,
                               subtitle: "\($0.service) · \($0.duration)", price: $0.price,
                               isBreak: false, additionalInfo: $0.additionalInfo,
                               durationMinutes: BookingCalendar.durationMinutes($0.duration))
             } + ScheduleMocks.todayEntries.filter(\.isBreak)
         }
-        entries += bookings.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
+        entries += activeBookings.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
                           subtitle: "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
                           isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes)
@@ -196,10 +216,10 @@ final class AppState: ObservableObject {
     func availableStarts(on date: Date, minutes: Int, now: Date = Date()) -> [Date] {
         guard !isDayClosed(date) else { return [] }
         let hours = bookingHours
-        var busy = bookings.map { DateInterval(start: $0.start, end: $0.end) }
+        var busy = activeBookings.map { DateInterval(start: $0.start, end: $0.end) }
         busy += addedBreaks.map(\.interval)
         if Calendar.current.isDate(date, inSameDayAs: now) {
-            for appointment in HomeMocks.todayAppointments {
+            for appointment in activeMockAppointments {
                 let components = appointment.time.split(separator: ":").compactMap { Int($0) }
                 if components.count == 2,
                    let start = BookingCalendar.date(on: date, minute: components[0] * 60 + components[1]) {
@@ -256,6 +276,7 @@ final class AppState: ObservableObject {
         addedClients = []
         addedBreaks = []
         closedDays = []
+        cancelledAppointmentIDs = []
         notificationsRead = false
         hasPendingRequest = true
         notifyBookingRequests = true
