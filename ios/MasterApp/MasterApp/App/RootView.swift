@@ -13,21 +13,38 @@ import SwiftUI
 /// Cross-fades only fire when the *root destination* changes (Auth,
 /// Registration, Main). Tab switches inside MainTabShell stay instant.
 struct RootView: View {
-    @StateObject private var appState = AppState()
+    @StateObject private var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var localization = LocalizationManager.shared
+
+    init(preview: Bool = false) {
+        _appState = StateObject(wrappedValue: AppState(backend: preview ? nil : BackendClient()))
+    }
 
     var body: some View {
         ZStack {
-            switch destination {
-            case .auth:
-                AuthView()
-                    .transition(.opacity)
-            case .registration:
-                RegistrationView()
-                    .transition(.opacity)
-            case .main:
-                MainTabShell()
-                    .transition(.opacity)
+            if appState.isRestoringSession {
+                VStack(spacing: 18) {
+                    if let error = appState.startupError {
+                        Text(error).multilineTextAlignment(.center)
+                        Button(L("backend.retry")) { Task { await appState.restoreSession() } }
+                    } else {
+                        ProgressView(L("backend.loading"))
+                    }
+                }
+                .padding(Spacing.lg)
+            } else {
+                switch destination {
+                case .auth:
+                    AuthView()
+                        .transition(.opacity)
+                case .registration:
+                    RegistrationView()
+                        .transition(.opacity)
+                case .main:
+                    MainTabShell()
+                        .transition(.opacity)
+                }
             }
         }
         // Forces every already-rendered Text/label in the switch above to
@@ -43,6 +60,26 @@ struct RootView: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .environmentObject(appState)
+        .environment(\.calendar, BookingCalendar.calendar)
+        .environment(\.timeZone, BookingCalendar.calendar.timeZone)
+        .disabled(appState.isBusy)
+        .overlay {
+            if appState.isBusy && !appState.isRestoringSession {
+                ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if let warning = appState.syncWarning, destination == .main {
+                HStack {
+                    Text(warning).font(.caption)
+                    Button(L("backend.retry")) { Task { await appState.refreshWorkspace() } }
+                }.padding(12).background(AppColor.brandTint)
+            }
+        }
+        .task { await appState.restoreSession() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { Task { await appState.refreshWorkspace() } }
+        }
     }
 
     /// Coarser than `Screen`: the three mutually exclusive roots. Using
@@ -63,5 +100,5 @@ private enum RootDestination: Equatable {
 }
 
 #Preview {
-    RootView()
+    RootView(preview: true)
 }

@@ -17,7 +17,7 @@ enum ScheduleCalendarLayout {
     }
 
     static var calendar: Calendar {
-        var value = Calendar.current
+        var value = BookingCalendar.calendar
         value.firstWeekday = 2
         return value
     }

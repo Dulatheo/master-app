@@ -77,16 +77,17 @@ struct HomeView: View {
             .padding(.bottom, Spacing.sm)
             .background(.bar)
         }
+        .refreshable { await appState.refreshWorkspace() }
     }
 
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(Date().formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()).uppercased())
+                Text(Date().formatted(BookingCalendar.formatStyle.weekday(.abbreviated).month(.abbreviated).day()).uppercased())
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(0.8)
                     .foregroundColor(AppColor.textSecondary)
-                Text("\(Strings.Home.greeting), \(HomeMocks.masterFirstName)")
+                Text("\(Strings.Home.greeting), \(appState.usesBackend ? appState.registrationDraft.firstName : HomeMocks.masterFirstName)")
                     .font(.system(size: 27, weight: .bold))
                     .foregroundColor(AppColor.ink)
             }

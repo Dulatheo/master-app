@@ -1,16 +1,16 @@
 import SwiftUI
 
 /// Profile, quick actions, stats, and visit history for one client.
-/// Pushed onto `ClientsListView`'s `NavigationStack` with the client
-/// passed straight in, rather than looked up from an `AppState` id --
-/// this is a stack push now, not a separate `Screen`, so it needs no
-/// shared lookup key.
+/// Pushed onto `ClientsListView`'s `NavigationStack`. Resolve the latest
+/// client by ID so a workspace refresh updates an already-open detail.
 struct ClientDetailView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.openURL) private var openURL
     @State private var contactAction: ContactAction?
     @State private var contactUnavailable = false
-    let client: Client
+    private let initialClient: Client
+    init(client: Client) { initialClient = client }
+    private var client: Client { appState.clients.first { $0.id == initialClient.id } ?? initialClient }
 
     private enum ContactAction { case call, whatsApp }
 
@@ -23,8 +23,9 @@ struct ClientDetailView: View {
                 actionChips
                     .padding(.top, 16)
 
-                statsRow(client)
-                    .padding(.top, 18)
+                if !appState.usesBackend {
+                    statsRow(client).padding(.top, 18)
+                }
 
                 if let upcoming = client.upcomingVisit {
                     upcomingCard(upcoming)
@@ -36,8 +37,11 @@ struct ClientDetailView: View {
                         .padding(.top, 14)
                 }
 
-                historySection(client)
-                    .padding(.top, 18)
+                if appState.usesBackend {
+                    savedAppointments.padding(.top, 18)
+                } else {
+                    historySection(client).padding(.top, 18)
+                }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
@@ -190,6 +194,30 @@ struct ClientDetailView: View {
                                 .foregroundColor(AppColor.ink)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private var savedAppointments: some View {
+        let appointments = appState.bookings.filter { $0.clientPhone == client.phone }.sorted { $0.start > $1.start }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(L("backend.clientAppointments")).font(AppFont.cardTitle)
+            if appointments.isEmpty {
+                Text(L("backend.noAppointments")).font(AppFont.body).foregroundColor(AppColor.textSecondary)
+            }
+            ForEach(appointments) { appointment in
+                Card(radius: Radius.cardSmall, padding: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(appointment.serviceNames).font(AppFont.rowTitle)
+                        Text(BookingCalendar.display(appointment.start, date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundColor(AppColor.textSecondary)
+                        if appState.cancelledAppointmentIDs.contains(appointment.id) {
+                            Text(L("backend.cancelled")).font(.caption).foregroundColor(.red)
+                        } else {
+                            Text(BookingCalendar.money(appointment.price)).font(.caption)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

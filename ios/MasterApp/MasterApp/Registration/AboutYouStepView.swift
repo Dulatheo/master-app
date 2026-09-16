@@ -65,6 +65,9 @@ struct AboutYouStepView: View {
                     Text(Strings.Registration.photoSubtitle)
                         .font(.system(size: 12))
                         .foregroundColor(AppColor.textSecondary)
+                    if appState.usesBackend {
+                        Text(L("backend.photosPending")).font(.caption).foregroundColor(AppColor.textMuted)
+                    }
                     Text(appState.registrationDraft.hasPhoto ? Strings.Registration.photoChange : Strings.Registration.photoUpload)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(AppColor.brand)
@@ -101,11 +104,12 @@ struct AboutYouStepView: View {
     }
 
     private static var defaultBirthDate: Date {
-        Calendar.current.date(byAdding: .year, value: -25, to: Date()) ?? Date()
+        BookingCalendar.calendar.date(byAdding: .year, value: -25, to: Date()) ?? Date()
     }
 
     private static let birthDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         return formatter

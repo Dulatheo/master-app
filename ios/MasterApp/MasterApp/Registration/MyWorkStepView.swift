@@ -72,6 +72,9 @@ struct MyWorkStepView: View {
         Card {
             VStack(alignment: .leading, spacing: 11) {
                 EyebrowText(text: Strings.Registration.portfolioTitle)
+                if appState.usesBackend {
+                    Text(L("backend.photosPending")).font(.caption).foregroundColor(AppColor.textMuted)
+                }
 
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(Array(appState.registrationDraft.portfolioImages.enumerated()), id: \.offset) { _, image in

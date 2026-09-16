@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        BE0100000000000000000001 /* BackendClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0100000000000000000002; };
+        BE0100000000000000000003 /* BackendModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0100000000000000000004; };
         CA1E00000000000000000021 /* CancelAppointmentButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1E00000000000000000022; };
         CA1E00000000000000000011 /* ScheduleCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1E00000000000000000012; };
         CA1E00000000000000000013 /* ScheduleCalendarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1E00000000000000000014; };
@@ -67,6 +69,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+        BE0100000000000000000002 /* BackendClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendClient.swift; sourceTree = "<group>"; };
+        BE0100000000000000000004 /* BackendModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendModels.swift; sourceTree = "<group>"; };
         CA1E00000000000000000022 /* CancelAppointmentButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelAppointmentButton.swift; sourceTree = "<group>"; };
         CA1E00000000000000000012 /* ScheduleCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCalendarView.swift; sourceTree = "<group>"; };
         CA1E00000000000000000014 /* ScheduleCalendarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCalendarLayout.swift; sourceTree = "<group>"; };
@@ -179,6 +183,8 @@
 		19AD5E543C0220E084901073 /* App */ = {
 			isa = PBXGroup;
 			children = (
+                BE0100000000000000000002,
+                BE0100000000000000000004,
 				CCF2B423F51FA2E6527CA963,
 				AA038AE4C4BE0E751DA0F8DE,
 				695BE665CE82410F4659C4D8,
@@ -388,6 +394,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+                BE0100000000000000000001 /* BackendClient.swift in Sources */,
+                BE0100000000000000000003 /* BackendModels.swift in Sources */,
 				9463B34F597D22F82098A64D /* AppState.swift in Sources */,
 				BDB60D4DCF561D5AEFF315E4 /* Bundle+Language.swift in Sources */,
 				FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */,
@@ -578,6 +586,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
+                INFOPLIST_FILE = "MasterApp/App/Info-Debug.plist";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your profile and work portfolio.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

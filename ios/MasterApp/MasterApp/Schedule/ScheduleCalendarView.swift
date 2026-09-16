@@ -5,7 +5,7 @@ private enum ScheduleCalendarFormatting {
         let language = LocalizationManager.shared.currentLanguage
         return language == .system ? .current : Locale(identifier: language.rawValue)
     }
-    static var style: Date.FormatStyle { .dateTime.locale(locale) }
+    static var style: Date.FormatStyle { BookingCalendar.formatStyle.locale(locale) }
     static func fullDate(_ date: Date) -> String {
         date.formatted(style.weekday(.wide).day().month(.wide).year())
     }
@@ -362,7 +362,7 @@ private struct ScheduleDayTimelineView: View {
     private var calendar: Calendar { ScheduleCalendarLayout.calendar }
     private var date: Date { appState.scheduleDate }
     private var entries: [ScheduleEntry] { appState.scheduleEntries(on: date) }
-    private var workingRange: Range<Int>? { appState.workingRange(on: date) }
+    private var workingRange: Range<Int>? { appState.timelineRange(on: date) }
     private var firstMinute: Int { workingRange?.lowerBound ?? 0 }
     private var lastMinute: Int { workingRange?.upperBound ?? 0 }
     private var timeMarkers: [Int] {
@@ -393,7 +393,7 @@ private struct ScheduleDayTimelineView: View {
                     Text(ScheduleCalendarFormatting.fullDate(date))
                         .font(AppFont.cardTitle).foregroundColor(AppColor.ink)
                         .padding(.vertical, 12)
-                    if workingRange == nil {
+                    if appState.bookingHours.range(on: date) == nil || appState.isDayClosed(date) {
                         Text(Strings.Schedule.dayClosedNotice).font(AppFont.body)
                             .foregroundColor(AppColor.textSecondary).padding()
                     } else if entries.isEmpty {
@@ -513,7 +513,9 @@ private struct ScheduleDayTimelineView: View {
     }
 
     private func openCreationMenu(at point: CGPoint, start: Date) {
-        guard start >= Date(), workingRange != nil else { return }
+        guard start >= Date(),
+              let hours = appState.bookingHours.range(on: date),
+              hours.contains(BookingCalendar.minuteOfDay(start)), !appState.isDayClosed(date) else { return }
         tappedStart = start
         tappedPoint = point
         pendingCreation = nil

@@ -126,6 +126,7 @@ struct WorkingHoursStepView: View {
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "HH:mm"
         return formatter
     }()

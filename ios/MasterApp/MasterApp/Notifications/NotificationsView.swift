@@ -14,13 +14,14 @@ struct NotificationsView: View {
     }
 
     private var visibleTodayItems: [NotificationItem] {
+        guard !appState.usesBackend else { return [] }
         guard selectedFilter != .requests else { return [] }
         guard let selectedFilter else { return NotificationMocks.todayItems }
         return NotificationMocks.todayItems.filter { $0.filter == selectedFilter }
     }
 
     private var visibleYesterdayItems: [NotificationItem] {
-        selectedFilter == nil ? NotificationMocks.yesterdayItems : []
+        !appState.usesBackend && selectedFilter == nil ? NotificationMocks.yesterdayItems : []
     }
 
     private var hasAnyVisibleContent: Bool {

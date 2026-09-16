@@ -1,0 +1,42 @@
+{
+  "name": "masterapp-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Kazakhstan backend for MasterApp",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "setup": "node scripts/local-db.mjs setup",
+    "db:start": "node scripts/local-db.mjs start",
+    "db:stop": "node scripts/local-db.mjs stop",
+    "db:status": "node scripts/local-db.mjs status",
+    "db:backup": "node scripts/local-db.mjs backup",
+    "db:shell": "node scripts/local-db.mjs shell",
+    "db:migrate": "node scripts/migrate.mjs",
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run build && node dist/src/main.js",
+    "demo": "node scripts/demo.mjs",
+    "test:ios": "npm run build && node scripts/test-ios.mjs",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.0.2",
+    "@nestjs/core": "^12.0.2",
+    "@nestjs/platform-express": "^12.0.2",
+    "dotenv": "^16.5.0",
+    "helmet": "^8.0.0",
+    "luxon": "^3.6.0",
+    "pg": "^8.16.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/luxon": "^3.6.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.0",
+    "typescript": "^5.8.0"
+  }
+}

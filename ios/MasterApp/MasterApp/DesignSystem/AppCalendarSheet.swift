@@ -20,7 +20,7 @@ struct AppCalendarSheet: View {
         maximumDate: Date? = nil,
         onSelect: @escaping (Date) -> Void
     ) {
-        var calendar = Calendar.current
+        var calendar = BookingCalendar.calendar
         calendar.firstWeekday = 2
         self.calendar = calendar
         self.title = title
@@ -101,7 +101,7 @@ struct AppCalendarSheet: View {
 
     private var monthHeader: some View {
         HStack {
-            Text(displayedMonth.formatted(.dateTime.month(.wide).year()))
+            Text(displayedMonth.formatted(BookingCalendar.formatStyle.month(.wide).year()))
                 .font(.system(size: 17, weight: .bold))
                 .foregroundColor(AppColor.ink)
                 .accessibilityAddTraits(.isHeader)
@@ -146,7 +146,7 @@ struct AppCalendarSheet: View {
         let isCurrentMonth = calendar.isDate(date, equalTo: displayedMonth, toGranularity: .month)
         let allowed = isAllowed(date)
         return Button { select(date) } label: {
-            Text(date.formatted(.dateTime.day()))
+            Text(date.formatted(BookingCalendar.formatStyle.day()))
                 .font(.system(size: 14, weight: isSelected || isToday ? .bold : .medium))
                 .foregroundColor(isSelected ? .white : (isCurrentMonth ? AppColor.ink : AppColor.textMuted))
                 .frame(maxWidth: .infinity)
@@ -161,7 +161,7 @@ struct AppCalendarSheet: View {
                 .contentShape(Rectangle())
         }
         .disabled(!allowed)
-        .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .accessibilityLabel(BookingCalendar.display(date, date: .complete, time: .omitted))
         .accessibilityValue(isToday ? Strings.CalendarPicker.today : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

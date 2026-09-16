@@ -15,6 +15,7 @@ struct MoreView: View {
     @State private var justCopied = false
     @State private var destination: SettingsDestination?
     @State private var confirmLogOut = false
+    @State private var saveFailed = false
 
     private var draft: RegistrationDraft { appState.registrationDraft }
 
@@ -48,6 +49,7 @@ struct MoreView: View {
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "HH:mm"
         return formatter
     }()
@@ -66,11 +68,16 @@ struct MoreView: View {
             SettingsDetailSheet(destination: destination, state: appState, bookingSlug: bookingSlug)
         }
         .confirmationDialog(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut, titleVisibility: .visible) {
-            Button(Strings.More.logOut, role: .destructive) { appState.logOut() }
+            Button(Strings.More.logOut, role: .destructive) {
+                Task { saveFailed = !(await appState.signOut()) }
+            }
             Button(Strings.Registration.cancel, role: .cancel) {}
         } message: {
             Text(Strings.More.logOutConfirmMessage)
         }
+        .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
     }
 
     private var settingsContent: some View {
@@ -320,6 +327,7 @@ private struct SettingsDetailSheet: View {
     @StateObject private var editor: AppState
     @ObservedObject private var localization = LocalizationManager.shared
     @State private var profileSection = 0
+    @State private var saveFailed = false
     let destination: SettingsDestination
     let bookingSlug: String
 
@@ -327,7 +335,7 @@ private struct SettingsDetailSheet: View {
         self.destination = destination
         self.bookingSlug = bookingSlug
         _source = ObservedObject(wrappedValue: state)
-        let draftState = AppState()
+        let draftState = AppState(backend: state.backend)
         draftState.registrationDraft = state.registrationDraft
         draftState.notifyBookingRequests = state.notifyBookingRequests
         draftState.notifyCancellations = state.notifyCancellations
@@ -368,13 +376,15 @@ private struct SettingsDetailSheet: View {
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
                             }
                             PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && !hoursValid ? .disabled : .brand) {
-                                if destination == .notifications {
-                                    source.notifyBookingRequests = editor.notifyBookingRequests
-                                    source.notifyCancellations = editor.notifyCancellations
-                                } else {
-                                    source.registrationDraft = editor.registrationDraft
+                                Task {
+                                    if destination == .notifications {
+                                        source.notifyBookingRequests = editor.notifyBookingRequests
+                                        source.notifyCancellations = editor.notifyCancellations
+                                        dismiss()
+                                    } else if await source.saveProfile(editor.registrationDraft) {
+                                        dismiss()
+                                    } else { saveFailed = true }
                                 }
-                                dismiss()
                             }
                         }
                         .padding(Spacing.lg)
@@ -385,6 +395,10 @@ private struct SettingsDetailSheet: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .interactiveDismissDisabled(destination.isEditable)
+        .disabled(source.isBusy)
+        .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(source.lastError ?? L("backend.requestFailed")) }
     }
 
     @ViewBuilder

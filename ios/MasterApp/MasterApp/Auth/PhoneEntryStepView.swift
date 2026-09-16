@@ -6,6 +6,7 @@ import SwiftUI
 struct PhoneEntryStepView: View {
     @EnvironmentObject private var appState: AppState
     @State private var phoneText: String = ""
+    @State private var showError = false
 
     var body: some View {
         ScrollView {
@@ -23,6 +24,10 @@ struct PhoneEntryStepView: View {
                 phoneField
                     .padding(.top, 22)
 
+                if appState.backend?.baseURL?.scheme == "http" {
+                    Text(L("backend.testCodeHint")).font(.caption).foregroundColor(AppColor.textSecondary).padding(.top, 12)
+                }
+
                 featureList
                     .padding(.top, 22)
             }
@@ -37,14 +42,18 @@ struct PhoneEntryStepView: View {
                     .font(.system(size: 11.5))
                     .foregroundColor(AppColor.textMuted)
 
-                PrimaryButton(title: Strings.Auth.getCode, style: .brand) {
-                    appState.advanceAuthStep()
+                PrimaryButton(title: appState.isBusy ? L("backend.wait") : Strings.Auth.getCode,
+                              style: Client.phoneDigits(phoneText).count == 10 && !appState.isBusy ? .brand : .disabled) {
+                    Task { showError = !(await appState.requestCode(phone: "+7" + Client.phoneDigits(phoneText))) }
                 }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.base)
             .background(.bar)
         }
+        .alert(L("backend.errorTitle"), isPresented: $showError) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
     }
 
     private var phoneField: some View {

@@ -1,0 +1,338 @@
+{
+  "info": {
+    "name": "MasterApp — локальный сервер",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Локальная проверка. Сначала npm start. После запроса кода прочитайте его в окне сервера и задайте переменную code. Используется тестовый мастер +77000000001. Сохранение профиля заменяет текстовый профиль этого тестового мастера."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000/v1",
+      "type": "string"
+    },
+    {
+      "key": "code",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "challengeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "day",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "start",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bookingRequestId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bookingId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 — Проверить сервер",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "01 — Запросить код",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/auth/request-code",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"+77000000001\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) pm.collectionVariables.set('challengeId', pm.response.json().challengeId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 — Проверить код",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/auth/verify",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"challengeId\": \"{{challengeId}}\",\n  \"code\": \"{{code}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) { pm.collectionVariables.set('token', pm.response.json().token); pm.collectionVariables.set('code', ''); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 — Сохранить тестовый профиль",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/profile",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"Мастер\",\n  \"lastName\": \"Тест\",\n  \"email\": \"\",\n  \"dateOfBirth\": null,\n  \"specialization\": \"Маникюр\",\n  \"experienceIndex\": null,\n  \"city\": \"Алматы\",\n  \"region\": \"\",\n  \"address\": \"\",\n  \"apartment\": \"\",\n  \"floor\": \"\",\n  \"entrance\": \"\",\n  \"additionalInfo\": \"\",\n  \"timezone\": \"Asia/Almaty\",\n  \"currency\": \"KZT\",\n  \"services\": [\n    {\n      \"id\": \"ca02d826-2c7b-4325-88ce-d48811207cc8\",\n      \"name\": \"Маникюр\",\n      \"minutes\": 60,\n      \"priceMinor\": 700000\n    }\n  ],\n  \"hours\": {\n    \"weekdays\": [\n      0,\n      1,\n      2,\n      3,\n      4,\n      5,\n      6\n    ],\n    \"start\": 600,\n    \"end\": 1200,\n    \"breakStart\": 840,\n    \"breakEnd\": 900\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "04 — Создать клиента",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/clients",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"requestId\": \"d7b7f9a0-c484-43fb-b23e-292c013c2080\",\n  \"client\": {\n    \"id\": \"cb3f2b0b-1c55-4073-903e-87a2a163f4ea\",\n    \"name\": \"Клиент из Postman\",\n    \"phone\": \"+77000000005\",\n    \"note\": \"Тестовое пожелание\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "05 — Найти свободное время",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/availability?day={{day}}&minutes=60"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "  const starts = pm.response.json().starts;",
+              "  pm.collectionVariables.set('start', starts[0] || '');",
+              "  pm.collectionVariables.set('bookingRequestId', pm.variables.replaceIn('{{$guid}}'));",
+              "  pm.test('Есть свободное время', () => pm.expect(starts.length).to.be.above(0));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 — Создать запись",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"requestId\": \"{{bookingRequestId}}\",\n  \"client\": {\n    \"id\": \"cb3f2b0b-1c55-4073-903e-87a2a163f4ea\",\n    \"name\": \"Клиент из Postman\",\n    \"phone\": \"+77000000005\",\n    \"note\": \"Тестовое пожелание\"\n  },\n  \"services\": [\n    {\n      \"id\": \"ca02d826-2c7b-4325-88ce-d48811207cc8\",\n      \"name\": \"Маникюр\",\n      \"minutes\": 60,\n      \"priceMinor\": 700000\n    }\n  ],\n  \"starts\": [\n    \"{{start}}\"\n  ],\n  \"note\": \"Запись из Postman\",\n  \"remindClient\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) pm.collectionVariables.set('bookingId', pm.response.json().ids[0]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 — Прочитать сохранённые данные",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/workspace"
+      }
+    },
+    {
+      "name": "08 — Отменить запись",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/bookings/{{bookingId}}/cancel",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "09 — Закрыть день",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/closed-days/{{day}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"closed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "10 — Открыть день",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/closed-days/{{day}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"closed\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "11 — Выйти",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/auth/session"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) pm.collectionVariables.set('token', '');"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 import Foundation
 
-/// One row in "My services" / added via "Add service" — in-memory only,
-/// built up over the course of Registration.
+/// Display/editing model for one catalog service. Live profiles retain the
+/// server ID; registration and previews can also create new draft services.
 struct MockService: Identifiable, Equatable {
-    let id = UUID()
+    var id = UUID()
     var name: String
     var duration: String
     var price: String

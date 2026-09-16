@@ -96,16 +96,23 @@ private struct AppointmentCancellationConfirmation: ViewModifier {
     let clientName: String
     @Binding var showsConfirmation: Bool
     var onCancelled: () -> Void = {}
+    @State private var saveFailed = false
 
     func body(content: Content) -> some View {
         content
             .alert(Strings.AppointmentCancellation.title, isPresented: $showsConfirmation) {
                 Button(Strings.AppointmentCancellation.keep, role: .cancel) {}
                 Button(Strings.AppointmentCancellation.confirm, role: .destructive) {
-                    if appState.cancelAppointment(id: appointmentID) { onCancelled() }
+                    Task {
+                        if await appState.cancelSavedAppointment(id: appointmentID) { onCancelled() }
+                        else { saveFailed = true }
+                    }
                 }
             } message: {
                 Text(Strings.AppointmentCancellation.message(name: clientName))
             }
+            .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
+                Button(Strings.Registration.done, role: .cancel) {}
+            } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
     }
 }

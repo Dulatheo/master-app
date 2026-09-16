@@ -27,7 +27,7 @@ struct ClientVisit: Identifiable {
 /// `.navigationDestination(for: Client.self)` can push a Client Detail
 /// screen straight from the Clients list `NavigationStack`.
 struct Client: Identifiable, Hashable {
-    let id = UUID()
+    var id = UUID()
     let name: String
     let phone: String
     let initials: String

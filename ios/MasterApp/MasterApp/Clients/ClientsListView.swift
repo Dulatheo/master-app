@@ -40,6 +40,7 @@ struct ClientsListView: View {
                 .padding(.bottom, Spacing.lg)
             }
             .scrollDismissesKeyboard(.interactively)
+            .refreshable { await appState.refreshWorkspace() }
             .background(AppColor.screenBackground.ignoresSafeArea())
             .navigationTitle(Strings.Clients.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -118,7 +119,7 @@ struct ClientsListView: View {
                         Text(client.name)
                             .font(AppFont.rowTitle)
                             .foregroundColor(AppColor.ink)
-                        Text("\(client.visitCount) \(Strings.Clients.visits) · \(client.lastVisit)")
+                        Text(appState.usesBackend ? client.phone : "\(client.visitCount) \(Strings.Clients.visits) · \(client.lastVisit)")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(AppColor.textSecondary)
                     }
