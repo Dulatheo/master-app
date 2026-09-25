@@ -22,7 +22,7 @@ try {
   console.log(`Используется отдельный тестовый мастер ${phone}. Повторный запуск покажет сохранённые данные.`);
   await request('/health');
   const challenge = await request('/auth/request-code', 'POST', { phone });
-  const code = (await prompt.question('1. Введите шестизначный код из окна сервера: ')).trim();
+  const code = (await prompt.question('1. Введите шестизначный код из окна npm run auth:start: ')).trim();
   const session = await request('/auth/verify', 'POST', { challengeId: challenge.challengeId, code });
   token = session.token;
   console.log('Вход выполнен. Токен сессии получен и используется автоматически.');

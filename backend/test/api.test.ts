@@ -8,7 +8,7 @@ import { INestApplication } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Pool } from 'pg';
 import { createApp } from '../src/app';
-import { CodeDelivery } from '../src/auth';
+import { testGoTrue } from './gotrue';
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
 
@@ -19,11 +19,11 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
   let app: INestApplication | undefined;
   let database: Database;
   let base: string;
-  const codes = new Map<string, string>();
-  const delivery: CodeDelivery = { async send(phone, code) { codes.set(phone, code); } };
+  const gotrue = await testGoTrue();
+  const codes = gotrue.codes;
   async function startServer() {
     database = new Database({ options: `-c search_path=${schema},public` });
-    app = await createApp({ database, delivery, quiet: true });
+    app = await createApp({ database, quiet: true });
     await app.listen(0, '127.0.0.1');
     base = `${await app.getUrl()}/v1`;
   }
@@ -201,15 +201,17 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/workspace', 'GET', undefined, first.token)).status, 401);
     });
     await t.test('incorrect attempts are committed; five failures invalidate a code', async () => {
-      await database!.pool.query("UPDATE auth_challenges SET created_at=now()-interval '31 seconds' WHERE phone=$1", ['+77000000001']);
-      const challenge = (await call('/auth/request-code', 'POST', { phone: '+77000000001' })).body;
+      await database!.pool.query("UPDATE auth_challenges SET created_at=now()-interval '61 seconds' WHERE phone=$1", ['+77000000001']);
+      const requested = await call('/auth/request-code', 'POST', { phone: '+77000000001' });
+      assert.equal(requested.status, 200);
+      const challenge = requested.body;
       const correct = codes.get('+77000000001')!;
       const wrong = correct === '000000' ? '111111' : '000000';
       for (let i = 0; i < 5; i++) assert.equal((await call('/auth/verify', 'POST', { challengeId: challenge.challengeId, code: wrong })).status, 401);
       assert.equal((await call('/auth/verify', 'POST', { challengeId: challenge.challengeId, code: correct })).status, 401);
       assert.equal((await database!.pool.query('SELECT attempts FROM auth_challenges WHERE id=$1', [challenge.challengeId])).rows[0].attempts, 5);
     });
-    await t.test('production rejects the console authentication configuration', () => {
+    await t.test('production rejects the local GoTrue test configuration', () => {
       process.env.NODE_ENV = 'production';
       assert.throws(configuration, /local-only/);
       process.env.NODE_ENV = 'test';
@@ -226,5 +228,6 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
     // Only the random schema created by this test is removed; user tables are never cleared.
     await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await admin.end();
+    await gotrue.close();
   }
 });

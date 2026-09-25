@@ -1,9 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Request, Response } from 'express';
-import { digest } from './auth';
+import { AuthService, digest } from './auth';
 import { configuration } from './config';
-import { Database } from './database';
 
 export const customerCookie = 'masterapp_customer';
 export type CustomerRequest = Request & { customerId: string; customerPhone: string; customerSessionHash: string; customerExpiresAt: Date };
@@ -27,23 +26,21 @@ export class CustomerOriginGuard implements CanActivate {
 
 @Injectable()
 export class CustomerSessionGuard implements CanActivate {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly auth: AuthService) {}
   async canActivate(context: ExecutionContext) {
     const req = context.switchToHttp().getRequest<CustomerRequest>();
     const token = req.headers.cookie?.match(/(?:^|;\s*)masterapp_customer=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
     if (!token) throw new UnauthorizedException('Подтвердите номер телефона.');
     const hash = digest(token);
-    const row = (await this.db.pool.query(`SELECT s.customer_id,c.phone,s.expires_at FROM customer_sessions s
-      JOIN customers c ON c.id=s.customer_id WHERE s.token_hash=$1 AND s.expires_at>now()`, [hash])).rows[0];
-    if (!row) throw new UnauthorizedException('Сессия закончилась. Подтвердите номер снова.');
     if (!['GET', 'HEAD'].includes(req.method)) {
       const supplied = req.headers['x-csrf-token'];
       const expected = csrfToken(hash);
       if (typeof supplied !== 'string' || !/^[a-f0-9]{64}$/.test(supplied)
           || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) throw new ForbiddenException('Обновите страницу и повторите действие.');
     }
-    req.customerId = row.customer_id; req.customerPhone = row.phone;
-    req.customerSessionHash = hash; req.customerExpiresAt = row.expires_at;
+    const session = await this.auth.authenticate(hash, 'customer', req.method === 'DELETE' && req.path === '/v1/customer/session');
+    req.customerId = session.accountId; req.customerPhone = session.phone;
+    req.customerSessionHash = hash; req.customerExpiresAt = session.expiresAt;
     return true;
   }
 }

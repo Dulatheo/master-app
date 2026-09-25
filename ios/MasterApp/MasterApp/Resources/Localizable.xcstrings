@@ -1528,19 +1528,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Test sign-in: +7 700 000 00 01. The code will appear in the running server's console."
+            "value" : "Test sign-in: +7 700 000 00 01. Find the code in the Supabase Auth terminal (auth:start)."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сынақ үшін кіру: +7 700 000 00 01. Код іске қосылған сервер терезесінде көрсетіледі."
+            "value" : "Сынақ үшін кіру: +7 700 000 00 01. Код Supabase Auth (auth:start) терезесінде көрсетілген."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тестовый вход: +7 700 000 00 01. Код появится в окне запущенного сервера."
+            "value" : "Тестовый вход: +7 700 000 00 01. Код указан в окне Supabase Auth (auth:start)."
           }
         }
       }

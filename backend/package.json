@@ -19,7 +19,10 @@
     "demo": "node scripts/demo.mjs",
     "test:ios": "npm run build && node scripts/test-ios.mjs",
     "test": "npm run build && node --test dist/test/*.test.js",
-    "start:lan": "npm run build && node scripts/start-lan.mjs"
+    "start:lan": "npm run build && node scripts/start-lan.mjs",
+    "auth:setup": "npm run build && node scripts/auth-local.mjs setup",
+    "auth:start": "npm run build && node scripts/auth-local.mjs start",
+    "auth:backup": "node scripts/auth-local.mjs backup"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.2",

@@ -8,6 +8,7 @@ import pg from 'pg';
 import sharp from 'sharp';
 import { createApp } from '../dist/src/app.js';
 import { Database } from '../dist/src/database.js';
+import { testGoTrue } from '../dist/test/gotrue.js';
 
 if (process.platform !== 'darwin') throw new Error('This integration test requires macOS with Xcode.');
 const root = resolve('..');
@@ -15,6 +16,7 @@ const work = await mkdtemp(resolve(tmpdir(), 'masterapp-ios-test-'));
 const schema = `test_${randomUUID().replaceAll('-', '')}`;
 const admin = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 let app;
+const gotrue = await testGoTrue();
 let createdSchema = false;
 async function run(command, args, env = {}) {
   await new Promise((resolve, reject) => {
@@ -47,12 +49,10 @@ try {
       await setup.query(await readFile(`migrations/${migration}`, 'utf8'));
     }
   } finally { setup.release(); }
-  const codes = {};
   const codePath = resolve(work, 'test-codes.json');
+  await writeFile(codePath, JSON.stringify(Object.fromEntries(gotrue.codes)), { mode: 0o600 });
   const database = new Database({ options: `-c search_path=${schema},public` });
-  app = await createApp({ database, quiet: true, delivery: {
-    async send(phone, code) { codes[phone] = code; await writeFile(codePath, JSON.stringify(codes), { mode: 0o600 }); },
-  } });
+  app = await createApp({ database, quiet: true });
   await app.listen(0, '127.0.0.1');
   await run(binary, [], { MASTERAPP_TEST_URL: `${await app.getUrl()}/v1`, MASTERAPP_TEST_CODE_PATH: codePath, MASTERAPP_TEST_PHOTO_PATH: photoPath });
   await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`), 'ios/MasterApp/Tests/BackendTransportTests.swift', '-o', binary]);
@@ -66,6 +66,7 @@ try {
   if (app) await app.close();
   if (createdSchema) await admin.query(`DROP SCHEMA ${schema} CASCADE`);
   await admin.end();
+  await gotrue.close();
   // Only this runner's temporary directory and random schema are removed.
   await rm(work, { recursive: true, force: true });
 }

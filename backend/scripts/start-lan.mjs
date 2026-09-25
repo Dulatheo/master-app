@@ -9,7 +9,7 @@ const addresses = Object.values(networkInterfaces()).flat().filter(item => item 
 if (!addresses.length) throw new Error('No private Wi-Fi/LAN address found. Connect your Mac and iPhone to the same Wi-Fi.');
 const port = configuration().port;
 const localName = hostname().replace(/\.local$/i, '') + '.local';
-console.log(`Device testing on your trusted local network. Keep this terminal open for test codes.`);
+console.log(`Device testing on your trusted local network. Test codes are in the separate npm run auth:start terminal.`);
 console.log(`MASTERAPP_API_URL=http://${localName}:${port}/v1`);
 for (const address of new Set(addresses)) console.log(`Wi-Fi IP alternative: http://${address}:${port}/v1`);
 console.log(`On iPhone Safari, open http://${localName}:${port}/v1/health first.`);
