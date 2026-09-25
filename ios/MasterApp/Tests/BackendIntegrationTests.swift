@@ -159,9 +159,9 @@ struct BackendIntegrationTests {
 
         let other = AppState(backend: BackendClient(baseURL: url, store: TestSessionStore()))
         await other.restoreSession()
-        check(await other.requestCode(phone: "+77000000002"), other.lastError ?? "Second login failed")
+        check(await other.requestCode(phone: "+77000000003"), other.lastError ?? "Second login failed")
         let updatedCodes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: codePath)))
-        check(await other.verifyCode(updatedCodes["+77000000002"]!), other.lastError ?? "Second verify failed")
+        check(await other.verifyCode(updatedCodes["+77000000003"]!), other.lastError ?? "Second verify failed")
         check(other.clients.isEmpty && other.bookings.isEmpty, "Another master cannot see the first master's workspace")
         check(!(await other.cancelSavedAppointment(id: firstID)), "Another master cannot cancel the first master's appointment")
         do {

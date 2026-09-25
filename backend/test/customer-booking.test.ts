@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { createApp } from '../src/app';
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
+import { testGoTrue } from './gotrue';
 
 test('Customer web booking against an isolated PostgreSQL schema', async t => {
   process.env.NODE_ENV = 'test';
@@ -18,7 +19,8 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
   let app: INestApplication | undefined;
   let db: Database;
   let base: string;
-  const codes = new Map<string, string>();
+  const gotrue = await testGoTrue();
+  const codes = gotrue.codes;
   type Identity = { cookie?: string; csrf?: string; token?: string };
   async function call(path: string, method = 'GET', body?: unknown, identity: Identity = {}, extra: Record<string, string> = {}) {
     const response = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -45,7 +47,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       for (const file of (await readdir('migrations')).filter(f => f.endsWith('.sql')).sort()) await setup.query(await readFile(`migrations/${file}`, 'utf8'));
     } finally { setup.release(); }
     db = new Database({ options: `-c search_path=${schema},public` });
-    app = await createApp({ database: db, delivery: { async send(phone, code) { codes.set(phone, code); } }, quiet: true });
+    app = await createApp({ database: db, quiet: true });
     await app.listen(0, '127.0.0.1'); base = `${await app.getUrl()}/v1`;
     const master = await login('+77000000001');
     const otherMaster = await login('+77000000002');
@@ -77,6 +79,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal(script.status, 200); assert.match(script.headers.get('content-type')!, /javascript/);
       assert.ok(web.headers.get('content-security-policy'));
     });
+    await db.pool.query("UPDATE auth_challenges SET created_at=now()-interval '61 seconds'");
     const customer = await login('+77000000002', true);
     const otherCustomer = await login('+77000000001', true);
     await t.test('customer cookie, CSRF, origin and master isolation', async () => {
@@ -204,5 +207,5 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       await db.pool.query("UPDATE customer_sessions SET expires_at=now()-interval '1 second'");
       assert.equal((await call('/customer/session', 'GET', undefined, otherCustomer.identity)).status, 401);
     });
-  } finally { if (app) await app.close(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); }
+  } finally { if (app) await app.close(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); await gotrue.close(); }
 });

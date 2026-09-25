@@ -4,7 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { json, static as serveStatic, Request, Response } from 'express';
 import helmet from 'helmet';
 import { ZodError } from 'zod';
-import { AuthenticatedRequest, AuthService, CodeDelivery, SessionGuard } from './auth';
+import { AuthenticatedRequest, AuthService, SessionGuard } from './auth';
 import { Database } from './database';
 import { WorkspaceService } from './workspace';
 import { PhotoService } from './photos';
@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { CustomerBookingService } from './customer-booking';
 import { CustomerOriginGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
 import { digest } from './auth';
+import { AuthGateway, SupabaseAuth } from './supabase-auth';
 import { configuration, isLocalPeer } from './config';
 
 const webDirectory = resolve(__dirname, '../../../web');
@@ -46,10 +47,10 @@ class CustomerAuthController {
 @Controller('v1/customer')
 @UseGuards(CustomerOriginGuard, CustomerSessionGuard)
 class CustomerController {
-  constructor(private readonly booking: CustomerBookingService, private readonly db: Database) {}
+  constructor(private readonly booking: CustomerBookingService, private readonly auth: AuthService) {}
   @Get('session') session(@Req() req: CustomerRequest) { return { phone: req.customerPhone, expiresAt: req.customerExpiresAt, csrfToken: csrfToken(req.customerSessionHash) }; }
   @Delete('session') async logout(@Req() req: CustomerRequest, @Res({ passthrough: true }) res: Response) {
-    await this.db.pool.query('DELETE FROM customer_sessions WHERE token_hash=$1', [req.customerSessionHash]);
+    await this.auth.logout(req.customerSessionHash, 'customer');
     res.clearCookie(customerCookie, { path: '/v1/customer', httpOnly: true, sameSite: 'lax' });
     return { ok: true };
   }
@@ -79,7 +80,7 @@ class ApiErrors implements ExceptionFilter {
 @Controller('v1')
 class PublicController {
   constructor(private readonly auth: AuthService, private readonly db: Database) {}
-  @Get('health') async health() { await this.db.pool.query('SELECT 1'); return { status: 'ok', database: 'connected', authDelivery: 'console', environment: 'local' }; }
+  @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); return { status: 'ok', database: 'connected', authDelivery: 'supabase', environment: 'local' }; }
   @Post('auth/request-code') @HttpCode(200) requestCode(@Body() body: unknown, @Req() request: Request) { return this.auth.requestCode(body, request.socket.remoteAddress ?? 'unknown'); }
   @Post('auth/verify') @HttpCode(200) verify(@Body() body: unknown) { return this.auth.verify(body); }
 }
@@ -105,11 +106,11 @@ class PrivateController {
   @Delete('auth/session') logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.sessionHash); }
 }
 
-export async function createApp(options: { delivery?: CodeDelivery; database?: Database; quiet?: boolean } = {}) {
+export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
-    options.delivery ? { provide: CodeDelivery, useValue: options.delivery } : CodeDelivery,
+    options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
     AuthService, SessionGuard, WorkspaceService, PhotoService, CustomerBookingService, CustomerOriginGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}

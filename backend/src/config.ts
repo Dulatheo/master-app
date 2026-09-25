@@ -22,13 +22,19 @@ export function isLocalPeer(address: string): boolean {
 }
 
 export function configuration() {
-  const { NODE_ENV, HOST = '127.0.0.1', DATABASE_URL, AUTH_SECRET = '', AUTH_DELIVERY, ENABLE_TEST_AUTH, DEV_ALLOW_LAN } = process.env;
+  const { NODE_ENV, HOST = '127.0.0.1', DATABASE_URL, AUTH_SECRET = '', ENABLE_TEST_AUTH, DEV_ALLOW_LAN } = process.env;
   const lan = NODE_ENV === 'development' && DEV_ALLOW_LAN === 'true' && HOST === '0.0.0.0';
-  if (!['development', 'test'].includes(NODE_ENV ?? '') || AUTH_DELIVERY !== 'console' || ENABLE_TEST_AUTH !== 'true' || (HOST !== '127.0.0.1' && !lan)) {
-    throw new Error('Console authentication is local-only. Set NODE_ENV=development, HOST=127.0.0.1, AUTH_DELIVERY=console, ENABLE_TEST_AUTH=true. For device testing on a trusted Wi-Fi, use npm run start:lan. Production delivery is not implemented yet.');
+  if (!['development', 'test'].includes(NODE_ENV ?? '') || ENABLE_TEST_AUTH !== 'true' || (HOST !== '127.0.0.1' && !lan)) {
+    throw new Error('Test authentication is local-only. Set NODE_ENV=development, HOST=127.0.0.1, ENABLE_TEST_AUTH=true. For device testing on a trusted Wi-Fi, use npm run start:lan. Production deployment is not configured yet.');
   }
   if (!DATABASE_URL || AUTH_SECRET.length < 32 || AUTH_SECRET.startsWith('replace-')) throw new Error('Run npm run setup to create local credentials.');
   const phones = (process.env.DEV_PHONE_ALLOWLIST ?? '').split(',').filter(Boolean);
   if (!phones.length || phones.some(phone => !/^\+[1-9]\d{6,14}$/.test(phone))) throw new Error('DEV_PHONE_ALLOWLIST must contain explicit test numbers.');
-  return { databaseUrl: DATABASE_URL, secret: AUTH_SECRET, phones, lan, host: HOST, port: Number(process.env.PORT ?? 3000) };
+  const authURL = new URL(process.env.SUPABASE_AUTH_URL ?? 'http://127.0.0.1:9999');
+  if (authURL.username || authURL.password || authURL.search || authURL.hash
+      || (authURL.protocol !== 'https:' && !(authURL.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(authURL.hostname)))) {
+    throw new Error('SUPABASE_AUTH_URL must be HTTPS or a loopback HTTP URL.');
+  }
+  return { databaseUrl: DATABASE_URL, secret: AUTH_SECRET, phones, lan, host: HOST, port: Number(process.env.PORT ?? 3000),
+    authURL: authURL.toString().replace(/\/$/, ''), authKey: process.env.SUPABASE_PUBLISHABLE_KEY };
 }
