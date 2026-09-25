@@ -7,6 +7,7 @@ import SwiftUI
 struct AboutYouStepView: View {
     @EnvironmentObject private var appState: AppState
     @State private var showBirthDateSheet = false
+    @State private var photoError: String?
 
     var body: some View {
         ScrollView {
@@ -40,6 +41,9 @@ struct AboutYouStepView: View {
         .sheet(isPresented: $showBirthDateSheet) {
             birthDateSheet
         }
+        .alert(L("backend.errorTitle"), isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(photoError ?? "") }
     }
 
     private var displayedBirthDate: Date {
@@ -51,8 +55,8 @@ struct AboutYouStepView: View {
             HStack(spacing: 14) {
                 MediaPickerButton(selectionLimit: 1) { images in
                     if let image = images.first {
-                        appState.registrationDraft.avatarImage = image
-                        appState.registrationDraft.hasPhoto = true
+                        do { appState.registrationDraft.photos.avatar = try ProfilePhoto(image: image) }
+                        catch { photoError = error.localizedDescription }
                     }
                 } label: {
                     avatarThumbnail
@@ -66,12 +70,16 @@ struct AboutYouStepView: View {
                         .font(.system(size: 12))
                         .foregroundColor(AppColor.textSecondary)
                     if appState.usesBackend {
-                        Text(L("backend.photosPending")).font(.caption).foregroundColor(AppColor.textMuted)
+                        Text(L("backend.photosSaveHint")).font(.caption).foregroundColor(AppColor.textMuted)
                     }
-                    Text(appState.registrationDraft.hasPhoto ? Strings.Registration.photoChange : Strings.Registration.photoUpload)
+                    Text(appState.registrationDraft.photos.avatar != nil ? Strings.Registration.photoChange : Strings.Registration.photoUpload)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(AppColor.brand)
                         .padding(.top, 4)
+                    if appState.registrationDraft.photos.avatar != nil {
+                        Button(L("backend.removePhoto"), role: .destructive) { appState.registrationDraft.photos.avatar = nil }
+                            .font(.caption)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,10 +88,8 @@ struct AboutYouStepView: View {
 
     private var avatarThumbnail: some View {
         Group {
-            if let image = appState.registrationDraft.avatarImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+            if let photo = appState.registrationDraft.photos.avatar {
+                ProfilePhotoView(photo: photo)
             } else {
                 AppColor.placeholderStripeLighter
                     .overlay(

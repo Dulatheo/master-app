@@ -57,6 +57,19 @@ struct BackendTransportTests {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ScriptedProtocol.self]
         let session = URLSession(configuration: configuration)
+        for address in ["http://MacBook-Pro-Dulat.local:3000/v1", "http://192.168.1.10:3000/v1", "http://10.0.0.2:3000/v1", "http://172.16.0.2:3000/v1"] {
+            let local = BackendClient(baseURL: URL(string: address), session: session, store: MemorySession())
+            ScriptedProtocol.enqueue([.response(200, Data("{}".utf8))])
+            let _: EmptyResponse = try await local.send("auth/request-code", method: "POST", body: ["phone": "+77000000001"], authenticated: false)
+            check(ScriptedProtocol.requests().last?.url?.absoluteString.hasPrefix(address) == true, "Debug iPhone accepts an explicitly configured local server")
+        }
+        for address in ["http://example.com/v1", "http://8.8.8.8/v1", "http://172.32.1.2/v1", "http://192.168.1.10.example.com/v1"] {
+            let external = BackendClient(baseURL: URL(string: address), session: session, store: MemorySession())
+            do {
+                let _: EmptyResponse = try await external.send("auth/request-code", method: "POST", body: ["phone": "+77000000001"], authenticated: false)
+                fatalError("Public HTTP must remain disallowed")
+            } catch BackendError.configuration { }
+        }
         let store = MemorySession()
         let masterID = UUID()
         store.value = StoredSession(token: String(repeating: "a", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: masterID)
@@ -82,7 +95,7 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue([.response(201, created), .failure])
         check(await state.saveClient(id: id, name: "Retry client", phone: "+77000000003", note: ""), "Confirmed write succeeds even if the following refresh fails")
         check(state.clients.count == 1 && state.syncWarning != nil, "Confirmed data stays visible with a refresh warning")
-        let writes = ScriptedProtocol.requests().filter { $0.httpMethod == "POST" }
+        let writes = ScriptedProtocol.requests().filter { $0.httpMethod == "POST" && $0.url?.lastPathComponent == "clients" }
         check(writes.count == 2, "Exactly two attempts were made")
         let first = try JSONSerialization.jsonObject(with: writes[0].httpBody!) as! [String: Any]
         let second = try JSONSerialization.jsonObject(with: writes[1].httpBody!) as! [String: Any]

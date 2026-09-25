@@ -81,8 +81,11 @@ final class BackendClient {
     private let store: SessionStore
     private(set) var credential: StoredSession?
     private var pendingKeys: [String: UUID] = [:]
+    private let photoCache = NSCache<NSString, NSData>()
     init(baseURL: URL? = BackendConfiguration.url, session: URLSession? = nil, store: SessionStore? = nil) {
         self.baseURL = baseURL
+        photoCache.totalCostLimit = 12 * 1024 * 1024
+        photoCache.countLimit = 14
         if let session { self.session = session } else {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.timeoutIntervalForRequest = 15
@@ -99,9 +102,21 @@ final class BackendClient {
     func accept(_ verified: VerifiedSession) throws {
         let value = StoredSession(token: verified.token, expiresAt: verified.expiresAt, masterID: verified.master.id)
         try store.write(value)
+        photoCache.removeAllObjects()
         credential = value
     }
-    func clearSession() throws { try store.clear(); credential = nil; pendingKeys = [:] }
+    func clearSession() throws { try store.clear(); credential = nil; pendingKeys = [:]; photoCache.removeAllObjects() }
+
+    func photoData(_ photo: ProfilePhoto) async throws -> Data {
+        if let data = photo.data { return data }
+        guard let masterID = credential?.masterID else { throw BackendError.server(401, L("backend.sessionExpired")) }
+        let key = "\(masterID)/\(photo.id)" as NSString
+        if let data = photoCache.object(forKey: key) { return data as Data }
+        let data = try await requestData("photos/\(photo.id.uuidString)", method: "GET")
+        guard credential?.masterID == masterID else { throw CancellationError() }
+        photoCache.setObject(data as NSData, forKey: key, cost: data.count)
+        return data
+    }
 
     func get<T: Decodable>(_ path: String) async throws -> T { try await request(path, method: "GET") }
     func send<B: Encodable, T: Decodable>(_ path: String, method: String, body: B, authenticated: Bool = true) async throws -> T {
@@ -128,6 +143,17 @@ final class BackendClient {
     }
     private var encoder: JSONEncoder { let result = JSONEncoder(); result.outputFormatting = .sortedKeys; return result }
     private func request<T: Decodable>(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> T {
+        let data = try await requestData(path, method: method, data: data, authenticated: authenticated)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let string = try decoder.singleValueContainer().decode(String.self)
+            guard let date = BackendDate.parse(string) else { throw BackendError.invalidResponse }
+            return date
+        }
+        do { return try decoder.decode(T.self, from: data) }
+        catch { throw BackendError.invalidResponse }
+    }
+    private func requestData(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> Data {
         guard let baseURL, baseURL.scheme == "https" || localURLAllowed(baseURL) else { throw BackendError.configuration }
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = method; request.httpBody = data
@@ -146,18 +172,18 @@ final class BackendClient {
             let message = payload?["message"] as? String ?? L("backend.requestFailed")
             throw BackendError.server(response.statusCode, message)
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .custom { decoder in
-            let string = try decoder.singleValueContainer().decode(String.self)
-            guard let date = BackendDate.parse(string) else { throw BackendError.invalidResponse }
-            return date
-        }
-        do { return try decoder.decode(T.self, from: result.0) }
-        catch { throw BackendError.invalidResponse }
+        return result.0
     }
     private func localURLAllowed(_ url: URL) -> Bool {
         #if DEBUG
-        return url.scheme == "http" && ["127.0.0.1", "localhost", "::1"].contains(url.host ?? "")
+        guard url.scheme == "http", let host = url.host?.lowercased() else { return false }
+        if ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) || host.hasSuffix(".local") { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
+              parts.compactMap({ Int($0) }).count == 4 else { return false }
+        let bytes = parts.compactMap { Int($0) }
+        guard bytes.allSatisfy({ (0...255).contains($0) }) else { return false }
+        return bytes[0] == 10 || (bytes[0] == 172 && (16...31).contains(bytes[1])) || (bytes[0] == 192 && bytes[1] == 168)
         #else
         return false
         #endif

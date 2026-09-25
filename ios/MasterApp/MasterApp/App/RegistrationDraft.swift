@@ -1,20 +1,14 @@
 import Foundation
-#if canImport(UIKit)
-import UIKit
-#endif
 
 /// Everything the Registration flow collects, in one place. Backing every
 /// step's fields with a single struct on `AppState` (rather than each
 /// step's own local `@State`) means the data survives a step's view being
 /// torn down and rebuilt -- which matters once the pager stops keeping
 /// all 5 steps alive at once (see `RegistrationView`). AppState saves the
-/// profile through the API after confirmation; photo uploads are pending.
+/// profile and photos through the API after confirmation.
 struct RegistrationDraft {
     // About you
-    var hasPhoto = false
-    #if canImport(UIKit)
-    var avatarImage: UIImage?
-    #endif
+    var photos = ProfilePhotos()
     var firstName = ""
     var lastName = ""
     var email = ""
@@ -24,9 +18,6 @@ struct RegistrationDraft {
     var specialization: String?
     var customSpecializations: [String] = []
     var experienceIndex: Int?
-    #if canImport(UIKit)
-    var portfolioImages: [UIImage] = []
-    #endif
 
     // Workplace
     var city = ""

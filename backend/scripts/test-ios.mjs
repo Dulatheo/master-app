@@ -1,10 +1,11 @@
 import 'dotenv/config';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import pg from 'pg';
+import sharp from 'sharp';
 import { createApp } from '../dist/src/app.js';
 import { Database } from '../dist/src/database.js';
 
@@ -31,6 +32,8 @@ try {
   await writeFile(resolve(bundle, 'Resources/en.lproj/Localizable.strings'), Object.entries(translations).map(([key, value]) => `${JSON.stringify(key)} = ${JSON.stringify(value.en)};`).join('\n'));
   await writeFile(resolve(bundle, 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.dulatheo.masterapp.integration-tests</string><key>CFBundleExecutable</key><string>MasterAppTests</string><key>CFBundleDevelopmentRegion</key><string>en</string></dict></plist>');
   const binary = resolve(bundle, 'MacOS/MasterAppTests');
+  const photoPath = resolve(work, 'photo.jpg');
+  await sharp({ create: { width: 40, height: 30, channels: 3, background: '#5da282' } }).jpeg().toFile(photoPath);
   const files = ['App/AppState.swift', 'App/BackendClient.swift', 'App/BackendModels.swift', 'App/RegistrationDraft.swift',
     'App/LocalizationManager.swift', 'App/Bundle+Language.swift',
     'NewAppointment/BookingModels.swift', 'Resources/Strings.swift', 'Mocks/HomeMocks.swift', 'Mocks/ScheduleMocks.swift', 'Mocks/ClientMocks.swift', 'Mocks/RegistrationMocks.swift', 'Mocks/NewAppointmentMocks.swift'];
@@ -40,7 +43,9 @@ try {
   const setup = await admin.connect();
   try {
     await setup.query(`SET search_path=${schema},public`);
-    await setup.query(await readFile('migrations/001_initial.sql', 'utf8'));
+    for (const migration of (await readdir('migrations')).filter(name => name.endsWith('.sql')).sort()) {
+      await setup.query(await readFile(`migrations/${migration}`, 'utf8'));
+    }
   } finally { setup.release(); }
   const codes = {};
   const codePath = resolve(work, 'test-codes.json');
@@ -49,7 +54,7 @@ try {
     async send(phone, code) { codes[phone] = code; await writeFile(codePath, JSON.stringify(codes), { mode: 0o600 }); },
   } });
   await app.listen(0, '127.0.0.1');
-  await run(binary, [], { MASTERAPP_TEST_URL: `${await app.getUrl()}/v1`, MASTERAPP_TEST_CODE_PATH: codePath });
+  await run(binary, [], { MASTERAPP_TEST_URL: `${await app.getUrl()}/v1`, MASTERAPP_TEST_CODE_PATH: codePath, MASTERAPP_TEST_PHOTO_PATH: photoPath });
   await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`), 'ios/MasterApp/Tests/BackendTransportTests.swift', '-o', binary]);
   await run(binary, [], { TZ: 'America/Los_Angeles' });
   for (const test of ['AppointmentCancellationTests', 'BookingCalendarTests', 'ScheduleCalendarLayoutTests']) {

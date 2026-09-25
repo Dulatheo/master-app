@@ -1,0 +1,255 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
+const publicPath = `/v1/public/masters/${encodeURIComponent(slug)}`;
+const storageKey = `masterapp.booking.${slug}`;
+// getRandomValues also works over local Wi-Fi HTTP, unlike randomUUID.
+function requestID() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+const pages = ['services', 'date', 'time', 'contact', 'code', 'result', 'profile'];
+let profile, session, step = 'services', profileReturn = 'services', month, selectedStart, selectedDay, challenge, pending, resumeId, result;
+let busy = false, generation = 0, statusTimer;
+const selected = new Set();
+const money = n => new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n / 100);
+const dateText = (date, options) => new Intl.DateTimeFormat('ru-KZ', { timeZone: 'Asia/Almaty', ...options }).format(new Date(date));
+const normalizedPhone = () => { let digits = $('phone').value.replace(/\D/g, ''); if (digits.length === 11 && digits[0] === '8') digits = '7' + digits.slice(1); return '+' + digits; };
+const node = (tag, text, className) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; };
+function notify(message, error = false) { $('notice').textContent = message; $('notice').classList.toggle('error', error); $('notice').hidden = false; }
+async function api(path, options = {}) {
+  const response = await fetch(path, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(session ? { 'X-CSRF-Token': session.csrfToken } : {}) } });
+  const body = await response.json();
+  if (!response.ok) {
+    if (response.status === 401 && !path.includes('/auth/')) session = null;
+    throw Object.assign(new Error(body.message || 'Не удалось выполнить запрос.'), { status: response.status });
+  }
+  return body;
+}
+function totals() {
+  const services = (profile?.services || []).filter(s => selected.has(s.id));
+  return { services, minutes: services.reduce((n,s) => n+s.minutes,0), price: services.reduce((n,s) => n+s.priceMinor,0) };
+}
+function persist() {
+  try { sessionStorage.setItem(storageKey, JSON.stringify({ selected: [...selected], selectedDay, selectedStart, challenge, pending, resumeId,
+    firstName: $('first-name').value, lastName: $('last-name').value, phone: $('phone').value, note: $('note').value })); } catch { /* Booking still works without browser storage. */ }
+}
+function restore() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
+    for (const id of (Array.isArray(saved.selected) ? saved.selected : []).slice(0,20)) if (profile?.services.some(s => s.id === id)) selected.add(id);
+    if (typeof saved.selectedDay === 'string' && saved.selectedDay >= profile?.minDay && saved.selectedDay <= profile?.maxDay) selectedDay = saved.selectedDay;
+    if (selectedDay && typeof saved.selectedStart === 'string' && Number.isFinite(Date.parse(saved.selectedStart))) selectedStart = saved.selectedStart;
+    for (const [field,key,max] of [['first-name','firstName',100],['last-name','lastName',99],['phone','phone',24],['note','note',4000]]) if (typeof saved[key] === 'string') $(field).value = saved[key].slice(0,max);
+    if (saved.challenge?.challengeId && new Date(saved.challenge.expiresAt) > new Date()) challenge = saved.challenge;
+    if (typeof saved.resumeId === 'string' && /^[a-f0-9-]{36}$/i.test(saved.resumeId)) resumeId=saved.resumeId;
+    if (typeof saved.pending?.requestId === 'string' && typeof saved.pending?.signature === 'string') pending = saved.pending;
+  } catch { /* Ignore an outdated or malformed draft. */ }
+}
+function show(next, replace = false) {
+  if (busy && next !== 'result') return;
+  const hash = next === 'result' && result ? `#booking/${result.id}` : `#${next}`;
+  if (location.hash !== hash) history[replace ? 'replaceState' : 'pushState'](null, '', hash);
+  step = next; clearInterval(statusTimer);
+  for (const page of pages) $(`${page}-page`).hidden = page !== next;
+  $('navigation').hidden = next === 'services' || next === 'result';
+  $('master-link').disabled = !profile || busy;
+  $('progress').textContent = ({ date:'1 / 4 · Дата', time:'1 / 4 · Время', contact:'2 / 4 · Контакты', code:'3 / 4 · Подтверждение' })[next] || '';
+  if (next === 'date') renderCalendar();
+  if (next === 'contact') renderContact();
+  if (next === 'code') renderCode();
+  if (next === 'result' && result) statusTimer = setInterval(() => { if (!document.hidden && !busy) refreshResult(true); }, 15000);
+  document.querySelector(`#${next}-page h1`)?.focus({ preventScroll: true }); window.scrollTo(0,0);
+  persist();
+}
+function renderSummaries() {
+  const { services, minutes, price } = totals();
+  for (const el of document.querySelectorAll('.selection-summary')) el.replaceChildren(node('strong',services.map(s=>s.name).join(' + ')), node('span',`${minutes} мин · ${money(price)}`));
+  $('services-next').hidden = !services.length;
+  $('time-next').disabled = !selectedStart || busy;
+}
+function renderServices() {
+  $('services').replaceChildren(...profile.services.map(service => {
+    const button = node('button', undefined, 'service'); button.type = 'button'; button.setAttribute('aria-pressed', String(selected.has(service.id)));
+    const info = node('span', undefined, 'service-info'); info.append(node('span',service.name,'service-title'),node('span',`${service.minutes} мин · ${money(service.priceMinor)}`,'service-meta'));
+    button.append(info,node('span', selected.has(service.id)?'✓':'+','service-action'));
+    button.addEventListener('click', () => {
+      if (busy) return;
+      if (selected.has(service.id)) { selected.delete(service.id); selectedStart = null; pending = null; renderServices(); renderSummaries(); persist(); return; }
+      const current = totals();
+      if (current.services.length >= 20 || current.minutes + service.minutes > 720) { notify('Общая длительность визита — до 12 часов, не больше 20 услуг.', true); return; }
+      selected.add(service.id); selectedStart = null; pending = null; resumeId = null; renderServices(); renderSummaries(); show('date');
+    }); return button;
+  }));
+  if (!profile.services.length) $('services').append(node('p','Мастер пока не добавил услуги.'));
+}
+function renderCalendar() {
+  month ||= (selectedDay || profile.minDay).slice(0,7);
+  const first = new Date(`${month}-01T12:00:00Z`); const year = first.getUTCFullYear(), m = first.getUTCMonth();
+  $('month-label').textContent = new Intl.DateTimeFormat('ru', { month:'long',year:'numeric',timeZone:'UTC' }).format(first);
+  $('prev-month').disabled = month <= profile.minDay.slice(0,7); $('next-month').disabled = month >= profile.maxDay.slice(0,7);
+  const nodes = Array.from({ length:(first.getUTCDay()+6)%7 },()=>node('span'));
+  const count = new Date(Date.UTC(year,m+1,0)).getUTCDate();
+  for (let d=1;d<=count;d++) {
+    const day = `${month}-${String(d).padStart(2,'0')}`; const button = node('button',String(d)); button.type='button';
+    button.disabled = day < profile.minDay || day > profile.maxDay; button.classList.toggle('today',day === profile.minDay);
+    button.setAttribute('aria-label',dateText(`${day}T12:00:00+05:00`,{day:'numeric',month:'long',year:'numeric'})); button.setAttribute('aria-pressed',String(selectedDay===day));
+    button.addEventListener('click',()=>{ selectedDay=day; selectedStart=null; pending=null; show('time'); loadSlots(); }); nodes.push(button);
+  }
+  $('calendar-days').replaceChildren(...nodes); renderSummaries();
+}
+async function loadSlots() {
+  const current = ++generation;
+  $('selected-date').textContent = dateText(`${selectedDay}T12:00:00+05:00`,{weekday:'long',day:'numeric',month:'long'});
+  $('slots').replaceChildren(node('p','Ищем свободное время…')); $('time-next').disabled=true;
+  try {
+    const services = totals().services;
+    const data = await api(`${publicPath}/availability?${new URLSearchParams({day:selectedDay,services:services.map(s=>s.id).join(',')})}`);
+    if (current !== generation) return;
+    if (!data.starts.includes(selectedStart)) selectedStart=null;
+    $('slots').replaceChildren(...data.starts.map(start=>{
+      const button=node('button',dateText(start,{hour:'2-digit',minute:'2-digit'}),'slot');button.type='button';button.setAttribute('aria-pressed',String(selectedStart===start));
+      button.addEventListener('click',()=>{ if(busy)return; selectedStart=start;pending=null;for(const el of $('slots').children)el.setAttribute('aria-pressed',String(el===button));renderSummaries();persist(); });return button;
+    }));
+    if(!data.starts.length){$('slots').append(node('p','На эту дату свободного времени нет. Выберите другой день.'));const other=node('button','Выбрать другую дату','text-button');other.type='button';other.onclick=()=>show('date');$('slots').append(other);}
+    renderSummaries();persist();
+  }catch(error){ if(current!==generation)return; selectedStart=null; $('slots').replaceChildren(node('p',error.message));const retry=node('button','Повторить загрузку','text-button');retry.type='button';retry.onclick=loadSlots;$('slots').append(retry); }
+}
+function renderContact() {
+  const {services,minutes,price}=totals();
+  $('contact-title').textContent=resumeId?'Откройте вашу запись':'Подтвердите запись';
+  $('contact-summary').hidden=!!resumeId;
+  $('contact-summary').replaceChildren(node('strong', services.map(s=>s.name).join(' + ')),node('p',selectedStart?dateText(selectedStart,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):''),node('span',`${minutes} мин · ${money(price)}`));
+  $('name-fields').hidden=!!resumeId;$('note-field').hidden=!!resumeId;
+  $('first-name').required=!resumeId;$('last-name').required=!resumeId;
+  if(!$('phone').value&&session)$('phone').value=session.phone;
+  renderPhoneHint();
+  $('approval-hint').textContent=resumeId?'':profile?.autoConfirm?'После подтверждения телефона запись будет оформлена автоматически.':'После подтверждения телефона заявка поступит мастеру. Здесь вы сможете увидеть его решение.';
+}
+function renderPhoneHint(){ const verified=session?.phone===normalizedPhone();$('phone-hint').textContent=verified?'Номер уже подтверждён в этом браузере. Повторный код не нужен.':'Отправим код для подтверждения номера. Для теста: +77000000002.'; }
+async function requestCode() {
+  const phone=normalizedPhone();
+  if(!/^\+[1-9]\d{6,14}$/.test(phone))throw new Error('Введите номер в международном формате, например +77000000002.');
+  const data=await api('/v1/customer/auth/request-code',{method:'POST',body:JSON.stringify({phone})});
+  challenge={...data,phone,retryAt:Date.now()+data.retryAfterSeconds*1000};$('code').value='';persist();
+}
+function renderCode(){
+  $('code-destination').textContent=challenge?`Для номера ${challenge.phone}`:'Подтвердите свой номер телефона.';
+  $('verify').textContent=resumeId?'Открыть запись':'Подтвердить и записаться';
+  const verified = session?.phone === challenge?.phone;
+  $('code-form').hidden=verified;$('retry-save').hidden=!verified;$('resend').hidden=verified;updateResend();
+}
+function updateResend(){const seconds=Math.max(0,Math.ceil(((challenge?.retryAt||0)-Date.now())/1000));$('resend').disabled=busy||seconds>0;$('resend').textContent=seconds?`Новый код через ${seconds} с`:'Получить новый код';}
+setInterval(()=>{if(step==='code')updateResend();},1000);
+function lock(value){busy=value;for(const id of ['contact-next','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','last-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
+async function submitBooking() {
+  if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
+  const {services,minutes,price}=totals();
+  if(!selectedStart||!services.length)throw new Error('Выберите услугу и время записи.');
+  const body={serviceIds:services.map(s=>s.id),start:selectedStart,name:`${$('first-name').value.trim()} ${$('last-name').value.trim()}`.trim(),note:$('note').value.trim(),expectedTotalMinor:price,expectedMinutes:minutes};
+  const signature=JSON.stringify({phone:session.phone,...body});
+  if(!pending||pending.signature!==signature)pending={requestId:requestID(),signature};persist();
+  const created=await api(`/v1/customer/masters/${encodeURIComponent(slug)}/bookings`,{method:'POST',body:JSON.stringify({...body,requestId:pending.requestId})});
+  result={...created,masterName:profile.name,city:profile.city,address:profile.address,apartment:profile.apartment,floor:profile.floor,entrance:profile.entrance,additionalInfo:profile.additionalInfo,note:body.note};
+  pending=null;challenge=null;persist();$('notice').hidden=true;renderResult();show('result',true);
+  await refreshResult(true);
+}
+function detailsRow(label,value){const group=node('div',undefined,'detail');group.append(node('dt',label),node('dd',value));return group;}
+function fullAddress(item){return [item.city,item.address,item.apartment&&`Кв./кабинет ${item.apartment}`,item.floor&&`Этаж ${item.floor}`,item.entrance&&`Подъезд ${item.entrance}`].filter(Boolean).join(', ');}
+function renderResult(){
+  const pendingStatus=result.status==='pending',cancelled=result.status==='cancelled';
+  $('result-title').textContent=cancelled?'Запись отменена':pendingStatus?'Заявка отправлена':'Вы записаны!';
+  $('result-icon').textContent=cancelled?'×':pendingStatus?'◷':'✓';
+  $('result-description').textContent=cancelled?'Это время снова доступно для записи.':pendingStatus?'Ожидаем подтверждения мастера. Время зарезервировано за вами. Статус обновится на этой странице.':'Мастер ждёт вас в выбранное время. Сохраните ссылку на эту страницу.';
+  const list=node('dl');list.append(detailsRow('Мастер',result.masterName),detailsRow('Дата и время',dateText(result.start,{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})+' · UTC+5'),detailsRow('Услуги',result.services.map(s=>s.name).join('\n')),detailsRow('Стоимость и длительность',`${money(result.services.reduce((n,s)=>n+s.priceMinor,0))} · ${result.services.reduce((n,s)=>n+s.minutes,0)} мин`));
+  if(fullAddress(result))list.append(detailsRow('Адрес',fullAddress(result)));if(result.additionalInfo)list.append(detailsRow('Как найти мастера',result.additionalInfo));if(result.note)list.append(detailsRow('Ваш комментарий',result.note));
+  $('result-details').replaceChildren(list);$('cancel-result').hidden=cancelled||new Date(result.start)<=new Date();if(cancelled||new Date(result.start)<=new Date())$('cancel-confirm').hidden=true;
+}
+async function refreshResult(quiet=false){
+  if(!result)return;
+  const id=result.id;
+  try{const fresh=await api(`/v1/customer/bookings/${id}`);if(result?.id!==id)return;result=fresh;renderResult();if(!quiet)notify('Статус обновлён.');}
+  catch(error){if(error.status===401){clearInterval(statusTimer);resumeId=id;lock(false);show('contact',true);notify('Подтвердите номер, чтобы открыть запись.');}else if(!quiet)notify(error.message,true);}
+}
+function renderProfile(){
+  $('master-name').textContent=profile.name;document.title=`${profile.name} · Запись · MasterApp`;
+  $('avatar').replaceChildren();$('profile-avatar').replaceChildren();
+  if(profile.photos.avatar){for(const id of ['avatar','profile-avatar']){const img=node('img');img.src=`${publicPath}/photos/${profile.photos.avatar.id}`;img.alt=id==='avatar'?'':profile.name;$(id).append(img);}}else $('avatar').textContent=profile.name.split(/\s+/).map(s=>s[0]).slice(0,2).join('');
+  $('profile-title').textContent=profile.name;$('specialization').textContent=profile.specialization||'';
+  $('profile-address').replaceChildren(node('h2','Место приёма'),node('p',fullAddress(profile)||'Уточните адрес у мастера.'));if(profile.additionalInfo)$('profile-address').append(node('p',profile.additionalInfo));
+  $('photo-groups').replaceChildren();
+  for(const [category,title]of [['work','Работы'],['diploma','Дипломы и сертификаты'],['workplace','Рабочее место']]){
+    const photos=profile.photos.portfolio.filter(p=>(p.category||'work')===category);if(!photos.length)continue;
+    const group=node('section',undefined,'photo-group');const gallery=node('div',undefined,'profile-photos');
+    for(const photo of photos){const img=node('img');img.src=`${publicPath}/photos/${photo.id}`;img.alt=title;img.loading='lazy';if(category==='diploma')img.className='document-photo';gallery.append(img);}group.append(node('h2',title),gallery);$('photo-groups').append(group);
+  }
+}
+async function recover(error){
+  notify(error.message,true);
+  if(error.status===409||error.status===400){pending=null;selectedStart=null;challenge=null;try{profile=await api(publicPath);for(const id of selected)if(!profile.services.some(s=>s.id===id))selected.delete(id);renderProfile();renderServices();renderSummaries();show(selected.size?'date':'services',true);}catch(e){notify(e.message,true);show('services',true);}persist();}
+  else if(error.status===401){challenge=null;show('contact',true);}
+  else if(step==='code'&&session){$('code-form').hidden=true;$('retry-save').hidden=false;}
+}
+$('contact-form').addEventListener('submit',async e=>{
+  e.preventDefault();if(busy)return;
+  if(!resumeId&&(!$('first-name').value.trim()||!$('last-name').value.trim())){notify('Укажите имя и фамилию.',true);return;}
+  lock(true);$('notice').hidden=true;
+  const alreadyVerified=session?.phone===normalizedPhone();
+  try{persist();if(alreadyVerified){await submitBooking();}else{await requestCode();lock(false);show('code');$('code').focus();}}
+  catch(error){lock(false);if(alreadyVerified)await recover(error);else notify(error.message,true);}finally{lock(false);}
+});
+$('code-form').addEventListener('submit',async e=>{
+  e.preventDefault();if(busy||!challenge)return;lock(true);$('notice').hidden=true;
+  let verified=false;
+  try{session=await api('/v1/customer/auth/verify',{method:'POST',body:JSON.stringify({challengeId:challenge.challengeId,code:$('code').value})});verified=true;await submitBooking();}
+  catch(error){
+    lock(false);
+    // Verification may have set the cookie even if its response was lost.
+    if(!verified&&!error.status){
+      try{
+        const restored=await api('/v1/customer/session');
+        if(restored.phone===challenge?.phone){session=restored;verified=true;lock(true);await submitBooking();return;}
+      }catch(retryError){if(verified){lock(false);await recover(retryError);return;}}
+    }
+    if(!verified)notify(error.message,true);else await recover(error);
+  }finally{lock(false);}
+});
+$('retry-save').onclick=async()=>{if(busy)return;lock(true);try{await submitBooking();}catch(error){lock(false);await recover(error);}finally{lock(false);}};
+$('resend').onclick=async()=>{if(busy)return;lock(true);try{await requestCode();notify('Новый тестовый код появился в консоли сервера.');renderCode();}catch(error){notify(error.message,true);}finally{lock(false);}};
+$('phone').addEventListener('input',()=>{renderPhoneHint();persist();});
+for(const id of ['first-name','last-name','note'])$(id).addEventListener('input',persist);
+$('time-next').onclick=()=>{if(selectedStart){resumeId=null;show('contact');}};
+$('services-next').onclick=()=>show('date');
+for(const el of document.querySelectorAll('.change-services'))el.onclick=()=>show('services');
+$('master-link').onclick=()=>{if(profile&&step!=='profile'){profileReturn=step;show('profile');}};
+$('profile-book').onclick=()=>show('services');
+$('back').onclick=()=>{const previous={date:'services',time:'date',contact:resumeId?'services':'time',code:'contact',profile:profileReturn};const next=previous[step]||'services';show(next);if(next==='time')loadSlots();};
+for(const [id,direction]of [['prev-month',-1],['next-month',1]])$(id).onclick=()=>{const date=new Date(`${month}-01T12:00:00Z`);date.setUTCMonth(date.getUTCMonth()+direction);month=date.toISOString().slice(0,7);renderCalendar();};
+$('refresh-result').onclick=()=>refreshResult();
+$('cancel-result').onclick=()=>{$('cancel-confirm').hidden=false;$('cancel-yes').focus();};
+$('cancel-no').onclick=()=>{$('cancel-confirm').hidden=true;};
+$('cancel-yes').onclick=async()=>{if(busy||!result)return;lock(true);try{await api(`/v1/customer/bookings/${result.id}/cancel`,{method:'PUT',body:'{}'});await refreshResult();}catch(error){notify(error.message,true);}finally{lock(false);}};
+$('book-again').onclick=()=>{$('cancel-confirm').hidden=true;if(!profile){notify('Мастер временно закрыл онлайн-запись.',true);return;}selected.clear();selectedStart=null;selectedDay=null;pending=null;challenge=null;resumeId=null;result=null;$('note').value='';$('notice').hidden=true;renderServices();renderSummaries();show('services');};
+async function route(){
+  if(busy)return;
+  const id=location.hash.match(/^#booking\/([a-f0-9-]{36})$/i)?.[1];
+  if(id){try{result=await api(`/v1/customer/bookings/${id}`);renderResult();show('result',true);}catch(error){if(error.status===401){resumeId=id;show('contact',true);}else{notify(error.message,true);show('services',true);}}return;}
+  if(!profile&&!resumeId){show('services',true);return;}
+  const requested=location.hash.slice(1);
+  let next=pages.includes(requested)?requested:'services';
+  if(['date','time','contact','code'].includes(next)&&!selected.size&&!resumeId)next='services';
+  if(['time','contact','code'].includes(next)&&!selectedDay&&!resumeId)next='date';
+  if(['contact','code'].includes(next)&&!selectedStart&&!resumeId)next='time';
+  if(next==='code'&&!challenge)next='contact';if(next==='result')next='services';
+  show(next,true);if(next==='time')await loadSlots();
+}
+window.addEventListener('popstate',()=>route());
+async function initialize(){
+  const [profileResult,sessionResult]=await Promise.allSettled([api(publicPath),api('/v1/customer/session')]);
+  if(profileResult.status==='fulfilled'){profile=profileResult.value;renderProfile();}else{$('master-name').textContent='MasterApp';$('services').textContent=profileResult.reason.message;$('master-link').disabled=true;}
+  if(sessionResult.status==='fulfilled')session=sessionResult.value;
+  restore();if(profile){renderServices();renderSummaries();}await route();
+}
+initialize();

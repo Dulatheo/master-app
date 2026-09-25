@@ -10,7 +10,7 @@ struct NotificationsView: View {
     @State private var selectedFilter: NotificationFilter?
 
     private var showsRequestCard: Bool {
-        appState.hasPendingRequest && (selectedFilter == nil || selectedFilter == .requests)
+        (appState.usesBackend ? !appState.pendingBookings.isEmpty : appState.hasPendingRequest) && (selectedFilter == nil || selectedFilter == .requests)
     }
 
     private var visibleTodayItems: [NotificationItem] {
@@ -58,12 +58,14 @@ struct NotificationsView: View {
                     .padding(.top, 14)
 
                 if showsRequestCard || !visibleTodayItems.isEmpty {
-                    sectionHeader(Strings.Notifications.today)
+                    sectionHeader(appState.usesBackend ? L("bookingPage.requests") : Strings.Notifications.today)
                         .padding(.top, 18)
 
                     VStack(spacing: 8) {
                         if showsRequestCard {
-                            requestCard
+                            if appState.usesBackend {
+                                ForEach(appState.pendingBookings) { BookingRequestCard(booking: $0) }
+                            } else { requestCard }
                         }
                         ForEach(visibleTodayItems) { item in
                             notificationRow(item, faded: false)
@@ -93,6 +95,8 @@ struct NotificationsView: View {
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
+        .refreshable { await appState.refreshWorkspace() }
+        .task { if appState.usesBackend { await appState.refreshWorkspace() } }
     }
 
     private var emptyState: some View {

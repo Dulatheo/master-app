@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import sharp from 'sharp';
 import { test } from 'node:test';
 import { INestApplication } from '@nestjs/common';
 import { DateTime } from 'luxon';
@@ -43,7 +44,9 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
     const setup = await admin.connect();
     try {
       await setup.query(`SET search_path=${schema},public`);
-      await setup.query(await readFile('migrations/001_initial.sql', 'utf8'));
+      for (const migration of (await readdir('migrations')).filter(name => name.endsWith('.sql')).sort()) {
+        await setup.query(await readFile(`migrations/${migration}`, 'utf8'));
+      }
     } finally { setup.release(); }
     await startServer();
     await t.test('health and authentication boundary', async () => {
@@ -64,6 +67,67 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       hours: { weekdays: [0, 1, 2, 3, 4, 5, 6], start: 600, end: 1200, breakStart: 840, breakEnd: 900 } };
     assert.equal((await call('/profile', 'PUT', profile, first.token)).status, 200);
     assert.equal((await call('/profile', 'PUT', profile, second.token)).status, 200);
+    const photoId = randomUUID();
+    const photoBytes = await sharp({ create: { width: 2200, height: 100, channels: 3, background: '#5da282' } })
+      .jpeg().withMetadata({ orientation: 6 }).toBuffer();
+    const photo = { id: photoId, data: photoBytes.toString('base64') };
+    async function getPhoto(id: string, token?: string) {
+      return fetch(`${base}/photos/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    }
+    await t.test('photos save with profile; authenticated reads are normalized and isolated', async () => {
+      const saved = await call('/profile', 'PUT', { ...profile, photos: { avatar: photo, portfolio: [] } }, first.token);
+      assert.equal(saved.status, 200);
+      assert.deepEqual(saved.body.profile.photos, { avatar: { id: photoId }, portfolio: [] });
+      assert.equal((await getPhoto(photoId)).status, 401);
+      assert.equal((await getPhoto(photoId, second.token)).status, 404);
+      const response = await getPhoto(photoId, first.token);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('content-type'), 'image/jpeg');
+      assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+      assert.ok(metadata.width! <= 1600 && metadata.height! <= 1600);
+      assert.equal(metadata.orientation, undefined);
+      assert.equal(metadata.exif, undefined);
+      assert.equal((await call('/profile', 'PUT', profile, first.token)).status, 200); // Legacy client preserves photos.
+      assert.equal((await call('/workspace', 'GET', undefined, first.token)).body.master.profile.photos.avatar.id, photoId);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { id: photoId }, portfolio: [] } }, second.token)).status, 409);
+    });
+    await t.test('photo validation, atomic rollback, bounded portfolio and immutable IDs', async () => {
+      const before = (await call('/workspace', 'GET', undefined, first.token)).body.master.profile;
+      const invalid = await call('/profile', 'PUT', { ...profile, firstName: 'Must not save', photos: {
+        avatar: { id: randomUUID(), data: Buffer.from('<svg/>').toString('base64') }, portfolio: [],
+      } }, first.token);
+      assert.equal(invalid.status, 400);
+      const newPhoto = { ...photo, id: randomUUID() };
+      assert.equal((await call('/profile', 'PUT', { ...profile, firstName: 'Must roll back', photos: {
+        avatar: newPhoto, portfolio: [{ id: randomUUID() }],
+      } }, first.token)).status, 409);
+      assert.equal((await getPhoto(newPhoto.id, first.token)).status, 404);
+      assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.master.profile, before);
+      const seven = Array.from({ length: 7 }, () => ({ ...photo, id: randomUUID() }));
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: null, portfolio: seven } }, first.token)).status, 400);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: photo, portfolio: [photo] } }, first.token)).status, 400);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { ...photo, data: Buffer.alloc(1_048_577).toString('base64') }, portfolio: [] } }, first.token)).status, 400);
+      const different = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#ffffff' } }).png().toBuffer();
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { ...photo, data: different.toString('base64') }, portfolio: [] } }, first.token)).status, 409);
+      assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.master.profile, before);
+    });
+    await t.test('photo retry, portfolio order and removal persist without orphaned files', async () => {
+      const portfolio = [0, 1, 2, 3, 4, 5].map(() => ({ ...photo, id: randomUUID() }));
+      const payload = { ...profile, photos: { avatar: photo, portfolio } };
+      assert.equal((await call('/profile', 'PUT', payload, first.token)).status, 200);
+      assert.equal((await call('/profile', 'PUT', payload, first.token)).status, 200);
+      assert.equal(Number((await database.pool.query('SELECT count(*) FROM profile_photos WHERE master_id=$1', [first.master.id])).rows[0].count), 7);
+      const reordered = [portfolio[4]!, portfolio[0]!].map(item => ({ id: item.id }));
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: null, portfolio: reordered } }, first.token)).status, 200);
+      assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.master.profile.photos.portfolio, reordered);
+      assert.equal((await getPhoto(photoId, first.token)).status, 404);
+      assert.equal((await getPhoto(portfolio[1]!.id, first.token)).status, 404);
+      assert.equal((await getPhoto(portfolio[0]!.id, first.token)).status, 200);
+      // Leave one saved photo for the API restart test below.
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: photo, portfolio: [] } }, first.token)).status, 200);
+      assert.equal(Number((await database.pool.query('SELECT count(*) FROM profile_photos WHERE master_id=$1', [first.master.id])).rows[0].count), 1);
+    });
     const contact = { id: randomUUID(), name: 'Тестовый клиент', phone: '+77000000003', note: 'Пожелание' };
     const clientRequest = { requestId: randomUUID(), client: contact };
     await t.test('client persistence, ownership and idempotency', async () => {
@@ -129,6 +193,8 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       await app!.close(); await startServer();
       const state = (await call('/workspace', 'GET', undefined, first.token)).body;
       assert.equal(state.master.profile.firstName, 'Тест'); assert.equal(state.clients.length, 1); assert.equal(state.events.length, 4);
+      assert.equal(state.master.profile.photos.avatar.id, photoId);
+      assert.equal((await getPhoto(photoId, first.token)).status, 200);
       assert.equal(state.events[0].services[0].priceMinor, 700_000);
       assert.equal((await call('/auth/request-code', 'POST', { phone: '+77000000001' })).status, 429);
       assert.equal((await call('/auth/session', 'DELETE', undefined, first.token)).status, 200);

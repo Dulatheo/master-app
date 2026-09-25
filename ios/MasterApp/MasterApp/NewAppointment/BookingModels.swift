@@ -16,6 +16,7 @@ struct Booking: Identifiable {
     var services: [BookingService]
     var note: String
     var remindClient: Bool
+    var isPending = false
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     var price: Int { services.reduce(0) { $0 + $1.price } }

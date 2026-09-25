@@ -31,6 +31,11 @@ enum RegistrationStep: Int, CaseIterable {
 @MainActor
 final class AppState: ObservableObject {
     let backend: BackendClient?
+    @Published private(set) var bookingPage: BackendBookingPage?
+    var bookingURL: URL? {
+        guard let base = backend?.baseURL, let page = bookingPage else { return nil }
+        return base.deletingLastPathComponent().appendingPathComponent("book").appendingPathComponent(page.slug)
+    }
     var usesBackend: Bool { backend != nil }
     @Published private(set) var isBusy = false
     @Published private(set) var isRestoringSession: Bool
@@ -112,6 +117,7 @@ final class AppState: ObservableObject {
     @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
     @Published var notificationsRead = false
     @Published var hasPendingRequest = true
+    var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
     @Published var notifyBookingRequests = true
     @Published var notifyCancellations = true
 
@@ -194,7 +200,7 @@ final class AppState: ObservableObject {
 
     var todayAppointments: [TodayAppointment] {
         guard usesBackend || !isDayClosed(Date()) else { return [] }
-        let created = activeBookings.filter { BookingCalendar.calendar.isDateInToday($0.start) }.map { booking in
+        let created = activeBookings.filter { !$0.isPending && BookingCalendar.calendar.isDateInToday($0.start) }.map { booking in
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
                              duration: Strings.Common.minutesShort(booking.minutes), price: BookingCalendar.money(booking.price),
@@ -216,7 +222,7 @@ final class AppState: ObservableObject {
         }
         entries += activeBookings.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
-                          subtitle: "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
+                          subtitle: ($0.isPending ? L("bookingPage.pending") + " · " : "") + "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
                           isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes)
         }
         entries += addedBreaks.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
@@ -301,6 +307,7 @@ final class AppState: ObservableObject {
     /// Clears private UI state. Live callers use signOut() to revoke the
     /// server session and remove the Keychain credential before clearing it.
     func logOut() {
+        bookingPage = nil
         screen = .auth
         isVerificationCodePresented = false
         registrationStep = .aboutYou
@@ -400,8 +407,8 @@ final class AppState: ObservableObject {
     func saveProfile(_ draft: RegistrationDraft) async -> Bool {
         guard let backend else { registrationDraft = draft; return true }
         return await perform {
-            let _: EmptyResponse = try await backend.send("profile", method: "PUT", body: try BackendProfile(draft))
-            self.registrationDraft = draft
+            let result: SavedProfile = try await backend.send("profile", method: "PUT", body: try BackendProfile(draft))
+            self.registrationDraft = result.profile.applying(to: draft)
             await self.reloadAfterSave()
         }
     }
@@ -465,6 +472,34 @@ final class AppState: ObservableObject {
         return await perform {
             let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/cancel", method: "PUT", body: [String: String]())
             self.cancelledAppointmentIDs.insert(id)
+            self.hasPendingRequest = !self.pendingBookings.isEmpty
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func setBookingPageEnabled(_ enabled: Bool) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["enabled": enabled])
+        }
+    }
+
+    @discardableResult
+    func setAutoConfirmBookings(_ enabled: Bool) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["autoConfirm": enabled])
+        }
+    }
+
+    @discardableResult
+    func confirmBookingRequest(id: UUID) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/confirm", method: "PUT", body: [String: String]())
+            if let index = self.bookings.firstIndex(where: { $0.id == id }) { self.bookings[index].isPending = false }
+            self.hasPendingRequest = !self.pendingBookings.isEmpty
             await self.reloadAfterSave()
         }
     }
@@ -512,17 +547,18 @@ final class AppState: ObservableObject {
     }
 
     private func apply(_ workspace: BackendWorkspace) {
+        bookingPage = workspace.bookingPage
         if let profile = workspace.master.profile { registrationDraft = profile.applying(to: registrationDraft) }
         addedClients = workspace.clients.map { $0.client() }
         bookings = workspace.events.filter { $0.kind == "booking" }.map {
             Booking(id: $0.id, clientName: $0.clientName ?? "", clientPhone: $0.clientPhone ?? "", start: $0.start,
-                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient)
+                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient, isPending: $0.status == "pending")
         }
         addedBreaks = workspace.events.filter { $0.kind == "break" && $0.status == "scheduled" }.map {
             ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))
         }
         cancelledAppointmentIDs = Set(workspace.events.filter { $0.status == "cancelled" }.map(\.id))
         closedDays = Set(workspace.closedDays.compactMap(BackendDate.parseDay))
-        hasPendingRequest = false
+        hasPendingRequest = !pendingBookings.isEmpty
     }
 }

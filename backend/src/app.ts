@@ -1,12 +1,64 @@
 import 'reflect-metadata';
-import { ArgumentsHost, Body, Catch, Controller, Delete, ExceptionFilter, Get, HttpCode, HttpException, Module, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { ArgumentsHost, Body, Catch, Controller, Delete, ExceptionFilter, Get, HttpCode, HttpException, Module, Param, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { json, Request, Response } from 'express';
+import { json, static as serveStatic, Request, Response } from 'express';
 import helmet from 'helmet';
 import { ZodError } from 'zod';
 import { AuthenticatedRequest, AuthService, CodeDelivery, SessionGuard } from './auth';
 import { Database } from './database';
 import { WorkspaceService } from './workspace';
+import { PhotoService } from './photos';
+import { resolve } from 'node:path';
+import { CustomerBookingService } from './customer-booking';
+import { CustomerOriginGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
+import { digest } from './auth';
+import { configuration, isLocalPeer } from './config';
+
+const webDirectory = resolve(__dirname, '../../../web');
+
+@Controller()
+class BookingWebController {
+  @Get('book/:slug') page(@Res() res: Response) { res.set('Cache-Control', 'no-store').sendFile(resolve(webDirectory, 'index.html')); }
+}
+
+@Controller('v1/public/masters')
+class BookingPublicController {
+  constructor(private readonly booking: CustomerBookingService) {}
+  @Get(':slug') profile(@Param('slug') slug: string) { return this.booking.publicProfile(slug); }
+  @Get(':slug/availability') availability(@Param('slug') slug: string, @Query('day') day: string, @Query('services') services: string) { return this.booking.availability(slug, day, services); }
+  @Get(':slug/photos/:id') async photo(@Param('slug') slug: string, @Param('id') id: string, @Res() res: Response) {
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }).send(await this.booking.photo(slug, id));
+  }
+}
+
+@Controller('v1/customer/auth')
+@UseGuards(CustomerOriginGuard)
+class CustomerAuthController {
+  constructor(private readonly auth: AuthService) {}
+  @Post('request-code') @HttpCode(200) request(@Body() body: unknown, @Req() req: Request) { return this.auth.requestCode(body, req.socket.remoteAddress ?? 'unknown', 'customer'); }
+  @Post('verify') @HttpCode(200) async verify(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const session = await this.auth.verifyCustomer(body);
+    setCustomerCookie(res, session.token, session.expiresAt);
+    return { phone: session.customer.phone, expiresAt: session.expiresAt, csrfToken: csrfToken(digest(session.token)) };
+  }
+}
+
+@Controller('v1/customer')
+@UseGuards(CustomerOriginGuard, CustomerSessionGuard)
+class CustomerController {
+  constructor(private readonly booking: CustomerBookingService, private readonly db: Database) {}
+  @Get('session') session(@Req() req: CustomerRequest) { return { phone: req.customerPhone, expiresAt: req.customerExpiresAt, csrfToken: csrfToken(req.customerSessionHash) }; }
+  @Delete('session') async logout(@Req() req: CustomerRequest, @Res({ passthrough: true }) res: Response) {
+    await this.db.pool.query('DELETE FROM customer_sessions WHERE token_hash=$1', [req.customerSessionHash]);
+    res.clearCookie(customerCookie, { path: '/v1/customer', httpOnly: true, sameSite: 'lax' });
+    return { ok: true };
+  }
+  @Get('bookings/:id') bookingDetail(@Req() req: CustomerRequest, @Param('id') id: string) { return this.booking.booking(req.customerId, id); }
+  @Get('bookings') bookings(@Req() req: CustomerRequest) { return this.booking.bookings(req.customerId); }
+  @Post('masters/:slug/bookings') create(@Req() req: CustomerRequest, @Param('slug') slug: string, @Body() body: unknown) { return this.booking.create(slug, req.customerId, req.customerPhone, body); }
+  @Put('bookings/:id/cancel') cancel(@Req() req: CustomerRequest, @Param('id') id: string) { return this.booking.cancel(req.customerId, id); }
+}
+
 
 @Catch()
 class ApiErrors implements ExceptionFilter {
@@ -35,11 +87,17 @@ class PublicController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly auth: AuthService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService) {}
+  @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
+    const bytes = await this.photos.get(req.masterId, id);
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
+  }
+  @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.saveProfile(req.masterId, body); }
   @Post('clients') clients(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addClient(req.masterId, body); }
   @Post('bookings') bookings(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.createBookings(req.masterId, body); }
+  @Put('bookings/:id/confirm') confirm(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.confirm(req.masterId, id); }
   @Put('bookings/:id/cancel') cancel(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.cancel(req.masterId, id); }
   @Post('breaks') breaks(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addBreak(req.masterId, body); }
   @Put('closed-days/:day') closed(@Req() req: AuthenticatedRequest, @Param('day') day: string, @Body() body: unknown) { return this.workspace.closeDay(req.masterId, day, body); }
@@ -49,14 +107,24 @@ class PrivateController {
 
 export async function createApp(options: { delivery?: CodeDelivery; database?: Database; quiet?: boolean } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
-  @Module({ controllers: [PublicController, PrivateController], providers: [
+  @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.delivery ? { provide: CodeDelivery, useValue: options.delivery } : CodeDelivery,
-    AuthService, SessionGuard, WorkspaceService,
+    AuthService, SessionGuard, WorkspaceService, PhotoService, CustomerBookingService, CustomerOriginGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });
-  app.use(helmet());
+  if (configuration().lan) app.use((req: Request, res: Response, next: () => void) => {
+    if (!isLocalPeer(req.socket.remoteAddress ?? '')) {
+      console.warn(`[LAN] Blocked non-local connection from ${req.socket.remoteAddress ?? 'unknown'}`);
+      res.status(403).json({ message: 'Local development network only.' }); return;
+    }
+    next();
+  });
+  app.use(helmet({ contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } } }));
+  app.use('/booking-assets', serveStatic(webDirectory, { index: false, dotfiles: 'deny' }));
+  app.use('/v1', (_req: Request, res: Response, next: () => void) => { res.set('Cache-Control', 'no-store'); next(); });
+  app.use('/v1/profile', json({ limit: '10mb' }));
   app.use(json({ limit: '128kb' }));
   app.useGlobalFilters(new ApiErrors());
   app.enableShutdownHooks();

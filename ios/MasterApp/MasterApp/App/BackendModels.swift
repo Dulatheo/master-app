@@ -1,5 +1,25 @@
 import Foundation
 
+/// New selections carry bytes; saved photos carry only an immutable ID.
+/// Keeping references separate from downloaded thumbnails prevents a failed
+/// image download from deleting an attachment on the next profile save.
+struct ProfilePhoto: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var data: Data?
+    var category: String?
+}
+
+struct ProfilePhotos: Codable, Equatable {
+    var avatar: ProfilePhoto?
+    var portfolio: [ProfilePhoto] = []
+    enum CodingKeys: String, CodingKey { case avatar, portfolio }
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(avatar, forKey: .avatar)
+        try values.encode(portfolio, forKey: .portfolio)
+    }
+}
+
 enum BackendDate {
     static func string(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
@@ -46,11 +66,13 @@ struct BackendProfile: Codable {
     var city, region, address, apartment, floor, entrance, additionalInfo: String
     var timezone = "Asia/Almaty"
     var currency = "KZT"
+    var photos: ProfilePhotos?
     var services: [BackendService]
     var hours: Hours
     struct Hours: Codable { var weekdays: [Int]; var start, end, breakStart, breakEnd: Int }
     init(_ draft: RegistrationDraft) throws {
         firstName = draft.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        photos = draft.photos
         lastName = draft.lastName.trimmingCharacters(in: .whitespacesAndNewlines)
         email = draft.email.trimmingCharacters(in: .whitespacesAndNewlines)
         dateOfBirth = draft.dateOfBirth.map(BackendDate.day)
@@ -69,6 +91,7 @@ struct BackendProfile: Codable {
     }
     func applying(to draft: RegistrationDraft) -> RegistrationDraft {
         var result = draft
+        result.photos = photos ?? ProfilePhotos()
         result.firstName = firstName; result.lastName = lastName; result.email = email
         result.dateOfBirth = dateOfBirth.flatMap(BackendDate.parseDay)
         result.specialization = specialization; result.experienceIndex = experienceIndex
@@ -84,7 +107,7 @@ struct BackendProfile: Codable {
         return result
     }
     enum CodingKeys: String, CodingKey {
-        case firstName, lastName, email, dateOfBirth, specialization, experienceIndex, city, region, address, apartment, floor, entrance, additionalInfo, timezone, currency, services, hours
+        case firstName, lastName, email, dateOfBirth, specialization, experienceIndex, city, region, address, apartment, floor, entrance, additionalInfo, timezone, currency, services, hours, photos
     }
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
@@ -97,6 +120,7 @@ struct BackendProfile: Codable {
         try values.encode(additionalInfo, forKey: .additionalInfo); try values.encode(timezone, forKey: .timezone)
         try values.encode(currency, forKey: .currency); try values.encode(services, forKey: .services)
         try values.encode(hours, forKey: .hours)
+        try values.encodeIfPresent(photos, forKey: .photos)
     }
 }
 
@@ -148,7 +172,9 @@ struct BackendEvent: Decodable {
     var remindClient: Bool
     var status: String
 }
+struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool? }
 struct BackendWorkspace: Decodable {
+    var bookingPage: BackendBookingPage?
     var master: BackendMaster
     var clients: [BackendContact]
     var events: [BackendEvent]
@@ -159,6 +185,7 @@ struct VerifiedSession: Decodable { var token: String; var expiresAt: Date; var 
 struct CreatedID: Decodable { var id: UUID }
 struct CreatedBookings: Decodable { var ids: [UUID] }
 struct EmptyResponse: Decodable {}
+struct SavedProfile: Decodable { var profile: BackendProfile }
 struct CreateContactRequest: Encodable { var client: BackendContact }
 struct CreateBookingsRequest: Encodable {
     var client: BackendContact

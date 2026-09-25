@@ -1137,19 +1137,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server address is not configured. Use a Debug build in the iPhone simulator for local testing."
+            "value" : "Server address is missing or unsupported. To test on iPhone, set MASTERAPP_API_URL in the Xcode run scheme to your Mac address, port 3000 and /v1."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер мекенжайы бапталмаған. Жергілікті тексеру үшін iPhone симуляторында Debug нұсқасын іске қосыңыз."
+            "value" : "Сервер мекенжайы бапталмаған немесе қолдау көрсетілмейді. iPhone-да тексеру үшін Xcode іске қосу схемасында MASTERAPP_API_URL мәнін Mac мекенжайы, 3000 порты және /v1 арқылы орнатыңыз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Адрес сервера не настроен. Для локальной проверки запустите Debug-сборку в симуляторе iPhone."
+            "value" : "Адрес сервера не настроен или не поддерживается. Для проверки на iPhone задайте MASTERAPP_API_URL в схеме запуска Xcode: адрес вашего Mac, порт 3000 и /v1."
           }
         }
       }
@@ -1315,25 +1315,94 @@
         }
       }
     },
-    "backend.photosPending" : {
+    "backend.photoInvalid" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photo saving is not connected yet. Photos are available only until you leave the app."
+            "value" : "Could not prepare this photo. Please choose another image."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фотосуреттерді сақтау әлі қосылмаған. Олар қолданбадан шыққанға дейін ғана қолжетімді."
+            "value" : "Фотоны дайындау мүмкін болмады. Басқа суретті таңдаңыз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сохранение фотографий пока не подключено. Они доступны только до выхода из приложения."
+            "value" : "Не удалось подготовить фото. Выберите другое изображение."
+          }
+        }
+      }
+    },
+    "backend.photoLoadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load the photo. Touch and hold to retry."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото жүктелмеді. Қайталау үшін басып тұрыңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить фото. Удерживайте его, чтобы повторить."
+          }
+        }
+      }
+    },
+    "backend.photosSaveHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos are saved when you save the profile."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фотолар профильмен бірге сақталады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото сохранятся вместе с профилем."
+          }
+        }
+      }
+    },
+    "backend.removePhoto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove photo"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фотоны жою"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить фото"
           }
         }
       }
@@ -1495,6 +1564,374 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подождите…"
+          }
+        }
+      }
+    },
+    "bookingPage.approvalHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, confirm new requests on Home or in Notifications. Pending requests reserve their time until you decide. This setting applies only to new requests."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Өшірулі болса, жаңа өтінімдерді басты бетте немесе хабарландыруларда растаңыз. Күтудегі өтінімдер шешіміңізге дейін уақытты сақтайды. Баптау тек жаңа өтінімдерге қолданылады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если выключено, новые заявки нужно подтвердить на главной или в уведомлениях. Ожидающие заявки занимают время до вашего решения. Настройка действует только на новые заявки."
+          }
+        }
+      }
+    },
+    "bookingPage.autoConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm automatically"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шебердің растауынсыз"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без подтверждения мастера"
+          }
+        }
+      }
+    },
+    "bookingPage.cancelQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel this request and free the time?"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Осы өтінімнен бас тартып, уақытты босату керек пе?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить эту заявку и освободить время?"
+          }
+        }
+      }
+    },
+    "bookingPage.cancelRequest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel booking"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазылудан бас тарту"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить запись"
+          }
+        }
+      }
+    },
+    "bookingPage.enabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Online booking"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Онлайн жазылу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Онлайн-запись"
+          }
+        }
+      }
+    },
+    "bookingPage.localOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For now, this link works only on the Mac running the server. Clients can access it after the server is deployed."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Әзірге сілтеме сервер іске қосылған Mac-та ғана жұмыс істейді. Сервер орналастырылғаннан кейін клиенттерге қолжетімді болады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока ссылка работает только на этом Mac, где запущен сервер. После размещения сервера она станет доступна клиентам."
+          }
+        }
+      }
+    },
+    "bookingPage.pastRequest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The requested time has passed. Cancel it and agree on a new time with the client."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Өтінім уақыты өтіп кетті. Одан бас тартып, клиентпен жаңа уақытты келісіңіз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время заявки уже прошло. Отмените её и согласуйте с клиентом новое время."
+          }
+        }
+      }
+    },
+    "bookingPage.pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awaiting confirmation"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Растауды күтуде"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает подтверждения"
+          }
+        }
+      }
+    },
+    "bookingPage.photo.diploma" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diplomas"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дипломдар"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дипломы"
+          }
+        }
+      }
+    },
+    "bookingPage.photo.work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Work"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жұмыстар"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работы"
+          }
+        }
+      }
+    },
+    "bookingPage.photo.workplace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workspace"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жұмыс орны"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Место"
+          }
+        }
+      }
+    },
+    "bookingPage.photoCategory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo category"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото санаты"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Категория фото"
+          }
+        }
+      }
+    },
+    "bookingPage.photoHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 6 photos in total: work, diplomas and workspace. They appear on your profile when online booking is enabled."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Барлығы 6 фотоға дейін: жұмыстар, дипломдар және қабылдау орны. Онлайн жазылу қосылғанда профильде көрсетіледі."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До 6 фото всего: работы, дипломы и место приёма. Они видны в профиле мастера при включённой онлайн-записи."
+          }
+        }
+      }
+    },
+    "bookingPage.profilePhotos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Master profile photos"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шебер профилінің фотолары"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото профиля мастера"
+          }
+        }
+      }
+    },
+    "bookingPage.publicInfo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When enabled, the link displays your name, specialty, city, address, photos and services. Clients can book appointments themselves."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қосылғанда сілтемеде атыңыз, мамандығыңыз, қала, мекенжай, фотолар мен қызметтер көрсетіледі. Клиенттер өздері жазыла алады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При включении по ссылке будут доступны ваше имя, специализация, город, адрес, фото и услуги. Клиенты смогут записываться самостоятельно."
+          }
+        }
+      }
+    },
+    "bookingPage.requests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Booking requests"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазылу өтінімдері"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заявки на запись"
           }
         }
       }

@@ -1,0 +1,208 @@
+import 'dotenv/config';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { test } from 'node:test';
+import { INestApplication } from '@nestjs/common';
+import { DateTime } from 'luxon';
+import { Pool } from 'pg';
+import sharp from 'sharp';
+import { createApp } from '../src/app';
+import { configuration } from '../src/config';
+import { Database } from '../src/database';
+
+test('Customer web booking against an isolated PostgreSQL schema', async t => {
+  process.env.NODE_ENV = 'test';
+  const schema = `test_${randomUUID().replaceAll('-', '')}`;
+  const admin = new Pool({ connectionString: configuration().databaseUrl });
+  let app: INestApplication | undefined;
+  let db: Database;
+  let base: string;
+  const codes = new Map<string, string>();
+  type Identity = { cookie?: string; csrf?: string; token?: string };
+  async function call(path: string, method = 'GET', body?: unknown, identity: Identity = {}, extra: Record<string, string> = {}) {
+    const response = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(identity.token ? { Authorization: `Bearer ${identity.token}` } : {}), ...(identity.cookie ? { Cookie: identity.cookie } : {}),
+      ...(identity.csrf ? { 'X-CSRF-Token': identity.csrf } : {}), ...extra }, body: body ? JSON.stringify(body) : undefined });
+    return { status: response.status, body: await response.json() as any, cookie: response.headers.get('set-cookie') };
+  }
+  async function login(phone: string, customer = false) {
+    const prefix = customer ? '/customer' : '';
+    const request = await call(`${prefix}/auth/request-code`, 'POST', { phone });
+    assert.equal(request.status, 200);
+    const verification = { challengeId: request.body.challengeId, code: codes.get(phone) };
+    // A challenge can never be exchanged for the other account type.
+    assert.equal((await call(`${customer ? '' : '/customer'}/auth/verify`, 'POST', verification)).status, 401);
+    const result = await call(`${prefix}/auth/verify`, 'POST', verification);
+    assert.equal(result.status, 200);
+    return { ...result, identity: { token: result.body.token, cookie: result.cookie?.split(';')[0], csrf: result.body.csrfToken } as Identity };
+  }
+  try {
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    const setup = await admin.connect();
+    try {
+      await setup.query(`SET search_path=${schema},public`);
+      for (const file of (await readdir('migrations')).filter(f => f.endsWith('.sql')).sort()) await setup.query(await readFile(`migrations/${file}`, 'utf8'));
+    } finally { setup.release(); }
+    db = new Database({ options: `-c search_path=${schema},public` });
+    app = await createApp({ database: db, delivery: { async send(phone, code) { codes.set(phone, code); } }, quiet: true });
+    await app.listen(0, '127.0.0.1'); base = `${await app.getUrl()}/v1`;
+    const master = await login('+77000000001');
+    const otherMaster = await login('+77000000002');
+    const service = { id: randomUUID(), name: 'Маникюр', minutes: 60, priceMinor: 700000 };
+    const photoId = randomUUID();
+    const jpeg = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#5da282' } }).jpeg().toBuffer();
+    const profile = { firstName: 'Мастер', lastName: 'Тест', email: 'private@example.com', dateOfBirth: '1990-01-01', specialization: 'Маникюр', experienceIndex: 1,
+      city: 'Алматы', region: '', address: 'Публичный адрес', apartment: '12', floor: '', entrance: '', additionalInfo: 'Вход со двора', timezone: 'Asia/Almaty', currency: 'KZT', services: [service],
+      photos: { avatar: { id: photoId, data: jpeg.toString('base64') }, portfolio: [] },
+      hours: { weekdays: [0,1,2,3,4,5,6], start: 600, end: 1200, breakStart: 840, breakEnd: 900 } };
+    assert.equal((await call('/profile', 'PUT', profile, master.identity)).status, 200);
+    const page = (await call('/workspace', 'GET', undefined, master.identity)).body.bookingPage;
+    const url = `/public/masters/${page.slug}`;
+    await t.test('publication opt-in and public field whitelist', async () => {
+      assert.equal(page.enabled, false); assert.equal(page.autoConfirm, false);
+      assert.equal((await call(url)).status, 404);
+      assert.equal((await call('/booking-page', 'PUT', { enabled: true }, otherMaster.identity)).status, 400);
+      assert.equal((await call('/booking-page', 'PUT', { enabled: true }, master.identity)).status, 200);
+      const publicProfile = await call(url);
+      assert.equal(publicProfile.status, 200);
+      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay'].sort());
+      assert.equal(JSON.stringify(publicProfile.body).includes('private'), false);
+      const photo = await fetch(base + url + `/photos/${photoId}`);
+      assert.equal(photo.status, 200); assert.equal(photo.headers.get('content-type'), 'image/jpeg');
+      assert.equal((await call(url + `/photos/${randomUUID()}`)).status, 404);
+      const web = await fetch(`${await app!.getUrl()}/book/${page.slug}`);
+      assert.equal(web.status, 200); assert.match(await web.text(), /booking-assets\/booking.js/);
+      const script = await fetch(`${await app!.getUrl()}/booking-assets/booking.js`);
+      assert.equal(script.status, 200); assert.match(script.headers.get('content-type')!, /javascript/);
+      assert.ok(web.headers.get('content-security-policy'));
+    });
+    const customer = await login('+77000000002', true);
+    const otherCustomer = await login('+77000000001', true);
+    await t.test('customer cookie, CSRF, origin and master isolation', async () => {
+      assert.match(customer.cookie!, /HttpOnly/); assert.match(customer.cookie!, /SameSite=Lax/); assert.match(customer.cookie!, /Path=\/v1\/customer/);
+      assert.equal(customer.body.token, undefined);
+      assert.ok(new Date(customer.body.expiresAt).getTime() > Date.now() + 29 * 86400000);
+      assert.equal((await call('/customer/session', 'GET', undefined, customer.identity)).body.phone, '+77000000002');
+      assert.equal((await call('/workspace', 'GET', undefined, customer.identity)).status, 401);
+      assert.equal((await call('/customer/session', 'GET', undefined, master.identity)).status, 401);
+      assert.equal((await call('/workspace', 'GET', undefined, { token: customer.identity.cookie!.split('=')[1] })).status, 401);
+      assert.equal((await call('/customer/session', 'DELETE', {}, { cookie: customer.identity.cookie })).status, 403);
+      assert.equal((await call('/customer/session', 'DELETE', {}, { ...customer.identity, csrf: 'é'.repeat(64) })).status, 403);
+      assert.equal((await call('/customer/session', 'DELETE', {}, customer.identity, { Origin: 'https://attacker.example' })).status, 403);
+      assert.equal((await call('/customer/auth/request-code', 'POST', { phone: '+77000000002' }, {}, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    });
+    const tomorrow = DateTime.now().setZone('Asia/Almaty').plus({ days: 2 }).startOf('day');
+    const day = tomorrow.toISODate()!;
+    const start = tomorrow.plus({ hours: 10 }).toISO()!;
+    const endpoint = `/customer/masters/${page.slug}/bookings`;
+    const input = { requestId: randomUUID(), serviceIds: [service.id], start, name: 'Клиент из сайта', note: 'Клиентская заметка', expectedTotalMinor: 700000, expectedMinutes: 60 };
+    const existingContact = { id: randomUUID(), name: 'Приватное имя мастера', phone: '+77000000002', note: 'Приватная заметка' };
+    assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: existingContact }, master.identity)).status, 201);
+    let bookingId: string;
+    await t.test('availability, server prices and idempotent booking appear in master workspace', async () => {
+      const available = await call(`${url}/availability?day=${day}&services=${service.id}`);
+      assert.equal(available.status, 200); assert.ok(available.body.starts.includes(start));
+      assert.deepEqual(Object.keys(available.body).sort(), ['starts','minutes','totalMinor'].sort());
+      assert.equal((await call(`${url}/availability?day=${day}&services=${service.id},${service.id}`)).status, 400);
+      assert.equal((await call(endpoint, 'POST', { ...input, expectedTotalMinor: 1 }, customer.identity)).status, 409);
+      assert.equal((await call(endpoint, 'POST', { ...input, phone: '+77000000001' }, customer.identity)).status, 400);
+      const created = await call(endpoint, 'POST', input, customer.identity);
+      assert.equal(created.status, 201); assert.equal(created.body.status, 'pending'); bookingId = created.body.id;
+      assert.deepEqual((await call(endpoint, 'POST', input, customer.identity)).body, created.body);
+      assert.equal((await call(endpoint, 'POST', { ...input, note: 'changed' }, customer.identity)).status, 409);
+      const workspace = (await call('/workspace', 'GET', undefined, master.identity)).body;
+      assert.equal(workspace.events.length, 1); assert.equal(workspace.clients.length, 1);
+      assert.equal(workspace.clients[0].name, existingContact.name); assert.equal(workspace.clients[0].note, existingContact.note);
+      assert.equal(workspace.events[0].clientPhone, '+77000000002'); assert.equal(workspace.events[0].note, input.note);
+      await db.pool.query('UPDATE calendar_events SET note=$1 WHERE id=$2', ['Private master event note', bookingId]);
+      const own = (await call('/customer/bookings', 'GET', undefined, customer.identity)).body.bookings;
+      assert.equal(own.length, 1); assert.equal(own[0].note, input.note); assert.equal(JSON.stringify(own).includes('Private'), false);
+      assert.equal((await call('/customer/bookings', 'GET', undefined, otherCustomer.identity)).body.bookings.length, 0);
+      assert.equal((await call('/workspace', 'GET', undefined, otherMaster.identity)).body.events.length, 0);
+    });
+    await t.test('calendar conflicts, closed days, past and booking horizon', async () => {
+      assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, otherCustomer.identity)).status, 409);
+      const starts = (await call(`${url}/availability?day=${day}&services=${service.id}`)).body.starts;
+      assert.equal(starts.includes(start), false);
+      assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.plus({ hours: 14 }).toISO() }, customer.identity)).status, 409);
+      assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.plus({ days: 91, hours: 10 }).toISO() }, customer.identity)).status, 400);
+      assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.minus({ days: 5 }).plus({ hours: 10 }).toISO() }, customer.identity)).status, 400);
+      await call(`/closed-days/${day}`, 'PUT', { closed: true }, master.identity);
+      assert.deepEqual((await call(`${url}/availability?day=${day}&services=${service.id}`)).body.starts, []);
+      assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.plus({ hours: 11 }).toISO() }, customer.identity)).status, 409);
+      await call(`/closed-days/${day}`, 'PUT', { closed: false }, master.identity);
+    });
+    await t.test('concurrent customers can only reserve a slot once', async () => {
+      const concurrent = { ...input, start: tomorrow.plus({ hours: 11 }).toISO() };
+      const outcomes = await Promise.all([customer, otherCustomer].map(c => call(endpoint, 'POST', { ...concurrent, requestId: randomUUID() }, c.identity)));
+      assert.deepEqual(outcomes.map(r => r.status).sort(), [201, 409]);
+      const winner = outcomes.findIndex(r => r.status === 201);
+      assert.equal((await call(`/customer/bookings/${outcomes[winner]!.body.id}/cancel`, 'PUT', {}, [customer, otherCustomer][winner]!.identity)).status, 200);
+    });
+    await t.test('only owner can cancel, disabled page retains access to existing visits', async () => {
+      assert.equal((await call(`/customer/bookings/${bookingId}/cancel`, 'PUT', {}, otherCustomer.identity)).status, 404);
+      await call('/booking-page', 'PUT', { enabled: false }, master.identity);
+      assert.equal((await call(url)).status, 404);
+      assert.equal((await call(url + `/photos/${photoId}`)).status, 404);
+      assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, customer.identity)).status, 404);
+      assert.equal((await call(endpoint, 'POST', input, customer.identity)).body.id, bookingId);
+      assert.ok((await call('/customer/bookings', 'GET', undefined, customer.identity)).body.bookings.length > 0);
+      assert.equal((await call(`/customer/bookings/${bookingId}/cancel`, 'PUT', {}, customer.identity)).status, 200);
+      assert.equal((await call(`/customer/bookings/${bookingId}/cancel`, 'PUT', {}, customer.identity)).status, 200);
+      await call('/booking-page', 'PUT', { enabled: true }, master.identity);
+      assert.ok((await call(`${url}/availability?day=${day}&services=${service.id}`)).body.starts.includes(start));
+      const created = await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, customer.identity);
+      assert.equal(created.status, 201);
+      await call(`/bookings/${created.body.id}/cancel`, 'PUT', {}, master.identity);
+      const own = (await call('/customer/bookings', 'GET', undefined, customer.identity)).body.bookings;
+      assert.equal(own.find((b: any) => b.id === created.body.id).status, 'cancelled');
+    });
+    await t.test('master approval, automatic setting, ownership and final states', async () => {
+      const manual = await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, customer.identity);
+      assert.equal(manual.status, 201); assert.equal(manual.body.status, 'pending');
+      const id = manual.body.id;
+      const detailPath = `/customer/bookings/${id}`;
+      assert.equal((await call(detailPath, 'GET', undefined, customer.identity)).body.status, 'pending');
+      assert.equal((await call(detailPath, 'GET', undefined, otherCustomer.identity)).status, 404);
+      assert.equal((await call(`/bookings/${id}/confirm`, 'PUT', {}, otherMaster.identity)).status, 404);
+      assert.equal((await call(`/bookings/${id}/confirm`, 'PUT', {}, customer.identity)).status, 401);
+      const settings = await call('/booking-page', 'PUT', { autoConfirm: true }, master.identity);
+      assert.equal(settings.body.enabled, true); assert.equal(settings.body.slug, page.slug);
+      assert.equal((await call(detailPath, 'GET', undefined, customer.identity)).body.status, 'pending');
+      assert.equal((await call(`/bookings/${id}/confirm`, 'PUT', {}, master.identity)).status, 200);
+      assert.equal((await call(`/bookings/${id}/confirm`, 'PUT', {}, master.identity)).status, 200);
+      assert.equal((await call(detailPath, 'GET', undefined, customer.identity)).body.status, 'scheduled');
+      await call(`/bookings/${id}/cancel`, 'PUT', {}, master.identity);
+      assert.equal((await call(`/bookings/${id}/confirm`, 'PUT', {}, master.identity)).status, 409);
+      const automatic = await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, customer.identity);
+      assert.equal(automatic.body.status, 'scheduled');
+      await call(`/bookings/${automatic.body.id}/cancel`, 'PUT', {}, master.identity);
+      await call('/booking-page', 'PUT', { autoConfirm: false }, master.identity);
+      const pending = await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, customer.identity);
+      assert.equal(pending.body.status, 'pending');
+      // A master's direct booking must also respect the pending reservation.
+      assert.equal((await call('/bookings', 'POST', { requestId: randomUUID(), client: existingContact, services: [service], starts: [start], note: '', remindClient: false }, master.identity)).status, 409);
+      const race = await Promise.all([
+        call(`/bookings/${pending.body.id}/confirm`, 'PUT', {}, master.identity),
+        call(`/customer/bookings/${pending.body.id}/cancel`, 'PUT', {}, customer.identity),
+      ]);
+      assert.equal(race[1]!.status, 200); assert.ok([200,409].includes(race[0]!.status));
+      assert.equal((await call(`/customer/bookings/${pending.body.id}`, 'GET', undefined, customer.identity)).body.status, 'cancelled');
+      const stale = await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, customer.identity);
+      await db.pool.query("UPDATE calendar_events SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1", [stale.body.id]);
+      assert.equal((await call(`/bookings/${stale.body.id}/confirm`, 'PUT', {}, master.identity)).status, 409);
+      assert.equal((await call(`/bookings/${stale.body.id}/cancel`, 'PUT', {}, master.identity)).status, 200);
+    });
+    await t.test('session survives server restart and is revoked on logout', async () => {
+      await app!.close();
+      db = new Database({ options: `-c search_path=${schema},public` });
+      app = await createApp({ database: db, quiet: true }); await app.listen(0, '127.0.0.1'); base = `${await app.getUrl()}/v1`;
+      assert.equal((await call('/customer/session', 'GET', undefined, customer.identity)).status, 200);
+      assert.equal((await call('/customer/session', 'DELETE', {}, customer.identity)).status, 200);
+      assert.equal((await call('/customer/session', 'GET', undefined, customer.identity)).status, 401);
+      await db.pool.query("UPDATE customer_sessions SET expires_at=now()-interval '1 second'");
+      assert.equal((await call('/customer/session', 'GET', undefined, otherCustomer.identity)).status, 401);
+    });
+  } finally { if (app) await app.close(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); }
+});
