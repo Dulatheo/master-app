@@ -16,6 +16,7 @@ Re-run this after editing strings.json (e.g. `python3 tools/gen_localizable_xcst
 """
 import json
 import os
+import re
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STRINGS_JSON = os.path.join(REPO_ROOT, "localization", "strings.json")
@@ -27,12 +28,17 @@ SOURCE_LANGUAGE = "en"
 LANGUAGES = ["en", "ru", "kk"]
 
 
-def build_catalog(entries):
-    strings = {}
+def build_catalog(entries, existing=None):
+    # Xcode also extracts interpolation keys from SwiftUI. Keep these
+    # native entries (and their metadata) when regenerating shared copy.
+    strings = {
+        key: value for key, value in (existing or {}).get("strings", {}).items()
+        if value.get("extractionState") != "manual"
+    }
     for key in sorted(entries.keys()):
         values = entries[key]
         localizations = {}
-        for lang in LANGUAGES:
+        for lang in sorted(LANGUAGES):
             value = values.get(lang)
             if not value:
                 raise ValueError(f"Missing '{lang}' translation for key '{key}'")
@@ -41,9 +47,13 @@ def build_catalog(entries):
             "extractionState": "manual",
             "localizations": localizations,
         }
+    order = list((existing or {}).get("strings", {}))
+    for key in sorted(strings.keys() - set(order), key=str.casefold):
+        index = next((i for i, old in enumerate(order) if old.casefold() > key.casefold()), len(order))
+        order.insert(index, key)
     return {
         "sourceLanguage": SOURCE_LANGUAGE,
-        "strings": strings,
+        "strings": {key: strings[key] for key in order if key in strings},
         "version": "1.0",
     }
 
@@ -52,12 +62,20 @@ def main():
     with open(STRINGS_JSON, encoding="utf-8") as f:
         entries = json.load(f)
 
-    catalog = build_catalog(entries)
+    existing = None
+    if os.path.exists(OUT_PATH):
+        with open(OUT_PATH, encoding="utf-8") as f:
+            existing = json.load(f)
+    catalog = build_catalog(entries, existing)
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w", encoding="utf-8") as f:
-        json.dump(catalog, f, ensure_ascii=False, indent=2, sort_keys=False)
-        f.write("\n")
+        # Match Xcode's spacing to keep translation changes reviewable.
+        text = json.dumps(catalog, ensure_ascii=False, indent=2, separators=(",", " : "))
+        text = re.sub(r'^(\s*)([^\n]*): \{\}(,?)$',
+                      lambda m: m[1] + m[2] + ': {\n\n' + m[1] + '}' + m[3],
+                      text, flags=re.MULTILINE)
+        f.write(text + "\n")
 
     # Round-trip check: this is the exact file Xcode will parse, so make
     # sure it's valid JSON before anything gets committed.

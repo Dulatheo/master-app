@@ -8,6 +8,7 @@ struct ScheduleBreakSheet: View {
     @State private var minutes = 30
     @State private var start: Date?
     @State private var saveFailed = false
+    @State private var isSaving = false
 
     init(date: Date, initialStart: Date? = nil) {
         self.date = date
@@ -25,7 +26,7 @@ struct ScheduleBreakSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(date.formatted(date: .complete, time: .omitted))
+                    Text(BookingCalendar.display(date, date: .complete, time: .omitted))
                     Picker(Strings.Schedule.durationPickerLabel, selection: $minutes) {
                         ForEach([15, 30, 45, 60, 90, 120], id: \.self) { value in
                             Text(Strings.Common.minutesShort(value)).tag(value)
@@ -67,10 +68,12 @@ struct ScheduleBreakSheet: View {
             .safeAreaInset(edge: .bottom) {
                 PrimaryButton(title: Strings.Schedule.addBreakTitle, style: isTimeAvailable ? .brand : .disabled) {
                     guard isTimeAvailable, let selectedStart else { return }
-                    if appState.addBreak(start: selectedStart, minutes: minutes) {
-                        dismiss()
-                    } else {
-                        saveFailed = true
+                    guard !isSaving else { return }
+                    isSaving = true
+                    Task {
+                        if await appState.saveBreak(start: selectedStart, minutes: minutes) { dismiss() }
+                        else { saveFailed = true }
+                        isSaving = false
                     }
                 }
                 .padding(Spacing.lg)
@@ -80,9 +83,11 @@ struct ScheduleBreakSheet: View {
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
         .presentationDetents([.medium, .large])
+        .disabled(isSaving)
+        .interactiveDismissDisabled(isSaving)
         .alert(Strings.Schedule.timeUnavailableAlertTitle, isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        }
+        } message: { Text(appState.lastError ?? Strings.NewAppointment.timeUnavailableMessage) }
     }
 }
 
@@ -101,6 +106,7 @@ struct ScheduleView: View {
     @State private var isSettlingWeekPage = false
     @State private var showBreakSheet = false
     @State private var confirmCloseDay = false
+    @State private var saveFailed = false
     private var selectedDate: Date {
         get { appState.scheduleDate }
         nonmutating set { appState.scheduleDate = newValue }
@@ -115,7 +121,7 @@ struct ScheduleView: View {
     private static let alternateMonthBackground = Color(hex: 0xF4F6F7)
 
     private var calendar: Calendar {
-        var cal = Calendar.current
+        var cal = BookingCalendar.calendar
         cal.firstWeekday = 2 // Monday
         return cal
     }
@@ -165,15 +171,18 @@ struct ScheduleView: View {
                 }
                 .confirmationDialog(Strings.Schedule.closeDayConfirmTitle, isPresented: $confirmCloseDay, titleVisibility: .visible) {
                     Button(Strings.Schedule.closeDayButton, role: .destructive) {
-                        appState.setDayClosed(selectedDate, closed: true)
+                        Task { saveFailed = !(await appState.saveDayClosed(selectedDate, closed: true)) }
                     }
                     Button(Strings.Registration.cancel, role: .cancel) {}
                 } message: {
-                    Text(Strings.Schedule.closeDayMessage(date: selectedDate.formatted(date: .abbreviated, time: .omitted)))
+                    Text(Strings.Schedule.closeDayMessage(date: BookingCalendar.display(selectedDate, date: .abbreviated, time: .omitted)))
                 }
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
+        .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
         .onAppear {
             if displayMode != "list" && displayMode != "calendar" { displayMode = "list" }
         }
@@ -194,7 +203,8 @@ struct ScheduleView: View {
                         .font(AppFont.body)
                         .foregroundColor(AppColor.textSecondary)
                         .padding(.vertical, Spacing.base)
-                } else if !entries.isEmpty {
+                }
+                if !entries.isEmpty {
                     VStack(spacing: 8) {
                         ForEach(entries) { entry in
                             entryRow(entry)
@@ -209,7 +219,7 @@ struct ScheduleView: View {
 
                 Button(appState.isDayClosed(selectedDate) ? Strings.Schedule.reopenDayButton : Strings.Schedule.closeDayButton) {
                     if appState.isDayClosed(selectedDate) {
-                        appState.setDayClosed(selectedDate, closed: false)
+                        Task { saveFailed = !(await appState.saveDayClosed(selectedDate, closed: false)) }
                     } else {
                         confirmCloseDay = true
                     }
@@ -739,24 +749,28 @@ struct ScheduleView: View {
 
     private static let weekdayFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "EEEE"
         return formatter
     }()
 
     private static let dayMonthFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "MMM d"
         return formatter
     }()
 
     private static let monthYearFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "MMMM yyyy"
         return formatter
     }()
 
     private static let shortMonthFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "MMM"
         return formatter
     }()
@@ -769,6 +783,7 @@ struct ScheduleView: View {
         guard let first = dates.first, let last = dates.last else { return "" }
         if calendar.isDate(first, equalTo: last, toGranularity: .month) {
             let dayOnly = DateFormatter()
+            dayOnly.timeZone = BookingCalendar.calendar.timeZone
             dayOnly.dateFormat = "d"
             return "\(Self.dayMonthFormatter.string(from: first)) – \(dayOnly.string(from: last))"
         }

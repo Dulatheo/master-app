@@ -82,12 +82,12 @@ struct TimeRangeSheet: View {
     }
 
     private static func addingMinutes(_ minutes: Int, to date: Date) -> Date {
-        Calendar.current.date(byAdding: .minute, value: minutes, to: date) ?? date
+        BookingCalendar.calendar.date(byAdding: .minute, value: minutes, to: date) ?? date
     }
 
     /// UIDatePicker with `minuteInterval` requires minutes that divide the interval.
     private static func rounded(_ date: Date, interval: Int = 15) -> Date {
-        let calendar = Calendar.current
+        let calendar = BookingCalendar.calendar
         let minute = calendar.component(.minute, from: date)
         var hour = calendar.component(.hour, from: date)
         var rounded = Int((Double(minute) / Double(interval)).rounded()) * interval
@@ -100,6 +100,7 @@ struct TimeRangeSheet: View {
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "HH:mm"
         return formatter
     }()
@@ -120,6 +121,8 @@ private struct WheelTimePicker: UIViewRepresentable {
         picker.datePickerMode = .time
         picker.preferredDatePickerStyle = .wheels
         picker.minuteInterval = 15
+        picker.calendar = BookingCalendar.calendar
+        picker.timeZone = BookingCalendar.calendar.timeZone
         picker.locale = Locale(identifier: "en_GB")
         picker.tintColor = UIColor(AppColor.brand)
         picker.setContentCompressionResistancePriority(.required, for: .vertical)

@@ -6,6 +6,7 @@ struct AppointmentCancellationTests {
     @MainActor
     static func main() {
         let state = AppState()
+        state.registrationDraft.selectedWeekdays = Set(0...6)
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         let mock = HomeMocks.todayAppointments[0]

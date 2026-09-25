@@ -16,6 +16,7 @@ struct Booking: Identifiable {
     var services: [BookingService]
     var note: String
     var remindClient: Bool
+    var isPending = false
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     var price: Int { services.reduce(0) { $0 + $1.price } }
@@ -30,7 +31,7 @@ struct BookingHours {
     var breakStart: Int
     var breakEnd: Int
 
-    func range(on day: Date, calendar: Calendar = .current) -> Range<Int>? {
+    func range(on day: Date, calendar: Calendar = BookingCalendar.calendar) -> Range<Int>? {
         let weekday = (calendar.component(.weekday, from: day) + 5) % 7
         guard weekdays.contains(weekday), start >= 0, end <= 1440, start < end else { return nil }
         return start..<end
@@ -38,7 +39,7 @@ struct BookingHours {
 }
 
 struct ScheduleBreak: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let start: Date
     let minutes: Int
 
@@ -48,17 +49,25 @@ struct ScheduleBreak: Identifiable {
 }
 
 enum BookingCalendar {
-    static func minuteOfDay(_ date: Date, calendar: Calendar = .current) -> Int {
+    // The initial backend supports Kazakhstan. The UI must use the same zone,
+    // including when the phone has a different system timezone.
+    static var calendar: Calendar {
+        var result = Calendar(identifier: .gregorian)
+        result.timeZone = TimeZone(identifier: "Asia/Almaty")!
+        result.firstWeekday = 2
+        return result
+    }
+    static func minuteOfDay(_ date: Date, calendar: Calendar = BookingCalendar.calendar) -> Int {
         calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
     }
 
-    static func date(on day: Date, minute: Int, calendar: Calendar = .current) -> Date? {
+    static func date(on day: Date, minute: Int, calendar: Calendar = BookingCalendar.calendar) -> Date? {
         calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: day)
     }
 
     static func availableStarts(
         on day: Date, minutes: Int, hours: BookingHours,
-        busy: [DateInterval], now: Date = Date(), calendar: Calendar = .current
+        busy: [DateInterval], now: Date = Date(), calendar: Calendar = BookingCalendar.calendar
     ) -> [Date] {
         let weekday = (calendar.component(.weekday, from: day) + 5) % 7
         guard minutes > 0, hours.weekdays.contains(weekday),
@@ -98,9 +107,15 @@ enum BookingCalendar {
 
     static func time(_ date: Date) -> String { timeFormatter.string(from: date) }
 
+    static func display(_ date: Date, date dateStyle: Date.FormatStyle.DateStyle, time timeStyle: Date.FormatStyle.TimeStyle) -> String {
+        date.formatted(Date.FormatStyle(date: dateStyle, time: timeStyle, calendar: calendar, timeZone: calendar.timeZone))
+    }
+    static var formatStyle: Date.FormatStyle { Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone) }
+
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
+        formatter.timeZone = calendar.timeZone
         return formatter
     }()
 }

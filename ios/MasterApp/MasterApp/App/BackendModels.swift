@@ -1,0 +1,197 @@
+import Foundation
+
+/// New selections carry bytes; saved photos carry only an immutable ID.
+/// Keeping references separate from downloaded thumbnails prevents a failed
+/// image download from deleting an attachment on the next profile save.
+struct ProfilePhoto: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var data: Data?
+    var category: String?
+}
+
+struct ProfilePhotos: Codable, Equatable {
+    var avatar: ProfilePhoto?
+    var portfolio: [ProfilePhoto] = []
+    enum CodingKeys: String, CodingKey { case avatar, portfolio }
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(avatar, forKey: .avatar)
+        try values.encode(portfolio, forKey: .portfolio)
+    }
+}
+
+enum BackendDate {
+    static func string(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+    static func parse(_ string: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: string) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: string)
+    }
+    static func day(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = BookingCalendar.calendar
+        formatter.timeZone = BookingCalendar.calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+    static func parseDay(_ day: String) -> Date? { parse(day + "T00:00:00+05:00") }
+}
+
+struct BackendService: Codable {
+    var id: UUID
+    var name: String
+    var minutes: Int
+    var priceMinor: Int
+    init(_ service: BookingService) {
+        id = service.id; name = service.name; minutes = service.minutes
+        let price = service.price.multipliedReportingOverflow(by: 100)
+        priceMinor = price.overflow ? -1 : price.partialValue
+    }
+    var bookingService: BookingService { BookingService(id: id, name: name, minutes: minutes, price: priceMinor / 100) }
+    var catalogService: MockService { MockService(id: id, name: name, duration: Strings.Common.minutesShort(minutes), price: BookingCalendar.money(priceMinor / 100)) }
+}
+
+struct BackendProfile: Codable {
+    var firstName, lastName, email: String
+    var dateOfBirth: String?
+    var specialization: String?
+    var experienceIndex: Int?
+    var city, region, address, apartment, floor, entrance, additionalInfo: String
+    var timezone = "Asia/Almaty"
+    var currency = "KZT"
+    var photos: ProfilePhotos?
+    var services: [BackendService]
+    var hours: Hours
+    struct Hours: Codable { var weekdays: [Int]; var start, end, breakStart, breakEnd: Int }
+    init(_ draft: RegistrationDraft) throws {
+        firstName = draft.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        photos = draft.photos
+        lastName = draft.lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+        email = draft.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        dateOfBirth = draft.dateOfBirth.map(BackendDate.day)
+        specialization = draft.specialization; experienceIndex = draft.experienceIndex
+        city = draft.city; region = draft.region; address = draft.address; apartment = draft.apartment
+        floor = draft.floor; entrance = draft.entrance; additionalInfo = draft.additionalInfo
+        services = try draft.services.map {
+            let minutes = BookingCalendar.durationMinutes($0.duration)
+            guard let price = Int($0.price.filter(\.isNumber)), (0...10_000_000).contains(price), (5...720).contains(minutes) else {
+                throw BackendError.server(400, L("backend.invalidService"))
+            }
+            return BackendService(BookingService(id: $0.id, name: $0.name, minutes: minutes, price: price))
+        }
+        hours = Hours(weekdays: draft.selectedWeekdays.sorted(), start: BookingCalendar.minuteOfDay(draft.workStart),
+            end: BookingCalendar.minuteOfDay(draft.workEnd), breakStart: BookingCalendar.minuteOfDay(draft.breakStart), breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd))
+    }
+    func applying(to draft: RegistrationDraft) -> RegistrationDraft {
+        var result = draft
+        result.photos = photos ?? ProfilePhotos()
+        result.firstName = firstName; result.lastName = lastName; result.email = email
+        result.dateOfBirth = dateOfBirth.flatMap(BackendDate.parseDay)
+        result.specialization = specialization; result.experienceIndex = experienceIndex
+        result.city = city; result.region = region; result.address = address; result.apartment = apartment
+        result.floor = floor; result.entrance = entrance; result.additionalInfo = additionalInfo
+        result.services = services.map(\.catalogService)
+        result.selectedWeekdays = Set(hours.weekdays)
+        let today = Date()
+        result.workStart = BookingCalendar.date(on: today, minute: hours.start) ?? today
+        result.workEnd = BookingCalendar.date(on: today, minute: hours.end) ?? today
+        result.breakStart = BookingCalendar.date(on: today, minute: hours.breakStart) ?? today
+        result.breakEnd = BookingCalendar.date(on: today, minute: hours.breakEnd) ?? today
+        return result
+    }
+    enum CodingKeys: String, CodingKey {
+        case firstName, lastName, email, dateOfBirth, specialization, experienceIndex, city, region, address, apartment, floor, entrance, additionalInfo, timezone, currency, services, hours, photos
+    }
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(firstName, forKey: .firstName); try values.encode(lastName, forKey: .lastName)
+        try values.encode(email, forKey: .email); try values.encode(dateOfBirth, forKey: .dateOfBirth)
+        try values.encode(specialization, forKey: .specialization); try values.encode(experienceIndex, forKey: .experienceIndex)
+        try values.encode(city, forKey: .city); try values.encode(region, forKey: .region)
+        try values.encode(address, forKey: .address); try values.encode(apartment, forKey: .apartment)
+        try values.encode(floor, forKey: .floor); try values.encode(entrance, forKey: .entrance)
+        try values.encode(additionalInfo, forKey: .additionalInfo); try values.encode(timezone, forKey: .timezone)
+        try values.encode(currency, forKey: .currency); try values.encode(services, forKey: .services)
+        try values.encode(hours, forKey: .hours)
+        try values.encodeIfPresent(photos, forKey: .photos)
+    }
+}
+
+struct BackendMaster: Decodable {
+    var id: UUID
+    var phone: String
+    var profileComplete: Bool
+    var profile: BackendProfile?
+    enum CodingKeys: String, CodingKey { case id, phone, profileComplete, profile }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        phone = try values.decode(String.self, forKey: .phone)
+        profileComplete = try values.decode(Bool.self, forKey: .profileComplete)
+        profile = profileComplete ? try values.decode(BackendProfile.self, forKey: .profile) : nil
+    }
+}
+
+struct BackendContact: Codable {
+    var id: UUID
+    var name, phone, note: String
+    init(id: UUID, name: String, phone: String, note: String) {
+        self.id = id; self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.phone = Self.normalizedPhone(phone); self.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    init(_ client: Client) { self.init(id: client.id, name: client.name, phone: client.phone, note: client.note ?? "") }
+    static func normalizedPhone(_ value: String) -> String {
+        var digits = Client.phoneDigits(value)
+        if digits.count == 10 { digits = "7" + digits }
+        if digits.count == 11 && digits.first == "8" { digits = "7" + digits.dropFirst() }
+        return "+" + digits
+    }
+    func client(upcoming: String? = nil) -> Client {
+        Client(id: id, name: name, phone: phone,
+            initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
+            segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
+            totalSpent: "—", averageCheck: "—", upcomingVisit: upcoming, note: note.isEmpty ? nil : note, visitHistory: [])
+    }
+}
+
+struct BackendEvent: Decodable {
+    var id: UUID
+    var kind: String
+    var clientId: UUID?
+    var clientName, clientPhone: String?
+    var start, end: Date
+    var services: [BackendService]
+    var note: String
+    var remindClient: Bool
+    var status: String
+}
+struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool? }
+struct BackendWorkspace: Decodable {
+    var bookingPage: BackendBookingPage?
+    var master: BackendMaster
+    var clients: [BackendContact]
+    var events: [BackendEvent]
+    var closedDays: [String]
+}
+struct CodeChallenge: Decodable { var challengeId: UUID; var expiresAt: Date; var retryAfterSeconds: Int }
+struct VerifiedSession: Decodable { var token: String; var expiresAt: Date; var master: BackendMaster }
+struct CreatedID: Decodable { var id: UUID }
+struct CreatedBookings: Decodable { var ids: [UUID] }
+struct EmptyResponse: Decodable {}
+struct SavedProfile: Decodable { var profile: BackendProfile }
+struct CreateContactRequest: Encodable { var client: BackendContact }
+struct CreateBookingsRequest: Encodable {
+    var client: BackendContact
+    var services: [BackendService]
+    var starts: [String]
+    var note: String
+    var remindClient: Bool
+}
+struct CreateBreakRequest: Encodable { var start: String; var minutes: Int }

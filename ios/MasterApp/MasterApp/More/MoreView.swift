@@ -15,6 +15,7 @@ struct MoreView: View {
     @State private var justCopied = false
     @State private var destination: SettingsDestination?
     @State private var confirmLogOut = false
+    @State private var saveFailed = false
 
     private var draft: RegistrationDraft { appState.registrationDraft }
 
@@ -33,10 +34,7 @@ struct MoreView: View {
         return draft.city.isEmpty ? role : "\(role) · \(draft.city)"
     }
 
-    private var bookingSlug: String {
-        let base = draft.firstName.isEmpty ? "you" : draft.firstName.lowercased()
-        return "zapis.kz/\(base)"
-    }
+    private var bookingSlug: String { appState.bookingURL?.absoluteString ?? "" }
 
     private var workplaceValue: String {
         draft.address.isEmpty ? Strings.More.notSet : draft.address
@@ -48,6 +46,7 @@ struct MoreView: View {
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "HH:mm"
         return formatter
     }()
@@ -63,14 +62,19 @@ struct MoreView: View {
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
         .sheet(item: $destination) { destination in
-            SettingsDetailSheet(destination: destination, state: appState, bookingSlug: bookingSlug)
+            SettingsDetailSheet(destination: destination, state: appState)
         }
         .confirmationDialog(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut, titleVisibility: .visible) {
-            Button(Strings.More.logOut, role: .destructive) { appState.logOut() }
+            Button(Strings.More.logOut, role: .destructive) {
+                Task { saveFailed = !(await appState.signOut()) }
+            }
             Button(Strings.Registration.cancel, role: .cancel) {}
         } message: {
             Text(Strings.More.logOutConfirmMessage)
         }
+        .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
     }
 
     private var settingsContent: some View {
@@ -130,10 +134,8 @@ struct MoreView: View {
 
     private var avatarView: some View {
         Group {
-            if let image = draft.avatarImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+            if let photo = draft.photos.avatar {
+                ProfilePhotoView(photo: photo)
             } else {
                 ZStack {
                     AppColor.brand
@@ -152,31 +154,26 @@ struct MoreView: View {
     private var linkCard: some View {
         Card(radius: Radius.cardLarge, background: AppColor.brandTint) {
             VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(Strings.More.linkLabel.uppercased())
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundColor(AppColor.brand)
-                    Text(bookingSlug)
-                        .font(.system(size: 15, weight: .bold))
+                BookingPageControl(state: appState)
+                if appState.bookingPage?.enabled == true, let url = appState.bookingURL {
+                    Text(url.absoluteString)
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundColor(AppColor.ink)
-                }
-
-                HStack(spacing: 8) {
-                    Button(justCopied ? Strings.More.copied : Strings.More.copy, action: copyLink)
-                    Button(Strings.More.showQR) { showQRSheet = true }
-                    ShareLink(item: "https://\(bookingSlug)") {
-                        Text(Strings.More.share)
+                        .textSelection(.enabled)
+                    HStack(spacing: 8) {
+                        Button(justCopied ? Strings.More.copied : Strings.More.copy, action: copyLink)
+                        Button(Strings.More.showQR) { showQRSheet = true }
+                        ShareLink(item: url) { Text(Strings.More.share) }
                     }
+                    .buttonStyle(AppButtonStyle(variant: .secondary))
                 }
-                .buttonStyle(AppButtonStyle(variant: .secondary))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func copyLink() {
-        UIPasteboard.general.string = "https://\(bookingSlug)"
+        UIPasteboard.general.string = bookingSlug
         justCopied = true
         Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -257,7 +254,7 @@ struct MoreView: View {
     private var qrSheet: some View {
         BottomSheetContainer(title: Strings.More.qrSheetTitle) {
             VStack(spacing: Spacing.base) {
-                if let qrImage = generateQRCode(from: "https://\(bookingSlug)") {
+                if let qrImage = generateQRCode(from: bookingSlug) {
                     Image(uiImage: qrImage)
                         .interpolation(.none)
                         .resizable()
@@ -320,14 +317,13 @@ private struct SettingsDetailSheet: View {
     @StateObject private var editor: AppState
     @ObservedObject private var localization = LocalizationManager.shared
     @State private var profileSection = 0
+    @State private var saveFailed = false
     let destination: SettingsDestination
-    let bookingSlug: String
 
-    init(destination: SettingsDestination, state: AppState, bookingSlug: String) {
+    init(destination: SettingsDestination, state: AppState) {
         self.destination = destination
-        self.bookingSlug = bookingSlug
         _source = ObservedObject(wrappedValue: state)
-        let draftState = AppState()
+        let draftState = AppState(backend: state.backend)
         draftState.registrationDraft = state.registrationDraft
         draftState.notifyBookingRequests = state.notifyBookingRequests
         draftState.notifyCancellations = state.notifyCancellations
@@ -368,13 +364,15 @@ private struct SettingsDetailSheet: View {
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
                             }
                             PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && !hoursValid ? .disabled : .brand) {
-                                if destination == .notifications {
-                                    source.notifyBookingRequests = editor.notifyBookingRequests
-                                    source.notifyCancellations = editor.notifyCancellations
-                                } else {
-                                    source.registrationDraft = editor.registrationDraft
+                                Task {
+                                    if destination == .notifications {
+                                        source.notifyBookingRequests = editor.notifyBookingRequests
+                                        source.notifyCancellations = editor.notifyCancellations
+                                        dismiss()
+                                    } else if await source.saveProfile(editor.registrationDraft) {
+                                        dismiss()
+                                    } else { saveFailed = true }
                                 }
-                                dismiss()
                             }
                         }
                         .padding(Spacing.lg)
@@ -385,6 +383,10 @@ private struct SettingsDetailSheet: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .interactiveDismissDisabled(destination.isEditable)
+        .disabled(source.isBusy)
+        .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(source.lastError ?? L("backend.requestFailed")) }
     }
 
     @ViewBuilder
@@ -417,10 +419,11 @@ private struct SettingsDetailSheet: View {
         case .bookingPage:
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(Strings.More.bookingPagePreviewTitle).font(AppFont.cardTitle)
-                    Text(Strings.More.bookingPagePreviewNote)
-                        .font(AppFont.body).foregroundColor(AppColor.textSecondary)
-                    Text(bookingSlug).textSelection(.enabled)
+                    BookingPageControl(state: source)
+                    if source.bookingPage?.enabled == true, let url = source.bookingURL {
+                        Text(url.absoluteString).textSelection(.enabled)
+                        ShareLink(item: url) { Text(Strings.More.share) }
+                    }
                     ForEach(source.bookingServices) { service in
                         Card {
                             VStack(alignment: .leading, spacing: 6) {
@@ -488,4 +491,35 @@ private struct SettingsDetailSheet: View {
 
 #Preview {
     MoreView().environmentObject(AppState())
+}
+
+/// Publication is explicit: a saved private profile does not publish a page.
+private struct BookingPageControl: View {
+    @ObservedObject var state: AppState
+    @State private var saveFailed = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(L("bookingPage.enabled"), isOn: Binding(
+                get: { state.bookingPage?.enabled == true },
+                set: { enabled in Task { saveFailed = !(await state.setBookingPageEnabled(enabled)) } }
+            ))
+            .disabled(state.isBusy || !state.usesBackend)
+            Toggle(L("bookingPage.autoConfirm"), isOn: Binding(
+                get: { state.bookingPage?.autoConfirm ?? false },
+                set: { enabled in Task { saveFailed = !(await state.setAutoConfirmBookings(enabled)) } }
+            ))
+            .disabled(state.isBusy || !state.usesBackend)
+            Text(L("bookingPage.approvalHint"))
+                .font(.system(size: 12)).foregroundColor(AppColor.textSecondary)
+            Text(L("bookingPage.publicInfo"))
+                .font(.system(size: 12)).foregroundColor(AppColor.textSecondary)
+            if let url = state.bookingURL, ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") {
+                Text(L("bookingPage.localOnly"))
+                    .font(.system(size: 12)).foregroundColor(AppColor.textSecondary)
+            }
+        }
+        .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(state.lastError ?? L("backend.requestFailed")) }
+    }
 }

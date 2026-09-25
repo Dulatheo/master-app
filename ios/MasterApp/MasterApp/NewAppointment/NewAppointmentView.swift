@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Draft values are committed to the in-memory mock store only on Create.
+/// Draft values are sent for saving only when Create is confirmed.
 struct NewAppointmentView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
@@ -34,10 +34,10 @@ struct NewAppointmentView: View {
 
     init(client: Client? = nil, date: Date = Date(), start: Date? = nil) {
         initialClient = client
-        initialDate = Calendar.current.startOfDay(for: start ?? date)
+        initialDate = BookingCalendar.calendar.startOfDay(for: start ?? date)
         initialStart = start
         _selectedClient = State(initialValue: client)
-        _selectedDate = State(initialValue: Calendar.current.startOfDay(for: start ?? date))
+        _selectedDate = State(initialValue: BookingCalendar.calendar.startOfDay(for: start ?? date))
         _selectedStart = State(initialValue: start)
     }
 
@@ -54,7 +54,7 @@ struct NewAppointmentView: View {
     private var occurrenceStarts: [Date] {
         guard let selectedStart else { return [] }
         return (0..<(repeatEveryFourWeeks ? occurrenceCount : 1)).compactMap {
-            Calendar.current.date(byAdding: .weekOfYear, value: $0 * 4, to: selectedStart)
+            BookingCalendar.calendar.date(byAdding: .weekOfYear, value: $0 * 4, to: selectedStart)
         }
     }
     private var conflictingOccurrence: Date? {
@@ -68,7 +68,7 @@ struct NewAppointmentView: View {
         }
         if selectedStart == nil { return Strings.NewAppointment.validationChooseTime }
         if let conflict = conflictingOccurrence {
-            return Strings.NewAppointment.validationTimeUnavailable(date: conflict.formatted(date: .abbreviated, time: .shortened))
+            return Strings.NewAppointment.validationTimeUnavailable(date: BookingCalendar.display(conflict, date: .abbreviated, time: .shortened))
         }
         return nil
     }
@@ -107,7 +107,8 @@ struct NewAppointmentView: View {
         // Cards use the app's fixed light palette, so system controls must
         // use the same appearance even when the device is in dark mode.
         .preferredColorScheme(.light)
-        .interactiveDismissDisabled(isDirty)
+        .interactiveDismissDisabled(isDirty || isCreating)
+        .disabled(isCreating)
         .confirmationDialog(Strings.NewAppointment.discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button(Strings.NewAppointment.discardChanges, role: .destructive) { dismiss() }
             Button(Strings.NewAppointment.keepEditing, role: .cancel) {}
@@ -225,7 +226,7 @@ struct NewAppointmentView: View {
             EyebrowText(text: Strings.NewAppointment.date)
             Button { activeSheet = .date } label: {
                 HStack {
-                    Text(selectedDate.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+                    Text(selectedDate.formatted(BookingCalendar.formatStyle.weekday(.wide).day().month(.wide).year()))
                         .font(.subheadline.weight(.semibold)).foregroundColor(AppColor.ink)
                     Spacer()
                     Image(systemName: "calendar")
@@ -234,12 +235,12 @@ struct NewAppointmentView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(dateStripDates, id: \.self) { date in
-                        let isSelected = Calendar.current.isDate(date, inSameDayAs: selectedDate)
-                        let isPast = date < Calendar.current.startOfDay(for: Date())
+                        let isSelected = BookingCalendar.calendar.isDate(date, inSameDayAs: selectedDate)
+                        let isPast = date < BookingCalendar.calendar.startOfDay(for: Date())
                         Button { selectedDate = date } label: {
                             VStack(spacing: 6) {
-                                Text(date.formatted(.dateTime.weekday(.abbreviated))).font(.caption2)
-                                Text(date.formatted(.dateTime.day())).font(.headline)
+                                Text(date.formatted(BookingCalendar.formatStyle.weekday(.abbreviated))).font(.caption2)
+                                Text(date.formatted(BookingCalendar.formatStyle.day())).font(.headline)
                             }
                             .frame(width: 48, height: 62)
                             .foregroundColor(isSelected ? .white : AppColor.ink)
@@ -248,7 +249,7 @@ struct NewAppointmentView: View {
                             .opacity(isPast ? 0.35 : 1)
                         }
                         .disabled(isPast)
-                        .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+                        .accessibilityLabel(BookingCalendar.display(date, date: .complete, time: .omitted))
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
@@ -257,7 +258,7 @@ struct NewAppointmentView: View {
     }
 
     private var dateStripDates: [Date] {
-        var calendar = Calendar.current
+        var calendar = BookingCalendar.calendar
         calendar.firstWeekday = 2
         let start = calendar.dateInterval(of: .weekOfYear, for: selectedDate)?.start ?? selectedDate
         return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
@@ -299,7 +300,7 @@ struct NewAppointmentView: View {
     @ViewBuilder
     private func timeGroup(_ period: Int) -> some View {
         let slots = availableStarts.filter {
-            let hour = Calendar.current.component(.hour, from: $0)
+            let hour = BookingCalendar.calendar.component(.hour, from: $0)
             return period == 0 ? hour < 12 : (period == 1 ? hour >= 12 && hour < 17 : hour >= 17)
         }
         if !slots.isEmpty {
@@ -341,7 +342,7 @@ struct NewAppointmentView: View {
                         if repeatEveryFourWeeks {
                             Stepper(Strings.NewAppointment.visitsInTotal(occurrenceCount), value: $occurrenceCount, in: 2...12)
                             if let last = occurrenceStarts.last {
-                                Text(Strings.NewAppointment.lastVisitLabel(last.formatted(date: .abbreviated, time: .shortened)))
+                                Text(Strings.NewAppointment.lastVisitLabel(BookingCalendar.display(last, date: .abbreviated, time: .shortened)))
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
                             }
                         }
@@ -433,6 +434,9 @@ struct NewAppointmentView: View {
     private var duplicateClient: Client? {
         let digits = newClientPhone.filter(\.isNumber)
         guard !digits.isEmpty else { return nil }
+        if appState.usesBackend {
+            return appState.clients.first { BackendContact.normalizedPhone($0.phone) == BackendContact.normalizedPhone(newClientPhone) }
+        }
         return appState.clients.first { $0.phone.filter(\.isNumber) == digits }
     }
 
@@ -489,7 +493,7 @@ struct NewAppointmentView: View {
 
     private func findNextDay() {
         for offset in 1...60 {
-            guard let day = Calendar.current.date(byAdding: .day, value: offset, to: selectedDate) else { continue }
+            guard let day = BookingCalendar.calendar.date(byAdding: .day, value: offset, to: selectedDate) else { continue }
             if !appState.availableStarts(on: day, minutes: totalMinutes).isEmpty {
                 selectedDate = day
                 return
@@ -501,13 +505,15 @@ struct NewAppointmentView: View {
     private func create() {
         guard !isCreating, validationMessage == nil, let selectedClient else { return }
         isCreating = true
-        if appState.createBookings(client: selectedClient, services: services, starts: occurrenceStarts,
-                                   note: note, remindClient: remindClient) {
-            dismiss()
-        } else {
+        Task {
+            if await appState.saveBookings(client: selectedClient, services: services, starts: occurrenceStarts,
+                                           note: note, remindClient: remindClient) {
+                dismiss()
+            } else {
+                revalidateTime()
+                errorMessage = appState.lastError ?? Strings.NewAppointment.timeUnavailableMessage
+            }
             isCreating = false
-            revalidateTime()
-            errorMessage = Strings.NewAppointment.timeUnavailableMessage
         }
     }
 }

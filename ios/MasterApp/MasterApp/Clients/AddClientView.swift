@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Standalone client creation. The draft only enters the mock roster on Save.
+/// Standalone client creation. The draft enters the roster after saving succeeds.
 struct AddClientView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
@@ -11,6 +11,7 @@ struct AddClientView: View {
     @State private var confirmDiscard = false
     @State private var showSaveError = false
     @State private var isSaving = false
+    @State private var clientID = UUID()
     let onCreate: () -> Void
 
     private enum Field { case name, phone, note }
@@ -24,7 +25,7 @@ struct AddClientView: View {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return Strings.AddClient.nameRequired
         }
-        let digits = Client.phoneDigits(phone)
+        let digits = Client.phoneDigits(BackendContact.normalizedPhone(phone))
         if !(7...15).contains(digits.count) || phone.contains(where: \.isLetter) {
             return Strings.AddClient.phoneRequired
         }
@@ -106,7 +107,8 @@ struct AddClientView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
-        .interactiveDismissDisabled(isDirty)
+        .interactiveDismissDisabled(isDirty || isSaving)
+        .disabled(isSaving)
         .confirmationDialog(Strings.AddClient.discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button(Strings.AddClient.discard, role: .destructive) { dismiss() }
             Button(Strings.AddClient.keepEditing, role: .cancel) {}
@@ -114,20 +116,22 @@ struct AddClientView: View {
         .alert(Strings.AddClient.saveError, isPresented: $showSaveError) {
             Button(Strings.AddClient.done, role: .cancel) {}
         } message: {
-            Text(validationMessage ?? Strings.AddClient.checkDetails)
+            Text(appState.lastError ?? validationMessage ?? Strings.AddClient.checkDetails)
         }
     }
 
     private func save() {
         guard validationMessage == nil, !isSaving else { return }
         isSaving = true
-        guard appState.addClient(name: name, phone: phone, note: note) else {
+        Task {
+            if await appState.saveClient(id: clientID, name: name, phone: phone, note: note) {
+                onCreate()
+                dismiss()
+            } else {
+                showSaveError = true
+            }
             isSaving = false
-            showSaveError = true
-            return
         }
-        onCreate()
-        dismiss()
     }
 }
 

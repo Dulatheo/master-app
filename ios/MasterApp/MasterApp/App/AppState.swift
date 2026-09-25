@@ -30,6 +30,29 @@ enum RegistrationStep: Int, CaseIterable {
 
 @MainActor
 final class AppState: ObservableObject {
+    let backend: BackendClient?
+    @Published private(set) var bookingPage: BackendBookingPage?
+    var bookingURL: URL? {
+        guard let base = backend?.baseURL, let page = bookingPage else { return nil }
+        return base.deletingLastPathComponent().appendingPathComponent("book").appendingPathComponent(page.slug)
+    }
+    var usesBackend: Bool { backend != nil }
+    @Published private(set) var isBusy = false
+    @Published private(set) var isRestoringSession: Bool
+    @Published private(set) var startupError: String?
+    @Published private(set) var lastError: String?
+    @Published private(set) var syncWarning: String?
+    @Published private(set) var authPhone = ""
+    @Published private(set) var resendAvailableAt = Date.distantPast
+    private var challenge: CodeChallenge?
+    private var didBootstrap = false
+
+    init(backend: BackendClient? = nil) {
+        self.backend = backend
+        isRestoringSession = backend != nil
+        hasPendingRequest = backend == nil
+    }
+
     @Published var screen: Screen = .auth
 
     // MARK: - Authorization
@@ -86,7 +109,7 @@ final class AppState: ObservableObject {
     @Published var scheduleDate = Date()
     @Published var appointmentNotice: String?
 
-    // Mock data plus newly created values, for this app session only.
+    // Loaded server data in the app; previews use their own in-memory values.
     @Published private(set) var bookings: [Booking] = []
     @Published private(set) var addedClients: [Client] = []
     @Published private(set) var addedBreaks: [ScheduleBreak] = []
@@ -94,17 +117,18 @@ final class AppState: ObservableObject {
     @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
     @Published var notificationsRead = false
     @Published var hasPendingRequest = true
+    var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
     @Published var notifyBookingRequests = true
     @Published var notifyCancellations = true
 
     func isDayClosed(_ date: Date) -> Bool {
-        closedDays.contains(Calendar.current.startOfDay(for: date))
+        closedDays.contains(BookingCalendar.calendar.startOfDay(for: date))
     }
 
     /// Closing is reversible in the preview: keep appointments in memory,
     /// exclude them from Home/Schedule and block new bookings until reopened.
     func setDayClosed(_ date: Date, closed: Bool) {
-        let day = Calendar.current.startOfDay(for: date)
+        let day = BookingCalendar.calendar.startOfDay(for: date)
         if closed { closedDays.insert(day) } else { closedDays.remove(day) }
     }
 
@@ -115,14 +139,22 @@ final class AppState: ObservableObject {
         return true
     }
 
-    var clients: [Client] { addedClients + ClientMocks.all }
+    var clients: [Client] {
+        guard usesBackend else { return addedClients + ClientMocks.all }
+        return addedClients.map { contact in
+            let upcoming = activeBookings.filter { $0.clientPhone == contact.phone && $0.start >= Date() }.min { $0.start < $1.start }
+            return BackendContact(contact).client(upcoming: upcoming.map {
+                "\(BookingCalendar.display($0.start, date: .abbreviated, time: .shortened)) · \($0.serviceNames)"
+            })
+        }
+    }
 
     private var activeBookings: [Booking] {
         bookings.filter { !cancelledAppointmentIDs.contains($0.id) }
     }
 
     private var activeMockAppointments: [TodayAppointment] {
-        HomeMocks.todayAppointments.filter { !cancelledAppointmentIDs.contains($0.id) }
+        usesBackend ? [] : HomeMocks.todayAppointments.filter { !cancelledAppointmentIDs.contains($0.id) }
     }
 
     /// Cancel one occurrence, not the client or a recurring series. Keep the
@@ -156,19 +188,19 @@ final class AppState: ObservableObject {
     }
 
     var bookingServices: [MockService] {
-        registrationDraft.services.isEmpty ? NewAppointmentMocks.services : registrationDraft.services
+        !usesBackend && registrationDraft.services.isEmpty ? NewAppointmentMocks.services : registrationDraft.services
     }
 
     func openNewAppointment(client: Client? = nil, date: Date = Date(), start: Date? = nil) {
         newAppointmentClient = client
-        newAppointmentDate = max(Calendar.current.startOfDay(for: start ?? date), Calendar.current.startOfDay(for: Date()))
-        newAppointmentStart = start.flatMap { Calendar.current.isDate($0, inSameDayAs: newAppointmentDate) ? $0 : nil }
+        newAppointmentDate = max(BookingCalendar.calendar.startOfDay(for: start ?? date), BookingCalendar.calendar.startOfDay(for: Date()))
+        newAppointmentStart = start.flatMap { BookingCalendar.calendar.isDate($0, inSameDayAs: newAppointmentDate) ? $0 : nil }
         isNewAppointmentPresented = true
     }
 
     var todayAppointments: [TodayAppointment] {
-        guard !isDayClosed(Date()) else { return [] }
-        let created = activeBookings.filter { Calendar.current.isDateInToday($0.start) }.map { booking in
+        guard usesBackend || !isDayClosed(Date()) else { return [] }
+        let created = activeBookings.filter { !$0.isPending && BookingCalendar.calendar.isDateInToday($0.start) }.map { booking in
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
                              duration: Strings.Common.minutesShort(booking.minutes), price: BookingCalendar.money(booking.price),
@@ -178,22 +210,22 @@ final class AppState: ObservableObject {
     }
 
     func scheduleEntries(on date: Date) -> [ScheduleEntry] {
-        guard !isDayClosed(date) else { return [] }
+        guard usesBackend || !isDayClosed(date) else { return [] }
         var entries: [ScheduleEntry] = []
-        if Calendar.current.isDateInToday(date) {
+        if BookingCalendar.calendar.isDateInToday(date) {
             entries = activeMockAppointments.map {
                 ScheduleEntry(id: $0.id, time: $0.time, title: $0.name,
                               subtitle: "\($0.service) · \($0.duration)", price: $0.price,
                               isBreak: false, additionalInfo: $0.additionalInfo,
                               durationMinutes: BookingCalendar.durationMinutes($0.duration))
-            } + ScheduleMocks.todayEntries.filter(\.isBreak)
+            } + (usesBackend ? [] : ScheduleMocks.todayEntries.filter(\.isBreak))
         }
-        entries += activeBookings.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
+        entries += activeBookings.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
-                          subtitle: "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
+                          subtitle: ($0.isPending ? L("bookingPage.pending") + " · " : "") + "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
                           isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes)
         }
-        entries += addedBreaks.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }.map {
+        entries += addedBreaks.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: Strings.Schedule.breakLabel,
                           subtitle: Strings.Common.minutesShort($0.minutes), price: nil, isBreak: true, additionalInfo: nil, durationMinutes: $0.minutes)
         }
@@ -209,8 +241,19 @@ final class AppState: ObservableObject {
                                  breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd))
     }
 
-    func workingRange(on date: Date) -> Range<Int>? {
-        isDayClosed(date) ? nil : bookingHours.range(on: date)
+    func timelineRange(on date: Date) -> Range<Int>? {
+        guard usesBackend else { return isDayClosed(date) ? nil : bookingHours.range(on: date) }
+        var range = bookingHours.range(on: date)
+        // Changing working hours must not hide appointments already saved.
+        // Availability still uses bookingHours, not this display range.
+        for entry in scheduleEntries(on: date) {
+            let parts = entry.time.split(separator: ":").compactMap { Int($0) }
+            guard parts.count == 2 else { continue }
+            let start = parts[0] * 60 + parts[1]
+            let end = start + entry.durationMinutes
+            range = min(range?.lowerBound ?? start, start)..<max(range?.upperBound ?? end, end)
+        }
+        return range
     }
 
     func availableStarts(on date: Date, minutes: Int, now: Date = Date()) -> [Date] {
@@ -218,7 +261,7 @@ final class AppState: ObservableObject {
         let hours = bookingHours
         var busy = activeBookings.map { DateInterval(start: $0.start, end: $0.end) }
         busy += addedBreaks.map(\.interval)
-        if Calendar.current.isDate(date, inSameDayAs: now) {
+        if !usesBackend && BookingCalendar.calendar.isDate(date, inSameDayAs: now) {
             for appointment in activeMockAppointments {
                 let components = appointment.time.split(separator: ":").compactMap { Int($0) }
                 if components.count == 2,
@@ -261,12 +304,10 @@ final class AppState: ObservableObject {
         self.screen = screen
     }
 
-    /// Resets everything back to a fresh install and returns to phone
-    /// entry -- lets a tester run through the whole app again without
-    /// force-quitting. All mock bookings and clients also reset here.
-    /// Nothing here was ever persisted, so "logging
-    /// out" is just discarding this session's in-memory state.
+    /// Clears private UI state. Live callers use signOut() to revoke the
+    /// server session and remove the Keychain credential before clearing it.
     func logOut() {
+        bookingPage = nil
         screen = .auth
         isVerificationCodePresented = false
         registrationStep = .aboutYou
@@ -278,11 +319,246 @@ final class AppState: ObservableObject {
         closedDays = []
         cancelledAppointmentIDs = []
         notificationsRead = false
-        hasPendingRequest = true
+        hasPendingRequest = !usesBackend
         notifyBookingRequests = true
         notifyCancellations = true
         newAppointmentClient = nil
         scheduleDate = Date()
         appointmentNotice = nil
+    }
+
+    // MARK: - Server-backed app (previews keep the explicit in-memory mode)
+
+    func restoreSession() async {
+        guard let backend, !isBusy, !didBootstrap else { return }
+        isBusy = true
+        startupError = nil
+        defer { isBusy = false }
+        do {
+            try backend.restoreSession()
+            if backend.credential != nil {
+                let workspace: BackendWorkspace = try await backend.get("workspace")
+                apply(workspace)
+                screen = workspace.master.profileComplete ? .home : .registration
+            }
+            didBootstrap = true
+            isRestoringSession = false
+        } catch let error as BackendError where error.isUnauthorized {
+            do {
+                try backend.clearSession()
+                logOut()
+                didBootstrap = true
+                isRestoringSession = false
+            } catch { startupError = error.localizedDescription }
+        } catch { startupError = error.localizedDescription }
+    }
+
+    @discardableResult
+    func refreshWorkspace() async -> Bool {
+        if isRestoringSession { await restoreSession(); return !isRestoringSession }
+        guard let backend, backend.credential != nil else { return true }
+        let succeeded = await perform {
+            let workspace: BackendWorkspace = try await backend.get("workspace")
+            self.apply(workspace)
+            self.syncWarning = nil
+        }
+        if !succeeded && backend.credential != nil { syncWarning = lastError }
+        return succeeded
+    }
+
+    @discardableResult
+    func requestCode(phone: String) async -> Bool {
+        guard let backend else { authPhone = phone; advanceAuthStep(); return true }
+        return await perform {
+            let challenge: CodeChallenge = try await backend.send("auth/request-code", method: "POST", body: ["phone": phone], authenticated: false)
+            self.challenge = challenge
+            self.authPhone = phone
+            self.resendAvailableAt = Date().addingTimeInterval(Double(challenge.retryAfterSeconds))
+            self.advanceAuthStep()
+        }
+    }
+
+    @discardableResult
+    func verifyCode(_ code: String) async -> Bool {
+        guard let backend else { beginRegistration(); return true }
+        return await perform {
+            guard let challenge = self.challenge else { throw BackendError.server(401, L("backend.requestCodeAgain")) }
+            let verified: VerifiedSession = try await backend.send("auth/verify", method: "POST",
+                body: ["challengeId": challenge.challengeId.uuidString.lowercased(), "code": code], authenticated: false)
+            try backend.accept(verified)
+            self.challenge = nil
+            self.isVerificationCodePresented = false
+            if let profile = verified.master.profile { self.registrationDraft = profile.applying(to: RegistrationDraft()) }
+            self.screen = verified.master.profileComplete ? .home : .registration
+            // Authentication already succeeded. A failed first download gets its
+            // own retry screen, never another attempt to consume the same code.
+            do {
+                let workspace: BackendWorkspace = try await backend.get("workspace")
+                self.apply(workspace)
+            } catch {
+                self.didBootstrap = false
+                self.isRestoringSession = true
+                self.startupError = error.localizedDescription
+            }
+        }
+    }
+
+    @discardableResult
+    func saveProfile(_ draft: RegistrationDraft) async -> Bool {
+        guard let backend else { registrationDraft = draft; return true }
+        return await perform {
+            let result: SavedProfile = try await backend.send("profile", method: "PUT", body: try BackendProfile(draft))
+            self.registrationDraft = result.profile.applying(to: draft)
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func saveClient(id: UUID, name: String, phone: String, note: String) async -> Bool {
+        guard let backend else { return addClient(name: name, phone: phone, note: note) }
+        let contact = BackendContact(id: id, name: name, phone: phone, note: note)
+        return await perform {
+            let _: CreatedID = try await backend.create("clients", body: CreateContactRequest(client: contact))
+            if !self.addedClients.contains(where: { $0.id == contact.id }) { self.addedClients.insert(contact.client(), at: 0) }
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool) async -> Bool {
+        guard let backend else { return createBookings(client: client, services: services, starts: starts, note: note, remindClient: remindClient) }
+        let contact = BackendContact(client)
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return await perform {
+            let result: CreatedBookings = try await backend.create("bookings", body: CreateBookingsRequest(client: contact,
+                services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient))
+            guard result.ids.count == starts.count else { throw BackendError.invalidResponse }
+            if !self.addedClients.contains(where: { $0.id == contact.id }) { self.addedClients.insert(contact.client(), at: 0) }
+            for (id, start) in zip(result.ids, starts) where !self.bookings.contains(where: { $0.id == id }) {
+                self.bookings.append(Booking(id: id, clientName: contact.name, clientPhone: contact.phone, start: start,
+                    services: services, note: note, remindClient: remindClient))
+            }
+            if let first = starts.first { self.scheduleDate = first }
+            self.appointmentNotice = Strings.NewAppointment.appointmentsCreated(starts.count)
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func saveBreak(start: Date, minutes: Int) async -> Bool {
+        guard let backend else { return addBreak(start: start, minutes: minutes) }
+        return await perform {
+            let result: CreatedID = try await backend.create("breaks", body: CreateBreakRequest(start: BackendDate.string(start), minutes: minutes))
+            if !self.addedBreaks.contains(where: { $0.id == result.id }) {
+                self.addedBreaks.append(ScheduleBreak(id: result.id, start: start, minutes: minutes))
+            }
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func saveDayClosed(_ date: Date, closed: Bool) async -> Bool {
+        guard let backend else { setDayClosed(date, closed: closed); return true }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("closed-days/\(BackendDate.day(date))", method: "PUT", body: ["closed": closed])
+            self.setDayClosed(date, closed: closed)
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func cancelSavedAppointment(id: UUID) async -> Bool {
+        guard let backend else { return cancelAppointment(id: id) }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/cancel", method: "PUT", body: [String: String]())
+            self.cancelledAppointmentIDs.insert(id)
+            self.hasPendingRequest = !self.pendingBookings.isEmpty
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func setBookingPageEnabled(_ enabled: Bool) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["enabled": enabled])
+        }
+    }
+
+    @discardableResult
+    func setAutoConfirmBookings(_ enabled: Bool) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["autoConfirm": enabled])
+        }
+    }
+
+    @discardableResult
+    func confirmBookingRequest(id: UUID) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/confirm", method: "PUT", body: [String: String]())
+            if let index = self.bookings.firstIndex(where: { $0.id == id }) { self.bookings[index].isPending = false }
+            self.hasPendingRequest = !self.pendingBookings.isEmpty
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func signOut() async -> Bool {
+        guard let backend else { logOut(); return true }
+        return await perform {
+            if backend.credential != nil {
+                do { try await backend.delete("auth/session") }
+                catch let error as BackendError where error.isUnauthorized { /* Already revoked. */ }
+            }
+            try backend.clearSession()
+            self.logOut()
+            self.authPhone = ""
+            self.challenge = nil
+            self.syncWarning = nil
+            self.resendAvailableAt = .distantPast
+            self.isRestoringSession = false
+            self.startupError = nil
+        }
+    }
+
+    private func perform(_ work: () async throws -> Void) async -> Bool {
+        guard !isBusy else { return false }
+        isBusy = true
+        lastError = nil
+        defer { isBusy = false }
+        do { try await work(); return true }
+        catch let error as BackendError where error.isUnauthorized && backend?.credential != nil {
+            do { try backend?.clearSession() } catch { lastError = error.localizedDescription; return false }
+            logOut()
+            lastError = L("backend.sessionExpired")
+        } catch { lastError = error.localizedDescription }
+        return false
+    }
+
+    private func reloadAfterSave() async {
+        guard let backend else { return }
+        do {
+            let workspace: BackendWorkspace = try await backend.get("workspace")
+            apply(workspace)
+            syncWarning = nil
+        } catch { syncWarning = L("backend.savedRefreshFailed") }
+    }
+
+    private func apply(_ workspace: BackendWorkspace) {
+        bookingPage = workspace.bookingPage
+        if let profile = workspace.master.profile { registrationDraft = profile.applying(to: registrationDraft) }
+        addedClients = workspace.clients.map { $0.client() }
+        bookings = workspace.events.filter { $0.kind == "booking" }.map {
+            Booking(id: $0.id, clientName: $0.clientName ?? "", clientPhone: $0.clientPhone ?? "", start: $0.start,
+                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient, isPending: $0.status == "pending")
+        }
+        addedBreaks = workspace.events.filter { $0.kind == "break" && $0.status == "scheduled" }.map {
+            ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))
+        }
+        cancelledAppointmentIDs = Set(workspace.events.filter { $0.status == "cancelled" }.map(\.id))
+        closedDays = Set(workspace.closedDays.compactMap(BackendDate.parseDay))
+        hasPendingRequest = !pendingBookings.isEmpty
     }
 }

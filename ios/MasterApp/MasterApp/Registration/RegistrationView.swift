@@ -17,6 +17,7 @@ import SwiftUI
 struct RegistrationView: View {
     @EnvironmentObject private var appState: AppState
     @State private var isMovingForward = true
+    @State private var showError = false
 
     var body: some View {
         NavigationStack {
@@ -37,6 +38,10 @@ struct RegistrationView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
+        .disabled(appState.isBusy)
+        .alert(L("backend.errorTitle"), isPresented: $showError) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
     }
 
     private var registrationContent: some View {
@@ -94,11 +99,14 @@ struct RegistrationView: View {
     }
 
     private var primaryButtonTitle: String {
-        appState.registrationStep == .workingHours ? Strings.Registration.done : Strings.Registration.next
+        if appState.isBusy { return L("backend.wait") }
+        return appState.registrationStep == .workingHours ? Strings.Registration.done : Strings.Registration.next
     }
 
     private var primaryButtonStyle: PrimaryButton.Style {
-        appState.registrationStep == .workingHours ? .dark : .brand
+        if appState.isBusy { return .disabled }
+        if appState.usesBackend && appState.registrationStep == .aboutYou && appState.registrationDraft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .disabled }
+        return appState.registrationStep == .workingHours ? .dark : .brand
     }
 
     private func advance() {
@@ -108,7 +116,10 @@ struct RegistrationView: View {
                 appState.registrationStep = next
             }
         } else {
-            appState.completeRegistration()
+            Task {
+                if await appState.saveProfile(appState.registrationDraft) { appState.completeRegistration() }
+                else { showError = true }
+            }
         }
     }
 
