@@ -1,0 +1,217 @@
+{
+  "android.server": {
+    "ru": "Адрес сервера",
+    "en": "Server address",
+    "kk": "Сервер мекенжайы"
+  },
+  "android.serverInvalid": {
+    "ru": "Укажите HTTPS-адрес с /v1. В Debug можно использовать HTTP и локальный адрес Mac, например http://MacBook-Pro-Dulat.local:3000/v1.",
+    "en": "Enter an HTTPS address ending in /v1. Debug also accepts HTTP on a local host, e.g. http://MacBook-Pro-Dulat.local:3000/v1.",
+    "kk": "/v1 арқылы аяқталатын HTTPS мекенжайын көрсетіңіз. Debug режимінде Mac жергілікті HTTP мекенжайын пайдалануға болады."
+  },
+  "android.serverHint": {
+    "ru": "На телефоне: адрес Mac в той же Wi-Fi сети. На эмуляторе: http://10.0.2.2:3000/v1. Запустите сервер командой npm run start:lan.",
+    "en": "On a phone: your Mac address on the same Wi-Fi. On an emulator: http://10.0.2.2:3000/v1. Start the server using npm run start:lan.",
+    "kk": "Телефонда: бір Wi-Fi желісіндегі Mac мекенжайы. Эмуляторда: http://10.0.2.2:3000/v1. Серверді npm run start:lan арқылы іске қосыңыз."
+  },
+  "android.saved": {
+    "ru": "Сохранено",
+    "en": "Saved",
+    "kk": "Сақталды"
+  },
+  "android.refresh": {
+    "ru": "Обновить",
+    "en": "Refresh",
+    "kk": "Жаңарту"
+  },
+  "android.retryLoad": {
+    "ru": "Не удалось загрузить данные. Проверьте соединение и повторите.",
+    "en": "Could not load your data. Check the connection and try again.",
+    "kk": "Деректер жүктелмеді. Байланысты тексеріп, қайталаңыз."
+  },
+  "android.logoutTitle": {
+    "ru": "Выйти из аккаунта?",
+    "en": "Sign out?",
+    "kk": "Аккаунттан шығу керек пе?"
+  },
+  "android.logoutBody": {
+    "ru": "Данные останутся на сервере. Для следующего входа потребуется код.",
+    "en": "Your data stays on the server. You will need a code to sign in again.",
+    "kk": "Деректер серверде қалады. Қайта кіру үшін код қажет."
+  },
+  "android.about": {
+    "ru": "MasterApp для Android • 0.1.0\nЗаписи и клиенты сохраняются на сервере. SMS, push-уведомления, напоминания и оплата подписки пока не подключены.",
+    "en": "MasterApp for Android • 0.1.0\nAppointments and clients are stored on the server. SMS, push notifications, reminders and subscription payments are not connected yet.",
+    "kk": "Android үшін MasterApp • 0.1.0\nЖазылулар мен клиенттер серверде сақталады. SMS, push-хабарландырулар, еске салу және жазылым төлемі әзірге қосылмаған."
+  },
+  "android.closeDay": {
+    "ru": "Закрыть день для новых записей? Существующие визиты сохранятся.",
+    "en": "Close this day to new bookings? Existing appointments will stay.",
+    "kk": "Күнді жаңа жазылуларға жабу керек пе? Барлық бар жазылулар сақталады."
+  },
+  "android.noPayments": {
+    "ru": "Стоимость запланированных услуг",
+    "en": "Value of scheduled services",
+    "kk": "Жоспарланған қызметтер құны"
+  },
+  "android.historyHint": {
+    "ru": "Стоимость прошедших визитов, без учёта фактических оплат.",
+    "en": "Value of past appointments; does not track actual payments.",
+    "kk": "Өткен қабылдаулар құны; нақты төлемдер есептелмейді."
+  },
+  "android.notificationsHint": {
+    "ru": "Заявки и отмены с сервера. Для новых событий обновите список; push пока не подключён.",
+    "en": "Requests and cancellations from the server. Refresh for new events; push is not connected yet.",
+    "kk": "Сервердегі өтінімдер мен бас тартулар. Жаңа оқиғалар үшін жаңартыңыз; push әзірге қосылмаған."
+  },
+  "android.linkLocal": {
+    "ru": "Локальная ссылка работает в вашей сети, пока запущен сервер на Mac. Для внешних клиентов нужен опубликованный сервер.",
+    "en": "This local link works on your network while the Mac server is running. External clients need a deployed server.",
+    "kk": "Жергілікті сілтеме Mac сервері қосылғанда өз желіңізде жұмыс істейді. Сыртқы клиенттерге жарияланған сервер қажет."
+  },
+  "android.linkEmulator": {
+    "ru": "Адрес 10.0.2.2 доступен только эмулятору. Чтобы поделиться ссылкой с телефоном, войдите через локальный адрес Mac.",
+    "en": "10.0.2.2 is reachable only from the emulator. To share with a phone, sign in using the Mac’s local address.",
+    "kk": "10.0.2.2 тек эмуляторда қолжетімді. Телефонға сілтеме жіберу үшін Mac жергілікті мекенжайы арқылы кіріңіз."
+  },
+  "android.step": {
+    "ru": "Шаг %d из %d",
+    "en": "Step %d of %d",
+    "kk": "%d / %d қадам"
+  },
+  "android.review": {
+    "ru": "Проверить запись",
+    "en": "Review appointment",
+    "kk": "Жазылуды тексеру"
+  },
+  "android.profileValidation": {
+    "ru": "Проверьте имя, услуги, дату рождения (ГГГГ-ММ-ДД) и рабочий график.",
+    "en": "Check your name, services, date of birth (YYYY-MM-DD) and working hours.",
+    "kk": "Атыңызды, қызметтерді, туған күніңізді (ЖЖЖЖ-АА-КК) және жұмыс кестесін тексеріңіз."
+  },
+  "android.timeFormat": {
+    "ru": "Время в формате ЧЧ:ММ",
+    "en": "Time in HH:mm format",
+    "kk": "Уақыт СС:ММ форматында"
+  },
+  "android.timezone": {
+    "ru": "Часовой пояс: Алматы (UTC+5)",
+    "en": "Time zone: Almaty (UTC+5)",
+    "kk": "Уақыт белдеуі: Алматы (UTC+5)"
+  },
+  "android.remove": {
+    "ru": "Удалить",
+    "en": "Remove",
+    "kk": "Жою"
+  },
+  "android.edit": {
+    "ru": "Изменить",
+    "en": "Edit",
+    "kk": "Өзгерту"
+  },
+  "android.repeatHint": {
+    "ru": "Вся серия проверяется сервером: при конфликте ни одна запись не создастся.",
+    "en": "The server checks the entire series: if any time conflicts, no appointments are created.",
+    "kk": "Сервер бүкіл топтаманы тексереді: уақыт сәйкес келмесе, ешбір жазылу жасалмайды."
+  },
+  "android.photoBusy": {
+    "ru": "Подготавливаем фото…",
+    "en": "Preparing photo…",
+    "kk": "Фото дайындалуда…"
+  },
+  "android.addBreak": {
+    "ru": "Добавить перерыв",
+    "en": "Add break",
+    "kk": "Үзіліс қосу"
+  },
+  "android.freeTime": {
+    "ru": "Свободное время",
+    "en": "Free time",
+    "kk": "Бос уақыт"
+  },
+  "android.search": {
+    "ru": "Поиск",
+    "en": "Search",
+    "kk": "Іздеу"
+  },
+  "android.discard": {
+    "ru": "Отменить изменения?",
+    "en": "Discard changes?",
+    "kk": "Өзгерістерден бас тарту керек пе?"
+  },
+  "android.discardBody": {
+    "ru": "Несохранённые изменения будут потеряны.",
+    "en": "Unsaved changes will be lost.",
+    "kk": "Сақталмаған өзгерістер жоғалады."
+  },
+  "android.photoRetry": {
+    "ru": "Нажмите, чтобы загрузить фото повторно",
+    "en": "Tap to retry loading the photo",
+    "kk": "Фотоны қайта жүктеу үшін басыңыз"
+  },
+  "android.testAuthSubtitle": {
+    "ru": "В тестовой версии код доступен в окне GoTrue на Mac. SMS пока не отправляются.",
+    "en": "In this test version, find your code in the GoTrue terminal on your Mac. SMS delivery is not connected yet.",
+    "kk": "Сынақ нұсқасында код Mac құрылғысындағы GoTrue терезесінде көрсетіледі. SMS әзірге жіберілмейді."
+  },
+  "android.clientMemoryTitle": {
+    "ru": "Всё о клиентах",
+    "en": "Client details at hand",
+    "kk": "Клиенттер туралы ақпарат"
+  },
+  "android.clientMemoryBody": {
+    "ru": "Контакты, заметки и история визитов всегда под рукой.",
+    "en": "Contacts, notes and visits in one place.",
+    "kk": "Байланыстар, жазбалар және келу тарихы бір жерде."
+  },
+  "android.months": {
+    "ru": "Месяцы",
+    "en": "Months",
+    "kk": "Айлар"
+  },
+  "android.collapseCalendar": {
+    "ru": "Свернуть календарь",
+    "en": "Collapse calendar",
+    "kk": "Күнтізбені жинау"
+  },
+  "android.expandCalendar": {
+    "ru": "Раскрыть календарь",
+    "en": "Expand calendar",
+    "kk": "Күнтізбені ашу"
+  },
+  "android.enableBookingLink": {
+    "ru": "Включите онлайн-запись, чтобы поделиться ссылкой и QR-кодом.",
+    "en": "Enable online booking to share your link and QR code.",
+    "kk": "Сілтеме мен QR кодты бөлісу үшін онлайн жазылуды қосыңыз."
+  },
+  "android.help": {
+    "ru": "По вопросам работы приложения свяжитесь с вашим администратором MasterApp.",
+    "en": "For help with the app, contact your MasterApp administrator.",
+    "kk": "Қолданба бойынша көмек алу үшін MasterApp әкімшісіне хабарласыңыз."
+  },
+  "android.removeService": {
+    "ru": "Убрать услугу",
+    "en": "Remove service",
+    "kk": "Қызметті алып тастау"
+  },
+  "android.clientBookings": {
+    "ru": "Записи клиента",
+    "en": "Client appointments",
+    "kk": "Клиент жазбалары"
+  },
+  "home.emptySubtitle": {
+    "ru": "Отправьте клиентам ссылку или QR-код — они запишутся сами",
+    "en": "Send clients your link or QR code so they can book themselves",
+    "kk": "Клиенттерге сілтеме немесе QR код жіберіңіз — олар өздері жазылады"
+  },
+  "android.scheduleTab": {
+    "ru": "Записи",
+    "en": "Schedule",
+    "kk": "Кесте"
+  },
+  "android.notificationsTab": {
+    "ru": "Входящие",
+    "en": "Inbox",
+    "kk": "Кіріс"
+  }
+}

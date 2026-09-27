@@ -1,0 +1,181 @@
+package kz.masterapp.android
+
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import org.robolectric.Shadows.shadowOf
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.serialization.encodeToString
+import kz.masterapp.core.*
+import okhttp3.mockwebserver.*
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val server = MockWebServer()
+    private val application = ApplicationProvider.getApplicationContext<Application>()
+    private val service = Service(name = "Женская стрижка", priceMinor = 800000)
+    private val client = Client(name = "Алина Сергеева", phone = "+77000000003", note = "Чувствительная кожа")
+    private val profile = Profile(firstName="Айгерим",lastName="Асанова",specialization="Парикмахер",city="Алматы",services=listOf(service))
+    private val event = Event(newId(),"booking",client.id,client.name,client.phone,startAt(today(),600),startAt(today(),660),listOf(service),"Стрижка до плеч. Использовать средства для чувствительной кожи.")
+    @Volatile private var workspace = Workspace(Master("master","+77000000001",true,profile),listOf(client),listOf(event),bookingPage=BookingPage("m-test",true,false))
+    private lateinit var state: AppState
+    private val loads = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var requestedPhone: String? = null
+    @Before fun before() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.path == "/v1/workspace" -> { loads.incrementAndGet(); MockResponse().setBody(wireJson.encodeToString(workspace)) }
+                request.path == "/v1/auth/request-code" -> { requestedPhone = wireJson.decodeFromString<RequestCode>(request.body.readUtf8()).phone; MockResponse().setBody(wireJson.encodeToString(Challenge("challenge", "2099-01-01T00:00:00Z", 60))) }
+                request.path?.startsWith("/v1/availability") == true -> MockResponse().setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
+                else -> MockResponse().setResponseCode(503).setBody("{}")
+            }
+        }
+        server.start()
+        application.getSharedPreferences("preferences",Context.MODE_PRIVATE).edit().clear().commit()
+    }
+    @After fun after() { server.shutdown() }
+    private fun launch(loggedIn: Boolean) {
+        val store = MemorySessionStore()
+        if (loggedIn) store.write(server.url("/v1").toString(),Session("test-token","2099-01-01T00:00:00Z","master"))
+        compose.runOnUiThread { state = AppState(application, store, server.url("/v1").toString()) }
+        compose.setContent { App(state) }
+        if (loggedIn) {
+            compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); state.error != null || (state.workspace != null && !state.busy) }
+            Assert.assertNull("Failed to load fixture: ${state.error?.message}", state.error)
+        }
+    }
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val output = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
+        compose.runOnUiThread {
+            val view = compose.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            bitmap.recycle()
+        }
+    }
+    @Test fun authHasPhoneMaskAndBottomActionsWithoutSettings() {
+        launch(false)
+        compose.onNodeWithText("Получить код").assertIsNotEnabled()
+        compose.onNodeWithText("Адрес сервера").assertDoesNotExist()
+        compose.onNodeWithText("Eng").assertDoesNotExist()
+        compose.onNodeWithText("Расписание и записи").assertExists()
+        compose.onNodeWithTag("phone-input").performTextInput("+7 (700) 000-00-01")
+        compose.onNodeWithText("Получить код").assertIsEnabled()
+        capture("01-auth")
+        val buttonTop = compose.onNodeWithText("Получить код").fetchSemanticsNode().boundsInRoot.top
+        Assert.assertTrue(buttonTop > compose.onRoot().fetchSemanticsNode().boundsInRoot.height * .75f)
+        compose.onNodeWithText("Получить код").performClick()
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.challenge != null && !state.busy }
+        Assert.assertEquals("+77000000001", requestedPhone)
+        compose.onNodeWithTag("sms-code").assertIsFocused().performTextInput("123456")
+        compose.onNodeWithText("Подтвердить").assertIsEnabled()
+        compose.onNodeWithText("Адрес сервера").assertDoesNotExist()
+        val codeBounds = compose.onNodeWithTag("sms-code").fetchSemanticsNode().boundsInRoot
+        val backBounds = compose.onNodeWithContentDescription("‹ Назад").fetchSemanticsNode().boundsInRoot
+        Assert.assertTrue(backBounds.top < codeBounds.top)
+        val confirmBounds = compose.onNodeWithText("Подтвердить").fetchSemanticsNode().boundsInRoot
+        Assert.assertTrue("Confirm stays within screen: $confirmBounds", confirmBounds.bottom <= compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom)
+        capture("01-sms")
+        compose.onNodeWithContentDescription("‹ Назад").performClick()
+        compose.onNodeWithTag("phone-input").assertExists()
+    }
+    @Test fun screensMatchNewNavigationAndClientDetails() {
+        launch(true)
+        compose.onNodeWithText("Алина Сергеева").assertExists()
+        capture("02-home")
+        compose.onNodeWithContentDescription("Профиль").performClick()
+        Assert.assertEquals(4, state.tab)
+        capture("06-more")
+        compose.onNodeWithText("Помощь и поддержка").performScrollTo()
+        capture("06-more-bottom")
+        compose.runOnUiThread { state.tab = 2 }
+        capture("04-clients")
+        compose.onNode(hasSetTextAction()).performTextInput("Нет такого клиента")
+        compose.onNodeWithText("Очистить поиск и фильтры").assertExists().performClick()
+        compose.onNodeWithText(client.name).assertExists()
+        compose.onNodeWithText(client.name).performClick()
+        compose.onNodeWithText("Чувствительная кожа").assertExists()
+        compose.onNodeWithText("WhatsApp").assertExists()
+        capture("04-client-detail")
+        compose.onNodeWithTag("navigation-0").performClick()
+        compose.onNodeWithTag("navigation-0").assertIsSelected()
+        Assert.assertEquals("main", state.route)
+        Assert.assertEquals(0, state.tab)
+    }
+    @Test fun calendarExpandsScrollsAndCollapsesIntoSelectedWeek() {
+        launch(true)
+        compose.runOnUiThread { state.tab = 1 }
+        compose.onNodeWithTag("week-pager").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        Assert.assertEquals(today().plusWeeks(1).toString(), state.scheduleDay)
+        compose.onNodeWithContentDescription("Раскрыть календарь").performClick()
+        compose.onNodeWithTag("months-calendar").assertExists().performTouchInput { swipeUp() }
+        compose.onNodeWithContentDescription("Свернуть календарь").performClick()
+        compose.onNodeWithTag("week-pager").assertExists()
+        capture("03-schedule-list")
+        compose.onNodeWithText("Календарь").performClick()
+        capture("03-schedule-months")
+        compose.onNodeWithTag("month-${state.scheduleDay}").performScrollTo().performClick()
+        compose.onNodeWithTag("week-pager").assertExists()
+        compose.onNodeWithTag("day-timeline").assertExists()
+        compose.onNodeWithText("09:00").assertExists()
+        compose.onNodeWithText("00:00").assertDoesNotExist()
+        capture("03-schedule-timeline")
+        compose.onNodeWithContentDescription("Месяцы").performClick()
+        compose.onNodeWithTag("months-calendar").assertExists()
+    }
+    @Test fun bookingIsSingleFormAndInvalidatesTimeWhenDurationChanges() {
+        launch(true)
+        compose.runOnUiThread { state.openBooking(client) }
+        compose.onNodeWithText("Далее").assertDoesNotExist()
+        compose.onNodeWithText("Создать запись").assertIsNotEnabled()
+        capture("07-booking-empty")
+        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("10:00").performScrollTo().performClick()
+        compose.onNodeWithText("Создать запись").assertIsEnabled()
+        capture("07-booking-filled")
+        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service.copy(minutes = 90))) }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.booking.start == null }
+        compose.onNodeWithText("Создать запись").assertIsNotEnabled()
+    }
+    @Test fun emptyHomePullRefreshAndNotificationsReadPreserveBookingStatus() {
+        workspace = workspace.copy(events = emptyList())
+        launch(true)
+        compose.onNodeWithText("Сегодня записей нет").assertExists()
+        compose.onNodeWithText("КЛИЕНТЫ").assertDoesNotExist()
+        compose.onNodeWithText("Поделиться ссылкой").assertExists()
+        compose.onNodeWithText("QR-код").assertExists()
+        capture("02-home-empty")
+        val previousLoads = loads.get()
+        workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
+        compose.onNodeWithTag("refresh-area").performTouchInput { swipeDown() }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); loads.get() > previousLoads && !state.busy }
+        compose.runOnUiThread { state.tab = 3 }
+        Assert.assertTrue(state.unreadNotifications)
+        capture("05-notifications")
+        compose.onNodeWithContentDescription("Отметить все как прочитанные").performClick()
+        Assert.assertFalse(state.unreadNotifications)
+        Assert.assertEquals("pending", state.workspace!!.events.single().status)
+        compose.runOnUiThread { state.refresh() }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy }
+        Assert.assertFalse(state.unreadNotifications)
+    }
+}

@@ -1,0 +1,153 @@
+package kz.masterapp.android
+
+import android.app.Application
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.encodeToString
+import kz.masterapp.core.*
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.time.Instant
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Only encrypted, server-scoped session envelopes are persisted; excluded from Android backup. */
+class SecureSessions(context: Context) : SessionStore {
+    private val prefs = context.getSharedPreferences("sessions", Context.MODE_PRIVATE)
+    private val alias = "masterapp.session.v1"
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+    private fun storageKey(server: String) = MessageDigest.getInstance("SHA-256").digest(server.toByteArray()).joinToString("") { "%02x".format(it) }
+    override fun read(server: String): Session? {
+        val encrypted = prefs.getString(storageKey(server), null) ?: return null
+        return try {
+            val parts = encrypted.split(':')
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+            cipher.updateAAD(server.toByteArray())
+            wireJson.decodeFromString<Session>(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)).decodeToString())
+        } catch (e: Exception) { throw ApiFailure(key = "backend.keychain") }
+    }
+    override fun write(server: String, session: Session?) {
+        try {
+            val editor = prefs.edit()
+            if (session == null) editor.remove(storageKey(server)) else {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key()); cipher.updateAAD(server.toByteArray())
+                val data = cipher.doFinal(wireJson.encodeToString(session).toByteArray())
+                editor.putString(storageKey(server), Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(data, Base64.NO_WRAP))
+            }
+            if (!editor.commit()) throw IllegalStateException("Session storage failed")
+        } catch (e: Exception) { throw ApiFailure(key = "backend.keychain") }
+    }
+}
+
+class AppState @JvmOverloads constructor(
+    app: Application,
+    private val storage: SessionStore = SecureSessions(app),
+    endpoint: String = apiEndpoint(BuildConfig.API_URL, BuildConfig.DEBUG, isAndroidEmulator()),
+) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+    val server = endpoint
+    var language by mutableStateOf(prefs.getString("language", "ru")!!); private set
+    var timeline by mutableStateOf(prefs.getBoolean("timeline", false)); private set
+    var api: Api? = null; private set
+    var workspace by mutableStateOf<Workspace?>(null); private set
+    var signedIn by mutableStateOf(false); private set
+    var refreshing by mutableStateOf(false); private set
+    var readNotifications by mutableStateOf(setOf<String>()); private set
+    var showBookingQr by mutableStateOf(false)
+    val unreadNotifications: Boolean get() = workspace?.events?.any { it.status in listOf("pending", "cancelled") && "${it.id}:${it.status}" !in readNotifications } == true
+    private fun notificationPreference() = "read:" + server + ":" + workspace?.master?.id
+    fun markNotificationsRead() {
+        readNotifications = workspace?.events?.filter { it.status in listOf("pending", "cancelled") }?.map { "${it.id}:${it.status}" }?.toSet().orEmpty()
+        prefs.edit().putStringSet(notificationPreference(), readNotifications).apply()
+    }
+    var busy by mutableStateOf(false); private set
+    var error by mutableStateOf<ApiFailure?>(null)
+    var notice by mutableStateOf<String?>(null)
+    var challenge by mutableStateOf<Challenge?>(null); private set
+    var phone by mutableStateOf(""); private set
+    var retryAt by mutableStateOf(Instant.EPOCH); private set
+    var tab by mutableIntStateOf(0)
+    var route by mutableStateOf("main")
+    var editProfile by mutableStateOf(Profile())
+    var profileStep by mutableIntStateOf(0)
+    var booking by mutableStateOf(BookingDraft())
+    var scheduleDay by mutableStateOf(today().toString())
+    var selectedClient by mutableStateOf<String?>(null)
+    init { connect(); if (signedIn) refresh() }
+    private fun connect() {
+        try { api = Api(server, BuildConfig.DEBUG, storage); signedIn = api?.session != null }
+        catch (e: ApiFailure) { error = e; api = null; signedIn = false }
+    }
+    fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }
+    fun chooseTimeline(value: Boolean) { timeline = value; prefs.edit().putBoolean("timeline", value).apply() }
+    fun fail(t: Throwable) {
+        error = t as? ApiFailure ?: ApiFailure(key = "backend.requestFailed")
+        if (api?.session == null && signedIn) { signedIn = false; workspace = null; route = "main"; booking = BookingDraft(); editProfile = Profile() }
+    }
+    private fun run(block: suspend (Api) -> Unit) {
+        if (busy) return
+        val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
+        busy = true
+        viewModelScope.launch { try { block(client) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { busy = false } }
+    }
+    fun refresh() = run {
+        refreshing = true
+        try { reload(it) } finally { refreshing = false }
+    }
+    private suspend fun reload(api: Api) {
+        workspace = api.workspace()
+        readNotifications = prefs.getStringSet(notificationPreference(), emptySet())!!.toSet()
+        if (workspace?.master?.profileComplete == false) { editProfile = workspace!!.master.profile; profileStep = 0; route = "profile" }
+    }
+    fun requestCode(value: String) {
+        val normalized = normalizePhone(value) ?: kotlin.run { error = ApiFailure(key = "addClient.phoneRequired"); return }
+        run { api -> val next = api.requestCode(normalized); phone = normalized; challenge = next; retryAt = Instant.now().plusSeconds(next.retryAfterSeconds.toLong()) }
+    }
+    fun resetChallenge() { challenge = null }
+    fun verify(code: String) = run { api ->
+        val current = challenge ?: throw ApiFailure(key = "backend.requestCodeAgain")
+        api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
+    }
+    fun logout() = run { api ->
+        api.logout(); showBookingQr = false; readNotifications = emptySet(); signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
+    }
+    /** Report a committed mutation separately from a failed subsequent refresh. */
+    fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->
+        action(api); onSuccess()
+        try { reload(api) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            if (e is ApiFailure && e.status == 401) fail(e) else notice = "backend.savedRefreshFailed"
+        }
+    }
+    fun openProfile(step: Int = 0) { editProfile = workspace!!.master.profile; profileStep = step; route = "profile" }
+    fun saveProfile() = mutate({ api ->
+        val result = api.profile(editProfile)
+        workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
+    }, { route = "main"; notice = "android.saved" })
+    fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null) {
+        booking = BookingDraft(client = client, day = day, start = start); route = "booking"
+    }
+}
+
+data class BookingDraft(
+    val client: Client? = null, val newClient: Client = Client(), val isNew: Boolean = false,
+    val services: List<Service> = emptyList(), val day: String = today().toString(), val start: String? = null,
+    val note: String = "", val repeatCount: Int = 1, val remindClient: Boolean = false,
+)
