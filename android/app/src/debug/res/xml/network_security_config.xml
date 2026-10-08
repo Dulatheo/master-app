@@ -1,0 +1,2 @@
+<!-- The API client additionally restricts HTTP to local development hosts. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

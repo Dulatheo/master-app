@@ -1,0 +1,133 @@
+package kz.masterapp.android
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kz.masterapp.core.*
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+private fun segment(client: Client, events: List<Event>): Int {
+    val history = events.filter { it.clientId == client.id && it.status == "scheduled" && instant(it.end) <= Instant.now() }
+    val inactive = history.maxOfOrNull { instant(it.end) }?.isBefore(Instant.now().minus(90, ChronoUnit.DAYS)) == true
+    return if (inactive) 3 else if (history.size >= 2) 2 else 1
+}
+private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clientSegment.regular", "clientSegment.longTimeNoSee")
+@Composable fun ClientsScreen(state: AppState) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val w = state.workspace!!
+    val clients = w.clients.filter { client ->
+        (client.name.contains(search, true) || client.phone.contains(search.filterNot(Char::isWhitespace))) && (filter == 0 || segment(client, w.events) == filter)
+    }.sortedBy { it.name.lowercase() }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(s("clients.title"))
+        Refreshable(state, Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { Field(s("clients.searchPlaceholder"), search, { search = it }) }
+                item {
+                    Column { segmentKeys.chunked(2).forEachIndexed { row, keys ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { keys.forEachIndexed { col, key ->
+                            val index = row * 2 + col
+                            FilterChip(filter == index, { filter = index }, { Text(s(key), fontSize = 12.sp) })
+                        } }
+                    } }
+                }
+                if (clients.isEmpty()) item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Heading(s("clients.noResults")); Hint(s("clients.noResultsHint"))
+                        CompactAction(s("clients.clearFilters")) { search = ""; filter = 0 }
+                    }
+                }
+                items(clients, key = { it.id }) { client ->
+                    CardBlock(Modifier.fillMaxWidth().clickable { state.selectedClient = client.id; state.route = "client" }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ClientAvatar(client.name, 42)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(client.name, fontWeight = FontWeight.SemiBold); Hint(client.phone) }
+                            Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+                        }
+                    }
+                }
+            }
+        }
+        Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) { Action(s("addClient.title"), !state.busy) { adding = true } }
+    }
+    if (adding) AddClientDialog(state) { adding = false }
+}
+@Composable private fun ClientAvatar(name: String, size: Int) {
+    val initials = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
+    Box(Modifier.size(size.dp).background(Green, CircleShape), contentAlignment = Alignment.Center) { Text(initials, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size / 3).sp) }
+}
+@Composable fun AddClientDialog(state: AppState, onDismiss: () -> Unit) {
+    var client by remember { mutableStateOf(Client()) }
+    AlertDialog(onDismissRequest = { if (!state.busy) onDismiss() }, title = { Text(s("addClient.title")) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { ClientFields(client) { client = it } }
+    }, confirmButton = { TextButton({ state.mutate({ it.createClient(client.copy(name = client.name.trim(), phone = normalizePhone(client.phone)!!)) }, onDismiss) }, enabled = !state.busy && client.name.isNotBlank() && normalizePhone(client.phone) != null) { Text(s("addClient.save")) } }, dismissButton = { TextButton(onDismiss, enabled = !state.busy) { Text(s("addClient.cancel")) } })
+}
+@Composable fun ClientDetail(state: AppState) {
+    BackHandler { state.route = "main" }
+    val client = state.workspace!!.clients.find { it.id == state.selectedClient }
+    if (client == null) { LaunchedEffect(Unit) { state.route = "main" }; return }
+    val events = state.workspace!!.events.filter { it.clientId == client.id && it.kind == "booking" }
+    val next = events.filter { it.active && instant(it.end) > Instant.now() }.minByOrNull { instant(it.start) }
+    val context = LocalContext.current
+    fun contact(url: String) {
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { state.error = ApiFailure(key = "clients.contactUnavailableMessage") }
+    }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(client.name, leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) { state.route = "main" } }, trailing = { CompactAction(s("clients.book")) { state.openBooking(client) } })
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ClientAvatar(client.name, 76); Title(client.name); Hint(client.phone)
+                    Surface(color = Mint, shape = CircleShape) { Text(s(segmentKeys[segment(client, events)]), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = Green, fontSize = 12.sp) }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactAction(s("clients.book"), Modifier.weight(1f), primary = true) { state.openBooking(client) }
+                    CompactAction(s("clients.call"), Modifier.weight(1f)) { contact("tel:${client.phone}") }
+                    CompactAction(s("clients.whatsApp"), Modifier.weight(1f)) { contact("https://wa.me/${client.phone.filter(Char::isDigit)}") }
+                }
+            }
+            if (next != null) item { CardBlock(Modifier.fillMaxWidth(), color = Mint) {
+                SectionLabel(s("clients.upcomingVisit"))
+                Text("${dateLabel(dayOf(next.start).toString(), LocalLanguage.current)} · ${timeOf(next.start)} · ${next.services.joinToString { it.name }}", fontWeight = FontWeight.SemiBold)
+            } }
+            if (client.note.isNotBlank()) item { CardBlock(Modifier.fillMaxWidth()) { SectionLabel(s("clients.note")); Text(client.note) } }
+            item { Heading(s("android.clientBookings")) }
+            if (events.isEmpty()) item { Hint(s("backend.noAppointments")) }
+            items(events.sortedByDescending { instant(it.start) }, key = { it.id }) { event ->
+                CardBlock(Modifier.fillMaxWidth()) {
+                    Heading(event.services.joinToString { it.name })
+                    Hint("${dateLabel(dayOf(event.start).toString(), LocalLanguage.current)} · ${timeOf(event.start)}")
+                    Text(money(event.cost))
+                    if (event.status != "scheduled") Hint(s(if (event.status == "pending") "bookingPage.pending" else "backend.cancelled"))
+                }
+            }
+        }
+    }
+}

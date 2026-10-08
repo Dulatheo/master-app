@@ -1,0 +1,102 @@
+package kz.masterapp.core
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Test
+import java.time.*
+import java.util.TimeZone
+import kotlin.test.*
+
+class CoreTest {
+    @Test fun serverPolicyRejectsPublicCleartextAndCredentials() {
+        assertNotNull(validApiUrl("http://10.0.2.2:3000/v1/", true))
+        assertNotNull(validApiUrl("http://MacBook-Pro-Dulat.local:3000/v1", true))
+        assertNotNull(validApiUrl("http://172.31.0.1:3000/v1", true))
+        for (url in listOf("http://example.com/v1", "http://172.32.0.1/v1", "http://mac.local.evil/v1", "https://user:secret@example.com/v1", "https://example.com/v1?token=x", "https://example.com/v1#x", "https://example.com")) assertNull(validApiUrl(url, true), url)
+        assertNull(validApiUrl("http://192.168.1.5/v1", false))
+        assertNotNull(validApiUrl("https://api.example.kz/v1", false))
+    }
+    @Test fun pricePreservesTiynAndRejectsRoundingOrOverflow() {
+        assertEquals(199050L, parsePrice("1990,50"))
+        assertEquals(0L, parsePrice("0"))
+        assertNull(parsePrice("1.999")); assertNull(parsePrice("-1")); assertNull(parsePrice("10000000.01"))
+        assertEquals("1990.5 ₸", money(199050))
+    }
+    @Test fun datesAlwaysUseAlmatyAndIncludeSeconds() {
+        val previous = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+            assertEquals("2030-01-02T09:00:00+05:00", startAt(LocalDate.of(2030,1,2), 540))
+            assertEquals(LocalDate.of(2030,1,2), dayOf("2030-01-01T20:00:00Z"))
+            assertEquals(listOf("2030-01-02T09:00:00+05:00", "2030-01-30T09:00:00+05:00", "2030-02-27T09:00:00+05:00"), repeatStarts("2030-01-02T04:00:00Z",3))
+        } finally { TimeZone.setDefault(previous) }
+    }
+    @Test fun breaksRespectPendingEventsClosedDaysAndWorkdayOffsets() {
+        val day = LocalDate.of(2030,1,2)
+        val profile = Profile(hours = Hours(listOf(2), 550, 730, 600, 630))
+        val event = Event("event", "booking", start = startAt(day,580), end = startAt(day,610), status = "pending")
+        val w = Workspace(Master("m", "+77000000001", true, profile), events = listOf(event))
+        val slots = breakSlots(w,day,30,Instant.EPOCH)
+        assertTrue(startAt(day,550) in slots)
+        assertFalse(startAt(day,565) in slots)
+        assertTrue(startAt(day,610) in slots) // Personal breaks may overlap the regular break.
+        assertTrue(breakSlots(w.copy(closedDays = listOf(day.toString())),day,30,Instant.EPOCH).isEmpty())
+        assertTrue(breakSlots(w,day.plusDays(1),30,Instant.EPOCH).isEmpty())
+    }
+    @Test fun overlappingTimelineUsesLanesButTouchingEventsReuseThem() {
+        fun event(id: String, from: Int, to: Int) = Event(id,"booking",start=startAt(LocalDate.of(2030,1,2),from),end=startAt(LocalDate.of(2030,1,2),to))
+        val lanes = timelineLanes(listOf(event("a",540,600),event("b",570,630),event("c",600,660),event("d",660,700)))
+        assertEquals(listOf(0,1,0,0),lanes.map { it.index }); assertEquals(listOf(2,2,2,1),lanes.map { it.count })
+    }
+    @Test fun nullableBreakClientAndIncompleteProfileDecode() {
+        val w = wireJson.decodeFromString<Workspace>("""{"master":{"id":"m","phone":"+77000000001","profile":{},"profileComplete":false},"events":[{"id":"e","kind":"break","clientId":null,"clientName":null,"clientPhone":null,"start":"2030-01-01T04:00:00Z","end":"2030-01-01T05:00:00Z","services":[]}]}""")
+        assertEquals("",w.events.single().clientName); assertEquals("",w.master.profile.firstName)
+    }
+    private fun withApi(test: suspend (Api, MockWebServer, MemorySessionStore) -> Unit) = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val store = MemorySessionStore()
+            val url = server.url("/v1").toString()
+            store.write(url, Session("token", "2099-01-01T00:00:00Z", "master"))
+            test(Api(url,true,store), server, store)
+        }
+    }
+    @Test fun mutationsReuseIdAfterAmbiguousFailureAndResetAfterSuccess() = withApi { api, server, _ ->
+        val client = Client(name="Test",phone="+77000000002")
+        server.enqueue(MockResponse().setResponseCode(503).setBody("{}"))
+        assertFailsWith<ApiFailure> { api.createClient(client) }
+        val first = wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        server.enqueue(MockResponse().setBody("""{"id":"${client.id}"}"""))
+        api.createClient(client)
+        val second = wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(first["requestId"],second["requestId"])
+        server.enqueue(MockResponse().setBody("""{"id":"${client.id}"}""")); api.createClient(client)
+        val third = wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertNotEquals(second["requestId"],third["requestId"])
+    }
+    @Test fun unauthorizedClearsSessionButTemporaryFailureDoesNot() = withApi { api, server, store ->
+        server.enqueue(MockResponse().setResponseCode(503).setBody("{}"))
+        assertFailsWith<ApiFailure> { api.workspace() }; assertNotNull(api.session); assertNotNull(store.read(api.baseUrl))
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+        assertFailsWith<ApiFailure> { api.workspace() }; assertNull(api.session); assertNull(store.read(api.baseUrl))
+    }
+    @Test fun profileSerializesRequiredNullsWithoutInvalidOptionalPhotoFields() = withApi { api, server, _ ->
+        server.enqueue(MockResponse().setBody("""{"profile":{},"profileComplete":true}"""))
+        api.profile(Profile(firstName="Test",photos=Photos(avatar=Photo(data="jpeg"))))
+        val request = server.takeRequest()
+        assertEquals("Bearer token",request.getHeader("Authorization"))
+        val body = wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject
+        assertEquals(JsonNull,body["dateOfBirth"]); assertEquals(JsonNull,body["specialization"])
+        assertFalse(body.getValue("photos").jsonObject.getValue("avatar").jsonObject.containsKey("category"))
+        server.enqueue(MockResponse().setBody("""{"profile":{},"profileComplete":true}""")); api.profile(Profile(firstName="Test"))
+        assertEquals(JsonNull,wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject.getValue("photos").jsonObject["avatar"])
+    }
+    @Test fun sessionsDoNotLeakToOtherServersAndRedirectsAreNotFollowed() = withApi { api, server, store ->
+        assertNull(Api("https://other.example.kz/v1",false,store).session)
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location","https://other.example.kz/v1/workspace"))
+        val error = assertFailsWith<ApiFailure> { api.workspace() }
+        assertEquals(302,error.status)
+    }
+}

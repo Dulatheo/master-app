@@ -1,0 +1,173 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+package kz.masterapp.android
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kz.masterapp.core.*
+import java.time.LocalDate
+
+@Composable fun BookingScreen(state: AppState) {
+    val draft = state.booking
+    var discard by remember { mutableStateOf(false) }
+    var picker by rememberSaveable { mutableStateOf<String?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var options by rememberSaveable { mutableStateOf(false) }
+    var adjusting by remember { mutableStateOf<Service?>(null) }
+    var slots by remember { mutableStateOf<List<String>>(emptyList()) }
+    var loadedFor by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var slotLoading by remember { mutableStateOf(false) }
+    var slotError by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    val minutes = draft.services.sumOf { it.minutes }
+    val back = { if (!state.busy) { if (picker != null) picker = null else discard = true } }
+    BackHandler { back() }
+    LaunchedEffect(draft.day, minutes, reload) {
+        slots = emptyList(); loadedFor = null; slotError = false
+        if (minutes !in 5..720) return@LaunchedEffect
+        slotLoading = true
+        try {
+            slots = state.api!!.availability(draft.day, minutes)
+            loadedFor = draft.day to minutes
+            if (state.booking.start != null && slots.none { instant(it) == instant(state.booking.start!!) }) state.booking = state.booking.copy(start = null)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { slotError = true; state.fail(e) } finally { slotLoading = false }
+    }
+    val selected = if (draft.isNew) draft.newClient.copy(phone = normalizePhone(draft.newClient.phone).orEmpty(), name = draft.newClient.name.trim()) else draft.client
+    val validClient = selected?.name?.isNotBlank() == true && normalizePhone(selected.phone) != null
+    val validServices = draft.services.isNotEmpty() && draft.services.size <= 20 && minutes in 5..720
+    val validTime = !slotLoading && !slotError && loadedFor == (draft.day to minutes) && draft.start != null && slots.any { instant(it) == instant(draft.start) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(s("newAppointment.title"), leading = { ToolbarAction(Icons.Rounded.Close, s("newAppointment.cancel")) { back() } })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp).testTag("booking-form"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            CardBlock(Modifier.fillMaxWidth().clickable { picker = "client" }) {
+                SectionLabel(s("newAppointment.client"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (validClient) selected!!.name else s("newAppointment.clientPlaceholder"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = if (validClient) Ink else Muted)
+                    Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+                }
+            }
+            SectionLabel(s("newAppointment.servicesSectionLabel"))
+            draft.services.forEach { service ->
+                CardBlock(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { adjusting = service }) {
+                            Heading(service.name); Hint("${service.minutes} ${s("home.minutes")} · ${money(service.priceMinor)}")
+                            Text(s("newAppointment.adjustPriceAndDuration"), color = Green, style = MaterialTheme.typography.labelMedium)
+                        }
+                        IconButton({ state.booking = draft.copy(services = draft.services.filterNot { it.id == service.id }, start = null) }) { Icon(Icons.Rounded.Close, s("android.removeService")) }
+                    }
+                }
+            }
+            CardBlock(Modifier.fillMaxWidth().clickable { picker = "services" }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Rounded.AddCircle, null, tint = Green); Text(s("newAppointment.chooseServicesLabel"), color = Green, fontWeight = FontWeight.SemiBold) }
+            }
+            if (minutes > 720) Hint(s("backend.invalidService"))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel(s("newAppointment.date"))
+            DateButton(draft.day, { state.booking = state.booking.copy(day = it, start = null) })
+            WeekPager(draft.day, { state.booking = state.booking.copy(day = it.toString(), start = null) }, allowPast = false, cardStyle = true)
+            }
+            SectionLabel(s("newAppointment.time"))
+            when {
+                !validServices -> Hint(s("newAppointment.chooseServicesHint"))
+                slotLoading -> CircularProgressIndicator(Modifier.size(24.dp))
+                slotError -> TextButton({ reload++ }) { Text(s("backend.retry")) }
+                slots.isEmpty() -> Hint(s("newAppointment.noAvailableTimesTitle"))
+                else -> slots.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { start -> FilterChip(draft.start?.let { instant(it) == instant(start) } == true, { state.booking = state.booking.copy(start = start) }, { Text(timeOf(start)) }) } } }
+            }
+            CardBlock(Modifier.fillMaxWidth()) {
+                Field(s("newAppointment.additionalInfoLabel"), draft.note, { state.booking = draft.copy(note = it) }, multiline = true)
+            }
+            CardBlock(Modifier.fillMaxWidth().clickable { options = !options }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(s("newAppointment.moreOptions"), Modifier.weight(1f), color = Green)
+                    Icon(if (options) Icons.Rounded.ExpandLess else Icons.Rounded.ChevronRight, null)
+                }
+            }
+            if (options) CardBlock {
+                Toggle(s("newAppointment.repeatWeekly"), draft.repeatCount > 1) { state.booking = draft.copy(repeatCount = if (it) 3 else 1) }
+                if (draft.repeatCount > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({ state.booking = draft.copy(repeatCount = draft.repeatCount - 1) }, enabled = draft.repeatCount > 2) { Text("−") }
+                        Text(s("newAppointment.visitsInTotal", draft.repeatCount))
+                        TextButton({ state.booking = draft.copy(repeatCount = draft.repeatCount + 1) }, enabled = draft.repeatCount < 13) { Text("+") }
+                    }
+                    Hint(s("android.repeatHint"))
+                }
+                Toggle(s("newAppointment.remindClient"), draft.remindClient) { state.booking = draft.copy(remindClient = it) }
+                Hint(s("newAppointment.reminderPreviewNote"))
+            }
+        }
+        Surface(color = androidx.compose.ui.graphics.Color.White) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row { Text("$minutes ${s("home.minutes")}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Heading(money(draft.services.sumOf { it.priceMinor })) }
+                val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
+                validation?.let { Hint(s(it)) }
+                Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
+                    state.mutate({ it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient) }, {
+                        state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.notice = "newAppointment.appointmentCreatedOne"; state.booking = BookingDraft()
+                    })
+                }
+            }
+        }
+    }
+    if (picker != null) ModalBottomSheet(onDismissRequest = { picker = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Soft) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.88f).imePadding().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s(when (picker) { "client" -> "newAppointment.chooseClientTitle"; "services" -> "newAppointment.chooseServicesTitle"; else -> "newAppointment.date" }), Modifier.weight(1f))
+                TextButton({ picker = null }) { Text(s("registration.done")) }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (picker == "client") {
+                    Toggle(s("newAppointment.newClientDisclosure"), draft.isNew) { state.booking = draft.copy(isNew = it) }
+                    if (draft.isNew) {
+                        ClientFields(draft.newClient) { state.booking = state.booking.copy(newClient = it) }
+                        val duplicate = state.workspace!!.clients.find { it.phone == normalizePhone(draft.newClient.phone) }
+                        if (duplicate != null) TextButton({ state.booking = draft.copy(isNew = false, client = duplicate); picker = null }) { Text(s("newAppointment.useDuplicateClient", duplicate.name)) }
+                    } else {
+                        Field(s("newAppointment.searchPrompt"), search, { search = it })
+                        val clients = state.workspace!!.clients.filter { it.name.contains(search, true) || it.phone.contains(search.filterNot(Char::isWhitespace)) }
+                        if (clients.isEmpty()) Hint(s("newAppointment.noClientsFoundHint"))
+                        clients.forEach { client -> CardBlock(Modifier.fillMaxWidth().clickable { state.booking = state.booking.copy(client = client, isNew = false); picker = null }) { Heading(client.name); Hint(client.phone) } }
+                    }
+                } else {
+                    if (state.workspace!!.master.profile.services.isEmpty()) Hint(s("newAppointment.noServicesHint"))
+                    state.workspace!!.master.profile.services.forEach { service ->
+                        val chosen = draft.services.find { it.id == service.id }
+                        CardBlock {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(chosen != null, { checked -> state.booking = state.booking.copy(services = if (checked) state.booking.services + service else state.booking.services.filterNot { it.id == service.id }, start = null) }, enabled = chosen != null || draft.services.size < 20)
+                                Column { Heading(service.name); Hint("${(chosen ?: service).minutes} ${s("home.minutes")} · ${money((chosen ?: service).priceMinor)}") }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+    adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> state.booking = state.booking.copy(services = state.booking.services.map { if (it.id == updated.id) updated else it }, start = null); adjusting = null } }
+    if (discard) Confirm(s("newAppointment.discardTitle"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) { state.booking = BookingDraft(); state.route = "main" }
+}
+@Composable fun ClientFields(client: Client, onChange: (Client) -> Unit) {
+    Field(s("addClient.name"), client.name, { onChange(client.copy(name = it)) }, maxLength = 200)
+    Field(s("addClient.phone"), client.phone, { onChange(client.copy(phone = it)) }, KeyboardType.Phone, maxLength = 25)
+    Field(s("addClient.note"), client.note, { onChange(client.copy(note = it)) }, multiline = true)
+}

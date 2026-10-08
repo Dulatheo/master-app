@@ -1,0 +1,164 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+package kz.masterapp.android
+
+import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kz.masterapp.core.*
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable fun ScheduleScreen(state: AppState) {
+    val day = state.scheduleDay
+    var expanded by rememberSaveable(state.timeline) { mutableStateOf(state.timeline) }
+    var close by remember { mutableStateOf(false) }
+    var breakAt by remember { mutableStateOf<String?>(null) }
+    var freeAt by remember { mutableStateOf<String?>(null) }
+    var detail by remember { mutableStateOf<String?>(null) }
+    val w = state.workspace!!
+    val closed = day in w.closedDays
+    val events = w.events.filter { it.active && dayOf(it.start).toString() == day }.sortedBy { it.start }
+    BackHandler(state.timeline && !expanded) { expanded = true }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(s("schedule.title"), leading = {
+            if (state.timeline && !expanded) ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("android.months")) { expanded = true }
+        }, trailing = {
+            if (state.timeline) ToolbarAction(Icons.Rounded.Add, s("schedule.addAppointment"), !state.busy) { state.openBooking(day = day) }
+            else ToolbarAction(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.CalendarMonth, s(if (expanded) "android.collapseCalendar" else "android.expandCalendar")) { expanded = !expanded }
+        })
+        SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
+            listOf("schedule.listMode", "schedule.calendarMode").forEachIndexed { index, label ->
+                SegmentedButton(selected = state.timeline == (index == 1), onClick = { state.chooseTimeline(index == 1) },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(s(label)) }
+            }
+        }
+        if (!state.timeline) {
+            if (expanded) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxWidth().height(340.dp), compact = true)
+            else WeekPager(day, { state.scheduleDay = it })
+            Refreshable(state, Modifier.weight(1f)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    item { Text(dateLabel(day, LocalLanguage.current), fontWeight = FontWeight.SemiBold) }
+                    if (closed) item { Hint(s("schedule.dayClosedNotice")) }
+                    if (events.isEmpty()) item { CardBlock { Heading(s("schedule.noAppointmentsTitle")); Hint(s("schedule.noAppointmentsSubtitle")) } }
+                    items(events.size, key = { events[it].id }) { EventCard(events[it], state) }
+                    item { TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) } }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CompactAction(s("schedule.addAppointment"), Modifier.weight(1f), true, !closed && !state.busy) { state.openBooking(day = day) }
+                CompactAction(s("schedule.addBreak"), Modifier.weight(1f), enabled = !closed && !state.busy) { breakAt = startAt(LocalDate.parse(day), w.master.profile.hours.start) }
+            }
+        } else {
+            Box(Modifier.weight(1f)) {
+                AnimatedContent(expanded, label = "calendar-to-week", transitionSpec = {
+                    (if (!targetState) slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(220)) else fadeIn(tween(220))) togetherWith fadeOut(tween(120))
+                }) { months ->
+                    if (months) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxSize())
+                    else Column(Modifier.fillMaxSize()) {
+                        Surface(color = Color.White) { WeekPager(day, { state.scheduleDay = it }) }
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 64.dp).testTag("day-timeline"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text(dateLabel(day, LocalLanguage.current), Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
+                            if (closed) Hint(s("schedule.dayClosedNotice"))
+                            DayTimeline(day, w, { freeAt = it }, { detail = it.id })
+                            val h = w.master.profile.hours
+                            events.filter { instant(it.start) < instant(startAt(LocalDate.parse(day), h.start)) || instant(it.end) > instant(startAt(LocalDate.parse(day), h.end)) }.forEach { EventCard(it, state) }
+                            TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) }
+                        }
+                    }
+                }
+                CompactAction(s("calendarPicker.today"), Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 8.dp).width(180.dp)) { state.scheduleDay = today().toString(); expanded = false }
+            }
+        }
+    }
+    if (close) Confirm(s("schedule.closeDayConfirmTitle"), s("android.closeDay"), s("schedule.closeDayButton"), { close = false }) { close = false; state.mutate({ it.closeDay(day, true) }) }
+    freeAt?.let { start -> AlertDialog(onDismissRequest = { freeAt = null }, title = { Text(timeOf(start)) }, text = {
+        Column {
+            TextButton({ freeAt = null; state.openBooking(day = day, start = start) }) { Text(s("schedule.addAppointment")) }
+            TextButton({ freeAt = null; breakAt = start }) { Text(s("schedule.addBreak")) }
+        }
+    }, confirmButton = { TextButton({ freeAt = null }) { Text(s("registration.cancel")) } }) }
+    breakAt?.let { start -> BreakDialog(state, day, start) { breakAt = null } }
+    detail?.let { id -> w.events.find { it.id == id }?.let { event -> AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } }) } }
+}
+@Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit) {
+    val h = w.master.profile.hours
+    val date = LocalDate.parse(day)
+    val workStart = instant(startAt(date, h.start))
+    val workEnd = instant(startAt(date, h.end))
+    val events = w.events.filter { it.active && instant(it.start) < workEnd && instant(it.end) > workStart }
+    val lanes = timelineLanes(events)
+    val pxPerMinute = 1.3f
+    val height = ((h.end - h.start) * pxPerMinute).dp
+    val now = remember { Instant.now() }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).background(Soft, RoundedCornerShape(18.dp))) {
+        val usable = maxWidth - 57.dp
+        for (minute in h.start until h.end step 15) {
+            val start = startAt(date, minute)
+            val busy = events.any { instant(start) >= instant(it.start) && instant(start) < instant(it.end) }
+            val regular = minute >= h.breakStart && minute < h.breakEnd
+            val available = !busy && !regular && day !in w.closedDays && date.dayOfWeek.value - 1 in h.weekdays && instant(start) > Instant.now()
+            Row(Modifier.fillMaxWidth().offset(y = ((minute - h.start) * pxPerMinute).dp).height((15 * pxPerMinute).dp).clickable(enabled = available) { onFree(start) }) {
+                Text(if ((minute - h.start) % 60 == 0) minuteLabel(minute) else "", Modifier.width(55.dp), fontSize = 11.sp, color = Muted)
+                Box(Modifier.weight(1f).fillMaxHeight().background(if (regular) Mint else Color.Transparent)) {
+                    if ((minute - h.start) % 60 == 0) HorizontalDivider(color = Color(0xFFDDE3E0))
+                    if (minute == h.breakStart && h.breakEnd > h.breakStart) Text(s("schedule.breakLabel"), fontSize = 10.sp, color = Muted)
+                }
+            }
+        }
+        if (date == today() && now >= workStart && now <= workEnd) {
+            val top = Duration.between(workStart, now).toMinutes()
+            HorizontalDivider(Modifier.offset(x = 55.dp, y = (top * pxPerMinute).dp).width(usable), color = Green)
+        }
+        lanes.forEach { lane ->
+            val event = lane.event
+            val top = Duration.between(workStart, maxOf(workStart, instant(event.start))).toMinutes()
+            val duration = Duration.between(maxOf(workStart, instant(event.start)), minOf(workEnd, instant(event.end))).toMinutes()
+            Surface(Modifier.offset(x = 55.dp + usable * lane.index / lane.count, y = (top * pxPerMinute).dp)
+                .width(usable / lane.count - 3.dp).height((duration * pxPerMinute).dp).clickable { onEvent(event) },
+                color = if (event.kind == "break") Color(0xFFECEEEA) else if (event.status == "pending") Color(0xFFFFEDCA) else Mint, shape = RoundedCornerShape(8.dp)) {
+                Column(Modifier.padding(5.dp)) {
+                    Text(if (event.kind == "break") s("schedule.breakLabel") else event.clientName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("${timeOf(event.start)} · ${event.services.joinToString { it.name }}", fontSize = 10.sp, maxLines = 2)
+                }
+            }
+        }
+    }
+}
+@Composable fun BreakDialog(state: AppState, day: String, initial: String, dismiss: () -> Unit) {
+    var duration by rememberSaveable { mutableStateOf("30") }
+    var start by rememberSaveable { mutableStateOf(initial) }
+    val slots = breakSlots(state.workspace!!, LocalDate.parse(day), duration.toIntOrNull() ?: 0)
+    AlertDialog(onDismissRequest = { if (!state.busy) dismiss() }, title = { Text(s("schedule.addBreakTitle")) }, text = {
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Field(s("registration.minutes"), duration, { duration = it }, androidx.compose.ui.text.input.KeyboardType.Number, maxLength = 3)
+            if (slots.isEmpty()) Hint(s("schedule.noFreeTimeForBreak"))
+            slots.chunked(3).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { slot -> FilterChip(instant(slot) == instant(start), { start = slot }, { Text(timeOf(slot)) }) } } }
+        }
+    }, confirmButton = { TextButton({ state.mutate({ it.createBreak(start, duration.toInt()) }, dismiss) }, enabled = !state.busy && slots.any { instant(it) == instant(start) }) { Text(s("registration.add")) } }, dismissButton = { TextButton(dismiss, enabled = !state.busy) { Text(s("registration.cancel")) } })
+}

@@ -17,6 +17,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && node dist/src/main.js",
     "demo": "node scripts/demo.mjs",
+    "test:android": "npm run build && node scripts/test-android.mjs",
     "test:ios": "npm run build && node scripts/test-ios.mjs",
     "test": "npm run build && node --test dist/test/*.test.js",
     "start:lan": "npm run build && node scripts/start-lan.mjs",

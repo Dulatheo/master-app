@@ -1,0 +1,74 @@
+import java.net.URI
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    kotlin("android")
+    kotlin("plugin.serialization")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+val localConfig = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val debugApiUrl = providers.gradleProperty("MASTERAPP_DEBUG_API_URL")
+    .orElse(localConfig.getProperty("MASTERAPP_DEBUG_API_URL", "http://10.0.2.2:3000/v1")).get()
+require(!debugApiUrl.contains('"') && !debugApiUrl.contains('\n') && !debugApiUrl.contains('\\'))
+val publicApiUrl = providers.gradleProperty("MASTERAPP_API_URL").orElse("").get()
+val parsedApiUrl = runCatching { URI(publicApiUrl) }.getOrNull()
+require(publicApiUrl.isEmpty() || (parsedApiUrl != null && parsedApiUrl.scheme == "https" &&
+    !parsedApiUrl.host.isNullOrBlank() && parsedApiUrl.userInfo == null && parsedApiUrl.query == null &&
+    parsedApiUrl.fragment == null && parsedApiUrl.path.trimEnd('/') == "/v1")) {
+    "MASTERAPP_API_URL must be an HTTPS URL ending in /v1, without credentials, query or fragment."
+}
+android {
+    namespace = "kz.masterapp.android"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "kz.masterapp.android"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        buildConfigField("String", "API_URL", "\"$publicApiUrl\"")
+    }
+    buildTypes {
+        debug { buildConfigField("String", "API_URL", "\"$debugApiUrl\""); applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests.isIncludeAndroidResources = true }
+    buildFeatures { compose = true; buildConfig = true }
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/sharedAssets"))
+}
+val sharedStrings by tasks.registering(Copy::class) {
+    from("../../localization/strings.json")
+    into(layout.buildDirectory.dir("generated/sharedAssets"))
+}
+tasks.named("preBuild").configure { dependsOn(sharedStrings) }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst { require(publicApiUrl.isNotBlank()) { "Set -PMASTERAPP_API_URL=https://YOUR-API-DOMAIN/v1 before building release." } }
+}
+dependencies {
+    implementation(project(":core"))
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(platform("androidx.compose:compose-bom:2025.03.01"))
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}

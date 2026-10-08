@@ -1,0 +1,87 @@
+package kz.masterapp.core
+
+import kotlinx.serialization.Serializable
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+fun newId(): String = UUID.randomUUID().toString()
+// The Kazakhstan API currently supports only UTC+05:00. A fixed offset also keeps
+// Android devices with pre-2024 timezone databases from scheduling an hour late.
+// Extend this alongside the server contract when adding other regions.
+val masterZone: ZoneId = ZoneOffset.ofHours(5)
+fun today(): LocalDate = LocalDate.now(masterZone)
+fun instant(value: String): Instant = OffsetDateTime.parse(value).toInstant()
+fun dayOf(value: String): LocalDate = instant(value).atZone(masterZone).toLocalDate()
+fun timeOf(value: String): String = instant(value).atZone(masterZone).format(DateTimeFormatter.ofPattern("HH:mm"))
+fun startAt(day: LocalDate, minutes: Int): String = day.atStartOfDay(masterZone).plusMinutes(minutes.toLong()).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+fun minuteLabel(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
+fun money(minor: Long): String = BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString() + " ₸"
+fun priceInput(minor: Long): String = BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString()
+fun parsePrice(value: String): Long? = runCatching {
+    BigDecimal(value.trim().replace(',', '.')).setScale(2, RoundingMode.UNNECESSARY)
+        .movePointRight(2).longValueExact().takeIf { it in 0..1_000_000_000L }
+}.getOrNull()
+fun normalizePhone(value: String): String? {
+    val digits = value.filter(Char::isDigit)
+    val normalized = if (digits.length == 11 && digits.startsWith('8')) "7" + digits.drop(1) else digits
+    return ("+" + normalized).takeIf { it.matches(Regex("\\+[1-9][0-9]{7,14}")) }
+}
+
+@Serializable data class Service(val id: String = newId(), val name: String = "", val minutes: Int = 60, val priceMinor: Long = 0)
+@Serializable data class Photo(val id: String = newId(), val data: String? = null, val category: String? = null)
+@Serializable data class Photos(val avatar: Photo? = null, val portfolio: List<Photo> = emptyList())
+@Serializable data class Hours(val weekdays: List<Int> = listOf(0,1,2,3,4), val start: Int = 540, val end: Int = 1080, val breakStart: Int = 780, val breakEnd: Int = 840)
+@Serializable data class Profile(
+    val firstName: String = "", val lastName: String = "", val email: String = "", val dateOfBirth: String? = null,
+    val specialization: String? = null, val experienceIndex: Int? = null,
+    val city: String = "", val region: String = "", val address: String = "", val apartment: String = "", val floor: String = "", val entrance: String = "", val additionalInfo: String = "",
+    val timezone: String = "Asia/Almaty", val currency: String = "KZT", val services: List<Service> = emptyList(), val hours: Hours = Hours(), val photos: Photos = Photos(),
+) { val name: String get() = "$firstName $lastName".trim() }
+@Serializable data class Master(val id: String, val phone: String, val profileComplete: Boolean = false, val profile: Profile = Profile())
+@Serializable data class Client(val id: String = newId(), val name: String = "", val phone: String = "", val note: String = "")
+@Serializable data class Event(
+    val id: String, val kind: String, val clientId: String? = null, val clientName: String = "", val clientPhone: String = "",
+    val start: String, val end: String, val services: List<Service> = emptyList(), val note: String = "", val remindClient: Boolean = false,
+    val status: String = "scheduled", val seriesId: String? = null,
+) {
+    val cost: Long get() = services.sumOf { it.priceMinor }
+    val minutes: Long get() = Duration.between(instant(start), instant(end)).toMinutes()
+    val active: Boolean get() = status != "cancelled"
+}
+@Serializable data class BookingPage(val slug: String, val enabled: Boolean = false, val autoConfirm: Boolean = false)
+@Serializable data class Workspace(val master: Master, val clients: List<Client> = emptyList(), val events: List<Event> = emptyList(), val closedDays: List<String> = emptyList(), val bookingPage: BookingPage? = null)
+@Serializable data class Challenge(val challengeId: String, val expiresAt: String, val retryAfterSeconds: Int)
+@Serializable data class AuthResponse(val token: String, val expiresAt: String, val master: Master)
+@Serializable data class Session(val token: String, val expiresAt: String, val masterId: String)
+@Serializable data class Availability(val starts: List<String>)
+@Serializable data class BookingResult(val ids: List<String>, val seriesId: String? = null)
+@Serializable data class IdResult(val id: String)
+@Serializable data class ProfileResult(val profile: Profile, val profileComplete: Boolean)
+@Serializable data class OkResult(val ok: Boolean = true)
+@Serializable data class RequestCode(val phone: String)
+@Serializable data class VerifyCode(val challengeId: String, val code: String)
+@Serializable data class NewClient(val requestId: String, val client: Client)
+@Serializable data class NewBooking(val requestId: String, val client: Client, val services: List<Service>, val starts: List<String>, val note: String, val remindClient: Boolean = false)
+@Serializable data class NewBreak(val requestId: String, val start: String, val minutes: Int)
+@Serializable data class CloseDay(val closed: Boolean)
+@Serializable data class PageSetting(val enabled: Boolean? = null, val autoConfirm: Boolean? = null)
+
+fun validHours(h: Hours): Boolean = h.weekdays.isNotEmpty() && h.start in 0..1439 && h.end in 1..1440 && h.end > h.start &&
+    h.breakStart in 0..1440 && h.breakEnd in 0..1440 && h.breakEnd >= h.breakStart &&
+    (h.breakEnd == h.breakStart || (h.breakStart >= h.start && h.breakEnd <= h.end))
+fun breakSlots(workspace: Workspace, day: LocalDate, minutes: Int, now: Instant = Instant.now()): List<String> {
+    val h = workspace.master.profile.hours
+    if (minutes !in 5..720 || day.toString() in workspace.closedDays || day.dayOfWeek.value - 1 !in h.weekdays || h.end - minutes < h.start) return emptyList()
+    return (h.start..h.end - minutes step 15).map { startAt(day, it) }.filter { value ->
+        val start = instant(value); val end = start.plusSeconds(minutes * 60L)
+        start > now && workspace.events.none { it.active && start < instant(it.end) && end > instant(it.start) }
+    }
+}
+fun repeatStarts(first: String, count: Int): List<String> {
+    require(count in 1..13)
+    val local = instant(first).atZone(masterZone)
+    return (0 until count).map { local.plusWeeks(4L * it).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) }
+}

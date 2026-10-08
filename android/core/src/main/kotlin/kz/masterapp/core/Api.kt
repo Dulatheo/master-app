@@ -1,0 +1,112 @@
+package kz.masterapp.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.*
+import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.security.MessageDigest
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+val wireJson = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true; explicitNulls = false }
+interface SessionStore {
+    fun read(server: String): Session?
+    fun write(server: String, session: Session?)
+}
+class MemorySessionStore : SessionStore {
+    private val sessions = mutableMapOf<String, Session>()
+    override fun read(server: String): Session? = sessions[server]
+    override fun write(server: String, session: Session?) { if (session == null) sessions.remove(server) else sessions[server] = session }
+}
+class ApiFailure(val status: Int = 0, val key: String = "backend.requestFailed", val detail: String? = null) : IOException(detail ?: key)
+
+fun validApiUrl(raw: String, debug: Boolean): String? {
+    val url = raw.trim().toHttpUrlOrNull() ?: return null
+    if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null) return null
+    if (url.encodedPath.trimEnd('/') != "/v1") return null
+    val host = url.host
+    val octets = host.split('.').mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..255 } }
+    val localV4 = octets.size == 4 && (octets[0] == 10 || octets[0] == 127 ||
+        (octets[0] == 192 && octets[1] == 168) || (octets[0] == 172 && octets[1] in 16..31) || (octets[0] == 169 && octets[1] == 254))
+    val local = host == "localhost" || host.endsWith(".local") || host == "::1" || localV4
+    if (!url.isHttps && !(debug && local)) return null
+    return url.toString().trimEnd('/')
+}
+
+class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, private val http: OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
+    .followRedirects(false).followSslRedirects(false).build()) {
+    val baseUrl = validApiUrl(rawUrl, debug) ?: throw ApiFailure(key = "android.serverInvalid")
+    var session: Session? = store.read(baseUrl)?.takeIf { runCatching { instant(it.expiresAt) > Instant.now() }.getOrDefault(false) }
+        private set
+    // Retain one request ID per logical payload after ambiguous transport failures.
+    private val pending = mutableMapOf<String, String>()
+    fun clearSession() { store.write(baseUrl, null); session = null; pending.clear() }
+    fun bookingUrl(page: BookingPage): String = baseUrl.removeSuffix("/v1") + "/book/" + page.slug
+    private suspend fun bytes(method: String, route: String, body: String? = null, authenticated: Boolean = true): ByteArray = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/$route").header("Accept", "application/json")
+        if (authenticated) {
+            val current = session ?: throw ApiFailure(401, "backend.sessionExpired")
+            request.header("Authorization", "Bearer ${current.token}")
+        }
+        request.method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType())
+            ?: if (method in listOf("POST", "PUT")) "{}".toRequestBody("application/json".toMediaType()) else null)
+        try {
+            http.newCall(request.build()).execute().use { response ->
+                val data = response.body?.bytes() ?: throw ApiFailure(key = "backend.invalidResponse")
+                if (!response.isSuccessful) {
+                    if (authenticated && response.code == 401) clearSession()
+                    val detail = runCatching { wireJson.parseToJsonElement(data.decodeToString()).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+                    throw ApiFailure(response.code, if (response.code == 401 && authenticated) "backend.sessionExpired" else "backend.requestFailed", detail)
+                }
+                data
+            }
+        } catch (e: ApiFailure) { throw e } catch (e: IOException) { throw ApiFailure(key = "backend.connection") }
+    }
+    private suspend inline fun <reified T> read(method: String, route: String, body: String? = null, authenticated: Boolean = true): T {
+        val data = bytes(method, route, body, authenticated)
+        return try { wireJson.decodeFromString<T>(data.decodeToString()) } catch (e: Exception) { throw ApiFailure(key = "backend.invalidResponse") }
+    }
+    suspend fun requestCode(phone: String): Challenge = read("POST", "auth/request-code", wireJson.encodeToString(RequestCode(phone)), false)
+    suspend fun verify(challenge: String, code: String): AuthResponse {
+        val result: AuthResponse = read("POST", "auth/verify", wireJson.encodeToString(VerifyCode(challenge, code)), false)
+        val next = Session(result.token, result.expiresAt, result.master.id)
+        store.write(baseUrl, next)
+        session = next
+        return result
+    }
+    suspend fun logout() { read<OkResult>("DELETE", "auth/session"); clearSession() }
+    suspend fun workspace(): Workspace = read("GET", "workspace")
+    suspend fun availability(day: String, minutes: Int): List<String> = read<Availability>("GET", "availability?day=$day&minutes=$minutes").starts
+    suspend fun profile(profile: Profile): ProfileResult {
+        // Explicit nulls matter for clearing date, specialty, experience and avatar.
+        val body = wireJson.encodeToJsonElement(profile).jsonObject.toMutableMap()
+        body["dateOfBirth"] = profile.dateOfBirth?.let(::JsonPrimitive) ?: JsonNull
+        body["specialization"] = profile.specialization?.let(::JsonPrimitive) ?: JsonNull
+        body["experienceIndex"] = profile.experienceIndex?.let(::JsonPrimitive) ?: JsonNull
+        body["photos"] = JsonObject(body.getValue("photos").jsonObject + ("avatar" to (profile.photos.avatar?.let { wireJson.encodeToJsonElement(it) } ?: JsonNull)))
+        return read("PUT", "profile", JsonObject(body).toString())
+    }
+    suspend fun photo(id: String): ByteArray = bytes("GET", "photos/$id")
+    suspend fun setPage(setting: PageSetting): BookingPage = read("PUT", "booking-page", wireJson.encodeToString(setting))
+    suspend fun closeDay(day: String, closed: Boolean): OkResult = read("PUT", "closed-days/$day", wireJson.encodeToString(CloseDay(closed)))
+    suspend fun confirm(id: String): OkResult = read("PUT", "bookings/$id/confirm")
+    suspend fun cancel(id: String): OkResult = read("PUT", "bookings/$id/cancel")
+    private suspend inline fun <reified T> create(route: String, payload: JsonObject): T {
+        val fingerprint = session?.masterId + route + MessageDigest.getInstance("SHA-256").digest(payload.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+        val requestId = pending.getOrPut(fingerprint) { newId() }
+        val body = JsonObject(payload + ("requestId" to JsonPrimitive(requestId))).toString()
+        return try { read<T>("POST", route, body).also { pending.remove(fingerprint) } }
+        catch (error: ApiFailure) { if (error.status in 400..499) pending.remove(fingerprint); throw error }
+    }
+    suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", wireJson.encodeToJsonElement(client)) })
+    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false): BookingResult = create("bookings", buildJsonObject {
+        put("client", wireJson.encodeToJsonElement(client)); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
+    })
+    suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
+}

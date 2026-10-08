@@ -68,3 +68,12 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 backend/.local/
+
+# Android local tools and build output
+android/.gradle/
+android/.kotlin/
+android/.idea/
+android/local.properties
+android/**/build/
+android/*.jks
+android/*.keystore
