@@ -25,7 +25,9 @@ export class AuthService {
 
   async requestCode(body: unknown, ip: string, audience: Audience = 'master') {
     const { phone } = z.object({ phone: phoneSchema }).strict().parse(body);
-    if (!this.config.phones.includes(phone)) throw new HttpException('Для локальной проверки используйте номер из DEV_PHONE_ALLOWLIST.', 400);
+    if (!this.config.phones.includes(phone)) throw new HttpException(this.config.staging
+      ? 'Этот номер не добавлен в список участников тестирования.'
+      : 'Для локальной проверки используйте номер из DEV_PHONE_ALLOWLIST.', 400);
     const ipHash = createHmac('sha256', this.config.secret).update(ip).digest('hex');
     const id = randomUUID();
     const result = await this.db.transaction(async client => {
@@ -57,7 +59,7 @@ export class AuthService {
     const result = await this.db.transaction(async client => {
       const challenge = (await client.query(`SELECT *, expires_at>now() AS valid_time FROM auth_challenges
         WHERE id=$1 AND audience=$2 AND provider='supabase' AND ready FOR UPDATE`, [challengeId, audience])).rows[0];
-      if (!challenge || challenge.consumed_at || !challenge.valid_time || challenge.attempts >= 5) return { invalid: true } as const;
+      if (!challenge || !this.config.phones.includes(challenge.phone) || challenge.consumed_at || !challenge.valid_time || challenge.attempts >= 5) return { invalid: true } as const;
       await client.query('UPDATE auth_challenges SET attempts=attempts+1 WHERE id=$1', [challengeId]);
       let session: ProviderSession;
       try { session = await this.provider.verify(challenge.phone, code); }
@@ -117,7 +119,7 @@ export class AuthService {
       const row = (await client.query(`SELECT s.*,a.id AS account_id,a.phone,a.auth_user_id FROM ${sessions} s
         JOIN ${accounts} a ON a.id=s.${foreignKey} WHERE s.token_hash=$1 AND s.expires_at>now()
         AND s.provider_session IS NOT NULL FOR UPDATE OF s`, [hash])).rows[0];
-      if (!row) return null;
+      if (!row || (!logoutOnly && !this.config.phones.includes(row.phone))) return null;
       // Possession of this scoped handle is sufficient to revoke it, even during an Auth outage.
       if (logoutOnly) return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: row.expires_at as Date };
       let provider: ProviderSession;

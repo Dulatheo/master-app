@@ -6,7 +6,7 @@ import { configuration } from './config';
 export class Database implements OnModuleDestroy {
   readonly pool: Pool;
   constructor(@Optional() @Inject('DATABASE_OPTIONS') options?: PoolConfig) {
-    this.pool = new Pool({ connectionString: configuration().databaseUrl, max: 10, ...options });
+    this.pool = new Pool({ ...configuration().databaseOptions, max: 5, ...options });
   }
   async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();

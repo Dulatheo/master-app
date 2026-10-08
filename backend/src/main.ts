@@ -14,7 +14,8 @@ async function main() {
     await app.close();
     throw error;
   }
-  console.log(`MasterApp API: http://${config.host}:${config.port}/v1/health`);
-  console.log('Local development only. Authentication uses Supabase Auth. Run npm run auth:start in another terminal.');
+  console.log(`MasterApp API: ${config.publicOrigin ?? `http://${config.host}:${config.port}`}/v1/health`);
+  console.log(config.staging ? 'Staging: hosted Supabase Auth; access is limited to test participants.'
+    : 'Local development only. Authentication uses Supabase Auth. Run npm run auth:start in another terminal.');
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

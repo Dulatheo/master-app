@@ -17,7 +17,7 @@ export class CustomerOriginGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     if (['GET', 'HEAD'].includes(req.method)) return true;
     if (!req.is('application/json') || req.headers['sec-fetch-site'] === 'cross-site'
-        || (req.headers.origin && req.headers.origin !== `${req.protocol}://${req.get('host')}`)) {
+        || (req.headers.origin && req.headers.origin !== (configuration().publicOrigin ?? `${req.protocol}://${req.get('host')}`))) {
       throw new ForbiddenException('Откройте страницу записи и повторите действие.');
     }
     return true;
