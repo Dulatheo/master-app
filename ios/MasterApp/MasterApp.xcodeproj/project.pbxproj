@@ -44,6 +44,7 @@
 		BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */; };
 		BDB60D4DCF561D5AEFF315E4 /* Bundle+Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */; };
 		BE0100000000000000000001 /* BackendClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0100000000000000000002 /* BackendClient.swift */; };
+		D19A98B948D74CAB98F51001 /* HTTPDebugLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D19A98B948D74CAB98F51002 /* HTTPDebugLog.swift */; };
 		BE0100000000000000000003 /* BackendModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0100000000000000000004 /* BackendModels.swift */; };
 		BE0200000000000000000001 /* ProfilePhotoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0200000000000000000002 /* ProfilePhotoView.swift */; };
 		BF54CE118110415CF2B094BF /* RegistrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9AA7EABB5BF1C465179C276 /* RegistrationView.swift */; };
@@ -110,6 +111,7 @@
 		B5E1D7504DFEBB2C9FB8E9FA /* BottomSheetContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomSheetContainer.swift; sourceTree = "<group>"; };
 		BB3551A37275B0FBE6508F52 /* TimeRangeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeRangeSheet.swift; sourceTree = "<group>"; };
 		BE0100000000000000000002 /* BackendClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendClient.swift; sourceTree = "<group>"; };
+		D19A98B948D74CAB98F51002 /* HTTPDebugLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPDebugLog.swift; sourceTree = "<group>"; };
 		BE0100000000000000000004 /* BackendModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendModels.swift; sourceTree = "<group>"; };
 		BE0200000000000000000002 /* ProfilePhotoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePhotoView.swift; sourceTree = "<group>"; };
 		C7436431232015D2024A1E6B /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
@@ -149,6 +151,7 @@
 			isa = PBXGroup;
 			children = (
 				BE0100000000000000000002 /* BackendClient.swift */,
+				D19A98B948D74CAB98F51002 /* HTTPDebugLog.swift */,
 				BE0100000000000000000004 /* BackendModels.swift */,
 				CCF2B423F51FA2E6527CA963 /* AppState.swift */,
 				AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */,
@@ -398,6 +401,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BE0100000000000000000001 /* BackendClient.swift in Sources */,
+				D19A98B948D74CAB98F51001 /* HTTPDebugLog.swift in Sources */,
 				BE0100000000000000000003 /* BackendModels.swift in Sources */,
 				9463B34F597D22F82098A64D /* AppState.swift in Sources */,
 				BDB60D4DCF561D5AEFF315E4 /* Bundle+Language.swift in Sources */,

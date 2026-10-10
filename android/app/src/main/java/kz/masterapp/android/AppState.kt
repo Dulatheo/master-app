@@ -93,7 +93,12 @@ class AppState @JvmOverloads constructor(
     var selectedClient by mutableStateOf<String?>(null)
     init { connect(); if (signedIn) refresh() }
     private fun connect() {
-        try { api = Api(server, BuildConfig.DEBUG, storage); signedIn = api?.session != null }
+        try {
+            api = Api(server, BuildConfig.DEBUG, storage, debugLog = if (BuildConfig.DEBUG) ({ message ->
+                message.chunked(3000).forEach { android.util.Log.d("MasterAppAPI", it) }
+            }) else null)
+            signedIn = api?.session != null
+        }
         catch (e: ApiFailure) { error = e; api = null; signedIn = false }
     }
     fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }

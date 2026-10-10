@@ -163,10 +163,25 @@ final class BackendClient {
             request.setValue("Bearer \(credential.token)", forHTTPHeaderField: "Authorization")
         }
         let result: (Data, URLResponse)
+        #if DEBUG
+        let trace = String(UUID().uuidString.prefix(8))
+        let started = ProcessInfo.processInfo.systemUptime
+        let endpoint = HTTPDebugLog.url(request.url)
+        HTTPDebugLog.write("[\(trace)] --> \(method) \(endpoint)\n\(HTTPDebugLog.body(data))")
+        #endif
         do { result = try await session.data(for: request) }
-        catch is CancellationError { throw CancellationError() }
-        catch { throw BackendError.connection }
+        catch {
+            #if DEBUG
+            let failure = error as NSError
+            HTTPDebugLog.write("[\(trace)] !! \(method) \(endpoint) \(failure.domain) code=\(failure.code) (\(Int((ProcessInfo.processInfo.systemUptime - started) * 1000)) ms)")
+            #endif
+            if error is CancellationError { throw CancellationError() }
+            throw BackendError.connection
+        }
         guard let response = result.1 as? HTTPURLResponse else { throw BackendError.invalidResponse }
+        #if DEBUG
+        HTTPDebugLog.write("[\(trace)] <-- \(response.statusCode) \(method) \(endpoint) (\(Int((ProcessInfo.processInfo.systemUptime - started) * 1000)) ms)\n\(HTTPDebugLog.body(result.0))")
+        #endif
         guard (200..<300).contains(response.statusCode) else {
             let payload = (try? JSONSerialization.jsonObject(with: result.0)) as? [String: Any]
             let message = payload?["message"] as? String ?? L("backend.requestFailed")
