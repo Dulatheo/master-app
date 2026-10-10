@@ -96,6 +96,156 @@ class ScreenTest {
         compose.onNodeWithContentDescription("‹ Назад").performClick()
         compose.onNodeWithTag("phone-input").assertExists()
     }
+    @Test fun registrationHasGroupedFieldsAvatarDatePickerAndPreservesDraftOnResume() {
+        workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = Profile()))
+        launch(true)
+        compose.onNodeWithContentDescription("‹ Назад").assertDoesNotExist()
+        compose.onNodeWithText("Шаг 1 из 4").assertDoesNotExist()
+        compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 1 из 4")
+        compose.onNodeWithTag("registration-avatar").assertExists()
+        compose.onNodeWithText("Далее").assertIsNotEnabled()
+        capture("08-registration-empty")
+        compose.onNodeWithTag("registration-first-name").performTextInput("Айгерим")
+        compose.onNodeWithTag("registration-last-name").performTextInput("Асанова")
+        compose.onNodeWithTag("registration-birth-date").performScrollTo().performClick()
+        compose.onNodeWithText("Готово").performClick()
+        Assert.assertEquals(today().minusYears(25).toString(), state.editProfile.dateOfBirth)
+        compose.onNodeWithTag("registration-email").performTextInput("test@example.com")
+        val photoFile = File(application.cacheDir, "avatar-test.jpg")
+        val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        image.eraseColor(android.graphics.Color.GREEN)
+        photoFile.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 90, it) }; image.recycle()
+        compose.runOnUiThread { state.importAvatar(android.net.Uri.fromFile(photoFile)) }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.photoProcessing }
+        Assert.assertNull(state.error)
+        Assert.assertNotNull(state.editProfile.photos.avatar?.data)
+        compose.onNodeWithText("Далее").performClick()
+        compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 2 из 4")
+        compose.onNodeWithText("Мои услуги").assertExists()
+        compose.onNodeWithText("Моя работа").assertDoesNotExist()
+        val draft = state.editProfile
+        compose.runOnUiThread { state.refresh() }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy }
+        Assert.assertEquals(draft, state.editProfile)
+        Assert.assertEquals(1, state.profileStep)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithContentDescription("‹ Назад").assertDoesNotExist()
+        compose.onNodeWithTag("registration-first-name").assertTextContains("Айгерим")
+        compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 1 из 4")
+        capture("08-registration-filled")
+        compose.onNodeWithText("Удалить фото").performScrollTo().performClick()
+        Assert.assertNull(state.editProfile.photos.avatar)
+        Assert.assertTrue(state.signedIn)
+        compose.onNodeWithText("Далее").performClick()
+        compose.onNodeWithText("Далее").performClick()
+        compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 3 из 4")
+        compose.onNodeWithText("Далее").performClick()
+        compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 4 из 4")
+        compose.onNodeWithText("Готово").assertExists()
+        compose.onNodeWithText("Далее").assertDoesNotExist()
+    }
+    @Test fun moreLinksOpenServicesWorkplaceAndHoursAfterRemovingWorkStep() {
+        launch(true)
+        compose.runOnUiThread { state.tab = 4 }
+        compose.onNodeWithText("Мои услуги").performScrollTo().performClick()
+        Assert.assertEquals(1, state.profileStep)
+        compose.onNodeWithText("+ Добавить услугу").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithText("+ Добавить услугу").performClick()
+        compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithText("Маникюр").performClick()
+        compose.onNodeWithText("Маникюр").assertExists()
+        compose.onNodeWithText("Отмена").performClick()
+        compose.runOnUiThread { state.route = "main" }
+        compose.onNodeWithText("Место работы").performScrollTo().performClick()
+        Assert.assertEquals(2, state.profileStep)
+        compose.onNodeWithText("Моя работа").assertDoesNotExist()
+        compose.runOnUiThread { state.route = "main" }
+        compose.onNodeWithText("График работы").performScrollTo().performClick()
+        Assert.assertEquals(3, state.profileStep)
+    }
+    @Test fun workplaceAndHoursUseCompactFormsAndKeepEdits() {
+        workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = Profile(firstName = "Айгерим")))
+        launch(true)
+        compose.runOnUiThread { state.profileStep = 2 }
+        compose.onNodeWithText("Клиент видит адрес в подтверждении записи").assertExists()
+        capture("09-workplace")
+        compose.onNodeWithTag("workplace-city").performTextInput("Алматы")
+        compose.onNodeWithTag("workplace-floor").performTextInput("3")
+        compose.onNodeWithTag("workplace-entrance").performTextInput("2")
+        val floor = compose.onNodeWithTag("workplace-floor").fetchSemanticsNode().boundsInRoot
+        val entrance = compose.onNodeWithTag("workplace-entrance").fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals(floor.top, entrance.top, 1f)
+        compose.onNodeWithText("Далее").performClick()
+        compose.onNodeWithTag("workday-5").assertIsOff().performClick().assertIsOn()
+        Assert.assertEquals("Алматы", state.editProfile.city)
+        Assert.assertEquals("3", state.editProfile.floor)
+        Assert.assertEquals("2", state.editProfile.entrance)
+        Assert.assertTrue(5 in state.editProfile.hours.weekdays)
+        compose.onNodeWithText("Часовой пояс: Алматы (UTC+5)").assertDoesNotExist()
+        compose.onNodeWithText("Первый месяц бесплатно", ignoreCase = true).assertExists()
+        capture("10-working-hours")
+        compose.onNodeWithTag("work-hours").performClick()
+        compose.onNodeWithText("09:00").performClick()
+        compose.runOnUiThread {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
+            dialog.updateTime(10, 30)
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        compose.onAllNodesWithText("Готово").onLast().performClick()
+        compose.onNodeWithTag("work-hours").assertTextContains("10:30 — 18:00")
+        Assert.assertEquals(630, state.editProfile.hours.start)
+        compose.onNodeWithTag("break-hours").performClick()
+        compose.onNodeWithText("14:00").performClick()
+        compose.runOnUiThread {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
+            dialog.updateTime(12, 0)
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        compose.onAllNodesWithText("Готово").onLast().assertIsNotEnabled()
+        Assert.assertEquals(840, state.editProfile.hours.breakEnd)
+        compose.onNodeWithText("12:00").performClick()
+        compose.runOnUiThread {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
+            dialog.updateTime(14, 30)
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        compose.onAllNodesWithText("Готово").onLast().performClick()
+        compose.onNodeWithTag("break-hours").assertTextContains("13:00 — 14:30")
+        Assert.assertEquals(870, state.editProfile.hours.breakEnd)
+    }
+    @Test fun serviceEditorSupportsPresetsCustomValuesAndPrice() {
+        var saved: Service? = null
+        val translations = Translations(application)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStrings provides { key, args -> translations.text("ru", key, *args) }) {
+                MasterTheme { androidx.compose.material3.Surface(color = Soft) { ServiceEditor(Service(), {}, { saved = it }) } }
+            }
+        }
+        compose.onNodeWithText("Добавить услугу").assertIsNotEnabled()
+        capture("11-new-service")
+        compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithText("Маникюр").performClick()
+        compose.onNodeWithText("45 мин").performClick()
+        compose.onNodeWithTag("service-price").performTextReplacement("7500")
+        compose.onNodeWithText("Добавить услугу").performClick()
+        Assert.assertEquals("Маникюр", saved!!.name)
+        Assert.assertEquals(45, saved!!.minutes)
+        Assert.assertEquals(750000L, saved!!.priceMinor)
+        compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithText("Добавить свой вариант").performClick()
+        compose.onNodeWithTag("service-custom").performTextReplacement("Уход для волос")
+        compose.onNodeWithText("Готово").performClick()
+        compose.onNodeWithText("+ Свой вариант").performClick()
+        compose.onNodeWithTag("service-custom").performTextReplacement("3")
+        compose.onNodeWithText("Готово").assertIsNotEnabled()
+        compose.onNodeWithTag("service-custom").performTextReplacement("75")
+        compose.onNodeWithText("Готово").performClick()
+        capture("11-new-service-filled")
+        compose.onNodeWithText("Добавить услугу").performClick()
+        Assert.assertEquals("Уход для волос", saved!!.name)
+        Assert.assertEquals(75, saved!!.minutes)
+    }
     @Test fun screensMatchNewNavigationAndClientDetails() {
         launch(true)
         compose.onNodeWithText("Алина Сергеева").assertExists()

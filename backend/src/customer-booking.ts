@@ -47,7 +47,7 @@ export class CustomerBookingService {
   async publicProfile(slug: string) {
     const { profile, autoConfirm } = await this.page(slug);
     // Only these explicitly published fields may leave the master's workspace.
-    return { name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: profile.specialization,
+    return { name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
       autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency,
       services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null,
         portfolio: (profile.photos?.portfolio ?? []).map(p => ({ id: p.id, category: p.category ?? 'work' })) }, ...this.dates(profile) };

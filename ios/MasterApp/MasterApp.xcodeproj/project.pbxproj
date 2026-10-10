@@ -38,7 +38,7 @@
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DFC349F679F70955296BBA /* PillChip.swift */; };
-		AAFD851BAC257A20B2E8C78E /* MyWorkStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4824A57C240991D5F8C0881F /* MyWorkStepView.swift */; };
+		AAFD851BAC257A20B2E8C78E /* ProfilePortfolioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4824A57C240991D5F8C0881F /* ProfilePortfolioView.swift */; };
 		B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */; };
 		BBAE4A8E4A4FE6ECEE77FC2E /* Color+Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36835E5345775F9CA95CD07C /* Color+Tokens.swift */; };
 		BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */; };
@@ -86,7 +86,7 @@
 		38DFC349F679F70955296BBA /* PillChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillChip.swift; sourceTree = "<group>"; };
 		3B8C0895F5645252A5E3A29A /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		43AF8C048E0B5CD46A3D7165 /* CustomValueSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomValueSheet.swift; sourceTree = "<group>"; };
-		4824A57C240991D5F8C0881F /* MyWorkStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWorkStepView.swift; sourceTree = "<group>"; };
+		4824A57C240991D5F8C0881F /* ProfilePortfolioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePortfolioView.swift; sourceTree = "<group>"; };
 		4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationMocks.swift; sourceTree = "<group>"; };
 		4CECECDBE9B2D7D9933D42AA /* MasterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MasterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D4CCFBDE1F69B12F9796726 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -170,7 +170,7 @@
 				C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */,
 				4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */,
 				777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */,
-				4824A57C240991D5F8C0881F /* MyWorkStepView.swift */,
+				4824A57C240991D5F8C0881F /* ProfilePortfolioView.swift */,
 				F9AA7EABB5BF1C465179C276 /* RegistrationView.swift */,
 				22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */,
 				85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */,
@@ -450,7 +450,7 @@
 				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
 				00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */,
-				AAFD851BAC257A20B2E8C78E /* MyWorkStepView.swift in Sources */,
+				AAFD851BAC257A20B2E8C78E /* ProfilePortfolioView.swift in Sources */,
 				BF54CE118110415CF2B094BF /* RegistrationView.swift in Sources */,
 				B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */,
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,

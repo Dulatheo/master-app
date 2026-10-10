@@ -88,6 +88,7 @@ class AppState @JvmOverloads constructor(
     var route by mutableStateOf("main")
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
+    var photoProcessing by mutableStateOf(false); private set
     var booking by mutableStateOf(BookingDraft())
     var scheduleDay by mutableStateOf(today().toString())
     var selectedClient by mutableStateOf<String?>(null)
@@ -118,9 +119,15 @@ class AppState @JvmOverloads constructor(
         try { reload(it) } finally { refreshing = false }
     }
     private suspend fun reload(api: Api) {
-        workspace = api.workspace()
+        val incoming = api.workspace()
+        val keepRegistrationDraft = workspace?.master?.id == incoming.master.id &&
+            workspace?.master?.profileComplete == false && route == "profile"
+        workspace = incoming
         readNotifications = prefs.getStringSet(notificationPreference(), emptySet())!!.toSet()
-        if (workspace?.master?.profileComplete == false) { editProfile = workspace!!.master.profile; profileStep = 0; route = "profile" }
+        if (!incoming.master.profileComplete) {
+            if (!keepRegistrationDraft) { editProfile = incoming.master.profile; profileStep = 0 }
+            route = "profile"
+        }
     }
     fun requestCode(value: String) {
         val normalized = normalizePhone(value) ?: kotlin.run { error = ApiFailure(key = "addClient.phoneRequired"); return }
@@ -142,6 +149,19 @@ class AppState @JvmOverloads constructor(
         }
     }
     fun openProfile(step: Int = 0) { editProfile = workspace!!.master.profile; profileStep = step; route = "profile" }
+    fun importAvatar(uri: android.net.Uri) {
+        // Returning from the system picker can overlap the ON_RESUME refresh.
+        if (photoProcessing) return
+        photoProcessing = true
+        viewModelScope.launch {
+            try {
+                val data = preparePhoto(getApplication(), uri)
+                editProfile = editProfile.copy(photos = editProfile.photos.copy(avatar = Photo(data = data)))
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = ApiFailure(key = "backend.photoInvalid") }
+            finally { photoProcessing = false }
+        }
+    }
     fun saveProfile() = mutate({ api ->
         val result = api.profile(editProfile)
         workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }

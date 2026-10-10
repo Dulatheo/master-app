@@ -143,10 +143,9 @@ struct AddServiceView: View {
     }
 
     private var servicePickerSheet: some View {
-        let options = (appState.registrationDraft.specialization.flatMap { RegistrationMocks.servicesBySpecialization[$0] } ?? [])
-            + appState.registrationDraft.customServiceNames
-        let subtitle = appState.registrationDraft.specialization.map { Strings.Registration.serviceSheetSubtitle(specialization: $0) }
-            ?? Strings.Registration.serviceSheetSubtitleNoSpec
+        let options = RegistrationMocks.beautyServices + appState.registrationDraft.customServiceNames
+            .filter { !RegistrationMocks.beautyServices.contains($0) }
+        let subtitle = Strings.Registration.serviceSheetSubtitle(specialization: L("registrationMocks.specBeautySalon"))
 
         return BottomSheetContainer(title: Strings.Registration.serviceSheetTitle, subtitle: subtitle) {
             ScrollView {

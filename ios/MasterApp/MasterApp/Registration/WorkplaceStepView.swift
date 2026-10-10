@@ -32,6 +32,8 @@ struct WorkplaceStepView: View {
 
                 notesCard
                     .padding(.top, 12)
+                ProfilePortfolioView()
+                    .padding(.top, 12)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)

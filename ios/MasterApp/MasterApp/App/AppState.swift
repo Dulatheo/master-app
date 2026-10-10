@@ -18,13 +18,12 @@ enum Screen: Equatable {
     case more
 }
 
-/// The 5 paginated steps inside the single Registration screen. Order
+/// The 4 paginated steps inside the single Registration screen. Order
 /// matters -- it drives both the swipe order and the progress dots.
 enum RegistrationStep: Int, CaseIterable {
     case aboutYou
-    case myWork
-    case workplace
     case myServices
+    case workplace
     case workingHours
 }
 

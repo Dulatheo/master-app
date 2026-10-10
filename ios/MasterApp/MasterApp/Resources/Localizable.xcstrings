@@ -1896,19 +1896,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When enabled, the link displays your name, specialty, city, address, photos and services. Clients can book appointments themselves."
+            "value" : "When enabled, the link displays your name, city, address, photos and services. Clients can book appointments themselves."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Қосылғанда сілтемеде атыңыз, мамандығыңыз, қала, мекенжай, фотолар мен қызметтер көрсетіледі. Клиенттер өздері жазыла алады."
+            "value" : "Қосылғанда сілтемеде атыңыз, қала, мекенжай, фотолар мен қызметтер көрсетіледі. Клиенттер өздері жазыла алады."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "При включении по ссылке будут доступны ваше имя, специализация, город, адрес, фото и услуги. Клиенты смогут записываться самостоятельно."
+            "value" : "При включении по ссылке будут доступны ваше имя, город, адрес, фото и услуги. Клиенты смогут записываться самостоятельно."
           }
         }
       }

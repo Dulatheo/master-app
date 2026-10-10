@@ -30,7 +30,7 @@ struct MoreView: View {
     }
 
     private var roleLocation: String {
-        let role = draft.specialization ?? Strings.More.profileRole
+        let role = L("registrationMocks.specBeautySalon")
         return draft.city.isEmpty ? role : "\(role) · \(draft.city)"
     }
 
@@ -316,7 +316,6 @@ private struct SettingsDetailSheet: View {
     @ObservedObject private var source: AppState
     @StateObject private var editor: AppState
     @ObservedObject private var localization = LocalizationManager.shared
-    @State private var profileSection = 0
     @State private var saveFailed = false
     let destination: SettingsDestination
 
@@ -393,15 +392,7 @@ private struct SettingsDetailSheet: View {
     private var content: some View {
         switch destination {
         case .profile:
-            VStack(spacing: 0) {
-                Picker(Strings.More.profileSectionLabel, selection: $profileSection) {
-                    Text(Strings.Registration.aboutYouTitle).tag(0)
-                    Text(Strings.Registration.myWorkTitle).tag(1)
-                }
-                .pickerStyle(.segmented)
-                .padding(Spacing.lg)
-                if profileSection == 0 { AboutYouStepView() } else { MyWorkStepView() }
-            }
+            AboutYouStepView()
         case .services: MyServicesStepView()
         case .workplace: WorkplaceStepView()
         case .hours: WorkingHoursStepView()

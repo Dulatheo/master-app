@@ -56,8 +56,8 @@ val LocalLanguage = staticCompositionLocalOf { "ru" }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(spacing.dp), content = content)
     }
 }
-@Composable fun Action(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled) { Text(label, fontWeight = FontWeight.SemiBold) }
+@Composable fun Action(label: String, enabled: Boolean = true, dark: Boolean = false, onClick: () -> Unit) {
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = if (dark) Ink else Green)) { Text(label, fontWeight = FontWeight.SemiBold) }
 }
 @Composable fun Field(label: String, value: String, onValue: (String) -> Unit, type: KeyboardType = KeyboardType.Text, multiline: Boolean = false, modifier: Modifier = Modifier, maxLength: Int = 4000) {
     OutlinedTextField(value, { if (it.length <= maxLength) onValue(it) }, modifier.fillMaxWidth(), label = { Text(label) },

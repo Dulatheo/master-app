@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                             Action(s("backend.retry"), !state.busy) { state.refresh() }
                             TextButton({ state.logout() }, enabled = !state.busy) { Text(s("more.logOut")) }
                         }
-                        state.route == "profile" -> ProfileScreen(state)
+                        state.workspace?.master?.profileComplete == false || state.route == "profile" -> ProfileScreen(state)
                         state.route == "booking" -> BookingScreen(state)
                         else -> MainShell(state)
                     }

@@ -19,7 +19,8 @@ export const serviceSchema = z.object({
 }).strict();
 export const profileSchema = z.object({
   firstName: text(100).min(1), lastName: text(100), email: text(254), dateOfBirth: text(10).nullable(),
-  specialization: text(200).nullable(), experienceIndex: z.number().int().min(0).max(3).nullable(),
+  // Legacy profile metadata: no longer collected by the beauty-only onboarding.
+  specialization: text(200).nullable().default(null), experienceIndex: z.number().int().min(0).max(3).nullable().default(null),
   city: text(100), region: text(100), address: text(300), apartment: text(50), floor: text(50), entrance: text(50), additionalInfo: text(2000),
   timezone: z.literal('Asia/Almaty'), currency: z.literal('KZT'), services: z.array(serviceSchema).max(100),
   photos: photosSchema.optional(),
