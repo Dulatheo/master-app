@@ -10,6 +10,7 @@ function stagingEnvironment() {
   const saved = { ...process.env };
   Object.assign(process.env, {
     APP_ENV: 'staging', NODE_ENV: 'production', HOST: '0.0.0.0', ENABLE_TEST_AUTH: 'false', DEV_ALLOW_LAN: 'false', PORT: '3000',
+    STAGING_AUTH_MODE: 'supabase',
     AUTH_SECRET: 'test-staging-secret-with-more-than-32-characters',
     STAGING_PHONE_ALLOWLIST: '+77000000001, +77000000002',
     SUPABASE_AUTH_URL: 'https://exampleproject.supabase.co/auth/v1', SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key',
@@ -57,6 +58,25 @@ test('staging fails closed for local Auth, missing secrets and unsafe database s
     delete process.env.PUBLIC_ORIGIN;
     process.env.RENDER_EXTERNAL_URL = 'https://assigned-by-render.onrender.com';
     assert.equal(configuration().publicOrigin, process.env.RENDER_EXTERNAL_URL);
+  } finally { restore(); }
+});
+
+test('fixed-code auth requires explicit staging mode and the dedicated staging database', () => {
+  const restore = stagingEnvironment();
+  try {
+    process.env.STAGING_AUTH_MODE = 'fixed-code';
+    assert.throws(configuration, /restricted/);
+    process.env.SUPABASE_AUTH_URL = 'https://wofsssommirmgsywnawc.supabase.co/auth/v1';
+    process.env.DATABASE_URL = process.env.DATABASE_URL!.replace('postgres.exampleproject', 'postgres.wofsssommirmgsywnawc');
+    delete process.env.STAGING_PHONE_ALLOWLIST;
+    assert.equal(configuration().fixedTestAuth, true);
+    process.env.APP_ENV = 'local';
+    assert.throws(configuration, /only with APP_ENV=staging/);
+    process.env.APP_ENV = 'production';
+    assert.throws(configuration, /Production is not configured/);
+    process.env.APP_ENV = 'staging';
+    process.env.STAGING_AUTH_MODE = 'typo';
+    assert.throws(configuration, /STAGING_AUTH_MODE/);
   } finally { restore(); }
 });
 

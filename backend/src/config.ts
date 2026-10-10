@@ -27,6 +27,11 @@ export function configuration() {
   const environment = process.env.APP_ENV ?? 'local';
   if (!['local', 'staging'].includes(environment)) throw new Error('APP_ENV must be local or staging. Production is not configured yet.');
   const staging = environment === 'staging';
+  const authMode = process.env.STAGING_AUTH_MODE ?? 'supabase';
+  if (!['supabase', 'fixed-code'].includes(authMode) || (authMode === 'fixed-code' && !staging)) {
+    throw new Error('STAGING_AUTH_MODE=fixed-code is allowed only with APP_ENV=staging.');
+  }
+  const fixedTestAuth = staging && authMode === 'fixed-code';
   const lan = NODE_ENV === 'development' && DEV_ALLOW_LAN === 'true' && HOST === '0.0.0.0';
   if (staging) {
     if (NODE_ENV !== 'production' || HOST !== '0.0.0.0' || ENABLE_TEST_AUTH !== 'false' || DEV_ALLOW_LAN === 'true') {
@@ -40,7 +45,7 @@ export function configuration() {
     : 'Run npm run setup to create local credentials.');
   const phoneSetting = staging ? 'STAGING_PHONE_ALLOWLIST' : 'DEV_PHONE_ALLOWLIST';
   const phones = (process.env[phoneSetting] ?? '').split(',').map(phone => phone.trim()).filter(Boolean);
-  if (!phones.length || phones.some(phone => !/^\+[1-9]\d{6,14}$/.test(phone))) throw new Error(`${phoneSetting} must contain explicit test numbers.`);
+  if (!fixedTestAuth && (!phones.length || phones.some(phone => !/^\+[1-9]\d{6,14}$/.test(phone)))) throw new Error(`${phoneSetting} must contain explicit test numbers.`);
   const authURL = new URL(process.env.SUPABASE_AUTH_URL ?? 'http://127.0.0.1:9999');
   if (authURL.username || authURL.password || authURL.search || authURL.hash
       || (authURL.protocol !== 'https:' && !(authURL.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(authURL.hostname)))) {
@@ -52,6 +57,10 @@ export function configuration() {
   let databaseUrl = DATABASE_URL;
   const databaseOptions: PoolConfig = { connectionString: DATABASE_URL };
   if (staging) {
+    // A universal code must never be usable against another hosted project's data.
+    if (fixedTestAuth && authURL.hostname !== 'wofsssommirmgsywnawc.supabase.co') {
+      throw new Error('Fixed-code auth is restricted to the MasterApp staging Supabase project.');
+    }
     if (authURL.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/.test(authURL.hostname)
         || authURL.port || authURL.pathname.replace(/\/$/, '') !== '/auth/v1' || !process.env.SUPABASE_PUBLISHABLE_KEY?.trim()) {
       throw new Error('Staging requires a hosted SUPABASE_AUTH_URL ending in /auth/v1 and SUPABASE_PUBLISHABLE_KEY.');
@@ -82,6 +91,6 @@ export function configuration() {
       options: '-c search_path=masterapp,extensions,public', connectionTimeoutMillis: 10_000,
     });
   }
-  return { environment, staging, publicOrigin, databaseUrl, databaseOptions, secret: AUTH_SECRET, phones, lan, host: HOST, port,
+  return { environment, staging, fixedTestAuth, publicOrigin, databaseUrl, databaseOptions, secret: AUTH_SECRET, phones, lan, host: HOST, port,
     authURL: authURL.toString().replace(/\/$/, ''), authKey: process.env.SUPABASE_PUBLISHABLE_KEY };
 }

@@ -25,6 +25,8 @@ services:
         value: 0.0.0.0
       - key: ENABLE_TEST_AUTH
         value: "false"
+      - key: STAGING_AUTH_MODE
+        value: fixed-code
       - key: SUPABASE_AUTH_URL
         value: https://wofsssommirmgsywnawc.supabase.co/auth/v1
       - key: SUPABASE_PUBLISHABLE_KEY

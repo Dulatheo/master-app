@@ -80,7 +80,7 @@ class ApiErrors implements ExceptionFilter {
 @Controller('v1')
 class PublicController {
   constructor(private readonly auth: AuthService, private readonly db: Database) {}
-  @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); return { status: 'ok', database: 'connected', authDelivery: 'supabase', environment: configuration().environment }; }
+  @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); const config = configuration(); return { status: 'ok', database: 'connected', authDelivery: config.fixedTestAuth ? 'staging-fixed-code' : 'supabase', environment: config.environment }; }
   @Post('auth/request-code') @HttpCode(200) requestCode(@Body() body: unknown, @Req() request: Request) { return this.auth.requestCode(body, request.ip ?? 'unknown'); }
   @Post('auth/verify') @HttpCode(200) verify(@Body() body: unknown) { return this.auth.verify(body); }
 }

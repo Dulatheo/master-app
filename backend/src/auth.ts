@@ -12,6 +12,8 @@ export const digest = (value: string) => createHash('sha256').update(value).dige
 export const phoneSchema = z.string().trim().regex(/^\+[1-9]\d{6,14}$/, 'Use an international phone number, for example +77000000001.');
 export type AuthenticatedRequest = Request & { masterId: string; sessionHash: string };
 type Audience = 'master' | 'customer';
+const fixedTestSession = 'staging-fixed-code:v1';
+type LoginIdentity = { phone: string; provider: ProviderSession | null };
 const tables = (audience: Audience) => audience === 'master'
   ? { accounts: 'masters', sessions: 'sessions', foreignKey: 'master_id' }
   : { accounts: 'customers', sessions: 'customer_sessions', foreignKey: 'customer_id' };
@@ -21,11 +23,13 @@ export class AuthService {
   private readonly config = configuration();
   private readonly vault = new SessionVault(this.config.secret);
   constructor(private readonly db: Database, @Inject(SupabaseAuth) private readonly provider: AuthGateway) {}
-  async health() { await this.provider.health(); }
+  async health() { if (!this.config.fixedTestAuth) await this.provider.health(); }
+  private phoneAllowed(phone: string) { return this.config.fixedTestAuth || this.config.phones.includes(phone); }
+  private get challengeProvider() { return this.config.fixedTestAuth ? 'staging-fixed-code' : 'supabase'; }
 
   async requestCode(body: unknown, ip: string, audience: Audience = 'master') {
     const { phone } = z.object({ phone: phoneSchema }).strict().parse(body);
-    if (!this.config.phones.includes(phone)) throw new HttpException(this.config.staging
+    if (!this.phoneAllowed(phone)) throw new HttpException(this.config.staging
       ? 'Этот номер не добавлен в список участников тестирования.'
       : 'Для локальной проверки используйте номер из DEV_PHONE_ALLOWLIST.', 400);
     const ipHash = createHmac('sha256', this.config.secret).update(ip).digest('hex');
@@ -41,11 +45,11 @@ export class AuthService {
       if (+limits.recent > 0 || +limits.phone_hour >= 10 || +limits.ip_hour >= 50) throw new HttpException('Слишком много запросов. Подождите перед повторной отправкой.', 429);
       await client.query('UPDATE auth_challenges SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL', [phone]);
       const row = await client.query(`INSERT INTO auth_challenges(id,phone,ip_hash,expires_at,audience,provider)
-        VALUES($1,$2,$3,now()+interval '5 minutes',$4,'supabase') RETURNING expires_at`, [id, phone, ipHash, audience]);
+        VALUES($1,$2,$3,now()+interval '5 minutes',$4,$5) RETURNING expires_at`, [id, phone, ipHash, audience, this.challengeProvider]);
       return { challengeId: id, expiresAt: row.rows[0].expires_at, retryAfterSeconds: 60 };
     });
     try {
-      await this.provider.requestCode(phone);
+      if (!this.config.fixedTestAuth) await this.provider.requestCode(phone);
       await this.db.pool.query('UPDATE auth_challenges SET ready=true WHERE id=$1', [id]);
     } catch (error) {
       await this.db.pool.query('UPDATE auth_challenges SET consumed_at=now() WHERE id=$1', [id]);
@@ -54,13 +58,18 @@ export class AuthService {
     return result;
   }
 
-  private async verifyFor<T>(body: unknown, audience: Audience, createSession: (client: PoolClient, session: ProviderSession) => Promise<T>) {
+  private async verifyFor<T>(body: unknown, audience: Audience, createSession: (client: PoolClient, identity: LoginIdentity) => Promise<T>) {
     const { challengeId, code } = z.object({ challengeId: z.string().uuid(), code: z.string().regex(/^\d{6}$/) }).strict().parse(body);
     const result = await this.db.transaction(async client => {
       const challenge = (await client.query(`SELECT *, expires_at>now() AS valid_time FROM auth_challenges
-        WHERE id=$1 AND audience=$2 AND provider='supabase' AND ready FOR UPDATE`, [challengeId, audience])).rows[0];
-      if (!challenge || !this.config.phones.includes(challenge.phone) || challenge.consumed_at || !challenge.valid_time || challenge.attempts >= 5) return { invalid: true } as const;
+        WHERE id=$1 AND audience=$2 AND provider=$3 AND ready FOR UPDATE`, [challengeId, audience, this.challengeProvider])).rows[0];
+      if (!challenge || !this.phoneAllowed(challenge.phone) || challenge.consumed_at || !challenge.valid_time || challenge.attempts >= 5) return { invalid: true } as const;
       await client.query('UPDATE auth_challenges SET attempts=attempts+1 WHERE id=$1', [challengeId]);
+      if (this.config.fixedTestAuth) {
+        if (code !== '000000') return { invalid: true } as const;
+        await client.query('UPDATE auth_challenges SET consumed_at=now() WHERE id=$1', [challengeId]);
+        return { value: await createSession(client, { phone: challenge.phone, provider: null }) } as const;
+      }
       let session: ProviderSession;
       try { session = await this.provider.verify(challenge.phone, code); }
       catch (error) {
@@ -71,15 +80,22 @@ export class AuthService {
       }
       if (session.user.phone !== challenge.phone) return { invalid: true } as const;
       await client.query('UPDATE auth_challenges SET consumed_at=now() WHERE id=$1', [challengeId]);
-      return { value: await createSession(client, session) } as const;
+      return { value: await createSession(client, { phone: session.user.phone, provider: session }) } as const;
     });
     if ('error' in result) throw result.error;
     if ('invalid' in result) throw new UnauthorizedException('Код неверный, истёк или уже использован.');
     return result.value;
   }
 
-  private async account(client: PoolClient, audience: Audience, session: ProviderSession) {
+  private async account(client: PoolClient, audience: Audience, identity: LoginIdentity) {
     const { accounts } = tables(audience);
+    if (!identity.provider) {
+      if (!this.config.fixedTestAuth) throw new UnauthorizedException();
+      // Preserve existing profiles and their GoTrue bindings; test accounts are not verified identities.
+      return (await client.query(`INSERT INTO ${accounts}(id,phone) VALUES($1,$2)
+        ON CONFLICT(phone) DO UPDATE SET phone=EXCLUDED.phone RETURNING *`, [randomUUID(), identity.phone])).rows[0];
+    }
+    const session = identity.provider;
     // Bind by verified phone only once, preserving all existing app IDs and booking links.
     const row = (await client.query(`INSERT INTO ${accounts}(id,phone,auth_user_id) VALUES($1,$2,$3)
       ON CONFLICT(phone) DO UPDATE SET auth_user_id=EXCLUDED.auth_user_id
@@ -88,27 +104,28 @@ export class AuthService {
     if (!row) throw new UnauthorizedException('Аккаунт связан с другой учётной записью.');
     return row;
   }
-  private async saveSession(client: PoolClient, audience: Audience, accountId: string, provider: ProviderSession) {
+  private async saveSession(client: PoolClient, audience: Audience, accountId: string, provider: ProviderSession | null) {
+    if (!provider && !this.config.fixedTestAuth) throw new UnauthorizedException();
     const { sessions, foreignKey } = tables(audience);
     const token = randomBytes(32).toString('base64url');
     const hash = digest(token);
     const row = (await client.query(`INSERT INTO ${sessions}(token_hash,${foreignKey},expires_at,provider_session)
       VALUES($1,$2,now()+interval '30 days',$3) RETURNING expires_at`,
-      [hash, accountId, this.vault.seal(provider, `${audience}:${hash}`)])).rows[0];
+      [hash, accountId, provider ? this.vault.seal(provider, `${audience}:${hash}`) : fixedTestSession])).rows[0];
     return { token, expiresAt: row.expires_at };
   }
   async verify(body: unknown) {
-    return this.verifyFor(body, 'master', async (client, provider) => {
-      const row = await this.account(client, 'master', provider);
+    return this.verifyFor(body, 'master', async (client, identity) => {
+      const row = await this.account(client, 'master', identity);
       await client.query('INSERT INTO booking_pages(master_id,slug) VALUES($1,$2) ON CONFLICT(master_id) DO NOTHING', [row.id, 'm-' + randomUUID().replaceAll('-', '')]);
-      const session = await this.saveSession(client, 'master', row.id, provider);
+      const session = await this.saveSession(client, 'master', row.id, identity.provider);
       return { ...session, master: { id: row.id, phone: row.phone, profile: row.profile, profileComplete: row.profile_complete } };
     });
   }
   async verifyCustomer(body: unknown) {
-    return this.verifyFor(body, 'customer', async (client, provider) => {
-      const row = await this.account(client, 'customer', provider);
-      return { ...await this.saveSession(client, 'customer', row.id, provider), customer: { id: row.id, phone: row.phone } };
+    return this.verifyFor(body, 'customer', async (client, identity) => {
+      const row = await this.account(client, 'customer', identity);
+      return { ...await this.saveSession(client, 'customer', row.id, identity.provider), customer: { id: row.id, phone: row.phone } };
     });
   }
 
@@ -119,9 +136,13 @@ export class AuthService {
       const row = (await client.query(`SELECT s.*,a.id AS account_id,a.phone,a.auth_user_id FROM ${sessions} s
         JOIN ${accounts} a ON a.id=s.${foreignKey} WHERE s.token_hash=$1 AND s.expires_at>now()
         AND s.provider_session IS NOT NULL FOR UPDATE OF s`, [hash])).rows[0];
-      if (!row || (!logoutOnly && !this.config.phones.includes(row.phone))) return null;
+      if (!row || (!logoutOnly && !this.phoneAllowed(row.phone))) return null;
       // Possession of this scoped handle is sufficient to revoke it, even during an Auth outage.
       if (logoutOnly) return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: row.expires_at as Date };
+      if (row.provider_session === fixedTestSession) {
+        if (!this.config.fixedTestAuth) return null;
+        return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: row.expires_at as Date };
+      }
       let provider: ProviderSession;
       try { provider = this.vault.open(row.provider_session, `${audience}:${hash}`); }
       catch { await client.query(`DELETE FROM ${sessions} WHERE token_hash=$1`, [hash]); return null; }
@@ -147,7 +168,7 @@ export class AuthService {
   async logout(hash: string, audience: Audience = 'master') {
     const { sessions } = tables(audience);
     const row = (await this.db.pool.query(`DELETE FROM ${sessions} WHERE token_hash=$1 RETURNING provider_session`, [hash])).rows[0];
-    if (row?.provider_session) {
+    if (row?.provider_session && row.provider_session !== fixedTestSession) {
       try { await this.provider.logout(this.vault.open(row.provider_session, `${audience}:${hash}`).accessToken); }
       catch { console.warn('Supabase logout unavailable; the local session has been revoked.'); }
     }
