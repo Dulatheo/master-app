@@ -40,7 +40,9 @@ fun validApiUrl(raw: String, debug: Boolean): String? {
 
 class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, private val http: OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
-    .followRedirects(false).followSslRedirects(false).build()) {
+    .followRedirects(false).followSslRedirects(false).build(), debugLog: ((String) -> Unit)? = null) {
+    private val trafficLog = if (debug) debugLog else null
+    private fun log(message: () -> String) { trafficLog?.let { sink -> runCatching { sink(message()) } } }
     val baseUrl = validApiUrl(rawUrl, debug) ?: throw ApiFailure(key = "android.serverInvalid")
     var session: Session? = store.read(baseUrl)?.takeIf { runCatching { instant(it.expiresAt) > Instant.now() }.getOrDefault(false) }
         private set
@@ -56,9 +58,14 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         }
         request.method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType())
             ?: if (method in listOf("POST", "PUT")) "{}".toRequestBody("application/json".toMediaType()) else null)
+        val built = request.build()
+        val trace = java.util.UUID.randomUUID().toString().take(8)
+        val started = System.nanoTime()
+        log { "[$trace] --> $method ${HttpDebugLog.url(built.url)}\n${HttpDebugLog.body((body ?: if (method in listOf("POST", "PUT")) "{}" else null)?.toByteArray())}" }
         try {
-            http.newCall(request.build()).execute().use { response ->
+            http.newCall(built).execute().use { response ->
                 val data = response.body?.bytes() ?: throw ApiFailure(key = "backend.invalidResponse")
+                log { "[$trace] <-- ${response.code} $method ${HttpDebugLog.url(built.url)} (${(System.nanoTime() - started) / 1_000_000} ms)\n${HttpDebugLog.body(data)}" }
                 if (!response.isSuccessful) {
                     if (authenticated && response.code == 401) clearSession()
                     val detail = runCatching { wireJson.parseToJsonElement(data.decodeToString()).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
@@ -66,7 +73,10 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
                 }
                 data
             }
-        } catch (e: ApiFailure) { throw e } catch (e: IOException) { throw ApiFailure(key = "backend.connection") }
+        } catch (e: ApiFailure) { throw e } catch (e: IOException) {
+            log { "[$trace] !! $method ${HttpDebugLog.url(built.url)} ${e.javaClass.simpleName} (${(System.nanoTime() - started) / 1_000_000} ms)" }
+            throw ApiFailure(key = "backend.connection")
+        }
     }
     private suspend inline fun <reified T> read(method: String, route: String, body: String? = null, authenticated: Boolean = true): T {
         val data = bytes(method, route, body, authenticated)

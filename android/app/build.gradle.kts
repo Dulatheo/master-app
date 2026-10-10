@@ -12,7 +12,7 @@ val localConfig = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 val debugApiUrl = providers.gradleProperty("MASTERAPP_DEBUG_API_URL")
-    .orElse(localConfig.getProperty("MASTERAPP_DEBUG_API_URL", "http://10.0.2.2:3000/v1")).get()
+    .orElse(localConfig.getProperty("MASTERAPP_DEBUG_API_URL", "https://masterapp-staging.onrender.com/v1")).get()
 require(!debugApiUrl.contains('"') && !debugApiUrl.contains('\n') && !debugApiUrl.contains('\\'))
 val publicApiUrl = providers.gradleProperty("MASTERAPP_API_URL").orElse("").get()
 val parsedApiUrl = runCatching { URI(publicApiUrl) }.getOrNull()

@@ -1,0 +1,39 @@
+# Keep the repository root available: the backend also serves files from web/.
+services:
+  - type: web
+    name: masterapp-staging
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm --prefix backend ci --include=dev && npm --prefix backend run build
+    startCommand: npm --prefix backend run start:staging
+    healthCheckPath: /v1/health
+    buildFilter:
+      paths:
+        - backend/**
+        - web/**
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: staging
+      - key: HOST
+        value: 0.0.0.0
+      - key: ENABLE_TEST_AUTH
+        value: "false"
+      - key: STAGING_AUTH_MODE
+        value: fixed-code
+      - key: SUPABASE_AUTH_URL
+        value: https://wofsssommirmgsywnawc.supabase.co/auth/v1
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: STAGING_PHONE_ALLOWLIST
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true

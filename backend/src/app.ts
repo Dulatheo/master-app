@@ -36,7 +36,7 @@ class BookingPublicController {
 @UseGuards(CustomerOriginGuard)
 class CustomerAuthController {
   constructor(private readonly auth: AuthService) {}
-  @Post('request-code') @HttpCode(200) request(@Body() body: unknown, @Req() req: Request) { return this.auth.requestCode(body, req.socket.remoteAddress ?? 'unknown', 'customer'); }
+  @Post('request-code') @HttpCode(200) request(@Body() body: unknown, @Req() req: Request) { return this.auth.requestCode(body, req.ip ?? 'unknown', 'customer'); }
   @Post('verify') @HttpCode(200) async verify(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const session = await this.auth.verifyCustomer(body);
     setCustomerCookie(res, session.token, session.expiresAt);
@@ -80,8 +80,8 @@ class ApiErrors implements ExceptionFilter {
 @Controller('v1')
 class PublicController {
   constructor(private readonly auth: AuthService, private readonly db: Database) {}
-  @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); return { status: 'ok', database: 'connected', authDelivery: 'supabase', environment: 'local' }; }
-  @Post('auth/request-code') @HttpCode(200) requestCode(@Body() body: unknown, @Req() request: Request) { return this.auth.requestCode(body, request.socket.remoteAddress ?? 'unknown'); }
+  @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); const config = configuration(); return { status: 'ok', database: 'connected', authDelivery: config.fixedTestAuth ? 'staging-fixed-code' : 'supabase', environment: config.environment }; }
+  @Post('auth/request-code') @HttpCode(200) requestCode(@Body() body: unknown, @Req() request: Request) { return this.auth.requestCode(body, request.ip ?? 'unknown'); }
   @Post('auth/verify') @HttpCode(200) verify(@Body() body: unknown) { return this.auth.verify(body); }
 }
 
@@ -115,6 +115,9 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });
+  // Render terminates TLS in front of the service. Trust only the nearest proxy,
+  // never an arbitrary leftmost address supplied by the client.
+  if (configuration().staging) app.getHttpAdapter().getInstance().set('trust proxy', 1);
   if (configuration().lan) app.use((req: Request, res: Response, next: () => void) => {
     if (!isLocalPeer(req.socket.remoteAddress ?? '')) {
       console.warn(`[LAN] Blocked non-local connection from ${req.socket.remoteAddress ?? 'unknown'}`);
