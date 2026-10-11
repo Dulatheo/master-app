@@ -70,6 +70,9 @@
 		EFB0A04E5E9D5A2359666DC2 /* FlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97885580845D9A0178862076 /* FlowLayout.swift */; };
 		FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */; };
 		FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695BE665CE82410F4659C4D8 /* LocalizationManager.swift */; };
+		BD18AD8AB0840C5022A4D3DE /* OnboardingIllustration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2676C6CA353A54BF7B425FCE /* OnboardingIllustration.swift */; };
+		F1EBD1B644BEE6F964C97522 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */; };
+		2FBC37AC6A0F8C3168A1CAC2 /* RegistrationDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -138,6 +141,9 @@
 		F8FF605F9605777098AC6AD2 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
 		F9AA7EABB5BF1C465179C276 /* RegistrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationView.swift; sourceTree = "<group>"; };
 		FFD50A4855A214265845A109 /* TabBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarView.swift; sourceTree = "<group>"; };
+		2676C6CA353A54BF7B425FCE /* OnboardingIllustration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingIllustration.swift; sourceTree = "<group>"; };
+		FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationDoneView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -196,6 +202,7 @@
 				FFE172CC1E1D166FD1660E51 /* NewAppointment */,
 				57FE3DA829CB73432E6D3964 /* Notifications */,
 				6D465168A28293AFF3B2DAFD /* Preview Content */,
+				CAD30A2A6FD8AE9A980BEC2A /* Onboarding */,
 				36CA3CD3DA9264FA28342648 /* Registration */,
 				52B0CA5238A8880EC14961ED /* Resources */,
 				EF42C67C786BC879E4B0E181 /* Schedule */,
@@ -334,6 +341,16 @@
 			path = NewAppointment;
 			sourceTree = "<group>";
 		};
+		CAD30A2A6FD8AE9A980BEC2A /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				2676C6CA353A54BF7B425FCE /* OnboardingIllustration.swift */,
+				FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */,
+				ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */,
+			);
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -460,6 +477,9 @@
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
 				00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */,
 				BF54CE118110415CF2B094BF /* RegistrationView.swift in Sources */,
+				BD18AD8AB0840C5022A4D3DE /* OnboardingIllustration.swift in Sources */,
+				F1EBD1B644BEE6F964C97522 /* OnboardingView.swift in Sources */,
+				2FBC37AC6A0F8C3168A1CAC2 /* RegistrationDoneView.swift in Sources */,
 				B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */,
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
 				D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */,

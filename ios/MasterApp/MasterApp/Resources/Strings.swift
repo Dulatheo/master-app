@@ -39,6 +39,42 @@ enum Strings {
         static var nextMonth: String { L("calendarPicker.nextMonth") }
     }
 
+    enum Onboarding {
+        static var slide1Title: String { L("onboarding.slide1Title") }
+        static var slide1Body: String { L("onboarding.slide1Body") }
+        static var slide2Title: String { L("onboarding.slide2Title") }
+        static var slide2Body: String { L("onboarding.slide2Body") }
+        static var slide3Title: String { L("onboarding.slide3Title") }
+        static var slide3Body: String { L("onboarding.slide3Body") }
+        static var next: String { L("onboarding.next") }
+        static var start: String { L("onboarding.start") }
+        static var haveAccount: String { L("onboarding.haveAccount") }
+        static var signIn: String { L("onboarding.signIn") }
+
+        static var illusToday: String { L("onboarding.illusToday") }
+        static var illusCount3: String { L("onboarding.illusCount3") }
+        static var illusCount4: String { L("onboarding.illusCount4") }
+        static var illusHaircut: String { L("onboarding.illusHaircut") }
+        static var illusColoring: String { L("onboarding.illusColoring") }
+        static var illusStylingNew: String { L("onboarding.illusStylingNew") }
+        static var illusHairCare: String { L("onboarding.illusHairCare") }
+        static var illusFree: String { L("onboarding.illusFree") }
+        static var illusNewBooking: String { L("onboarding.illusNewBooking") }
+        static var illusWishes: String { L("onboarding.illusWishes") }
+        static var illusNoAmmonia: String { L("onboarding.illusNoAmmonia") }
+        static var illusCoffee: String { L("onboarding.illusCoffee") }
+        static var illusEvery5Weeks: String { L("onboarding.illusEvery5Weeks") }
+        static var illusPickTime: String { L("onboarding.illusPickTime") }
+
+        static func doneTitle(name: String) -> String {
+            name.isEmpty ? L("onboarding.doneTitle") : String(format: L("onboarding.doneTitleNamed"), name)
+        }
+        static var doneBody: String { L("onboarding.doneBody") }
+        static var doneInvite: String { L("onboarding.doneInvite") }
+        static var doneAddAppointment: String { L("onboarding.doneAddAppointment") }
+        static var doneSchedule: String { L("onboarding.doneSchedule") }
+    }
+
     enum Auth {
         static var appBadge: String { L("auth.appBadge") }
 

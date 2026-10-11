@@ -10,8 +10,11 @@ import SwiftUI
 /// finishing it replaces registration with the tab shell -- nothing
 /// slides back down onto the auth screens.
 ///
-/// Cross-fades only fire when the *root destination* changes (Auth,
-/// Registration, Main). Tab switches inside MainTabShell stay instant.
+/// The one-time intro slides precede Auth, and the "All set" screen sits
+/// between Registration and Main.
+///
+/// Cross-fades only fire when the *root destination* changes (Intro, Auth,
+/// Registration, Done, Main). Tab switches inside MainTabShell stay instant.
 struct RootView: View {
     @StateObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
@@ -35,11 +38,17 @@ struct RootView: View {
                 .padding(Spacing.lg)
             } else {
                 switch destination {
+                case .intro:
+                    OnboardingView()
+                        .transition(.opacity)
                 case .auth:
                     AuthView()
                         .transition(.opacity)
                 case .registration:
                     RegistrationView()
+                        .transition(.opacity)
+                case .registrationDone:
+                    RegistrationDoneView()
                         .transition(.opacity)
                 case .main:
                     MainTabShell()
@@ -85,8 +94,9 @@ struct RootView: View {
     /// Coarser than `Screen`: the three mutually exclusive roots. Using
     /// this as the animation key avoids fading MainTabShell on every tab tap.
     private var destination: RootDestination {
+        if appState.isRegistrationDonePresented { return .registrationDone }
         switch appState.screen {
-        case .auth: return .auth
+        case .auth: return appState.hasSeenIntro ? .auth : .intro
         case .registration: return .registration
         case .home, .schedule, .clients, .notifications, .more: return .main
         }
@@ -94,8 +104,10 @@ struct RootView: View {
 }
 
 private enum RootDestination: Equatable {
+    case intro
     case auth
     case registration
+    case registrationDone
     case main
 }
 

@@ -54,6 +54,26 @@ final class AppState: ObservableObject {
 
     @Published var screen: Screen = .auth
 
+    // MARK: - Onboarding
+
+    private static let introSeenKey = "onboarding.introSeen"
+
+    /// The intro slides run once per install, before the first phone entry.
+    @Published private(set) var hasSeenIntro = UserDefaults.standard.bool(forKey: AppState.introSeenKey)
+
+    func finishIntro() {
+        hasSeenIntro = true
+        UserDefaults.standard.set(true, forKey: Self.introSeenKey)
+    }
+
+    /// "All set" screen between the last Registration step and the tab shell.
+    @Published private(set) var isRegistrationDonePresented = false
+
+    func leaveRegistrationDone(to screen: Screen) {
+        isRegistrationDonePresented = false
+        self.screen = screen
+    }
+
     // MARK: - Authorization
 
     /// Drives Auth's `navigationDestination(isPresented:)` so Get Code
@@ -92,6 +112,7 @@ final class AppState: ObservableObject {
     /// later steps only pages within Registration.
     func completeRegistration() {
         screen = .home
+        isRegistrationDonePresented = true
         registrationStep = .aboutYou
         isVerificationCodePresented = false
     }
@@ -312,6 +333,7 @@ final class AppState: ObservableObject {
         bookingPage = nil
         screen = .auth
         isVerificationCodePresented = false
+        isRegistrationDonePresented = false
         registrationStep = .aboutYou
         registrationDraft = RegistrationDraft()
         isNewAppointmentPresented = false
@@ -340,6 +362,8 @@ final class AppState: ObservableObject {
         do {
             try backend.restoreSession()
             if backend.credential != nil {
+                // Installs that were already signed in before the intro existed.
+                if !hasSeenIntro { finishIntro() }
                 let workspace: BackendWorkspace = try await backend.get("workspace")
                 apply(workspace)
                 screen = workspace.master.profileComplete ? .home : .registration

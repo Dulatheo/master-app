@@ -53,13 +53,14 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     when {
-                        !state.signedIn -> AuthScreen(state)
+                        !state.signedIn -> if (state.introSeen) AuthScreen(state) else OnboardingScreen(state)
                         state.workspace == null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             Title("MasterApp"); Text(s(if (state.busy) "backend.loading" else "android.retryLoad"))
                             Action(s("backend.retry"), !state.busy) { state.refresh() }
                             TextButton({ state.logout() }, enabled = !state.busy) { Text(s("more.logOut")) }
                         }
                         state.workspace?.master?.profileComplete == false || state.route == "profile" -> ProfileScreen(state)
+                        state.route == "welcome" -> RegistrationDoneScreen(state)
                         state.route == "booking" -> BookingScreen(state)
                         else -> MainShell(state)
                     }
