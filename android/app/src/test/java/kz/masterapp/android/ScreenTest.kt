@@ -39,6 +39,11 @@ class ScreenTest {
     @Before fun before() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.path == "/v1/profile" && request.method == "PUT" -> {
+                    val saved = wireJson.decodeFromString<Profile>(request.body.readUtf8())
+                    workspace = workspace.copy(master = workspace.master.copy(profileComplete = true, profile = saved))
+                    MockResponse().setBody(wireJson.encodeToString(ProfileResult(saved, true)))
+                }
                 request.path == "/v1/workspace" -> { loads.incrementAndGet(); MockResponse().setBody(wireJson.encodeToString(workspace)) }
                 request.path == "/v1/auth/request-code" -> { requestedPhone = wireJson.decodeFromString<RequestCode>(request.body.readUtf8()).phone; MockResponse().setBody(wireJson.encodeToString(Challenge("challenge", "2099-01-01T00:00:00Z", 60))) }
                 request.path?.startsWith("/v1/availability") == true -> MockResponse().setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
@@ -53,7 +58,7 @@ class ScreenTest {
         val store = MemorySessionStore()
         if (loggedIn) store.write(server.url("/v1").toString(),Session("test-token","2099-01-01T00:00:00Z","master"))
         compose.runOnUiThread { state = AppState(application, store, server.url("/v1").toString()) }
-        compose.setContent { App(state) }
+        compose.setContent { App(state, splash = false) }
         if (loggedIn) {
             compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); state.error != null || (state.workspace != null && !state.busy) }
             Assert.assertNull("Failed to load fixture: ${state.error?.message}", state.error)
@@ -70,7 +75,79 @@ class ScreenTest {
             bitmap.recycle()
         }
     }
+    @Test fun introRunsOnceBeforePhoneEntry() {
+        launch(false)
+        compose.onNodeWithTag("phone-input").assertDoesNotExist()
+        compose.onNodeWithText("Добро пожаловать в Tolyq").assertExists()
+        compose.onNodeWithText("Войти").assertExists()
+        capture("00-onboarding-1")
+        compose.onNodeWithTag("onboarding-next").performClick()
+        compose.onNodeWithText("Меньше переписок — удобнее запись").assertExists()
+        capture("00-onboarding-2")
+        compose.onNodeWithTag("onboarding").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Всё готово к следующему визиту").assertExists()
+        compose.onNodeWithText("Начать").assertExists()
+        capture("00-onboarding-3")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Меньше переписок — удобнее запись").assertExists()
+        compose.onNodeWithTag("onboarding-next").performClick()
+        compose.onNodeWithText("Начать").performClick()
+        compose.onNodeWithTag("phone-input").assertExists()
+        Assert.assertTrue(application.getSharedPreferences("preferences", Context.MODE_PRIVATE).getBoolean("introSeen", false))
+    }
+    @Test fun splashPlaysAFullCycleEvenWhenNothingLoads() {
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { state = AppState(application, MemorySessionStore(), server.url("/v1").toString()) }
+        compose.setContent { App(state) }
+        compose.mainClock.advanceTimeBy(1800)
+        compose.onNodeWithTag("splash").assertExists()
+        capture("00-splash")
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        compose.onNodeWithTag("splash").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding").assertExists()
+    }
+    @Test fun introSignInSkipsToPhoneEntry() {
+        launch(false)
+        compose.onNodeWithTag("onboarding-sign-in").performClick()
+        compose.onNodeWithTag("phone-input").assertExists()
+        Assert.assertTrue(state.introSeen)
+    }
+    @Test fun signedInInstallSkipsIntro() {
+        launch(true)
+        // A later sign-out lands on phone entry, not on the intro.
+        Assert.assertTrue(state.introSeen)
+        Assert.assertTrue(application.getSharedPreferences("preferences", Context.MODE_PRIVATE).getBoolean("introSeen", false))
+    }
+    @Test fun firstProfileSaveShowsAllSetScreenOnlyOnce() {
+        workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = profile))
+        launch(true)
+        compose.runOnUiThread { state.saveProfile() }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.route == "welcome" }
+        compose.onNodeWithTag("registration-done").assertExists()
+        compose.onNodeWithText("Айгерим, всё готово! 🎉").assertExists()
+        compose.onNodeWithText("Пригласить клиентов").assertExists()
+        capture("00-registration-done")
+        compose.onNodeWithTag("done-schedule").performClick()
+        Assert.assertEquals("main", state.route)
+        Assert.assertEquals(1, state.tab)
+        Assert.assertNull(state.notice)
+        // Later edits are not a registration: back to the app with the usual notice.
+        compose.runOnUiThread { state.openProfile(); state.saveProfile() }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.route == "main" }
+        compose.onNodeWithTag("registration-done").assertDoesNotExist()
+        Assert.assertEquals("android.saved", state.notice)
+    }
+    @Test fun allSetScreenAddBookingOpensBookingForm() {
+        workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = profile))
+        launch(true)
+        compose.runOnUiThread { state.saveProfile() }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.route == "welcome" }
+        compose.onNodeWithTag("done-add-booking").performClick()
+        Assert.assertEquals("booking", state.route)
+    }
     @Test fun authHasPhoneMaskAndBottomActionsWithoutSettings() {
+        application.getSharedPreferences("preferences", Context.MODE_PRIVATE).edit().putBoolean("introSeen", true).commit()
         launch(false)
         compose.onNodeWithText("Получить код").assertIsNotEnabled()
         compose.onNodeWithText("Адрес сервера").assertDoesNotExist()

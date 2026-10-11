@@ -174,9 +174,9 @@
     "kk": "Тағы"
   },
   "auth.appBadge": {
-    "en": "MasterApp",
-    "ru": "MasterApp",
-    "kk": "MasterApp"
+    "en": "Tolyq",
+    "ru": "Tolyq",
+    "kk": "Tolyq"
   },
   "auth.back": {
     "en": "‹ Back",
@@ -524,9 +524,9 @@
     "kk": "Тәуелсіз мамандарға арналған жазылуларды басқару.\n\nБұл сынамалы деректері бар нұсқа. Бэкенд, төлемдер, SMS және push-хабарландырулар қосылмаған."
   },
   "more.aboutTitle": {
-    "en": "MasterApp · %@",
-    "ru": "MasterApp · %@",
-    "kk": "MasterApp · %@"
+    "en": "Tolyq · %@",
+    "ru": "Tolyq · %@",
+    "kk": "Tolyq · %@"
   },
   "more.appVersion": {
     "en": "1.0.0",
@@ -1864,5 +1864,35 @@
   "common.discardMessage": {"ru": "Несохранённые изменения будут потеряны.", "en": "Unsaved changes will be lost.", "kk": "Сақталмаған өзгерістер жоғалады."},
   "common.discard": {"ru": "Не сохранять", "en": "Discard", "kk": "Сақтамау"},
   "common.keepEditing": {"ru": "Продолжить редактирование", "en": "Keep editing", "kk": "Өңдеуді жалғастыру"},
-  "tabBar.schedule": {"en": "Bookings", "ru": "Записи", "kk": "Жазбалар"}
+  "tabBar.schedule": {"en": "Bookings", "ru": "Записи", "kk": "Жазбалар"},
+  "onboarding.slide1Title": {"ru": "Добро пожаловать в Tolyq", "en": "Welcome to Tolyq", "kk": "Tolyq-қа қош келдіңіз"},
+  "onboarding.slide1Body": {"ru": "Ваш помощник в работе с клиентами. Управляйте записями, планируйте день и храните важную информацию в одном месте.", "en": "Your assistant for working with clients. Manage bookings, plan your day and keep important details in one place.", "kk": "Клиенттермен жұмыстағы көмекшіңіз. Жазбаларды басқарыңыз, күніңізді жоспарлаңыз және маңызды ақпаратты бір жерде сақтаңыз."},
+  "onboarding.slide2Title": {"ru": "Меньше переписок — удобнее запись", "en": "Less messaging, easier booking", "kk": "Хат алмасу азырақ — жазылу оңайырақ"},
+  "onboarding.slide2Body": {"ru": "Поделитесь ссылкой или QR-кодом. Клиенты сами выберут услугу и свободное время, а новые записи появятся в вашем расписании.", "en": "Share a link or QR code. Clients pick a service and a free time themselves, and new bookings appear in your schedule.", "kk": "Сілтемемен немесе QR-кодпен бөлісіңіз. Клиенттер қызмет пен бос уақытты өздері таңдайды, ал жаңа жазбалар кестеңізде пайда болады."},
+  "onboarding.slide3Title": {"ru": "Всё готово к следующему визиту", "en": "Ready for the next visit", "kk": "Келесі келуге бәрі дайын"},
+  "onboarding.slide3Body": {"ru": "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Tolyq поможет подобрать время для записи.", "en": "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Tolyq will help find a time to book.", "kk": "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Tolyq жазылуға уақыт табуға көмектеседі."},
+  "onboarding.next": {"ru": "Далее", "en": "Next", "kk": "Әрі қарай"},
+  "onboarding.start": {"ru": "Начать", "en": "Get started", "kk": "Бастау"},
+  "onboarding.haveAccount": {"ru": "Уже есть аккаунт?", "en": "Already have an account?", "kk": "Аккаунтыңыз бар ма?"},
+  "onboarding.signIn": {"ru": "Войти", "en": "Sign in", "kk": "Кіру"},
+  "onboarding.illusToday": {"ru": "Сегодня, 14 окт", "en": "Today, Oct 14", "kk": "Бүгін, 14 қаз"},
+  "onboarding.illusCount3": {"ru": "3 записи", "en": "3 bookings", "kk": "3 жазба"},
+  "onboarding.illusCount4": {"ru": "4 записи", "en": "4 bookings", "kk": "4 жазба"},
+  "onboarding.illusHaircut": {"ru": "Стрижка", "en": "Haircut", "kk": "Шаш қию"},
+  "onboarding.illusColoring": {"ru": "Окрашивание", "en": "Coloring", "kk": "Шаш бояу"},
+  "onboarding.illusStylingNew": {"ru": "Укладка · новая", "en": "Styling · new", "kk": "Сәндеу · жаңа"},
+  "onboarding.illusHairCare": {"ru": "Уход за волосами", "en": "Hair care", "kk": "Шаш күтімі"},
+  "onboarding.illusFree": {"ru": "Свободно 13:30–15:00", "en": "Free 13:30–15:00", "kk": "Бос 13:30–15:00"},
+  "onboarding.illusNewBooking": {"ru": "Новая запись", "en": "New booking", "kk": "Жаңа жазба"},
+  "onboarding.illusWishes": {"ru": "Пожелания", "en": "Preferences", "kk": "Тілектер"},
+  "onboarding.illusNoAmmonia": {"ru": "Без аммиака", "en": "Ammonia-free", "kk": "Аммиаксыз"},
+  "onboarding.illusCoffee": {"ru": "Кофе без сахара", "en": "Coffee, no sugar", "kk": "Қантсыз кофе"},
+  "onboarding.illusEvery5Weeks": {"ru": "Каждые 5 недель", "en": "Every 5 weeks", "kk": "Әр 5 апта сайын"},
+  "onboarding.illusPickTime": {"ru": "Подобрать время", "en": "Find a time", "kk": "Уақыт таңдау"},
+  "onboarding.doneTitleNamed": {"ru": "%@, всё готово! 🎉", "en": "%@, you're all set! 🎉", "kk": "%@, бәрі дайын! 🎉"},
+  "onboarding.doneTitle": {"ru": "Всё готово! 🎉", "en": "You're all set! 🎉", "kk": "Бәрі дайын! 🎉"},
+  "onboarding.doneBody": {"ru": "Теперь клиенты могут записываться к вам по ссылке. Отправьте её клиентам или добавьте первую запись самостоятельно.", "en": "Clients can now book with you via your link. Send it to them or add your first booking yourself.", "kk": "Енді клиенттер сізге сілтеме арқылы жазыла алады. Оны клиенттерге жіберіңіз немесе алғашқы жазбаны өзіңіз қосыңыз."},
+  "onboarding.doneInvite": {"ru": "Пригласить клиентов", "en": "Invite clients", "kk": "Клиенттерді шақыру"},
+  "onboarding.doneAddAppointment": {"ru": "Добавить запись", "en": "Add booking", "kk": "Жазба қосу"},
+  "onboarding.doneSchedule": {"ru": "Перейти к расписанию", "en": "Go to schedule", "kk": "Кестеге өту"}
 }

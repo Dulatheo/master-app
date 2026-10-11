@@ -4,6 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +41,8 @@ class MainActivity : ComponentActivity() {
         setContent { val state: AppState = viewModel(); App(state) }
     }
 }
-@Composable fun App(state: AppState) {
+/** [splash] plays the launch animation over the first screen (off in screen tests). */
+@Composable fun App(state: AppState, splash: Boolean = true) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val translations = remember { Translations(context) }
     val lang = state.language
@@ -53,13 +58,14 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     when {
-                        !state.signedIn -> AuthScreen(state)
+                        !state.signedIn -> if (state.introSeen) AuthScreen(state) else OnboardingScreen(state)
                         state.workspace == null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Title("MasterApp"); Text(s(if (state.busy) "backend.loading" else "android.retryLoad"))
+                            Title("Tolyq"); Text(s(if (state.busy) "backend.loading" else "android.retryLoad"))
                             Action(s("backend.retry"), !state.busy) { state.refresh() }
                             TextButton({ state.logout() }, enabled = !state.busy) { Text(s("more.logOut")) }
                         }
                         state.workspace?.master?.profileComplete == false || state.route == "profile" -> ProfileScreen(state)
+                        state.route == "welcome" -> RegistrationDoneScreen(state)
                         state.route == "booking" -> BookingScreen(state)
                         else -> MainShell(state)
                     }
@@ -73,6 +79,10 @@ class MainActivity : ComponentActivity() {
                 }
                 if (state.notice != null) AlertDialog(onDismissRequest = { state.notice = null }, text = { Text(s(state.notice!!)) },
                     confirmButton = { TextButton({ state.notice = null }) { Text(s("newAppointment.ok")) } })
+                var splashVisible by rememberSaveable { mutableStateOf(splash) }
+                AnimatedVisibility(splashVisible, enter = EnterTransition.None, exit = fadeOut(tween(350))) {
+                    SplashScreen(loading = state.signedIn && state.workspace == null && state.error == null) { splashVisible = false }
+                }
             }
         }
     }

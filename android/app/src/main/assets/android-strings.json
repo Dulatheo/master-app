@@ -40,9 +40,9 @@
     "kk": "Деректер серверде қалады. Қайта кіру үшін код қажет."
   },
   "android.about": {
-    "ru": "MasterApp для Android • 0.1.0\nЗаписи и клиенты сохраняются на сервере. SMS, push-уведомления, напоминания и оплата подписки пока не подключены.",
-    "en": "MasterApp for Android • 0.1.0\nAppointments and clients are stored on the server. SMS, push notifications, reminders and subscription payments are not connected yet.",
-    "kk": "Android үшін MasterApp • 0.1.0\nЖазылулар мен клиенттер серверде сақталады. SMS, push-хабарландырулар, еске салу және жазылым төлемі әзірге қосылмаған."
+    "ru": "Tolyq для Android • 0.1.0\nЗаписи и клиенты сохраняются на сервере. SMS, push-уведомления, напоминания и оплата подписки пока не подключены.",
+    "en": "Tolyq for Android • 0.1.0\nAppointments and clients are stored on the server. SMS, push notifications, reminders and subscription payments are not connected yet.",
+    "kk": "Android үшін Tolyq • 0.1.0\nЖазылулар мен клиенттер серверде сақталады. SMS, push-хабарландырулар, еске салу және жазылым төлемі әзірге қосылмаған."
   },
   "android.closeDay": {
     "ru": "Закрыть день для новых записей? Существующие визиты сохранятся.",
@@ -185,9 +185,9 @@
     "kk": "Сілтеме мен QR кодты бөлісу үшін онлайн жазылуды қосыңыз."
   },
   "android.help": {
-    "ru": "По вопросам работы приложения свяжитесь с вашим администратором MasterApp.",
-    "en": "For help with the app, contact your MasterApp administrator.",
-    "kk": "Қолданба бойынша көмек алу үшін MasterApp әкімшісіне хабарласыңыз."
+    "ru": "По вопросам работы приложения свяжитесь с вашим администратором Tolyq.",
+    "en": "For help with the app, contact your Tolyq administrator.",
+    "kk": "Қолданба бойынша көмек алу үшін Tolyq әкімшісіне хабарласыңыз."
   },
   "android.removeService": {
     "ru": "Убрать услугу",

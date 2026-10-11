@@ -10,12 +10,17 @@ import SwiftUI
 /// finishing it replaces registration with the tab shell -- nothing
 /// slides back down onto the auth screens.
 ///
-/// Cross-fades only fire when the *root destination* changes (Auth,
-/// Registration, Main). Tab switches inside MainTabShell stay instant.
+/// The one-time intro slides precede Auth, and the "All set" screen sits
+/// between Registration and Main.
+///
+/// Cross-fades only fire when the *root destination* changes (Intro, Auth,
+/// Registration, Done, Main). Tab switches inside MainTabShell stay instant.
 struct RootView: View {
     @StateObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var localization = LocalizationManager.shared
+    /// Launch animation; covers session restore and plays out its cycle.
+    @State private var isSplashVisible = true
 
     init(preview: Bool = false) {
         _appState = StateObject(wrappedValue: AppState(backend: preview ? nil : BackendClient()))
@@ -35,11 +40,17 @@ struct RootView: View {
                 .padding(Spacing.lg)
             } else {
                 switch destination {
+                case .intro:
+                    OnboardingView()
+                        .transition(.opacity)
                 case .auth:
                     AuthView()
                         .transition(.opacity)
                 case .registration:
                     RegistrationView()
+                        .transition(.opacity)
+                case .registrationDone:
+                    RegistrationDoneView()
                         .transition(.opacity)
                 case .main:
                     MainTabShell()
@@ -76,6 +87,16 @@ struct RootView: View {
                 }.padding(12).background(AppColor.brandTint)
             }
         }
+        // Full screen even while the root is just the small loading view.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if isSplashVisible {
+                SplashView(isLoading: appState.isRestoringSession && appState.startupError == nil) {
+                    withAnimation(.easeInOut(duration: 0.35)) { isSplashVisible = false }
+                }
+                .transition(.opacity)
+            }
+        }
         .task { await appState.restoreSession() }
         .onChange(of: scenePhase) { phase in
             if phase == .active { Task { await appState.refreshWorkspace() } }
@@ -85,8 +106,9 @@ struct RootView: View {
     /// Coarser than `Screen`: the three mutually exclusive roots. Using
     /// this as the animation key avoids fading MainTabShell on every tab tap.
     private var destination: RootDestination {
+        if appState.isRegistrationDonePresented { return .registrationDone }
         switch appState.screen {
-        case .auth: return .auth
+        case .auth: return appState.hasSeenIntro ? .auth : .intro
         case .registration: return .registration
         case .home, .schedule, .clients, .notifications, .more: return .main
         }
@@ -94,8 +116,10 @@ struct RootView: View {
 }
 
 private enum RootDestination: Equatable {
+    case intro
     case auth
     case registration
+    case registrationDone
     case main
 }
 

@@ -66,6 +66,8 @@ class AppState @JvmOverloads constructor(
     val server = endpoint
     var language by mutableStateOf(prefs.getString("language", "ru")!!); private set
     var timeline by mutableStateOf(prefs.getBoolean("timeline", false)); private set
+    /** Intro slides run once per install, before the first phone entry. */
+    var introSeen by mutableStateOf(prefs.getBoolean("introSeen", false)); private set
     var api: Api? = null; private set
     var workspace by mutableStateOf<Workspace?>(null); private set
     var signedIn by mutableStateOf(false); private set
@@ -92,7 +94,8 @@ class AppState @JvmOverloads constructor(
     var booking by mutableStateOf(BookingDraft())
     var scheduleDay by mutableStateOf(today().toString())
     var selectedClient by mutableStateOf<String?>(null)
-    init { connect(); if (signedIn) refresh() }
+    // Installs that were already signed in before the intro existed skip it.
+    init { connect(); if (signedIn) { if (!introSeen) finishIntro(); refresh() } }
     private fun connect() {
         try {
             api = Api(server, BuildConfig.DEBUG, storage, debugLog = if (BuildConfig.DEBUG) ({ message ->
@@ -102,6 +105,7 @@ class AppState @JvmOverloads constructor(
         }
         catch (e: ApiFailure) { error = e; api = null; signedIn = false }
     }
+    fun finishIntro() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }
     fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }
     fun chooseTimeline(value: Boolean) { timeline = value; prefs.edit().putBoolean("timeline", value).apply() }
     fun fail(t: Throwable) {
@@ -191,10 +195,14 @@ class AppState @JvmOverloads constructor(
         try { api.deleteCustomService(id) } catch (e: ApiFailure) { if (e.status != 404) throw e }
         workspace = workspace?.let { w -> w.copy(customServices = w.customServices.filterNot { it.id == id }) }
     }
-    fun saveProfile() = mutate({ api ->
-        val result = api.profile(editProfile)
-        workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
-    }, { route = "main"; notice = "android.saved" })
+    /** The first save finishes registration and shows the "all set" screen; later saves are profile edits. */
+    fun saveProfile() {
+        val finishesRegistration = workspace?.master?.profileComplete == false
+        mutate({ api ->
+            val result = api.profile(editProfile)
+            workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
+        }, { if (finishesRegistration) route = "welcome" else { route = "main"; notice = "android.saved" } })
+    }
     fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null) {
         booking = BookingDraft(client = client, day = day, start = start); route = "booking"
     }

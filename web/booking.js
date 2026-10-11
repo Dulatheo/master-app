@@ -174,7 +174,7 @@ async function refreshResult(quiet=false){
   catch(error){if(error.status===401){clearInterval(statusTimer);resumeId=id;lock(false);show('contact',true);notify('Подтвердите номер, чтобы открыть запись.');}else if(!quiet)notify(error.message,true);}
 }
 function renderProfile(){
-  $('master-name').textContent=profile.name;document.title=`${profile.name} · Запись · MasterApp`;
+  $('master-name').textContent=profile.name;document.title=`${profile.name} · Запись · Tolyq`;
   $('avatar').replaceChildren();$('profile-avatar').replaceChildren();
   if(profile.photos.avatar){for(const id of ['avatar','profile-avatar']){const img=node('img');img.src=`${publicPath}/photos/${profile.photos.avatar.id}`;img.alt=id==='avatar'?'':profile.name;$(id).append(img);}}else $('avatar').textContent=profile.name.split(/\s+/).map(s=>s[0]).slice(0,2).join('');
   $('profile-title').textContent=profile.name;$('specialization').textContent=profile.specialization||'';
@@ -242,7 +242,7 @@ async function route(){
 window.addEventListener('popstate',()=>route());
 async function initialize(){
   const [profileResult,sessionResult]=await Promise.allSettled([api(publicPath),api('/v1/customer/session')]);
-  if(profileResult.status==='fulfilled'){profile=profileResult.value;renderProfile();}else{$('master-name').textContent='MasterApp';$('services').textContent=profileResult.reason.message;$('master-link').disabled=true;}
+  if(profileResult.status==='fulfilled'){profile=profileResult.value;renderProfile();}else{$('master-name').textContent='Tolyq';$('services').textContent=profileResult.reason.message;$('master-link').disabled=true;}
   if(sessionResult.status==='fulfilled')session=sessionResult.value;
   restore();if(profile){renderServices();renderSummaries();}await route();
 }
