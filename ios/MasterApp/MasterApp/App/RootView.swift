@@ -19,6 +19,8 @@ struct RootView: View {
     @StateObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var localization = LocalizationManager.shared
+    /// Launch animation; covers session restore and plays out its cycle.
+    @State private var isSplashVisible = true
 
     init(preview: Bool = false) {
         _appState = StateObject(wrappedValue: AppState(backend: preview ? nil : BackendClient()))
@@ -83,6 +85,16 @@ struct RootView: View {
                     Text(warning).font(.caption)
                     Button(L("backend.retry")) { Task { await appState.refreshWorkspace() } }
                 }.padding(12).background(AppColor.brandTint)
+            }
+        }
+        // Full screen even while the root is just the small loading view.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if isSplashVisible {
+                SplashView(isLoading: appState.isRestoringSession && appState.startupError == nil) {
+                    withAnimation(.easeInOut(duration: 0.35)) { isSplashVisible = false }
+                }
+                .transition(.opacity)
             }
         }
         .task { await appState.restoreSession() }

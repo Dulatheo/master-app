@@ -58,7 +58,7 @@ class ScreenTest {
         val store = MemorySessionStore()
         if (loggedIn) store.write(server.url("/v1").toString(),Session("test-token","2099-01-01T00:00:00Z","master"))
         compose.runOnUiThread { state = AppState(application, store, server.url("/v1").toString()) }
-        compose.setContent { App(state) }
+        compose.setContent { App(state, splash = false) }
         if (loggedIn) {
             compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); state.error != null || (state.workspace != null && !state.busy) }
             Assert.assertNull("Failed to load fixture: ${state.error?.message}", state.error)
@@ -94,6 +94,18 @@ class ScreenTest {
         compose.onNodeWithText("Начать").performClick()
         compose.onNodeWithTag("phone-input").assertExists()
         Assert.assertTrue(application.getSharedPreferences("preferences", Context.MODE_PRIVATE).getBoolean("introSeen", false))
+    }
+    @Test fun splashPlaysAFullCycleEvenWhenNothingLoads() {
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { state = AppState(application, MemorySessionStore(), server.url("/v1").toString()) }
+        compose.setContent { App(state) }
+        compose.mainClock.advanceTimeBy(1800)
+        compose.onNodeWithTag("splash").assertExists()
+        capture("00-splash")
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        compose.onNodeWithTag("splash").assertDoesNotExist()
+        compose.onNodeWithTag("onboarding").assertExists()
     }
     @Test fun introSignInSkipsToPhoneEntry() {
         launch(false)

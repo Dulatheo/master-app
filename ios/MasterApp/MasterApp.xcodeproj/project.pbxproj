@@ -73,6 +73,7 @@
 		BD18AD8AB0840C5022A4D3DE /* OnboardingIllustration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2676C6CA353A54BF7B425FCE /* OnboardingIllustration.swift */; };
 		F1EBD1B644BEE6F964C97522 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */; };
 		2FBC37AC6A0F8C3168A1CAC2 /* RegistrationDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */; };
+		163E12B6C4443466DEA85AC8 /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5749746A07F3E48E0EE97793 /* SplashView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -144,6 +145,7 @@
 		2676C6CA353A54BF7B425FCE /* OnboardingIllustration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingIllustration.swift; sourceTree = "<group>"; };
 		FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationDoneView.swift; sourceTree = "<group>"; };
+		5749746A07F3E48E0EE97793 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -347,6 +349,7 @@
 				2676C6CA353A54BF7B425FCE /* OnboardingIllustration.swift */,
 				FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */,
 				ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */,
+				5749746A07F3E48E0EE97793 /* SplashView.swift */,
 			);
 			path = Onboarding;
 			sourceTree = "<group>";
@@ -480,6 +483,7 @@
 				BD18AD8AB0840C5022A4D3DE /* OnboardingIllustration.swift in Sources */,
 				F1EBD1B644BEE6F964C97522 /* OnboardingView.swift in Sources */,
 				2FBC37AC6A0F8C3168A1CAC2 /* RegistrationDoneView.swift in Sources */,
+				163E12B6C4443466DEA85AC8 /* SplashView.swift in Sources */,
 				B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */,
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
 				D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */,
@@ -511,7 +515,6 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dulatheo.masterapp;
@@ -533,12 +536,12 @@
 				DEVELOPMENT_TEAM = J99F52W3Q9;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "MasterApp/App/Info-Release.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dulatheo.masterapp;
