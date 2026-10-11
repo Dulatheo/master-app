@@ -291,15 +291,31 @@ class ScreenTest {
         compose.onNodeWithText("Изменить услугу").assertExists()
         compose.onNodeWithTag("service-price").performTextReplacement("9000")
         compose.onAllNodesWithText("Сохранить изменения").onLast().performClick()
-        Assert.assertEquals(900000L, state.editProfile.services.single().priceMinor)
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.editProfile.services.single().priceMinor == 900000L }
+        Assert.assertEquals(900000L, workspace.master.profile.services.single().priceMinor)
+        compose.onNodeWithText("Сохранить изменения").assertDoesNotExist()
         compose.onNodeWithTag("service-menu-${service.id}").performClick()
         compose.onNodeWithText("Удалить").performClick()
         compose.onNodeWithText("Удалить услугу «Женская стрижка»?").assertExists()
         compose.onAllNodesWithText("Удалить").onLast().performClick()
-        Assert.assertTrue(state.editProfile.services.isEmpty())
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.editProfile.services.isEmpty() }
+        Assert.assertTrue(workspace.master.profile.services.isEmpty())
         compose.onNodeWithTag("services-empty").assertExists()
         compose.onNodeWithText("Добавьте то, на что клиенты смогут записаться").assertExists()
         capture("13-my-services-empty")
+        compose.onNodeWithText("+ Добавить услугу").performClick()
+        compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithTag("service-section-nails").performClick()
+        compose.onNodeWithText("Маникюр").performClick()
+        compose.onNodeWithText("1 ч").performClick()
+        compose.onNodeWithTag("service-price").performTextReplacement("5000")
+        compose.onAllNodesWithText("Добавить услугу").onLast().performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.editProfile.services.size == 1 }
+        Assert.assertEquals("Маникюр", workspace.master.profile.services.single().name)
+        Assert.assertEquals(500000L, workspace.master.profile.services.single().priceMinor)
+        compose.onNodeWithContentDescription("‹ Назад").performClick()
+        compose.onNodeWithText("Отменить изменения?").assertDoesNotExist()
+        Assert.assertEquals("main", state.route)
     }
     @Test fun workplaceAndHoursUseCompactFormsAndKeepEdits() {
         workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = Profile(firstName = "Айгерим")))

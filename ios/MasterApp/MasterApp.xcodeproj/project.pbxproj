@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA1200000000000000000001 /* InstallationSessionReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1200000000000000000002 /* InstallationSessionReset.swift */; };
 		7C311CF67E7A516844193AF0 /* locations.json in Resources */ = {isa = PBXBuildFile; fileRef = CED3541D4B0558808B64BBD6 /* locations.json */; };
 		48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */; };
 		73127B55735157B7FA778FF4 /* LocationPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BDF75E75349B19C08E29EDC /* LocationPickerView.swift */; };
@@ -77,6 +78,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		FA1200000000000000000002 /* InstallationSessionReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallationSessionReset.swift; sourceTree = "<group>"; };
 		CED3541D4B0558808B64BBD6 /* locations.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = locations.json; path = ../../localization/locations.json; sourceTree = SOURCE_ROOT; };
 		95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingShareButtons.swift; sourceTree = "<group>"; };
 		4BDF75E75349B19C08E29EDC /* LocationPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPickerView.swift; sourceTree = "<group>"; };
@@ -163,6 +165,7 @@
 			isa = PBXGroup;
 			children = (
 				BE0100000000000000000002 /* BackendClient.swift */,
+                FA1200000000000000000002 /* InstallationSessionReset.swift */,
 				D19A98B948D74CAB98F51002 /* HTTPDebugLog.swift */,
 				BE0100000000000000000004 /* BackendModels.swift */,
 				CCF2B423F51FA2E6527CA963 /* AppState.swift */,
@@ -430,6 +433,7 @@
 				48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */,
 				73127B55735157B7FA778FF4 /* LocationPickerView.swift in Sources */,
 				BE0100000000000000000001 /* BackendClient.swift in Sources */,
+                FA1200000000000000000001 /* InstallationSessionReset.swift in Sources */,
 				D19A98B948D74CAB98F51001 /* HTTPDebugLog.swift in Sources */,
 				BE0100000000000000000003 /* BackendModels.swift in Sources */,
 				9463B34F597D22F82098A64D /* AppState.swift in Sources */,

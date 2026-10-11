@@ -303,10 +303,10 @@ private struct ServiceCatalogPicker: View {
                 Task { await addCustom(value) }
             }
         }
-        .confirmationDialog(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
-                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+        .alert(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { service in
             Button(L("registration.deleteService"), role: .destructive) {
-                if let service = pendingDelete { Task { if !(await appState.deleteCustomService(service)) { errorMessage = appState.lastError } } }
+                Task { if !(await appState.deleteCustomService(service)) { errorMessage = appState.lastError } }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         }

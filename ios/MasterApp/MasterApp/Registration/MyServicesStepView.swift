@@ -4,6 +4,8 @@ import SwiftUI
 /// Adding and editing use a sheet presented from here -- it doesn't touch
 /// `AppState.screen`, so returning from it lands back on this same step.
 struct MyServicesStepView: View {
+    var showAddButton = true
+    var addRequest = 0
     @EnvironmentObject private var appState: AppState
     @State private var editorTarget: EditorTarget?
     @State private var pendingDelete: MockService?
@@ -38,30 +40,32 @@ struct MyServicesStepView: View {
                     }
                 }
 
-                SecondaryButton(title: Strings.Registration.addService) {
-                    editorTarget = .add
+                if showAddButton {
+                    SecondaryButton(title: Strings.Registration.addService) {
+                        editorTarget = .add
+                    }
+                    .padding(.top, 14)
                 }
-                .padding(.top, 14)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: addRequest) { _ in editorTarget = .add }
         .sheet(item: $editorTarget) { target in
             switch target {
             case .add: AddServiceView().appSheetStyle(showDragIndicator: false)
             case .edit(let service): AddServiceView(editing: service).appSheetStyle(showDragIndicator: false)
             }
         }
-        .confirmationDialog(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
-                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible) {
+        .alert(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { service in
             Button(L("registration.deleteService"), role: .destructive) {
-                if let service = pendingDelete { appState.registrationDraft.services.removeAll { $0.id == service.id } }
+                appState.registrationDraft.services.removeAll { $0.id == service.id }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text(L("registration.deleteServiceHint"))
         }
     }

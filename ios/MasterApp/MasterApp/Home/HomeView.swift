@@ -275,7 +275,7 @@ struct BookingRequestCard: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .confirmationDialog(L("bookingPage.cancelQuestion"), isPresented: $confirmCancellation, titleVisibility: .visible) {
+        .alert(L("bookingPage.cancelQuestion"), isPresented: $confirmCancellation) {
             Button(L("bookingPage.cancelRequest"), role: .destructive) {
                 Task { failed = !(await appState.cancelSavedAppointment(id: booking.id)) }
             }
