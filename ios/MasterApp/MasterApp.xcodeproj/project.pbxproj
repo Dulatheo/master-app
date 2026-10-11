@@ -510,7 +510,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Debug.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
+				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -537,7 +537,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Release.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
+				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

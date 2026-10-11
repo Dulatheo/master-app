@@ -657,19 +657,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MasterApp"
+            "value" : "Tolyq"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MasterApp"
+            "value" : "Tolyq"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MasterApp"
+            "value" : "Tolyq"
           }
         }
       }
@@ -3440,19 +3440,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MasterApp · %@"
+            "value" : "Tolyq · %@"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MasterApp · %@"
+            "value" : "Tolyq · %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MasterApp · %@"
+            "value" : "Tolyq · %@"
           }
         }
       }

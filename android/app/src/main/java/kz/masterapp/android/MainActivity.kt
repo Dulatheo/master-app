@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                     when {
                         !state.signedIn -> if (state.introSeen) AuthScreen(state) else OnboardingScreen(state)
                         state.workspace == null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Title("MasterApp"); Text(s(if (state.busy) "backend.loading" else "android.retryLoad"))
+                            Title("Tolyq"); Text(s(if (state.busy) "backend.loading" else "android.retryLoad"))
                             Action(s("backend.retry"), !state.busy) { state.refresh() }
                             TextButton({ state.logout() }, enabled = !state.busy) { Text(s("more.logOut")) }
                         }

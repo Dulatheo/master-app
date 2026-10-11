@@ -174,9 +174,9 @@
     "kk": "Тағы"
   },
   "auth.appBadge": {
-    "en": "MasterApp",
-    "ru": "MasterApp",
-    "kk": "MasterApp"
+    "en": "Tolyq",
+    "ru": "Tolyq",
+    "kk": "Tolyq"
   },
   "auth.back": {
     "en": "‹ Back",
@@ -524,9 +524,9 @@
     "kk": "Тәуелсіз мамандарға арналған жазылуларды басқару.\n\nБұл сынамалы деректері бар нұсқа. Бэкенд, төлемдер, SMS және push-хабарландырулар қосылмаған."
   },
   "more.aboutTitle": {
-    "en": "MasterApp · %@",
-    "ru": "MasterApp · %@",
-    "kk": "MasterApp · %@"
+    "en": "Tolyq · %@",
+    "ru": "Tolyq · %@",
+    "kk": "Tolyq · %@"
   },
   "more.appVersion": {
     "en": "1.0.0",

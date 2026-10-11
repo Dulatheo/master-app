@@ -94,7 +94,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 if (link != null && page.enabled) {
                     Text(link, fontSize = 14.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        CompactAction(s("more.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("MasterApp", link)); state.notice = "more.copied" }
+                        CompactAction(s("more.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Tolyq", link)); state.notice = "more.copied" }
                         CompactAction(s("home.showQRCode")) { openBookingQr(state) }
                         CompactAction(s("more.share")) { shareBookingLink(context, state) }
                     }
