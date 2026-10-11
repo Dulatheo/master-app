@@ -34,10 +34,12 @@ import java.time.LocalDate
     val scroll = rememberScrollState()
     LaunchedEffect(state.profileStep) { scroll.scrollTo(0) }
     val onboarding = state.workspace?.master?.profileComplete != true
+    val servicesSettings = !onboarding && state.profileStep == 1
+    var addServiceRequest by remember { mutableIntStateOf(0) }
     // Settings open one section as a single page; only registration pages through steps.
     val changed = !onboarding && p != state.workspace?.master?.profile
     var discard by remember { mutableStateOf(false) }
-    val back = { if (!state.busy && !state.photoProcessing) { if (onboarding) { if (state.profileStep > 0) state.profileStep-- } else if (changed) discard = true else state.route = "main" } }
+    val back = { if (!state.busy && !state.photoProcessing) { if (onboarding) { if (state.profileStep > 0) state.profileStep-- } else if (changed && !servicesSettings) discard = true else state.route = "main" } }
     // Registration is a signed-in root flow. System Back on its first step exits the activity.
     BackHandler(enabled = !onboarding || state.profileStep > 0) { back() }
     val names = listOf("registration.aboutYouTitle", "registration.myServicesTitle", "registration.workplaceTitle", "registration.workingHoursTitle")
@@ -49,7 +51,8 @@ import java.time.LocalDate
                 0 -> RegistrationAbout(state)
                 1 -> {
                     Hint(s("registration.myServicesSubtitle"))
-                    ServicesEditor(p.services, { state.editProfile = p.copy(services = it) }, state)
+                    ServicesEditor(p.services, { if (servicesSettings) state.saveServices(it) else state.editProfile = p.copy(services = it) }, state,
+                        showAddButton = !servicesSettings, addRequest = addServiceRequest, enabled = !state.busy)
                 }
                 2 -> WorkplaceEditor(p) { state.editProfile = it }
                 3 -> HoursEditor(p.hours, { state.editProfile = p.copy(hours = it) })
@@ -58,7 +61,8 @@ import java.time.LocalDate
         }
         Surface(color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onboarding && state.profileStep < names.lastIndex) Action(s("registration.next"), !state.busy && !state.photoProcessing && (state.profileStep != 0 || p.firstName.isNotBlank())) { state.profileStep++ }
+                if (servicesSettings) Action(s("registration.addService"), !state.busy && p.services.size < 100) { addServiceRequest++ }
+                else if (onboarding && state.profileStep < names.lastIndex) Action(s("registration.next"), !state.busy && !state.photoProcessing && (state.profileStep != 0 || p.firstName.isNotBlank())) { state.profileStep++ }
                 else Action(s(if (onboarding) "registration.done" else "more.saveChanges"), !state.busy && !state.photoProcessing, dark = onboarding) {
                     val dobValid = p.dateOfBirth == null || runCatching { LocalDate.parse(p.dateOfBirth) <= today() }.getOrDefault(false)
                     if (p.firstName.isBlank() || !dobValid || !validHours(p.hours) || p.services.any { it.name.isBlank() || it.minutes !in 5..720 || it.priceMinor !in 0..1_000_000_000L }) state.error = ApiFailure(key = "android.profileValidation") else state.saveProfile()

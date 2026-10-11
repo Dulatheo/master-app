@@ -203,6 +203,13 @@ class AppState @JvmOverloads constructor(
             workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
         }, { if (finishesRegistration) route = "welcome" else { route = "main"; notice = "android.saved" } })
     }
+    /** Settings service changes persist immediately without leaving the list. */
+    fun saveServices(services: List<Service>) = run { api ->
+        val current = workspace?.master?.profile ?: return@run
+        val result = api.profile(current.copy(services = services))
+        workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile)) }
+        editProfile = result.profile
+    }
     fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null) {
         booking = BookingDraft(client = client, day = day, start = start); route = "booking"
     }

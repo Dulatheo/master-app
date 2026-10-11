@@ -4,6 +4,8 @@ import SwiftUI
 /// Adding and editing use a sheet presented from here -- it doesn't touch
 /// `AppState.screen`, so returning from it lands back on this same step.
 struct MyServicesStepView: View {
+    var showAddButton = true
+    var addRequest = 0
     @EnvironmentObject private var appState: AppState
     @State private var editorTarget: EditorTarget?
     @State private var pendingDelete: MockService?
@@ -38,16 +40,19 @@ struct MyServicesStepView: View {
                     }
                 }
 
-                SecondaryButton(title: Strings.Registration.addService) {
-                    editorTarget = .add
+                if showAddButton {
+                    SecondaryButton(title: Strings.Registration.addService) {
+                        editorTarget = .add
+                    }
+                    .padding(.top, 14)
                 }
-                .padding(.top, 14)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: addRequest) { _ in editorTarget = .add }
         .sheet(item: $editorTarget) { target in
             switch target {
             case .add: AddServiceView().appSheetStyle(showDragIndicator: false)

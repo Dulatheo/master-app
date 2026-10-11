@@ -22,17 +22,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kz.masterapp.core.*
 
-@Composable fun ServicesEditor(services: List<Service>, onChange: (List<Service>) -> Unit, state: AppState? = null) {
+@Composable fun ServicesEditor(services: List<Service>, onChange: (List<Service>) -> Unit, state: AppState? = null,
+    showAddButton: Boolean = true, addRequest: Int = 0, enabled: Boolean = true) {
     var editing by remember { mutableStateOf<Service?>(null) }
     var removing by remember { mutableStateOf<Service?>(null) }
+    LaunchedEffect(addRequest) { if (addRequest > 0) editing = Service() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (services.isEmpty()) EmptyServicesCard()
         else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             services.forEach { service ->
-                key(service.id) { ServiceListCard(service, { editing = service }, { removing = service }) }
+                key(service.id) { ServiceListCard(service, { if (enabled) editing = service }, { if (enabled) removing = service }) }
             }
         }
-        Button({ editing = Service() }, enabled = services.size < 100,
+        if (showAddButton) Button({ editing = Service() }, enabled = enabled && services.size < 100,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = Muted)) {
             Text(s("registration.addService"), fontWeight = FontWeight.SemiBold)

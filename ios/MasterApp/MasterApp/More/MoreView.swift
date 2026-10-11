@@ -288,6 +288,7 @@ private struct SettingsDetailSheet: View {
     @ObservedObject private var localization = LocalizationManager.shared
     @State private var saveFailed = false
     @State private var confirmDiscard = false
+    @State private var addServiceRequest = 0
     let destination: SettingsDestination
 
     init(destination: SettingsDestination, state: AppState) {
@@ -305,7 +306,7 @@ private struct SettingsDetailSheet: View {
         switch destination {
         case .notifications:
             return editor.notifyBookingRequests != source.notifyBookingRequests || editor.notifyCancellations != source.notifyCancellations
-        case .profile, .services, .workplace, .hours:
+        case .profile, .workplace, .hours:
             return editor.registrationDraft != source.registrationDraft
         default:
             return false
@@ -336,13 +337,19 @@ private struct SettingsDetailSheet: View {
                 .toolbarColorScheme(.light, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(destination.isEditable ? Strings.Registration.cancel : Strings.Registration.done) {
+                        Button(destination.isEditable && destination != .services ? Strings.Registration.cancel : Strings.Registration.done) {
                             if hasChanges { confirmDiscard = true } else { dismiss() }
                         }
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
-                    if destination.isEditable {
+                    if destination == .services {
+                        PrimaryButton(title: Strings.Registration.addService, style: .brand) {
+                            addServiceRequest += 1
+                        }
+                        .padding(Spacing.lg)
+                        .background(.bar)
+                    } else if destination.isEditable {
                         VStack(spacing: 8) {
                             if destination == .hours && !hoursValid {
                                 Text(Strings.More.hoursValidationHint)
@@ -367,7 +374,20 @@ private struct SettingsDetailSheet: View {
         }
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .interactiveDismissDisabled(hasChanges)
+        .interactiveDismissDisabled(hasChanges || source.isBusy)
+        .onChange(of: editor.registrationDraft.services) { services in
+            guard destination == .services, services != source.registrationDraft.services else { return }
+            Task {
+                var draft = source.registrationDraft
+                draft.services = services
+                if await source.saveProfile(draft) {
+                    editor.registrationDraft = source.registrationDraft
+                } else {
+                    editor.registrationDraft.services = source.registrationDraft.services
+                    saveFailed = true
+                }
+            }
+        }
         .disabled(source.isBusy)
         .onDisappear { source.adoptCustomServices(from: editor) }
         .confirmationDialog(L("common.discardTitle"), isPresented: $confirmDiscard, titleVisibility: .visible) {
@@ -386,7 +406,7 @@ private struct SettingsDetailSheet: View {
         switch destination {
         case .profile:
             AboutYouStepView()
-        case .services: MyServicesStepView()
+        case .services: MyServicesStepView(showAddButton: false, addRequest: addServiceRequest)
         case .workplace: WorkplaceStepView()
         case .hours: WorkingHoursStepView()
         case .notifications:
