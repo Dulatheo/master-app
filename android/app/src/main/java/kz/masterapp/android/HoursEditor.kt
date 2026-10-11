@@ -19,7 +19,7 @@ import kz.masterapp.core.*
     var range by rememberSaveable { mutableStateOf<String?>(null) }
     Hint(s("registration.workingHoursSubtitle"))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun").forEachIndexed { day, key ->
+        weekdayKeys.forEachIndexed { day, key ->
             val selected = day in hours.weekdays
             Surface(Modifier.weight(1f).heightIn(min = 48.dp).testTag("workday-$day")
                 .toggleable(selected, role = Role.Checkbox) { onChange(hours.copy(weekdays = if (it) (hours.weekdays + day).sorted() else hours.weekdays - day)) },
@@ -29,23 +29,48 @@ import kz.masterapp.core.*
             }
         }
     }
-    FormCard { FormDisclosureRow(s("registration.workingHours"), "${minuteLabel(hours.start)} — ${minuteLabel(hours.end)}", Modifier.testTag("work-hours")) { range = "work" } }
+    val custom = hours.days.isNotEmpty()
+    FormCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s("registration.customDayHours"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Switch(custom, { enabled ->
+                    onChange(hours.copy(days = if (enabled) (0..6).map { DayHours(it, hours.start, hours.end) } else emptyList()))
+                }, Modifier.testTag("custom-day-hours"))
+            }
+            Hint(s("registration.customDayHoursHint"))
+        }
+    }
+    FormCard {
+        if (custom) {
+            hours.weekdays.sorted().forEachIndexed { index, day ->
+                if (index > 0) FormRowDivider()
+                FormDisclosureRow(s("weekday.${weekdayKeys[day]}"), "${minuteLabel(hours.startOn(day))} — ${minuteLabel(hours.endOn(day))}", Modifier.testTag("day-hours-$day")) { range = "day-$day" }
+            }
+            if (hours.weekdays.isEmpty()) Box(Modifier.padding(16.dp)) { Hint(s("more.hoursValidationHint")) }
+        } else FormDisclosureRow(s("registration.workingHours"), "${minuteLabel(hours.start)} — ${minuteLabel(hours.end)}", Modifier.testTag("work-hours")) { range = "work" }
+    }
     FormCard { FormDisclosureRow(s("registration.breakTime"), "${minuteLabel(hours.breakStart)} — ${minuteLabel(hours.breakEnd)}", Modifier.testTag("break-hours")) { range = "break" } }
     if (!validHours(hours)) Text(s("more.hoursValidationHint"), color = MaterialTheme.colorScheme.error)
-    CardBlock(color = Mint) {
-        Text(s("registration.promoTitle").uppercase(), color = Green, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Text(s("registration.promoSubtitle"), style = MaterialTheme.typography.bodyMedium)
-    }
+    Hint(s("registration.hoursLaterHint"))
     range?.let { key ->
-        TimeRangeEditor(s(if (key == "work") "registration.workingHours" else "registration.breakTime"),
-            if (key == "work") hours.start else hours.breakStart, if (key == "work") hours.end else hours.breakEnd,
-            valid = { start, end -> if (key == "work") start < end else start <= end && start >= hours.start && end <= hours.end },
+        val day = key.removePrefix("day-").toIntOrNull()
+        val title = when { day != null -> s("weekday.${weekdayKeys[day]}"); key == "work" -> s("registration.workingHours"); else -> s("registration.breakTime") }
+        TimeRangeEditor(title,
+            when { day != null -> hours.startOn(day); key == "work" -> hours.start; else -> hours.breakStart },
+            when { day != null -> hours.endOn(day); key == "work" -> hours.end; else -> hours.breakEnd },
+            valid = { start, end -> if (key == "break") start <= end && (custom || start >= hours.start && end <= hours.end) else start < end },
             onDismiss = { range = null }) { start, end ->
-            onChange(if (key == "work") hours.copy(start = start, end = end) else hours.copy(breakStart = start, breakEnd = end))
+            onChange(when {
+                day != null -> hours.copy(days = hours.days.filterNot { it.weekday == day } + DayHours(day, start, end))
+                key == "work" -> hours.copy(start = start, end = end)
+                else -> hours.copy(breakStart = start, breakEnd = end)
+            })
             range = null
         }
     }
 }
+private val weekdayKeys = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 /** Reusable range sheet; each endpoint uses Android's system time picker. */
 @Composable fun TimeRangeEditor(title: String, initialStart: Int, initialEnd: Int, valid: (Int, Int) -> Boolean,

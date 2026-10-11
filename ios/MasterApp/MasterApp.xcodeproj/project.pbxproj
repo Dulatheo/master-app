@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7C311CF67E7A516844193AF0 /* locations.json in Resources */ = {isa = PBXBuildFile; fileRef = CED3541D4B0558808B64BBD6 /* locations.json */; };
+		48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */; };
+		73127B55735157B7FA778FF4 /* LocationPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BDF75E75349B19C08E29EDC /* LocationPickerView.swift */; };
 		00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */; };
 		036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E06649002653E1DE18F60 /* Spacing.swift */; };
 		0A002FBB870DB1843E8B1A1A /* AppointmentAdditionalInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7222C815AEAD2AEB09A01D62 /* AppointmentAdditionalInfoView.swift */; };
@@ -38,7 +41,6 @@
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DFC349F679F70955296BBA /* PillChip.swift */; };
-		AAFD851BAC257A20B2E8C78E /* ProfilePortfolioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4824A57C240991D5F8C0881F /* ProfilePortfolioView.swift */; };
 		B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */; };
 		BBAE4A8E4A4FE6ECEE77FC2E /* Color+Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36835E5345775F9CA95CD07C /* Color+Tokens.swift */; };
 		BCAFBDAFF8C3399B18D1487C /* ScheduleMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E61D5EC573D9E5B3DD2DF0 /* ScheduleMocks.swift */; };
@@ -71,6 +73,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		CED3541D4B0558808B64BBD6 /* locations.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = locations.json; path = ../../localization/locations.json; sourceTree = SOURCE_ROOT; };
+		95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingShareButtons.swift; sourceTree = "<group>"; };
+		4BDF75E75349B19C08E29EDC /* LocationPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPickerView.swift; sourceTree = "<group>"; };
 		0043F8FB5158DBA97EC6063B /* ProgressDots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressDots.swift; sourceTree = "<group>"; };
 		034B18DE9D8470EED82D3B4A /* HomeMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMocks.swift; sourceTree = "<group>"; };
 		057EAD146B18CCB644A85162 /* Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
@@ -86,7 +91,6 @@
 		38DFC349F679F70955296BBA /* PillChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillChip.swift; sourceTree = "<group>"; };
 		3B8C0895F5645252A5E3A29A /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		43AF8C048E0B5CD46A3D7165 /* CustomValueSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomValueSheet.swift; sourceTree = "<group>"; };
-		4824A57C240991D5F8C0881F /* ProfilePortfolioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePortfolioView.swift; sourceTree = "<group>"; };
 		4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationMocks.swift; sourceTree = "<group>"; };
 		4CECECDBE9B2D7D9933D42AA /* MasterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MasterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D4CCFBDE1F69B12F9796726 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -167,10 +171,10 @@
 		36CA3CD3DA9264FA28342648 /* Registration */ = {
 			isa = PBXGroup;
 			children = (
+				4BDF75E75349B19C08E29EDC /* LocationPickerView.swift */,
 				C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */,
 				4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */,
 				777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */,
-				4824A57C240991D5F8C0881F /* ProfilePortfolioView.swift */,
 				F9AA7EABB5BF1C465179C276 /* RegistrationView.swift */,
 				22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */,
 				85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */,
@@ -202,6 +206,7 @@
 		52B0CA5238A8880EC14961ED /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				CED3541D4B0558808B64BBD6 /* locations.json */,
 				839D58791E72E0F3F1FAB08F /* Localizable.xcstrings */,
 				80E667ABF5C687BFB8A474FE /* Strings.swift */,
 			);
@@ -255,6 +260,7 @@
 		CA41F2FCE66003E3A2E57FB3 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
+				95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */,
 				CA1E00000000000000000022 /* CancelAppointmentButton.swift */,
 				F504AC2E512DF58D55473400 /* AppButtonStyle.swift */,
 				CA7513DC19D57D0F64A5923B /* AppCalendarSheet.swift */,
@@ -388,6 +394,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7C311CF67E7A516844193AF0 /* locations.json in Resources */,
 				2C6B553E56AAB1AB7966B952 /* Assets.xcassets in Resources */,
 				4A00DEBD1675D01E77FBE7B0 /* Localizable.xcstrings in Resources */,
 			);
@@ -400,6 +407,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */,
+				73127B55735157B7FA778FF4 /* LocationPickerView.swift in Sources */,
 				BE0100000000000000000001 /* BackendClient.swift in Sources */,
 				D19A98B948D74CAB98F51001 /* HTTPDebugLog.swift in Sources */,
 				BE0100000000000000000003 /* BackendModels.swift in Sources */,
@@ -450,7 +459,6 @@
 				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
 				00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */,
-				AAFD851BAC257A20B2E8C78E /* ProfilePortfolioView.swift in Sources */,
 				BF54CE118110415CF2B094BF /* RegistrationView.swift in Sources */,
 				B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */,
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
@@ -479,7 +487,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Debug.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your profile and work portfolio.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -505,7 +514,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = MasterApp;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your profile and work portfolio.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

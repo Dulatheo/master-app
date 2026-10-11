@@ -49,13 +49,11 @@ export class CustomerBookingService {
     // Only these explicitly published fields may leave the master's workspace.
     return { name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
       autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency,
-      services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null,
-        portfolio: (profile.photos?.portfolio ?? []).map(p => ({ id: p.id, category: p.category ?? 'work' })) }, ...this.dates(profile) };
+      services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null }, ...this.dates(profile) };
   }
   async photo(slug: string, id: string) {
     const { masterId, profile } = await this.page(slug);
-    const photos = [...(profile.photos?.avatar ? [profile.photos.avatar] : []), ...(profile.photos?.portfolio ?? [])];
-    if (!photos.some(p => p.id === id.toLowerCase())) throw new NotFoundException();
+    if (profile.photos?.avatar?.id !== id.toLowerCase()) throw new NotFoundException();
     return this.photos.get(masterId, id);
   }
   async setEnabled(masterId: string, body: unknown) {
@@ -64,7 +62,8 @@ export class CustomerBookingService {
       const row = (await client.query('SELECT profile,profile_complete FROM masters WHERE id=$1 FOR UPDATE', [masterId])).rows[0];
       if (!row) throw new NotFoundException();
       if (enabled && (!row.profile_complete || !row.profile.services?.length)) throw new BadRequestException('Сначала заполните профиль и добавьте услуги.');
-      await client.query(`INSERT INTO booking_pages(master_id,slug) VALUES($1,$2) ON CONFLICT(master_id) DO NOTHING`, [masterId, 'm-' + randomUUID().replaceAll('-', '')]);
+      const publishable = row.profile_complete && row.profile.services?.length > 0;
+      await client.query(`INSERT INTO booking_pages(master_id,slug,enabled) VALUES($1,$2,$3) ON CONFLICT(master_id) DO NOTHING`, [masterId, 'm-' + randomUUID().replaceAll('-', ''), publishable]);
       return (await client.query(`UPDATE booking_pages SET enabled=COALESCE($2,enabled),auto_confirm=COALESCE($3,auto_confirm)
         WHERE master_id=$1 RETURNING slug,enabled,auto_confirm AS "autoConfirm"`, [masterId, enabled ?? null, autoConfirm ?? null])).rows[0];
     });

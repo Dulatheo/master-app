@@ -117,6 +117,8 @@ final class AppState: ObservableObject {
     @Published var notificationsRead = false
     @Published var hasPendingRequest = true
     var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
+    /// Service names this master added to the catalog; never shared with others.
+    @Published private(set) var customServices: [BackendCustomService] = []
     @Published var notifyBookingRequests = true
     @Published var notifyCancellations = true
 
@@ -237,7 +239,8 @@ final class AppState: ObservableObject {
                                  start: BookingCalendar.minuteOfDay(draft.workStart),
                                  end: BookingCalendar.minuteOfDay(draft.workEnd),
                                  breakStart: BookingCalendar.minuteOfDay(draft.breakStart),
-                                 breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd))
+                                 breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd),
+                                 days: draft.dayHours.mapValues { BookingCalendar.minuteOfDay($0.start)..<BookingCalendar.minuteOfDay($0.end) })
     }
 
     func timelineRange(on date: Date) -> Range<Int>? {
@@ -317,6 +320,7 @@ final class AppState: ObservableObject {
         addedBreaks = []
         closedDays = []
         cancelledAppointmentIDs = []
+        customServices = []
         notificationsRead = false
         hasPendingRequest = !usesBackend
         notifyBookingRequests = true
@@ -352,17 +356,43 @@ final class AppState: ObservableObject {
         } catch { startupError = error.localizedDescription }
     }
 
+    /// Reads never take `isBusy`: that flag disables the whole UI, and SwiftUI
+    /// cancels a `.refreshable` task whose view is disabled mid-pull.
     @discardableResult
     func refreshWorkspace() async -> Bool {
         if isRestoringSession { await restoreSession(); return !isRestoringSession }
         guard let backend, backend.credential != nil else { return true }
-        let succeeded = await perform {
+        if let refreshTask { return await refreshTask.value }
+        // Unstructured so a cancelled pull gesture does not abort the request.
+        let task = Task { await self.loadWorkspace(backend) }
+        refreshTask = task
+        defer { refreshTask = nil }
+        return await task.value
+    }
+
+    private var refreshTask: Task<Bool, Never>?
+    private var writeCount = 0
+
+    private func loadWorkspace(_ backend: BackendClient) async -> Bool {
+        let writesBefore = writeCount
+        do {
             let workspace: BackendWorkspace = try await backend.get("workspace")
-            self.apply(workspace)
-            self.syncWarning = nil
+            // A write that started meanwhile reloads on its own; this snapshot may predate it.
+            if writeCount == writesBefore && !isBusy { apply(workspace) }
+            syncWarning = nil
+            return true
+        } catch let error as BackendError where error.isUnauthorized {
+            do { try backend.clearSession() } catch { lastError = error.localizedDescription; return false }
+            logOut()
+            lastError = L("backend.sessionExpired")
+            return false
+        } catch is CancellationError {
+            return false
+        } catch {
+            lastError = error.localizedDescription
+            if backend.credential != nil { syncWarning = error.localizedDescription }
+            return false
         }
-        if !succeeded && backend.credential != nil { syncWarning = lastError }
-        return succeeded
     }
 
     @discardableResult
@@ -503,6 +533,41 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Returns the saved entry; adding a name that already exists returns that entry.
+    func addCustomService(named name: String) async -> BackendCustomService? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        guard let backend else {
+            if let existing = customServices.first(where: { $0.name.lowercased() == name.lowercased() }) { return existing }
+            let created = BackendCustomService(id: UUID(), name: name)
+            customServices.append(created)
+            return created
+        }
+        var created: BackendCustomService?
+        _ = await perform {
+            let result: BackendCustomService = try await backend.create("custom-services", body: ["name": name])
+            if !self.customServices.contains(where: { $0.id == result.id }) { self.customServices.append(result) }
+            created = result
+        }
+        return created
+    }
+
+    @discardableResult
+    func deleteCustomService(_ service: BackendCustomService) async -> Bool {
+        guard let backend else { customServices.removeAll { $0.id == service.id }; return true }
+        return await perform {
+            do { try await backend.delete("custom-services/\(service.id.uuidString.lowercased())") }
+            catch BackendError.server(404, _) { /* Already removed on another device. */ }
+            self.customServices.removeAll { $0.id == service.id }
+        }
+    }
+
+    /// Settings edit an isolated copy of the state; custom services are saved
+    /// immediately, so the copy hands its list back when it closes.
+    func adoptCustomServices(from other: AppState) {
+        customServices = other.customServices
+    }
+
     @discardableResult
     func signOut() async -> Bool {
         guard let backend else { logOut(); return true }
@@ -525,6 +590,7 @@ final class AppState: ObservableObject {
     private func perform(_ work: () async throws -> Void) async -> Bool {
         guard !isBusy else { return false }
         isBusy = true
+        writeCount += 1
         lastError = nil
         defer { isBusy = false }
         do { try await work(); return true }
@@ -558,6 +624,7 @@ final class AppState: ObservableObject {
         }
         cancelledAppointmentIDs = Set(workspace.events.filter { $0.status == "cancelled" }.map(\.id))
         closedDays = Set(workspace.closedDays.compactMap(BackendDate.parseDay))
+        customServices = workspace.customServices ?? []
         hasPendingRequest = !pendingBookings.isEmpty
     }
 }

@@ -72,7 +72,7 @@ import java.util.Locale
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CompactAction(s("schedule.addAppointment"), Modifier.weight(1f), true, !closed && !state.busy) { state.openBooking(day = day) }
-                CompactAction(s("schedule.addBreak"), Modifier.weight(1f), enabled = !closed && !state.busy) { breakAt = startAt(LocalDate.parse(day), w.master.profile.hours.start) }
+                CompactAction(s("schedule.addBreak"), Modifier.weight(1f), enabled = !closed && !state.busy) { breakAt = LocalDate.parse(day).let { date -> startAt(date, w.master.profile.hours.startOn(date.dayOfWeek.value - 1)) } }
             }
         } else {
             Box(Modifier.weight(1f)) {
@@ -87,12 +87,13 @@ import java.util.Locale
                             if (closed) Hint(s("schedule.dayClosedNotice"))
                             DayTimeline(day, w, { freeAt = it }, { detail = it.id })
                             val h = w.master.profile.hours
-                            events.filter { instant(it.start) < instant(startAt(LocalDate.parse(day), h.start)) || instant(it.end) > instant(startAt(LocalDate.parse(day), h.end)) }.forEach { EventCard(it, state) }
+                            val date = LocalDate.parse(day); val weekday = date.dayOfWeek.value - 1
+                            events.filter { instant(it.start) < instant(startAt(date, h.startOn(weekday))) || instant(it.end) > instant(startAt(date, h.endOn(weekday))) }.forEach { EventCard(it, state) }
                             TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) }
                         }
                     }
                 }
-                CompactAction(s("calendarPicker.today"), Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 8.dp).width(180.dp)) { state.scheduleDay = today().toString(); expanded = false }
+                CompactAction(s("calendarPicker.today"), Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 8.dp).width(180.dp).testTag("schedule-today"), filled = true) { state.scheduleDay = today().toString(); expanded = false }
             }
         }
     }
@@ -109,24 +110,26 @@ import java.util.Locale
 @Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit) {
     val h = w.master.profile.hours
     val date = LocalDate.parse(day)
-    val workStart = instant(startAt(date, h.start))
-    val workEnd = instant(startAt(date, h.end))
+    val open = h.startOn(date.dayOfWeek.value - 1)
+    val close = h.endOn(date.dayOfWeek.value - 1)
+    val workStart = instant(startAt(date, open))
+    val workEnd = instant(startAt(date, close))
     val events = w.events.filter { it.active && instant(it.start) < workEnd && instant(it.end) > workStart }
     val lanes = timelineLanes(events)
     val pxPerMinute = 1.3f
-    val height = ((h.end - h.start) * pxPerMinute).dp
+    val height = ((close - open) * pxPerMinute).dp
     val now = remember { Instant.now() }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height).background(Soft, RoundedCornerShape(18.dp))) {
         val usable = maxWidth - 57.dp
-        for (minute in h.start until h.end step 15) {
+        for (minute in open until close step 15) {
             val start = startAt(date, minute)
             val busy = events.any { instant(start) >= instant(it.start) && instant(start) < instant(it.end) }
             val regular = minute >= h.breakStart && minute < h.breakEnd
             val available = !busy && !regular && day !in w.closedDays && date.dayOfWeek.value - 1 in h.weekdays && instant(start) > Instant.now()
-            Row(Modifier.fillMaxWidth().offset(y = ((minute - h.start) * pxPerMinute).dp).height((15 * pxPerMinute).dp).clickable(enabled = available) { onFree(start) }) {
-                Text(if ((minute - h.start) % 60 == 0) minuteLabel(minute) else "", Modifier.width(55.dp), fontSize = 11.sp, color = Muted)
+            Row(Modifier.fillMaxWidth().offset(y = ((minute - open) * pxPerMinute).dp).height((15 * pxPerMinute).dp).clickable(enabled = available) { onFree(start) }) {
+                Text(if ((minute - open) % 60 == 0) minuteLabel(minute) else "", Modifier.width(55.dp), fontSize = 11.sp, color = Muted)
                 Box(Modifier.weight(1f).fillMaxHeight().background(if (regular) Mint else Color.Transparent)) {
-                    if ((minute - h.start) % 60 == 0) HorizontalDivider(color = Color(0xFFDDE3E0))
+                    if ((minute - open) % 60 == 0) HorizontalDivider(color = Color(0xFFDDE3E0))
                     if (minute == h.breakStart && h.breakEnd > h.breakStart) Text(s("schedule.breakLabel"), fontSize = 10.sp, color = Muted)
                 }
             }

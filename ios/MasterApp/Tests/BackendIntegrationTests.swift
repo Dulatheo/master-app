@@ -35,16 +35,16 @@ struct BackendIntegrationTests {
         draft.selectedWeekdays = Set(0...6)
         let photoData = try Data(contentsOf: URL(fileURLWithPath: environment["MASTERAPP_TEST_PHOTO_PATH"]!))
         let avatar = ProfilePhoto(data: photoData)
-        let portfolio = ProfilePhoto(data: photoData, category: "diploma")
-        draft.photos = ProfilePhotos(avatar: avatar, portfolio: [portfolio])
+        draft.photos = ProfilePhotos(avatar: avatar)
+        let saturday = 5
+        draft.dayHours = [saturday: DayHours(start: RegistrationDraft.defaultTime(10, 0), end: RegistrationDraft.defaultTime(15, 0))]
         let catalogID = UUID()
         draft.services = [MockService(id: catalogID, name: "Маникюр", duration: "60 min", price: "7 000 ₸")]
         check(await state.saveProfile(draft), state.lastError ?? "Profile failed")
-        check(state.bookingPage?.enabled == false, "Booking page is private by default")
+        check(state.bookingPage?.enabled == true, "Online booking is enabled by default")
         check(await state.setBookingPageEnabled(true), state.lastError ?? "Enable booking page failed")
         check(state.bookingPage?.enabled == true && state.bookingURL?.path.hasPrefix("/book/m-") == true, "Published page uses actual API origin and stable slug")
         check(state.bookingPage?.autoConfirm == false, "New web requests need approval by default")
-        check(state.registrationDraft.photos.portfolio.first?.category == "diploma", "Photo category survives saving")
         let publishedURL = state.bookingURL
         check(await state.setBookingPageEnabled(false), "Disable booking page failed")
         check(state.bookingURL == publishedURL, "Toggling publication preserves the link")
@@ -54,7 +54,8 @@ struct BackendIntegrationTests {
         check(profile.services[0].priceMinor == 700000 && profile.services[0].minutes == 60, "Money and localized duration round-trip without changes")
         check(profile.dateOfBirth == nil && profile.specialization == nil, "Nullable profile fields round-trip")
         check(profile.photos?.avatar?.id == avatar.id && profile.photos?.avatar?.data == nil, "Photo bytes become immutable server references after saving")
-        check(profile.photos?.portfolio.map(\.id) == [portfolio.id], "Portfolio IDs and order survive saving")
+        check(profile.hours.days?.map(\.weekday) == [saturday] && profile.hours.days?.first?.start == 600 && profile.hours.days?.first?.end == 900, "Per-day hours survive saving")
+        check(state.bookingHours.range(weekday: saturday) == 600..<900 && state.bookingHours.range(weekday: 0) == 600..<1200, "Per-day hours override the shared range")
         let savedImage = try await api.photoData(profile.photos!.avatar!)
         check(savedImage.prefix(2) == Data([0xff, 0xd8]), "Authenticated download returns a JPEG")
         draft = state.registrationDraft // Subsequent text-only saves send photo IDs, not bytes.
@@ -80,6 +81,7 @@ struct BackendIntegrationTests {
         check(restored.bookings.contains { $0.id == firstID }, "Appointments survive rebuilding app state")
         check(restored.registrationDraft.firstName == "Swift" && restored.clients.first?.id == clientID, "Profile and clients reload")
         check(restored.registrationDraft.photos.avatar?.id == avatar.id, "Saved photos survive rebuilding app state")
+        check(restored.registrationDraft.dayHours.keys.sorted() == [saturday], "Per-day hours survive rebuilding app state")
         let restoredImage = try await restored.backend!.photoData(restored.registrationDraft.photos.avatar!)
         check(restoredImage == savedImage, "New app state fetches the same persisted image")
         check(await restored.cancelSavedAppointment(id: firstID), restored.lastError ?? "Cancel failed")
@@ -96,6 +98,7 @@ struct BackendIntegrationTests {
         check(await restored.saveDayClosed(start, closed: false), restored.lastError ?? "Reopen failed")
 
         var changedHours = draft
+        changedHours.dayHours = [:]
         changedHours.workStart = RegistrationDraft.defaultTime(12, 0)
         check(await restored.saveProfile(changedHours), "Changed working hours are saved")
         check(restored.timelineRange(on: start)?.lowerBound == 600, "Earlier saved appointments remain inside the timeline")
@@ -157,12 +160,22 @@ struct BackendIntegrationTests {
         check(restored.availableStarts(on: webStart.addingTimeInterval(2 * 86400), minutes: 60).contains(webStart.addingTimeInterval(2 * 86400)), "Rejection frees time")
         customerSession.invalidateAndCancel()
 
+        let created = await restored.addCustomService(named: "Кератин Swift")
+        check(created != nil && restored.customServices == [created!], restored.lastError ?? "Custom service is saved")
+        let custom = created!
+        check(await restored.addCustomService(named: "кератин swift")?.id == custom.id, "Custom service names are deduplicated per master")
+
         let other = AppState(backend: BackendClient(baseURL: url, store: TestSessionStore()))
         await other.restoreSession()
         check(await other.requestCode(phone: "+77000000003"), other.lastError ?? "Second login failed")
         let updatedCodes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: codePath)))
         check(await other.verifyCode(updatedCodes["+77000000003"]!), other.lastError ?? "Second verify failed")
         check(other.clients.isEmpty && other.bookings.isEmpty, "Another master cannot see the first master's workspace")
+        check(other.customServices.isEmpty, "Custom services are private to their master")
+        _ = await other.deleteCustomService(custom)
+        check(await restored.refreshWorkspace() && restored.customServices == [custom], "Another master cannot delete someone else's custom service")
+        check(await restored.deleteCustomService(custom) && restored.customServices.isEmpty, restored.lastError ?? "Owner deletes a custom service")
+        check(await restored.refreshWorkspace() && restored.customServices.isEmpty, "Custom service deletion persists")
         check(!(await other.cancelSavedAppointment(id: firstID)), "Another master cannot cancel the first master's appointment")
         do {
             _ = try await other.backend!.photoData(ProfilePhoto(id: avatar.id))
@@ -171,8 +184,8 @@ struct BackendIntegrationTests {
 
         var removedPhotos = restored.registrationDraft
         removedPhotos.photos = ProfilePhotos()
-        check(await restored.saveProfile(removedPhotos), restored.lastError ?? "Removing avatar and portfolio saves successfully")
-        check(restored.registrationDraft.photos.avatar == nil && restored.registrationDraft.photos.portfolio.isEmpty, "Removed images leave the profile")
+        check(await restored.saveProfile(removedPhotos), restored.lastError ?? "Removing the avatar saves successfully")
+        check(restored.registrationDraft.photos.avatar == nil, "Removed images leave the profile")
         let reloadedAfterRemoval = AppState(backend: BackendClient(baseURL: url, store: store))
         await reloadedAfterRemoval.restoreSession()
         check(reloadedAfterRemoval.registrationDraft.photos == ProfilePhotos(), "Photo deletion survives a new app state")

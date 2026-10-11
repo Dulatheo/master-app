@@ -6,7 +6,7 @@ import Foundation
 /// torn down and rebuilt -- which matters once the pager stops keeping
 /// all 4 steps alive at once (see `RegistrationView`). AppState saves the
 /// profile and photos through the API after confirmation.
-struct RegistrationDraft {
+struct RegistrationDraft: Equatable {
     // About you
     var photos = ProfilePhotos()
     var firstName = ""
@@ -18,7 +18,8 @@ struct RegistrationDraft {
     var specialization: String?
     var experienceIndex: Int?
 
-    // Workplace
+    // Workplace. Both come from the location picker; region stays empty for
+    // cities of republican significance.
     var city = ""
     var region = ""
     var address = ""
@@ -29,7 +30,6 @@ struct RegistrationDraft {
 
     // My services
     var services: [MockService] = []
-    var customServiceNames: [String] = []
     var customDurations: [String] = []
 
     // Working hours
@@ -38,8 +38,20 @@ struct RegistrationDraft {
     var workEnd = RegistrationDraft.defaultTime(20, 0)
     var breakStart = RegistrationDraft.defaultTime(14, 0)
     var breakEnd = RegistrationDraft.defaultTime(15, 0)
+    /// Weekdays (Monday = 0) whose hours differ from workStart/workEnd.
+    /// Empty when the master works the same hours every day.
+    var dayHours: [Int: DayHours] = [:]
+
+    func hours(on weekday: Int) -> DayHours {
+        dayHours[weekday] ?? DayHours(start: workStart, end: workEnd)
+    }
 
     static func defaultTime(_ hour: Int, _ minute: Int) -> Date {
         BookingCalendar.calendar.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
     }
+}
+
+struct DayHours: Equatable {
+    var start: Date
+    var end: Date
 }

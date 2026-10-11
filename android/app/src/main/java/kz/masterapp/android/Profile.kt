@@ -9,9 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.util.Base64
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,17 +16,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kz.masterapp.core.*
 import java.io.ByteArrayOutputStream
@@ -40,26 +34,24 @@ import java.time.LocalDate
     val scroll = rememberScrollState()
     LaunchedEffect(state.profileStep) { scroll.scrollTo(0) }
     val onboarding = state.workspace?.master?.profileComplete != true
+    // Settings open one section as a single page; only registration pages through steps.
+    val changed = !onboarding && p != state.workspace?.master?.profile
     var discard by remember { mutableStateOf(false) }
-    val back = { if (!state.busy && !state.photoProcessing) { if (onboarding) { if (state.profileStep > 0) state.profileStep-- } else discard = true } }
+    val back = { if (!state.busy && !state.photoProcessing) { if (onboarding) { if (state.profileStep > 0) state.profileStep-- } else if (changed) discard = true else state.route = "main" } }
     // Registration is a signed-in root flow. System Back on its first step exits the activity.
     BackHandler(enabled = !onboarding || state.profileStep > 0) { back() }
     val names = listOf("registration.aboutYouTitle", "registration.myServicesTitle", "registration.workplaceTitle", "registration.workingHoursTitle")
     Column(Modifier.fillMaxSize()) {
         if (onboarding && state.profileStep == 0) ScreenHeader(s(names[0]))
-        else PageTop(s(if (onboarding) names[state.profileStep] else "more.profile"), back)
+        else PageTop(s(if (!onboarding && state.profileStep == 0) "more.profile" else names[state.profileStep]), back)
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (!onboarding) Heading(s(names[state.profileStep]))
             when (state.profileStep) {
                 0 -> RegistrationAbout(state)
                 1 -> {
                     Hint(s("registration.myServicesSubtitle"))
-                    ServicesEditor(p.services, { state.editProfile = p.copy(services = it) })
+                    ServicesEditor(p.services, { state.editProfile = p.copy(services = it) }, state)
                 }
-                2 -> {
-                    WorkplaceEditor(p) { state.editProfile = it }
-                    ProfilePhotos(state)
-                }
+                2 -> WorkplaceEditor(p) { state.editProfile = it }
                 3 -> HoursEditor(p.hours, { state.editProfile = p.copy(hours = it) })
             }
             Spacer(Modifier.height(12.dp))
@@ -71,11 +63,7 @@ import java.time.LocalDate
                     val dobValid = p.dateOfBirth == null || runCatching { LocalDate.parse(p.dateOfBirth) <= today() }.getOrDefault(false)
                     if (p.firstName.isBlank() || !dobValid || !validHours(p.hours) || p.services.any { it.name.isBlank() || it.minutes !in 5..720 || it.priceMinor !in 0..1_000_000_000L }) state.error = ApiFailure(key = "android.profileValidation") else state.saveProfile()
                 }
-                RegistrationProgress(state.profileStep, names.size)
-                if (!onboarding) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (state.profileStep > 0) TextButton({ state.profileStep-- }, enabled = !state.busy) { Text(s("registration.back")) }
-                    if (!onboarding && state.profileStep < names.lastIndex) TextButton({ state.profileStep++ }, enabled = !state.busy) { Text(s("registration.next")) }
-                }
+                if (onboarding) RegistrationProgress(state.profileStep, names.size)
             }
         }
     }
@@ -83,21 +71,25 @@ import java.time.LocalDate
         discard = false; state.route = "main"
     }
 }
-@Composable fun ServicesEditor(services: List<Service>, onChange: (List<Service>) -> Unit) {
+@Composable fun ServicesEditor(services: List<Service>, onChange: (List<Service>) -> Unit, state: AppState? = null) {
     var editing by remember { mutableStateOf<Service?>(null) }
+    var removing by remember { mutableStateOf<Service?>(null) }
     services.forEach { service ->
-        CardBlock {
+        CardBlock(Modifier.testTag("service-${service.id}")) {
             Heading(service.name); Hint("${service.minutes} ${s("home.minutes")} · ${money(service.priceMinor)}")
             Row {
                 TextButton({ editing = service }) { Text(s("android.edit")) }
-                TextButton({ onChange(services.filterNot { it.id == service.id }) }) { Text(s("android.remove"), color = MaterialTheme.colorScheme.error) }
+                TextButton({ removing = service }) { Text(s("android.remove"), color = MaterialTheme.colorScheme.error) }
             }
         }
     }
     if (services.isEmpty()) Hint(s("registration.noServicesTitle"))
     OutlinedButton({ editing = Service() }, enabled = services.size < 100, modifier = Modifier.fillMaxWidth()) { Text(s("registration.addService")) }
-    editing?.let { item -> ServiceDialog(item, { editing = null }) { updated ->
+    editing?.let { item -> ServiceDialog(item, { editing = null }, state) { updated ->
         onChange(if (services.any { it.id == updated.id }) services.map { if (it.id == updated.id) updated else it } else services + updated); editing = null
+    } }
+    removing?.let { item -> Confirm(s("registration.deleteServiceQuestion", item.name), s("registration.deleteServiceHint"), s("registration.deleteService"), { removing = null }) {
+        onChange(services.filterNot { it.id == item.id }); removing = null
     } }
 }
 @Composable fun TimeInput(label: String, minutes: Int, allowMidnight: Boolean = false, onChange: (Int) -> Unit) {
@@ -105,36 +97,6 @@ import java.time.LocalDate
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(label)
         TextButton({ android.app.TimePickerDialog(context, { _, h, m -> onChange(if (allowMidnight && h == 0 && m == 0) 1440 else h * 60 + m) }, minutes / 60 % 24, minutes % 60, true).show() }) { Text(minuteLabel(minutes)) }
-    }
-}
-@Composable fun ProfilePhotos(state: AppState) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var processing by remember { mutableStateOf(false) }
-    var category by rememberSaveable { mutableStateOf("work") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            processing = true
-            try {
-                val data = preparePhoto(context, uri)
-                val current = state.editProfile
-                val photo = Photo(data = data, category = category)
-                state.editProfile = current.copy(photos = current.photos.copy(portfolio = (current.photos.portfolio + photo).take(6)))
-            } catch (e: Exception) { state.error = ApiFailure(key = "backend.photoInvalid") } finally { processing = false }
-        }
-    }
-    val p = state.editProfile
-    CardBlock {
-        Heading(s("registration.portfolioTitle")); Hint(s("bookingPage.photoHint"))
-        p.photos.portfolio.forEach { photo ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                PhotoView(photo, state.api, Modifier.size(90.dp))
-                Column { Text(s("bookingPage.photo.${photo.category ?: "work"}")); TextButton({ state.editProfile = p.copy(photos = p.photos.copy(portfolio = p.photos.portfolio.filterNot { it.id == photo.id })) }) { Text(s("backend.removePhoto")) } }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("work", "diploma", "workplace").forEach { id -> FilterChip(category == id, { category = id }, { Text(s("bookingPage.photo.$id")) }) } }
-        OutlinedButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !processing && !state.busy && p.photos.portfolio.size < 6) { Text(s("registration.portfolioAdd")) }
-        Hint(s(if (processing) "android.photoBusy" else "backend.photosSaveHint"))
     }
 }
 suspend fun preparePhoto(context: android.content.Context, uri: Uri): String = withContext(Dispatchers.IO) {

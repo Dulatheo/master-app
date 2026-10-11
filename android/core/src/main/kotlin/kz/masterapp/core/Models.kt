@@ -31,9 +31,15 @@ fun normalizePhone(value: String): String? {
 }
 
 @Serializable data class Service(val id: String = newId(), val name: String = "", val minutes: Int = 60, val priceMinor: Long = 0)
-@Serializable data class Photo(val id: String = newId(), val data: String? = null, val category: String? = null)
-@Serializable data class Photos(val avatar: Photo? = null, val portfolio: List<Photo> = emptyList())
-@Serializable data class Hours(val weekdays: List<Int> = listOf(0,1,2,3,4), val start: Int = 540, val end: Int = 1080, val breakStart: Int = 780, val breakEnd: Int = 840)
+@Serializable data class Photo(val id: String = newId(), val data: String? = null)
+@Serializable data class Photos(val avatar: Photo? = null)
+@Serializable data class DayHours(val weekday: Int, val start: Int, val end: Int)
+/** [days] overrides start..end for individual weekdays (Monday = 0). */
+@Serializable data class Hours(val weekdays: List<Int> = listOf(0,1,2,3,4), val start: Int = 540, val end: Int = 1080, val breakStart: Int = 780, val breakEnd: Int = 840,
+    val days: List<DayHours> = emptyList()) {
+    fun startOn(weekday: Int): Int = days.firstOrNull { it.weekday == weekday }?.start ?: start
+    fun endOn(weekday: Int): Int = days.firstOrNull { it.weekday == weekday }?.end ?: end
+}
 @Serializable data class Profile(
     val firstName: String = "", val lastName: String = "", val email: String = "", val dateOfBirth: String? = null,
     val specialization: String? = null, val experienceIndex: Int? = null,
@@ -52,7 +58,9 @@ fun normalizePhone(value: String): String? {
     val active: Boolean get() = status != "cancelled"
 }
 @Serializable data class BookingPage(val slug: String, val enabled: Boolean = false, val autoConfirm: Boolean = false)
-@Serializable data class Workspace(val master: Master, val clients: List<Client> = emptyList(), val events: List<Event> = emptyList(), val closedDays: List<String> = emptyList(), val bookingPage: BookingPage? = null)
+@Serializable data class CustomService(val id: String, val name: String)
+@Serializable data class Workspace(val master: Master, val clients: List<Client> = emptyList(), val events: List<Event> = emptyList(), val closedDays: List<String> = emptyList(),
+    val bookingPage: BookingPage? = null, val customServices: List<CustomService> = emptyList())
 @Serializable data class Challenge(val challengeId: String, val expiresAt: String, val retryAfterSeconds: Int)
 @Serializable data class AuthResponse(val token: String, val expiresAt: String, val master: Master)
 @Serializable data class Session(val token: String, val expiresAt: String, val masterId: String)
@@ -69,13 +77,18 @@ fun normalizePhone(value: String): String? {
 @Serializable data class CloseDay(val closed: Boolean)
 @Serializable data class PageSetting(val enabled: Boolean? = null, val autoConfirm: Boolean? = null)
 
+// With per-day hours the break only applies on the days it fits into.
 fun validHours(h: Hours): Boolean = h.weekdays.isNotEmpty() && h.start in 0..1439 && h.end in 1..1440 && h.end > h.start &&
     h.breakStart in 0..1440 && h.breakEnd in 0..1440 && h.breakEnd >= h.breakStart &&
-    (h.breakEnd == h.breakStart || (h.breakStart >= h.start && h.breakEnd <= h.end))
+    h.days.size <= 7 && h.days.map { it.weekday }.toSet().size == h.days.size &&
+    h.days.all { it.weekday in 0..6 && it.start in 0..1439 && it.end in 1..1440 && it.end > it.start } &&
+    (h.breakEnd == h.breakStart || h.days.isNotEmpty() || (h.breakStart >= h.start && h.breakEnd <= h.end))
 fun breakSlots(workspace: Workspace, day: LocalDate, minutes: Int, now: Instant = Instant.now()): List<String> {
     val h = workspace.master.profile.hours
-    if (minutes !in 5..720 || day.toString() in workspace.closedDays || day.dayOfWeek.value - 1 !in h.weekdays || h.end - minutes < h.start) return emptyList()
-    return (h.start..h.end - minutes step 15).map { startAt(day, it) }.filter { value ->
+    val weekday = day.dayOfWeek.value - 1
+    val open = h.startOn(weekday); val close = h.endOn(weekday)
+    if (minutes !in 5..720 || day.toString() in workspace.closedDays || weekday !in h.weekdays || close - minutes < open) return emptyList()
+    return (open..close - minutes step 15).map { startAt(day, it) }.filter { value ->
         val start = instant(value); val end = start.plusSeconds(minutes * 60L)
         start > now && workspace.events.none { it.active && start < instant(it.end) && end > instant(it.start) }
     }

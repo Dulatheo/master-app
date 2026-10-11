@@ -103,6 +103,7 @@ class ScreenTest {
         compose.onNodeWithText("Шаг 1 из 4").assertDoesNotExist()
         compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 1 из 4")
         compose.onNodeWithTag("registration-avatar").assertExists()
+        compose.onNodeWithText("‹ Назад").assertDoesNotExist()
         compose.onNodeWithText("Далее").assertIsNotEnabled()
         capture("08-registration-empty")
         compose.onNodeWithTag("registration-first-name").performTextInput("Айгерим")
@@ -125,7 +126,7 @@ class ScreenTest {
         compose.onNodeWithText("Моя работа").assertDoesNotExist()
         val draft = state.editProfile
         compose.runOnUiThread { state.refresh() }
-        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.refreshing }
         Assert.assertEquals(draft, state.editProfile)
         Assert.assertEquals(1, state.profileStep)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -143,34 +144,83 @@ class ScreenTest {
         compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 4 из 4")
         compose.onNodeWithText("Готово").assertExists()
         compose.onNodeWithText("Далее").assertDoesNotExist()
+        compose.onNodeWithText("‹ Назад").assertDoesNotExist()
     }
     @Test fun moreLinksOpenServicesWorkplaceAndHoursAfterRemovingWorkStep() {
         launch(true)
         compose.runOnUiThread { state.tab = 4 }
         compose.onNodeWithText("Мои услуги").performScrollTo().performClick()
         Assert.assertEquals(1, state.profileStep)
+        compose.onNodeWithTag("registration-progress").assertDoesNotExist()
+        compose.onNodeWithText("Далее").assertDoesNotExist()
+        compose.onNodeWithText("‹ Назад").assertDoesNotExist()
         compose.onNodeWithText("+ Добавить услугу").performScrollTo()
         compose.waitForIdle()
         compose.onNodeWithText("+ Добавить услугу").performClick()
         compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithTag("service-section-nails").performClick()
         compose.onNodeWithText("Маникюр").performClick()
         compose.onNodeWithText("Маникюр").assertExists()
         compose.onNodeWithText("Отмена").performClick()
-        compose.runOnUiThread { state.route = "main" }
+        // Unchanged settings close without a discard prompt.
+        compose.onNodeWithContentDescription("‹ Назад").performClick()
+        Assert.assertEquals("main", state.route)
         compose.onNodeWithText("Место работы").performScrollTo().performClick()
         Assert.assertEquals(2, state.profileStep)
         compose.onNodeWithText("Моя работа").assertDoesNotExist()
+        compose.onNodeWithTag("registration-progress").assertDoesNotExist()
         compose.runOnUiThread { state.route = "main" }
         compose.onNodeWithText("График работы").performScrollTo().performClick()
         Assert.assertEquals(3, state.profileStep)
+        compose.onNodeWithTag("work-hours").performClick()
+        compose.onNodeWithText("09:00").performClick()
+        compose.runOnUiThread {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
+            dialog.updateTime(10, 0)
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        compose.onAllNodesWithText("Готово").onLast().performClick()
+        compose.onNodeWithContentDescription("‹ Назад").performClick()
+        compose.onNodeWithText("Отменить изменения?").assertExists()
+    }
+    @Test fun myServicesEditAndDeleteWithConfirmation() {
+        launch(true)
+        compose.runOnUiThread { state.tab = 4 }
+        compose.onNodeWithText("Мои услуги").performScrollTo().performClick()
+        compose.onNodeWithTag("service-${service.id}").assertExists()
+        compose.onNodeWithText("Изменить").performClick()
+        compose.onNodeWithText("Изменить услугу").assertExists()
+        compose.onNodeWithTag("service-price").performTextReplacement("9000")
+        compose.onAllNodesWithText("Сохранить изменения").onLast().performClick()
+        Assert.assertEquals(900000L, state.editProfile.services.single().priceMinor)
+        compose.onNodeWithText("Удалить").performClick()
+        compose.onNodeWithText("Удалить услугу «Женская стрижка»?").assertExists()
+        compose.onAllNodesWithText("Удалить").onLast().performClick()
+        Assert.assertTrue(state.editProfile.services.isEmpty())
     }
     @Test fun workplaceAndHoursUseCompactFormsAndKeepEdits() {
         workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = Profile(firstName = "Айгерим")))
         launch(true)
         compose.runOnUiThread { state.profileStep = 2 }
         compose.onNodeWithText("Клиент видит адрес в подтверждении записи").assertExists()
+        compose.onNodeWithText("Фото профиля мастера").assertDoesNotExist()
+        compose.onNodeWithText("Примеры работ и документы").assertDoesNotExist()
         capture("09-workplace")
-        compose.onNodeWithTag("workplace-city").performTextInput("Алматы")
+        compose.onNodeWithText("Область").assertDoesNotExist()
+        compose.onNodeWithTag("workplace-city").performClick()
+        compose.onNodeWithTag("location-search").assertExists()
+        compose.onNodeWithText("Астана").assertExists()
+        compose.onNodeWithTag("location-search").performTextInput("Алматинская")
+        compose.onNodeWithText("Алматинская область").performClick()
+        compose.onNodeWithText("Алматинская область").assertExists()
+        compose.onNodeWithTag("location-search").performTextInput("Талг")
+        compose.onNodeWithText("Талгар").performClick()
+        Assert.assertEquals("Талгар", state.editProfile.city)
+        Assert.assertEquals("Алматинская область", state.editProfile.region)
+        compose.onNodeWithTag("workplace-city").performClick()
+        compose.onNodeWithTag("location-search").performTextInput("алматы")
+        compose.onAllNodesWithText("Алматы").onFirst().performClick()
+        Assert.assertEquals("", state.editProfile.region)
         compose.onNodeWithTag("workplace-floor").performTextInput("3")
         compose.onNodeWithTag("workplace-entrance").performTextInput("2")
         val floor = compose.onNodeWithTag("workplace-floor").fetchSemanticsNode().boundsInRoot
@@ -183,7 +233,8 @@ class ScreenTest {
         Assert.assertEquals("2", state.editProfile.entrance)
         Assert.assertTrue(5 in state.editProfile.hours.weekdays)
         compose.onNodeWithText("Часовой пояс: Алматы (UTC+5)").assertDoesNotExist()
-        compose.onNodeWithText("Первый месяц бесплатно", ignoreCase = true).assertExists()
+        compose.onNodeWithText("Первый месяц бесплатно", ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText("Перерывы и выходные на отдельные даты можно настроить позже в разделе «Записи».").performScrollTo().assertExists()
         capture("10-working-hours")
         compose.onNodeWithTag("work-hours").performClick()
         compose.onNodeWithText("09:00").performClick()
@@ -213,6 +264,20 @@ class ScreenTest {
         compose.onAllNodesWithText("Готово").onLast().performClick()
         compose.onNodeWithTag("break-hours").assertTextContains("13:00 — 14:30")
         Assert.assertEquals(870, state.editProfile.hours.breakEnd)
+        compose.onNodeWithTag("custom-day-hours").performScrollTo().performClick()
+        compose.onNodeWithTag("work-hours").assertDoesNotExist()
+        compose.onNodeWithTag("day-hours-5").performScrollTo().performClick()
+        compose.onNodeWithText("10:30").performClick()
+        compose.runOnUiThread {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
+            dialog.updateTime(11, 0)
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        compose.onAllNodesWithText("Готово").onLast().performClick()
+        compose.onNodeWithTag("day-hours-5").assertTextContains("11:00 — 18:00")
+        Assert.assertEquals(660, state.editProfile.hours.startOn(5))
+        Assert.assertEquals(630, state.editProfile.hours.startOn(0))
+        Assert.assertTrue(validHours(state.editProfile.hours))
     }
     @Test fun serviceEditorSupportsPresetsCustomValuesAndPrice() {
         var saved: Service? = null
@@ -225,6 +290,8 @@ class ScreenTest {
         compose.onNodeWithText("Добавить услугу").assertIsNotEnabled()
         capture("11-new-service")
         compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithTag("service-section-nails").performClick()
+        compose.onNodeWithText("Ногти").assertExists()
         compose.onNodeWithText("Маникюр").performClick()
         compose.onNodeWithText("45 мин").performClick()
         compose.onNodeWithTag("service-price").performTextReplacement("7500")
@@ -233,6 +300,9 @@ class ScreenTest {
         Assert.assertEquals(45, saved!!.minutes)
         Assert.assertEquals(750000L, saved!!.priceMinor)
         compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithTag("service-search").performTextInput("педик")
+        compose.onNodeWithText("Педикюр").assertExists()
+        compose.onNodeWithTag("service-search").performTextReplacement("")
         compose.onNodeWithText("Добавить свой вариант").performClick()
         compose.onNodeWithTag("service-custom").performTextReplacement("Уход для волос")
         compose.onNodeWithText("Готово").performClick()
@@ -268,6 +338,18 @@ class ScreenTest {
         compose.onNodeWithTag("navigation-0").assertIsSelected()
         Assert.assertEquals("main", state.route)
         Assert.assertEquals(0, state.tab)
+    }
+    @Test fun emptyClientsShowCenteredAddButton() {
+        workspace = workspace.copy(clients = emptyList(), events = emptyList())
+        launch(true)
+        compose.runOnUiThread { state.tab = 2 }
+        compose.onNodeWithText("Клиентов пока нет").assertExists()
+        val add = compose.onNodeWithTag("clients-empty-add").assertExists().fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        Assert.assertTrue("Add client is centered: $add", add.center.y in root.height * .3f..root.height * .7f)
+        compose.onNodeWithTag("clients-empty-add").assertIsEnabled().assertHasClickAction()
+        compose.onNodeWithText("Новый клиент").assertDoesNotExist()
+        capture("04-clients-empty")
     }
     @Test fun calendarExpandsScrollsAndCollapsesIntoSelectedWeek() {
         launch(true)
@@ -316,8 +398,15 @@ class ScreenTest {
         capture("02-home-empty")
         val previousLoads = loads.get()
         workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
+        compose.runOnUiThread { state.tab = 3 }
+        compose.onNodeWithTag("notifications-empty").assertExists()
+        compose.onNodeWithText("Поделиться ссылкой").assertExists()
+        compose.onNodeWithText("Показать QR-код").performClick()
+        Assert.assertTrue(state.showBookingQr)
+        compose.runOnUiThread { state.showBookingQr = false; state.tab = 0 }
         compose.onNodeWithTag("refresh-area").performTouchInput { swipeDown() }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); loads.get() > previousLoads && !state.busy }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); loads.get() > previousLoads && !state.refreshing }
+        Assert.assertNull(state.error)
         compose.runOnUiThread { state.tab = 3 }
         Assert.assertTrue(state.unreadNotifications)
         capture("05-notifications")
@@ -325,7 +414,7 @@ class ScreenTest {
         Assert.assertFalse(state.unreadNotifications)
         Assert.assertEquals("pending", state.workspace!!.events.single().status)
         compose.runOnUiThread { state.refresh() }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.refreshing }
         Assert.assertFalse(state.unreadNotifications)
     }
 }

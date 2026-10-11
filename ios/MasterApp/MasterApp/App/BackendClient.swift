@@ -175,7 +175,7 @@ final class BackendClient {
             let failure = error as NSError
             HTTPDebugLog.write("[\(trace)] !! \(method) \(endpoint) \(failure.domain) code=\(failure.code) (\(Int((ProcessInfo.processInfo.systemUptime - started) * 1000)) ms)")
             #endif
-            if error is CancellationError { throw CancellationError() }
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
             throw BackendError.connection
         }
         guard let response = result.1 as? HTTPURLResponse else { throw BackendError.invalidResponse }

@@ -119,4 +119,6 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         put("client", wireJson.encodeToJsonElement(client)); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
     })
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
+    suspend fun createCustomService(name: String): CustomService = create("custom-services", buildJsonObject { put("name", name) })
+    suspend fun deleteCustomService(id: String): OkResult = read("DELETE", "custom-services/$id")
 }

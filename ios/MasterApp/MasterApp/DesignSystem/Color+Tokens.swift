@@ -45,6 +45,4 @@ enum AppColor {
     static let dotInactive = Color(hex: 0xD6DEE2)
     /// Dashed borders on empty states and "add" tiles.
     static let dashedBorder = Color(hex: 0xCBD8D3)
-    /// Body text on the green promo banner (Working Hours).
-    static let promoText = Color(hex: 0x3F4A45)
 }

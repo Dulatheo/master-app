@@ -43,7 +43,7 @@ android {
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/sharedAssets"))
 }
 val sharedStrings by tasks.registering(Copy::class) {
-    from("../../localization/strings.json")
+    from("../../localization/strings.json", "../../localization/locations.json")
     into(layout.buildDirectory.dir("generated/sharedAssets"))
 }
 tasks.named("preBuild").configure { dependsOn(sharedStrings) }

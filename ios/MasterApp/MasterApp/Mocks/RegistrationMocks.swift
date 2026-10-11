@@ -9,6 +9,12 @@ struct MockService: Identifiable, Equatable {
     var price: String
 }
 
+struct ServiceCatalogSection: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let items: [String]
+}
+
 /// Localized suggestions for beauty professionals and common scheduling options.
 enum RegistrationMocks {
     static var durationOptions: [String] {
@@ -22,15 +28,22 @@ enum RegistrationMocks {
         ]
     }
 
-    static var beautyServices: [String] {
+    /// Catalog sections shown in the service picker. Item keys are shared with Android.
+    static var serviceCatalog: [ServiceCatalogSection] {
         [
-            L("registrationMocks.serviceHaircut"),
-            L("registrationMocks.serviceHairColoring"),
-            L("registrationMocks.serviceStyling"),
-            L("registrationMocks.serviceManicure"),
-            L("registrationMocks.servicePedicure"),
-            L("registrationMocks.serviceBrowsLashes"),
-        ]
+            ("hair", "serviceCatalog.hair", ["registrationMocks.serviceHaircut", "serviceCatalog.menHaircut", "serviceCatalog.kidsHaircut",
+                "registrationMocks.serviceHairColoring", "serviceCatalog.highlights", "registrationMocks.serviceStyling",
+                "serviceCatalog.hairCare", "serviceCatalog.hairExtensions", "serviceCatalog.braids"]),
+            ("nails", "serviceCatalog.nails", ["registrationMocks.serviceManicure", "registrationMocks.servicePedicure", "serviceCatalog.gelPolish",
+                "serviceCatalog.nailExtensions", "serviceCatalog.nailDesign", "serviceCatalog.polishRemoval"]),
+            ("browsLashes", "registrationMocks.serviceBrowsLashes", ["serviceCatalog.browShaping", "serviceCatalog.browTint",
+                "serviceCatalog.browLamination", "serviceCatalog.lashExtensions", "serviceCatalog.lashLamination"]),
+            ("face", "serviceCatalog.face", ["serviceCatalog.facialCleansing", "serviceCatalog.peeling", "serviceCatalog.facialCare", "serviceCatalog.facialMassage"]),
+            ("makeup", "serviceCatalog.makeup", ["serviceCatalog.dayMakeup", "serviceCatalog.eveningMakeup", "serviceCatalog.weddingMakeup"]),
+            ("hairRemoval", "serviceCatalog.hairRemoval", ["serviceCatalog.sugaring", "serviceCatalog.waxing", "serviceCatalog.laserHairRemoval"]),
+            ("massage", "serviceCatalog.massage", ["registrationMocks.serviceRelaxingMassage", "registrationMocks.serviceSportsMassage",
+                "registrationMocks.serviceDeepTissueMassage", "registrationMocks.serviceBackNeckMassage", "serviceCatalog.anticelluliteMassage"]),
+        ].map { ServiceCatalogSection(id: $0.0, title: L($0.1), items: $0.2.map { L($0) }) }
     }
 
     static var weekdaySymbols: [String] {

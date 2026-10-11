@@ -95,9 +95,6 @@ enum Strings {
         static var specialization: String { L("registration.specialization") }
         static var specializationPlaceholder: String { L("registration.specializationPlaceholder") }
         static var yearsOfExperience: String { L("registration.yearsOfExperience") }
-        static var portfolioTitle: String { L("registration.portfolioTitle") }
-        static var portfolioAdd: String { L("registration.portfolioAdd") }
-        static var portfolioHint: String { L("registration.portfolioHint") }
 
         static var specializationSheetTitle: String { L("registration.specializationSheetTitle") }
         static var specializationSheetSubtitle: String { L("registration.specializationSheetSubtitle") }
@@ -110,8 +107,6 @@ enum Strings {
         static var workplaceSubtitle: String { L("registration.workplaceSubtitle") }
         static var city: String { L("registration.city") }
         static var cityPlaceholder: String { L("registration.cityPlaceholder") }
-        static var region: String { L("registration.region") }
-        static var regionPlaceholder: String { L("registration.regionPlaceholder") }
         static var address: String { L("registration.address") }
         static var addressPlaceholder: String { L("registration.addressPlaceholder") }
         static var apartment: String { L("registration.apartment") }
@@ -157,8 +152,9 @@ enum Strings {
         static var breakTime: String { L("registration.breakTime") }
         static var timeFrom: String { L("registration.timeFrom") }
         static var timeTo: String { L("registration.timeTo") }
-        static var promoTitle: String { L("registration.promoTitle") }
-        static var promoSubtitle: String { L("registration.promoSubtitle") }
+        static var hoursLaterHint: String { L("registration.hoursLaterHint") }
+        static var customDayHours: String { L("registration.customDayHours") }
+        static var customDayHoursHint: String { L("registration.customDayHoursHint") }
     }
 
     enum Media {

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { digest } from './auth';
 import { Database } from './database';
 import { PhotoService } from './photos';
-import { bookingSchema, breakSchema, clientSchema, daySchema, Profile, profileSchema } from './schemas';
+import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
   e.starts_at AS start,e.ends_at AS end,e.services,concat_ws(E'\n',nullif(e.note,''),nullif(e.customer_note,'')) AS note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId"`;
@@ -22,8 +22,28 @@ export class WorkspaceService {
       const events = (await client.query(`SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id WHERE e.master_id=$1 ORDER BY e.starts_at,e.id`, [masterId])).rows;
       const closedDays = (await client.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day);
       const bookingPage = (await client.query('SELECT slug,enabled,auto_confirm AS "autoConfirm" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
-      return { master, clients, events, closedDays, bookingPage };
+      const customServices = (await client.query('SELECT id,name FROM custom_services WHERE master_id=$1 ORDER BY created_at,id', [masterId])).rows;
+      return { master, clients, events, closedDays, bookingPage, customServices };
     });
+  }
+  async addCustomService(masterId: string, body: unknown) {
+    const input = customServiceSchema.parse(body);
+    return this.idempotent(masterId, 'custom-services', input.requestId, input, async client => {
+      const key = input.name.toLowerCase().replace(/\s+/g, ' ');
+      const existing = (await client.query('SELECT id,name FROM custom_services WHERE master_id=$1 AND name_key=$2', [masterId, key])).rows[0];
+      if (existing) return existing as { id: string; name: string };
+      if (Number((await client.query('SELECT count(*) FROM custom_services WHERE master_id=$1', [masterId])).rows[0].count) >= 100) {
+        throw new BadRequestException('Можно сохранить не больше 100 своих услуг.');
+      }
+      // The server issues the ID; every lookup is scoped to the owning master.
+      return (await client.query('INSERT INTO custom_services(master_id,id,name,name_key) VALUES($1,$2,$3,$4) RETURNING id,name', [masterId, randomUUID(), input.name, key])).rows[0] as { id: string; name: string };
+    });
+  }
+  async deleteCustomService(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    const result = await this.db.pool.query('DELETE FROM custom_services WHERE master_id=$1 AND id=$2', [masterId, id]);
+    if (!result.rowCount) throw new NotFoundException('Услуга не найдена.');
+    return { ok: true };
   }
   private async lock(client: PoolClient, masterId: string): Promise<Profile> {
     const master = (await client.query('SELECT profile FROM masters WHERE id=$1 FOR UPDATE', [masterId])).rows[0];
@@ -32,12 +52,22 @@ export class WorkspaceService {
   }
   async saveProfile(masterId: string, body: unknown) {
     const profile = profileSchema.parse(body);
+    if (profile.photos) profile.photos.portfolio = [];
     const prepared = profile.photos ? await this.photos.prepare(profile.photos) : undefined;
     await this.db.transaction(async client => {
       const previous = await this.lock(client, masterId);
       if (profile.photos && prepared) profile.photos = await this.photos.save(client, masterId, profile.photos, prepared);
-      else if (previous.photos) profile.photos = previous.photos; // Older clients never erase images.
+      else if (previous.photos) {
+        // Clients that omit photos keep the avatar; stored portfolio images are deleted.
+        const kept = { avatar: previous.photos.avatar ?? null, portfolio: [] };
+        profile.photos = await this.photos.save(client, masterId, kept, kept.avatar ? [{ id: kept.avatar.id }] : []);
+      }
       await client.query('UPDATE masters SET profile=$2,profile_complete=true WHERE id=$1', [masterId, JSON.stringify(profile)]);
+      // Online booking starts enabled once there is something to book. An existing
+      // page keeps the master's own choice.
+      if (profile.services.length) {
+        await client.query('INSERT INTO booking_pages(master_id,slug,enabled) VALUES($1,$2,true) ON CONFLICT(master_id) DO NOTHING', [masterId, 'm-' + randomUUID().replaceAll('-', '')]);
+      }
     });
     return { profile, profileComplete: true };
   }
@@ -75,7 +105,8 @@ export class WorkspaceService {
     const local = start.setZone(profile.timezone);
     const h = profile.hours;
     const minute = local.hour * 60 + local.minute;
-    if (!local.isValid || !h.weekdays.includes(local.weekday - 1) || minute < h.start || minute + minutes > h.end || local.second !== 0 || local.millisecond !== 0 || (minute - h.start) % 15 !== 0) return false;
+    const range = dayRange(h, local.weekday - 1);
+    if (!local.isValid || !h.weekdays.includes(local.weekday - 1) || minute < range.start || minute + minutes > range.end || local.second !== 0 || local.millisecond !== 0 || (minute - range.start) % 15 !== 0) return false;
     if (kind === 'booking' && h.breakEnd > h.breakStart && minute < h.breakEnd && minute + minutes > h.breakStart) return false;
     return true;
   }
@@ -152,7 +183,8 @@ export class WorkspaceService {
     if (snapshot.closedDays.includes(day)) return { starts: [] };
     const starts: string[] = [];
     const midnight = DateTime.fromISO(day, { zone: profile.timezone });
-    for (let minute = profile.hours.start; minute + minutes <= profile.hours.end; minute += 15) {
+    const range = dayRange(profile.hours, midnight.weekday - 1);
+    for (let minute = range.start; minute + minutes <= range.end; minute += 15) {
       const start = midnight.plus({ minutes: minute });
       const end = start.plus({ minutes });
       if (start.toMillis() <= Date.now() || !this.inHours(profile, start, minutes, 'booking')) continue;

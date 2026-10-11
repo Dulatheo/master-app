@@ -1,12 +1,11 @@
 import SwiftUI
-import CoreImage
 import UIKit
 
 /// Settings, built strictly to the final design (no Subscription /
 /// Payment method rows -- those were in an earlier draft and were
 /// deliberately cut). Several values here read straight off
 /// `AppState.registrationDraft` (services count, workplace address,
-/// work hours, profile name/photo) instead of the prototype's
+/// work hours, profile name) instead of the prototype's
 /// hardcoded example values, since that data now genuinely exists from
 /// Registration.
 struct MoreView: View {
@@ -31,7 +30,8 @@ struct MoreView: View {
 
     private var roleLocation: String {
         let role = L("registrationMocks.specBeautySalon")
-        return draft.city.isEmpty ? role : "\(role) · \(draft.city)"
+        let location = KZLocations.display(city: draft.city, region: "")
+        return location.isEmpty ? role : "\(role) · \(location)"
     }
 
     private var bookingSlug: String { appState.bookingURL?.absoluteString ?? "" }
@@ -41,7 +41,11 @@ struct MoreView: View {
     }
 
     private var workScheduleValue: String {
-        "\(Self.timeFormatter.string(from: draft.workStart)) – \(Self.timeFormatter.string(from: draft.workEnd))"
+        let ranges = Set(draft.selectedWeekdays.map { draft.hours(on: $0) }.map {
+            "\(Self.timeFormatter.string(from: $0.start)) – \(Self.timeFormatter.string(from: $0.end))"
+        })
+        if ranges.count > 1 { return L("more.hoursVaries") }
+        return ranges.first ?? "\(Self.timeFormatter.string(from: draft.workStart)) – \(Self.timeFormatter.string(from: draft.workEnd))"
     }
 
     private static let timeFormatter: DateFormatter = {
@@ -103,7 +107,7 @@ struct MoreView: View {
             .padding(.bottom, Spacing.lg)
         }
         .sheet(isPresented: $showQRSheet) {
-            qrSheet
+            BookingQRCodeSheet(link: bookingSlug)
         }
     }
 
@@ -249,40 +253,6 @@ struct MoreView: View {
         .buttonStyle(AppButtonStyle(variant: .destructive))
     }
 
-    // MARK: - QR sheet
-
-    private var qrSheet: some View {
-        BottomSheetContainer(title: Strings.More.qrSheetTitle) {
-            VStack(spacing: Spacing.base) {
-                if let qrImage = generateQRCode(from: bookingSlug) {
-                    Image(uiImage: qrImage)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 220, height: 220)
-                        .padding(Spacing.base)
-                        .background(Color.white)
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                }
-                Text(bookingSlug)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(AppColor.textSecondary)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .appSheetStyle(height: AppSheetHeight.qrCode)
-    }
-
-    private func generateQRCode(from string: String) -> UIImage? {
-        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
-        filter.setValue(Data(string.utf8), forKey: "inputMessage")
-        filter.setValue("M", forKey: "inputCorrectionLevel")
-        guard let outputImage = filter.outputImage else { return nil }
-        let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
-    }
 }
 
 private enum SettingsDestination: String, Identifiable {
@@ -317,6 +287,7 @@ private struct SettingsDetailSheet: View {
     @StateObject private var editor: AppState
     @ObservedObject private var localization = LocalizationManager.shared
     @State private var saveFailed = false
+    @State private var confirmDiscard = false
     let destination: SettingsDestination
 
     init(destination: SettingsDestination, state: AppState) {
@@ -326,7 +297,19 @@ private struct SettingsDetailSheet: View {
         draftState.registrationDraft = state.registrationDraft
         draftState.notifyBookingRequests = state.notifyBookingRequests
         draftState.notifyCancellations = state.notifyCancellations
+        draftState.adoptCustomServices(from: state)
         _editor = StateObject(wrappedValue: draftState)
+    }
+
+    private var hasChanges: Bool {
+        switch destination {
+        case .notifications:
+            return editor.notifyBookingRequests != source.notifyBookingRequests || editor.notifyCancellations != source.notifyCancellations
+        case .profile, .services, .workplace, .hours:
+            return editor.registrationDraft != source.registrationDraft
+        default:
+            return false
+        }
     }
 
     private var hoursValid: Bool {
@@ -335,8 +318,11 @@ private struct SettingsDetailSheet: View {
         let end = BookingCalendar.minuteOfDay(draft.workEnd)
         let breakStart = BookingCalendar.minuteOfDay(draft.breakStart)
         let breakEnd = BookingCalendar.minuteOfDay(draft.breakEnd)
-        return !draft.selectedWeekdays.isEmpty && end > start
-            && breakStart >= start && breakEnd <= end && breakEnd > breakStart
+        guard !draft.selectedWeekdays.isEmpty, breakEnd > breakStart else { return false }
+        let days = draft.selectedWeekdays.map { draft.hours(on: $0) }.map { (BookingCalendar.minuteOfDay($0.start), BookingCalendar.minuteOfDay($0.end)) }
+        guard days.allSatisfy({ $0.1 > $0.0 }) else { return false }
+        // With per-day hours the break only applies on days it fits into.
+        return draft.dayHours.isEmpty ? end > start && breakStart >= start && breakEnd <= end : true
     }
 
     var body: some View {
@@ -351,7 +337,7 @@ private struct SettingsDetailSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(destination.isEditable ? Strings.Registration.cancel : Strings.Registration.done) {
-                            dismiss()
+                            if hasChanges { confirmDiscard = true } else { dismiss() }
                         }
                     }
                 }
@@ -381,8 +367,15 @@ private struct SettingsDetailSheet: View {
         }
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .interactiveDismissDisabled(destination.isEditable)
+        .interactiveDismissDisabled(hasChanges)
         .disabled(source.isBusy)
+        .onDisappear { source.adoptCustomServices(from: editor) }
+        .confirmationDialog(L("common.discardTitle"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button(L("common.discard"), role: .destructive) { dismiss() }
+            Button(L("common.keepEditing"), role: .cancel) {}
+        } message: {
+            Text(L("common.discardMessage"))
+        }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(source.lastError ?? L("backend.requestFailed")) }
