@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Registration is a single screen: an animated, button-driven pager
-/// through 5 steps sharing one back button, one primary button, and one
-/// set of progress dots -- rather than 5 separate screens each
+/// through 4 steps sharing one back button, one primary button, and one
+/// set of progress dots -- rather than 4 separate screens each
 /// duplicating that chrome.
 ///
 /// Paging is deliberately NOT a `TabView(.page)` -- that gives free
@@ -50,8 +50,6 @@ struct RegistrationView: View {
                 switch appState.registrationStep {
                 case .aboutYou:
                     AboutYouStepView()
-                case .myWork:
-                    MyWorkStepView()
                 case .workplace:
                     WorkplaceStepView()
                 case .myServices:
@@ -87,7 +85,6 @@ struct RegistrationView: View {
     private var stepTitle: String {
         switch appState.registrationStep {
         case .aboutYou: return Strings.Registration.aboutYouTitle
-        case .myWork: return Strings.Registration.myWorkTitle
         case .workplace: return Strings.Registration.workplaceTitle
         case .myServices: return Strings.Registration.myServicesTitle
         case .workingHours: return Strings.Registration.workingHoursTitle

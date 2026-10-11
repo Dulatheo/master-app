@@ -56,13 +56,15 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
     const jpeg = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#5da282' } }).jpeg().toBuffer();
     const profile = { firstName: 'Мастер', lastName: 'Тест', email: 'private@example.com', dateOfBirth: '1990-01-01', specialization: 'Маникюр', experienceIndex: 1,
       city: 'Алматы', region: '', address: 'Публичный адрес', apartment: '12', floor: '', entrance: '', additionalInfo: 'Вход со двора', timezone: 'Asia/Almaty', currency: 'KZT', services: [service],
-      photos: { avatar: { id: photoId, data: jpeg.toString('base64') }, portfolio: [] },
+      photos: { avatar: { id: photoId, data: jpeg.toString('base64') }, portfolio: [{ id: randomUUID(), data: jpeg.toString('base64'), category: 'diploma' }] },
       hours: { weekdays: [0,1,2,3,4,5,6], start: 600, end: 1200, breakStart: 840, breakEnd: 900 } };
     assert.equal((await call('/profile', 'PUT', profile, master.identity)).status, 200);
     const page = (await call('/workspace', 'GET', undefined, master.identity)).body.bookingPage;
     const url = `/public/masters/${page.slug}`;
-    await t.test('publication opt-in and public field whitelist', async () => {
-      assert.equal(page.enabled, false); assert.equal(page.autoConfirm, false);
+    await t.test('publication defaults on, can be turned off, and exposes only whitelisted fields', async () => {
+      assert.equal(page.enabled, true); assert.equal(page.autoConfirm, false);
+      assert.equal((await call(url)).status, 200);
+      assert.equal((await call('/booking-page', 'PUT', { enabled: false }, master.identity)).status, 200);
       assert.equal((await call(url)).status, 404);
       assert.equal((await call('/booking-page', 'PUT', { enabled: true }, otherMaster.identity)).status, 400);
       assert.equal((await call('/booking-page', 'PUT', { enabled: true }, master.identity)).status, 200);
@@ -70,6 +72,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal(publicProfile.status, 200);
       assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay'].sort());
       assert.equal(JSON.stringify(publicProfile.body).includes('private'), false);
+      assert.deepEqual(publicProfile.body.photos, { avatar: { id: photoId } });
       const photo = await fetch(base + url + `/photos/${photoId}`);
       assert.equal(photo.status, 200); assert.equal(photo.headers.get('content-type'), 'image/jpeg');
       assert.equal((await call(url + `/photos/${randomUUID()}`)).status, 404);

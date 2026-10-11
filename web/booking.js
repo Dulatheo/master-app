@@ -179,12 +179,6 @@ function renderProfile(){
   if(profile.photos.avatar){for(const id of ['avatar','profile-avatar']){const img=node('img');img.src=`${publicPath}/photos/${profile.photos.avatar.id}`;img.alt=id==='avatar'?'':profile.name;$(id).append(img);}}else $('avatar').textContent=profile.name.split(/\s+/).map(s=>s[0]).slice(0,2).join('');
   $('profile-title').textContent=profile.name;$('specialization').textContent=profile.specialization||'';
   $('profile-address').replaceChildren(node('h2','Место приёма'),node('p',fullAddress(profile)||'Уточните адрес у мастера.'));if(profile.additionalInfo)$('profile-address').append(node('p',profile.additionalInfo));
-  $('photo-groups').replaceChildren();
-  for(const [category,title]of [['work','Работы'],['diploma','Дипломы и сертификаты'],['workplace','Рабочее место']]){
-    const photos=profile.photos.portfolio.filter(p=>(p.category||'work')===category);if(!photos.length)continue;
-    const group=node('section',undefined,'photo-group');const gallery=node('div',undefined,'profile-photos');
-    for(const photo of photos){const img=node('img');img.src=`${publicPath}/photos/${photo.id}`;img.alt=title;img.loading='lazy';if(category==='diploma')img.className='document-photo';gallery.append(img);}group.append(node('h2',title),gallery);$('photo-groups').append(group);
-  }
 }
 async function recover(error){
   notify(error.message,true);

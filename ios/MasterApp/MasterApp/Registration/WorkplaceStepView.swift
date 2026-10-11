@@ -3,6 +3,13 @@ import SwiftUI
 /// Registration step 3 content: workplace address.
 struct WorkplaceStepView: View {
     @EnvironmentObject private var appState: AppState
+    @StateObject private var detector = LocationDetector()
+    @State private var showLocationPicker = false
+    @State private var detected = false
+
+    private var locationValue: String {
+        KZLocations.display(city: appState.registrationDraft.city, region: appState.registrationDraft.region)
+    }
 
     var body: some View {
         ScrollView {
@@ -15,9 +22,17 @@ struct WorkplaceStepView: View {
 
                 Card {
                     VStack(spacing: 0) {
-                        FormFieldRow(label: Strings.Registration.city, text: $appState.registrationDraft.city, placeholder: Strings.Registration.cityPlaceholder)
-                        CardRowDivider()
-                        FormFieldRow(label: Strings.Registration.region, text: $appState.registrationDraft.region, placeholder: Strings.Registration.regionPlaceholder)
+                        FormDisclosureRow(label: Strings.Registration.city,
+                                          value: locationValue.isEmpty ? (detector.status == .locating ? L("location.detecting") : L("location.placeholder")) : locationValue,
+                                          isPlaceholder: locationValue.isEmpty) {
+                            showLocationPicker = true
+                        }
+                        if detected {
+                            Text(L("location.detectedHint"))
+                                .font(.caption).foregroundColor(AppColor.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.bottom, 10)
+                        }
                         CardRowDivider()
                         FormFieldRow(label: Strings.Registration.address, text: $appState.registrationDraft.address, placeholder: Strings.Registration.addressPlaceholder)
                         CardRowDivider()
@@ -38,6 +53,31 @@ struct WorkplaceStepView: View {
             .padding(.bottom, Spacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $showLocationPicker) {
+            LocationPickerView(initialRegion: appState.registrationDraft.city.isEmpty ? KZLocations.region(named: appState.registrationDraft.region) : nil) { place in
+                appState.registrationDraft.city = place.storedName
+                appState.registrationDraft.region = place.storedRegion
+                detected = false
+            }
+        }
+        .onAppear(perform: detectLocation)
+    }
+
+    /// Suggests the current settlement once, only while nothing is chosen.
+    private func detectLocation() {
+        let draft = appState.registrationDraft
+        guard draft.city.isEmpty && draft.region.isEmpty, detector.hasPermission || detector.canAsk else { return }
+        detector.detect { result in
+            guard appState.registrationDraft.city.isEmpty && appState.registrationDraft.region.isEmpty else { return }
+            switch result {
+            case .place(let place):
+                appState.registrationDraft.city = place.storedName
+                appState.registrationDraft.region = place.storedRegion
+            case .region(let region):
+                appState.registrationDraft.region = region.names[0]
+            }
+            detected = true
+        }
     }
 
     private var notesCard: some View {

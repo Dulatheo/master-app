@@ -14,9 +14,18 @@ struct ClientsListView: View {
         }
     }
 
+    private var showsNoClients: Bool {
+        appState.clients.isEmpty && selectedSegment == nil && searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     var body: some View {
         NavigationStack {
+            GeometryReader { geometry in
             ScrollView {
+                if showsNoClients {
+                    noClientsState
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                } else {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(Strings.Clients.subtitle(count: appState.clients.count, newCount: appState.clients.filter { $0.segment == .new }.count))
                         .font(.system(size: 12.5, weight: .medium))
@@ -38,9 +47,11 @@ struct ClientsListView: View {
                 .padding(.horizontal, Spacing.lg)
                 .padding(.top, Spacing.sm)
                 .padding(.bottom, Spacing.lg)
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await appState.refreshWorkspace() }
+            }
             .background(AppColor.screenBackground.ignoresSafeArea())
             .navigationTitle(Strings.Clients.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -68,6 +79,25 @@ struct ClientsListView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
+    }
+
+    private var noClientsState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "person.2")
+                .font(.system(size: 34))
+                .foregroundColor(AppColor.textMuted)
+            Text(L("clients.emptyTitle"))
+                .font(AppFont.cardTitle)
+                .foregroundColor(AppColor.ink)
+            Text(L("clients.emptySubtitle"))
+                .font(AppFont.body)
+                .foregroundColor(AppColor.textSecondary)
+                .multilineTextAlignment(.center)
+            PrimaryButton(title: L("clients.addClient"), style: .brand) { isAddingClient = true }
+                .frame(maxWidth: 260)
+                .padding(.top, 6)
+        }
+        .padding(.horizontal, Spacing.xl)
     }
 
     private var emptyState: some View {

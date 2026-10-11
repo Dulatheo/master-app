@@ -8,7 +8,14 @@ struct CustomValueSheet: View {
     let placeholder: String
     let onAdd: (String) -> Void
 
-    @State private var value = ""
+    @State private var value: String
+
+    init(title: String, placeholder: String, initialValue: String = "", onAdd: @escaping (String) -> Void) {
+        self.title = title
+        self.placeholder = placeholder
+        self.onAdd = onAdd
+        _value = State(initialValue: initialValue)
+    }
 
     var body: some View {
         BottomSheetContainer(title: title) {

@@ -6,17 +6,14 @@ import Foundation
 struct ProfilePhoto: Codable, Identifiable, Equatable {
     var id = UUID()
     var data: Data?
-    var category: String?
 }
 
 struct ProfilePhotos: Codable, Equatable {
     var avatar: ProfilePhoto?
-    var portfolio: [ProfilePhoto] = []
-    enum CodingKeys: String, CodingKey { case avatar, portfolio }
+    enum CodingKeys: String, CodingKey { case avatar }
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(avatar, forKey: .avatar)
-        try values.encode(portfolio, forKey: .portfolio)
     }
 }
 
@@ -69,7 +66,11 @@ struct BackendProfile: Codable {
     var photos: ProfilePhotos?
     var services: [BackendService]
     var hours: Hours
-    struct Hours: Codable { var weekdays: [Int]; var start, end, breakStart, breakEnd: Int }
+    struct Hours: Codable {
+        var weekdays: [Int]; var start, end, breakStart, breakEnd: Int
+        var days: [Day]?
+        struct Day: Codable { var weekday, start, end: Int }
+    }
     init(_ draft: RegistrationDraft) throws {
         firstName = draft.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
         photos = draft.photos
@@ -87,7 +88,10 @@ struct BackendProfile: Codable {
             return BackendService(BookingService(id: $0.id, name: $0.name, minutes: minutes, price: price))
         }
         hours = Hours(weekdays: draft.selectedWeekdays.sorted(), start: BookingCalendar.minuteOfDay(draft.workStart),
-            end: BookingCalendar.minuteOfDay(draft.workEnd), breakStart: BookingCalendar.minuteOfDay(draft.breakStart), breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd))
+            end: BookingCalendar.minuteOfDay(draft.workEnd), breakStart: BookingCalendar.minuteOfDay(draft.breakStart), breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd),
+            days: draft.selectedWeekdays.sorted().compactMap { weekday in
+                draft.dayHours[weekday].map { Hours.Day(weekday: weekday, start: BookingCalendar.minuteOfDay($0.start), end: BookingCalendar.minuteOfDay($0.end)) }
+            })
     }
     func applying(to draft: RegistrationDraft) -> RegistrationDraft {
         var result = draft
@@ -104,6 +108,10 @@ struct BackendProfile: Codable {
         result.workEnd = BookingCalendar.date(on: today, minute: hours.end) ?? today
         result.breakStart = BookingCalendar.date(on: today, minute: hours.breakStart) ?? today
         result.breakEnd = BookingCalendar.date(on: today, minute: hours.breakEnd) ?? today
+        result.dayHours = Dictionary((hours.days ?? []).compactMap { day in
+            guard let start = BookingCalendar.date(on: today, minute: day.start), let end = BookingCalendar.date(on: today, minute: day.end) else { return nil }
+            return (day.weekday, DayHours(start: start, end: end))
+        }, uniquingKeysWith: { first, _ in first })
         return result
     }
     enum CodingKeys: String, CodingKey {
@@ -179,7 +187,9 @@ struct BackendWorkspace: Decodable {
     var clients: [BackendContact]
     var events: [BackendEvent]
     var closedDays: [String]
+    var customServices: [BackendCustomService]?
 }
+struct BackendCustomService: Codable, Identifiable, Equatable { var id: UUID; var name: String }
 struct CodeChallenge: Decodable { var challengeId: UUID; var expiresAt: Date; var retryAfterSeconds: Int }
 struct VerifiedSession: Decodable { var token: String; var expiresAt: Date; var master: BackendMaster }
 struct CreatedID: Decodable { var id: UUID }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -43,10 +44,22 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
     val clients = w.clients.filter { client ->
         (client.name.contains(search, true) || client.phone.contains(search.filterNot(Char::isWhitespace))) && (filter == 0 || segment(client, w.events) == filter)
     }.sortedBy { it.name.lowercase() }
+    val noClients = w.clients.isEmpty() && filter == 0 && search.isBlank()
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s("clients.title"))
         Refreshable(state, Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (noClients) {
+                    item {
+                        Column(Modifier.fillParentMaxHeight(0.85f).fillMaxWidth().padding(horizontal = 12.dp).testTag("clients-empty"),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+                            Heading(s("clients.emptyTitle"))
+                            Text(s("clients.emptySubtitle"), color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            CompactAction(s("clients.addClient"), Modifier.testTag("clients-empty-add"), primary = true) { adding = true }
+                        }
+                    }
+                    return@LazyColumn
+                }
                 item { Field(s("clients.searchPlaceholder"), search, { search = it }) }
                 item {
                     Column { segmentKeys.chunked(2).forEachIndexed { row, keys ->
@@ -73,7 +86,7 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
                 }
             }
         }
-        Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) { Action(s("addClient.title"), !state.busy) { adding = true } }
+        if (!noClients) Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) { Action(s("addClient.title"), !state.busy) { adding = true } }
     }
     if (adding) AddClientDialog(state) { adding = false }
 }

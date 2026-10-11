@@ -235,14 +235,7 @@ struct HomeView: View {
                 .foregroundColor(AppColor.textSecondary)
                 .multilineTextAlignment(.center)
 
-            HStack(spacing: 8) {
-                PrimaryButton(title: Strings.Home.shareLink, style: .brand) {
-                    appState.go(to: .more)
-                }
-                SecondaryButton(title: Strings.Home.showQRCode) {
-                    appState.go(to: .more)
-                }
-            }
+            BookingShareButtons()
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 20)

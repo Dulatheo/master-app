@@ -9,31 +9,14 @@ struct MockService: Identifiable, Equatable {
     var price: String
 }
 
-/// Static option lists for the Registration flow, matching the
-/// prototype's `expOptions` / `specOptions` / `durOptions` / `BY_SPEC`
-/// data. Every value is looked up from `Localizable.xcstrings` via `L`
-/// (defined in `Resources/Strings.swift`) -- these are app-defined
-/// vocabulary (specializations, durations, weekday abbreviations), not
-/// user-entered data, so they follow the device language like the rest
-/// of the UI. `servicesBySpecialization` is deliberately keyed by the
-/// already-localized `specializations` strings, matching how
-/// `RegistrationDraft.specialization` stores whichever of those strings
-/// was picked -- see `MyWorkStepView`/`AddServiceView`.
-///
-/// Computed (`static var`, not `static let`): a `static let` would
-/// resolve `L(...)` once and cache it for the process's lifetime, so an
-/// in-app language switch (see `LocalizationManager`) would never
-/// change what these return.
-enum RegistrationMocks {
-    static var experienceOptions: [String] {
-        [
-            L("registrationMocks.experienceUnder1"),
-            L("registrationMocks.experience1to3"),
-            L("registrationMocks.experience3to5"),
-            L("registrationMocks.experience5plus"),
-        ]
-    }
+struct ServiceCatalogSection: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let items: [String]
+}
 
+/// Localized suggestions for beauty professionals and common scheduling options.
+enum RegistrationMocks {
     static var durationOptions: [String] {
         [
             L("registrationMocks.duration30min"),
@@ -45,67 +28,22 @@ enum RegistrationMocks {
         ]
     }
 
-    static var specializations: [String] {
+    /// Catalog sections shown in the service picker. Item keys are shared with Android.
+    static var serviceCatalog: [ServiceCatalogSection] {
         [
-            L("registrationMocks.specBeautySalon"),
-            L("registrationMocks.specDoctor"),
-            L("registrationMocks.specPsychiatrist"),
-            L("registrationMocks.specMassageTherapist"),
-            L("registrationMocks.specPhotographer"),
-            L("registrationMocks.specBusinessConsultant"),
-            L("registrationMocks.specTrainer"),
-        ]
-    }
-
-    /// Suggested services per specialization, offered in the service
-    /// picker sheet when adding a new service.
-    static var servicesBySpecialization: [String: [String]] {
-        [
-            L("registrationMocks.specBeautySalon"): [
-                L("registrationMocks.serviceHaircut"),
-                L("registrationMocks.serviceHairColoring"),
-                L("registrationMocks.serviceStyling"),
-                L("registrationMocks.serviceManicure"),
-                L("registrationMocks.servicePedicure"),
-                L("registrationMocks.serviceBrowsLashes"),
-            ],
-            L("registrationMocks.specDoctor"): [
-                L("registrationMocks.serviceInitialVisit"),
-                L("registrationMocks.serviceFollowUpVisit"),
-                L("registrationMocks.serviceOnlineConsultation"),
-                L("registrationMocks.serviceCheckUp"),
-            ],
-            L("registrationMocks.specPsychiatrist"): [
-                L("registrationMocks.serviceInitialConsultation"),
-                L("registrationMocks.serviceFollowUpSession"),
-                L("registrationMocks.serviceOnlineSession"),
-                L("registrationMocks.serviceAssessment"),
-            ],
-            L("registrationMocks.specMassageTherapist"): [
-                L("registrationMocks.serviceRelaxingMassage"),
-                L("registrationMocks.serviceDeepTissueMassage"),
-                L("registrationMocks.serviceSportsMassage"),
-                L("registrationMocks.serviceBackNeckMassage"),
-            ],
-            L("registrationMocks.specPhotographer"): [
-                L("registrationMocks.servicePortraitSession"),
-                L("registrationMocks.serviceFamilyPhotoshoot"),
-                L("registrationMocks.serviceEventCoverage"),
-                L("registrationMocks.servicePhotoRetouching"),
-            ],
-            L("registrationMocks.specBusinessConsultant"): [
-                L("registrationMocks.serviceStrategySession"),
-                L("registrationMocks.serviceBusinessAudit"),
-                L("registrationMocks.serviceOnlineConsultation"),
-                L("registrationMocks.serviceFollowUpSession"),
-            ],
-            L("registrationMocks.specTrainer"): [
-                L("registrationMocks.servicePersonalTraining"),
-                L("registrationMocks.serviceGroupClass"),
-                L("registrationMocks.serviceOnlineCoaching"),
-                L("registrationMocks.serviceFitnessAssessment"),
-            ],
-        ]
+            ("hair", "serviceCatalog.hair", ["registrationMocks.serviceHaircut", "serviceCatalog.menHaircut", "serviceCatalog.kidsHaircut",
+                "registrationMocks.serviceHairColoring", "serviceCatalog.highlights", "registrationMocks.serviceStyling",
+                "serviceCatalog.hairCare", "serviceCatalog.hairExtensions", "serviceCatalog.braids"]),
+            ("nails", "serviceCatalog.nails", ["registrationMocks.serviceManicure", "registrationMocks.servicePedicure", "serviceCatalog.gelPolish",
+                "serviceCatalog.nailExtensions", "serviceCatalog.nailDesign", "serviceCatalog.polishRemoval"]),
+            ("browsLashes", "registrationMocks.serviceBrowsLashes", ["serviceCatalog.browShaping", "serviceCatalog.browTint",
+                "serviceCatalog.browLamination", "serviceCatalog.lashExtensions", "serviceCatalog.lashLamination"]),
+            ("face", "serviceCatalog.face", ["serviceCatalog.facialCleansing", "serviceCatalog.peeling", "serviceCatalog.facialCare", "serviceCatalog.facialMassage"]),
+            ("makeup", "serviceCatalog.makeup", ["serviceCatalog.dayMakeup", "serviceCatalog.eveningMakeup", "serviceCatalog.weddingMakeup"]),
+            ("hairRemoval", "serviceCatalog.hairRemoval", ["serviceCatalog.sugaring", "serviceCatalog.waxing", "serviceCatalog.laserHairRemoval"]),
+            ("massage", "serviceCatalog.massage", ["registrationMocks.serviceRelaxingMassage", "registrationMocks.serviceSportsMassage",
+                "registrationMocks.serviceDeepTissueMassage", "registrationMocks.serviceBackNeckMassage", "serviceCatalog.anticelluliteMassage"]),
+        ].map { ServiceCatalogSection(id: $0.0, title: L($0.1), items: $0.2.map { L($0) }) }
     }
 
     static var weekdaySymbols: [String] {

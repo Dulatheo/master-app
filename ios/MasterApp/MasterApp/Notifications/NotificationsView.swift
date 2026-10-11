@@ -104,10 +104,12 @@ struct NotificationsView: View {
             Text(Strings.Notifications.emptyTitle)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(AppColor.textSecondary)
-            Text(Strings.Notifications.emptySubtitle)
+            Text(L("notifications.emptyShareHint"))
                 .font(.system(size: 12.5))
                 .foregroundColor(AppColor.textMuted)
                 .multilineTextAlignment(.center)
+            BookingShareButtons(qrTitle: L("notifications.showQRCode"))
+                .padding(.top, 12)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 26)

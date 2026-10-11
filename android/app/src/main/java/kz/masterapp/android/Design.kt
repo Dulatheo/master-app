@@ -56,8 +56,8 @@ val LocalLanguage = staticCompositionLocalOf { "ru" }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(spacing.dp), content = content)
     }
 }
-@Composable fun Action(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled) { Text(label, fontWeight = FontWeight.SemiBold) }
+@Composable fun Action(label: String, enabled: Boolean = true, dark: Boolean = false, onClick: () -> Unit) {
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = if (dark) Ink else Green)) { Text(label, fontWeight = FontWeight.SemiBold) }
 }
 @Composable fun Field(label: String, value: String, onValue: (String) -> Unit, type: KeyboardType = KeyboardType.Text, multiline: Boolean = false, modifier: Modifier = Modifier, maxLength: Int = 4000) {
     OutlinedTextField(value, { if (it.length <= maxLength) onValue(it) }, modifier.fillMaxWidth(), label = { Text(label) },
@@ -102,10 +102,13 @@ fun dateLabel(day: String, lang: String): String = LocalDate.parse(day).format(D
 }
 
 @Composable fun SectionLabel(value: String) = Text(value, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
-@Composable fun CompactAction(label: String, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, action: () -> Unit) {
+/** [filled] gives the outlined style an opaque surface for buttons floating over content. */
+@Composable fun CompactAction(label: String, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, filled: Boolean = false, action: () -> Unit) {
     if (primary) Button(action, modifier.heightIn(min = 48.dp), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
         Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    } else OutlinedButton(action, modifier.heightIn(min = 48.dp), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+    } else OutlinedButton(action, modifier.heightIn(min = 48.dp), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        colors = if (filled) ButtonDefaults.outlinedButtonColors(containerColor = Color.White) else ButtonDefaults.outlinedButtonColors(),
+        elevation = if (filled) ButtonDefaults.buttonElevation(defaultElevation = 3.dp) else null) {
         Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

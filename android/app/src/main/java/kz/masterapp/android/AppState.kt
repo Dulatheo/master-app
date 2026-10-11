@@ -88,6 +88,7 @@ class AppState @JvmOverloads constructor(
     var route by mutableStateOf("main")
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
+    var photoProcessing by mutableStateOf(false); private set
     var booking by mutableStateOf(BookingDraft())
     var scheduleDay by mutableStateOf(today().toString())
     var selectedClient by mutableStateOf<String?>(null)
@@ -111,16 +112,41 @@ class AppState @JvmOverloads constructor(
         if (busy) return
         val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
         busy = true
+        writes++
         viewModelScope.launch { try { block(client) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { busy = false } }
     }
-    fun refresh() = run {
+    /**
+     * Pull-to-refresh is a read: it must not wait for or block `busy`, and a
+     * cold server or a dropped connection gets one quiet retry before an error.
+     */
+    fun refresh() {
+        if (refreshing) return
+        val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
         refreshing = true
-        try { reload(it) } finally { refreshing = false }
+        val writesBefore = writes
+        viewModelScope.launch {
+            try {
+                val incoming = try { client.workspace() } catch (e: ApiFailure) {
+                    if (e.status != 0 || e.key != "backend.connection") throw e
+                    kotlinx.coroutines.delay(1500)
+                    client.workspace()
+                }
+                // A write that started meanwhile reloads on its own; this snapshot may predate it.
+                if (writes == writesBefore && !busy) apply(incoming)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { refreshing = false }
+        }
     }
-    private suspend fun reload(api: Api) {
-        workspace = api.workspace()
+    private var writes = 0
+    private suspend fun reload(api: Api) = apply(api.workspace())
+    private fun apply(incoming: Workspace) {
+        val keepRegistrationDraft = workspace?.master?.id == incoming.master.id &&
+            workspace?.master?.profileComplete == false && route == "profile"
+        workspace = incoming
         readNotifications = prefs.getStringSet(notificationPreference(), emptySet())!!.toSet()
-        if (workspace?.master?.profileComplete == false) { editProfile = workspace!!.master.profile; profileStep = 0; route = "profile" }
+        if (!incoming.master.profileComplete) {
+            if (!keepRegistrationDraft) { editProfile = incoming.master.profile; profileStep = 0 }
+            route = "profile"
+        }
     }
     fun requestCode(value: String) {
         val normalized = normalizePhone(value) ?: kotlin.run { error = ApiFailure(key = "addClient.phoneRequired"); return }
@@ -142,6 +168,29 @@ class AppState @JvmOverloads constructor(
         }
     }
     fun openProfile(step: Int = 0) { editProfile = workspace!!.master.profile; profileStep = step; route = "profile" }
+    fun importAvatar(uri: android.net.Uri) {
+        // Returning from the system picker can overlap the ON_RESUME refresh.
+        if (photoProcessing) return
+        photoProcessing = true
+        viewModelScope.launch {
+            try {
+                val data = preparePhoto(getApplication(), uri)
+                editProfile = editProfile.copy(photos = editProfile.photos.copy(avatar = Photo(data = data)))
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = ApiFailure(key = "backend.photoInvalid") }
+            finally { photoProcessing = false }
+        }
+    }
+    /** Saved immediately and only for this master, independent of the profile draft. */
+    fun addCustomService(name: String, onAdded: (CustomService) -> Unit = {}) = run { api ->
+        val created = api.createCustomService(name.trim())
+        workspace = workspace?.let { w -> w.copy(customServices = w.customServices.filterNot { it.id == created.id } + created) }
+        onAdded(created)
+    }
+    fun deleteCustomService(id: String) = run { api ->
+        try { api.deleteCustomService(id) } catch (e: ApiFailure) { if (e.status != 404) throw e }
+        workspace = workspace?.let { w -> w.copy(customServices = w.customServices.filterNot { it.id == id }) }
+    }
     fun saveProfile() = mutate({ api ->
         val result = api.profile(editProfile)
         workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }

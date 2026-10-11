@@ -37,7 +37,7 @@ try {
   const photoPath = resolve(work, 'photo.jpg');
   await sharp({ create: { width: 40, height: 30, channels: 3, background: '#5da282' } }).jpeg().toFile(photoPath);
   const files = ['App/AppState.swift', 'App/BackendClient.swift', 'App/BackendModels.swift', 'App/RegistrationDraft.swift',
-    'App/LocalizationManager.swift', 'App/Bundle+Language.swift',
+    'App/LocalizationManager.swift', 'App/Bundle+Language.swift', 'App/HTTPDebugLog.swift',
     'NewAppointment/BookingModels.swift', 'Resources/Strings.swift', 'Mocks/HomeMocks.swift', 'Mocks/ScheduleMocks.swift', 'Mocks/ClientMocks.swift', 'Mocks/RegistrationMocks.swift', 'Mocks/NewAppointmentMocks.swift'];
   await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`), 'ios/MasterApp/Tests/BackendIntegrationTests.swift', '-o', binary]);
   await admin.query(`CREATE SCHEMA ${schema}`);
@@ -57,7 +57,7 @@ try {
   await run(binary, [], { MASTERAPP_TEST_URL: `${await app.getUrl()}/v1`, MASTERAPP_TEST_CODE_PATH: codePath, MASTERAPP_TEST_PHOTO_PATH: photoPath });
   await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`), 'ios/MasterApp/Tests/BackendTransportTests.swift', '-o', binary]);
   await run(binary, [], { TZ: 'America/Los_Angeles' });
-  for (const test of ['AppointmentCancellationTests', 'BookingCalendarTests', 'ScheduleCalendarLayoutTests']) {
+  for (const test of ['AppointmentCancellationTests', 'BookingCalendarTests', 'ScheduleCalendarLayoutTests', 'HTTPDebugLogTests']) {
     await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`),
       'ios/MasterApp/MasterApp/Schedule/ScheduleCalendarLayout.swift', `ios/MasterApp/Tests/${test}.swift`, '-o', binary]);
     await run(binary, [], { TZ: 'Asia/Almaty' });

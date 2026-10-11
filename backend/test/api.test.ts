@@ -88,45 +88,76 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.ok(metadata.width! <= 1600 && metadata.height! <= 1600);
       assert.equal(metadata.orientation, undefined);
       assert.equal(metadata.exif, undefined);
-      assert.equal((await call('/profile', 'PUT', profile, first.token)).status, 200); // Legacy client preserves photos.
-      assert.equal((await call('/workspace', 'GET', undefined, first.token)).body.master.profile.photos.avatar.id, photoId);
-      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { id: photoId }, portfolio: [] } }, second.token)).status, 409);
+      assert.equal((await call('/profile', 'PUT', profile, first.token)).status, 200); // Legacy client preserves the avatar.
+      assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.master.profile.photos, { avatar: { id: photoId }, portfolio: [] });
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { id: photoId } } }, second.token)).status, 409);
     });
-    await t.test('photo validation, atomic rollback, bounded portfolio and immutable IDs', async () => {
+    await t.test('portfolio photos from older clients are discarded', async () => {
+      const diploma = { id: randomUUID(), data: photoBytes.toString('base64'), category: 'diploma' };
+      const saved = await call('/profile', 'PUT', { ...profile, photos: { avatar: { id: photoId }, portfolio: [diploma] } }, first.token);
+      assert.equal(saved.status, 200);
+      assert.deepEqual(saved.body.profile.photos, { avatar: { id: photoId }, portfolio: [] });
+      assert.equal((await getPhoto(diploma.id, first.token)).status, 404);
+      // Images stored before the removal are deleted even by clients that omit photos.
+      const legacy = randomUUID();
+      await database.pool.query('INSERT INTO profile_photos(master_id,id,source_hash,image) SELECT master_id,$2,source_hash,image FROM profile_photos WHERE master_id=$1 AND id=$3', [first.master.id, legacy, photoId]);
+      assert.equal((await call('/profile', 'PUT', profile, first.token)).status, 200);
+      assert.equal((await getPhoto(legacy, first.token)).status, 404);
+      assert.equal((await getPhoto(photoId, first.token)).status, 200);
+    });
+    await t.test('photo validation, atomic rollback and immutable IDs', async () => {
       const before = (await call('/workspace', 'GET', undefined, first.token)).body.master.profile;
       const invalid = await call('/profile', 'PUT', { ...profile, firstName: 'Must not save', photos: {
-        avatar: { id: randomUUID(), data: Buffer.from('<svg/>').toString('base64') }, portfolio: [],
+        avatar: { id: randomUUID(), data: Buffer.from('<svg/>').toString('base64') },
       } }, first.token);
       assert.equal(invalid.status, 400);
-      const newPhoto = { ...photo, id: randomUUID() };
-      assert.equal((await call('/profile', 'PUT', { ...profile, firstName: 'Must roll back', photos: {
-        avatar: newPhoto, portfolio: [{ id: randomUUID() }],
-      } }, first.token)).status, 409);
-      assert.equal((await getPhoto(newPhoto.id, first.token)).status, 404);
+      assert.equal((await call('/profile', 'PUT', { ...profile, firstName: 'Must roll back', photos: { avatar: { id: randomUUID() } } }, first.token)).status, 409);
       assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.master.profile, before);
-      const seven = Array.from({ length: 7 }, () => ({ ...photo, id: randomUUID() }));
-      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: null, portfolio: seven } }, first.token)).status, 400);
-      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: photo, portfolio: [photo] } }, first.token)).status, 400);
-      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { ...photo, data: Buffer.alloc(1_048_577).toString('base64') }, portfolio: [] } }, first.token)).status, 400);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { ...photo, data: Buffer.alloc(1_048_577).toString('base64') } } }, first.token)).status, 400);
       const different = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#ffffff' } }).png().toBuffer();
-      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { ...photo, data: different.toString('base64') }, portfolio: [] } }, first.token)).status, 409);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { ...photo, data: different.toString('base64') } } }, first.token)).status, 409);
       assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.master.profile, before);
     });
-    await t.test('photo retry, portfolio order and removal persist without orphaned files', async () => {
-      const portfolio = [0, 1, 2, 3, 4, 5].map(() => ({ ...photo, id: randomUUID() }));
-      const payload = { ...profile, photos: { avatar: photo, portfolio } };
+    await t.test('photo retry, replacement and removal persist without orphaned files', async () => {
+      const count = async () => Number((await database.pool.query('SELECT count(*) FROM profile_photos WHERE master_id=$1', [first.master.id])).rows[0].count);
+      const replacement = { ...photo, id: randomUUID() };
+      const payload = { ...profile, photos: { avatar: replacement } };
       assert.equal((await call('/profile', 'PUT', payload, first.token)).status, 200);
       assert.equal((await call('/profile', 'PUT', payload, first.token)).status, 200);
-      assert.equal(Number((await database.pool.query('SELECT count(*) FROM profile_photos WHERE master_id=$1', [first.master.id])).rows[0].count), 7);
-      const reordered = [portfolio[4]!, portfolio[0]!].map(item => ({ id: item.id }));
-      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: null, portfolio: reordered } }, first.token)).status, 200);
-      assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.master.profile.photos.portfolio, reordered);
+      assert.equal(await count(), 1);
       assert.equal((await getPhoto(photoId, first.token)).status, 404);
-      assert.equal((await getPhoto(portfolio[1]!.id, first.token)).status, 404);
-      assert.equal((await getPhoto(portfolio[0]!.id, first.token)).status, 200);
+      assert.equal((await getPhoto(replacement.id, first.token)).status, 200);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: null } }, first.token)).status, 200);
+      assert.equal(await count(), 0);
       // Leave one saved photo for the API restart test below.
-      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: photo, portfolio: [] } }, first.token)).status, 200);
-      assert.equal(Number((await database.pool.query('SELECT count(*) FROM profile_photos WHERE master_id=$1', [first.master.id])).rows[0].count), 1);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: photo } }, first.token)).status, 200);
+      assert.equal(await count(), 1);
+    });
+    await t.test('online booking is enabled by default once a profile has services', async () => {
+      const page = (await call('/workspace', 'GET', undefined, first.token)).body.bookingPage;
+      assert.equal(page.enabled, true);
+      assert.equal((await call('/booking-page', 'PUT', { enabled: false }, first.token)).body.enabled, false);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { id: photoId } } }, first.token)).status, 200);
+      assert.equal((await call('/workspace', 'GET', undefined, first.token)).body.bookingPage.enabled, false); // The master's choice is kept.
+      assert.equal((await call('/booking-page', 'PUT', { enabled: true }, first.token)).body.enabled, true);
+    });
+    await t.test('custom services belong only to the master who created them', async () => {
+      const request = { requestId: randomUUID(), name: 'Уход для волос' };
+      const created = await call('/custom-services', 'POST', request, first.token);
+      assert.equal(created.status, 201);
+      assert.equal(created.body.name, 'Уход для волос');
+      assert.deepEqual((await call('/custom-services', 'POST', request, first.token)).body, created.body);
+      assert.deepEqual((await call('/custom-services', 'POST', { requestId: randomUUID(), name: 'уход для волос' }, first.token)).body, created.body);
+      assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.customServices, [created.body]);
+      assert.deepEqual((await call('/workspace', 'GET', undefined, second.token)).body.customServices, []);
+      assert.equal((await call(`/custom-services/${created.body.id}`, 'DELETE', undefined, second.token)).status, 404);
+      const sameName = await call('/custom-services', 'POST', { requestId: randomUUID(), name: 'Уход для волос' }, second.token);
+      assert.equal(sameName.status, 201);
+      assert.notEqual(sameName.body.id, created.body.id);
+      assert.equal((await call('/custom-services', 'POST', { requestId: randomUUID(), name: ' ' }, first.token)).status, 400);
+      assert.equal((await call(`/custom-services/${created.body.id}`, 'DELETE', undefined, first.token)).status, 200);
+      assert.deepEqual((await call('/workspace', 'GET', undefined, first.token)).body.customServices, []);
+      assert.equal((await call(`/custom-services/${created.body.id}`, 'DELETE', undefined, first.token)).status, 404);
     });
     const contact = { id: randomUUID(), name: 'Тестовый клиент', phone: '+77000000003', note: 'Пожелание' };
     const clientRequest = { requestId: randomUUID(), client: contact };
@@ -189,11 +220,26 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       const availability = (await call(`/availability?day=${day.toISODate()}&minutes=60`, 'GET', undefined, first.token)).body.starts;
       assert.ok(availability.includes(day.set({ hour: 16 }).toISO()));
     });
+    await t.test('per-weekday hours override the default range', async () => {
+      const weekday = day.weekday - 1;
+      const custom = { ...profile, photos: { avatar: { id: photoId } }, hours: { ...profile.hours, days: [{ weekday, start: 720, end: 1080 }] } };
+      assert.equal((await call('/profile', 'PUT', custom, first.token)).status, 200);
+      const starts = (await call(`/availability?day=${day.toISODate()}&minutes=60`, 'GET', undefined, first.token)).body.starts;
+      assert.ok(!starts.includes(day.set({ hour: 11 }).toISO()) && starts.includes(day.set({ hour: 16 }).toISO()));
+      assert.ok(!starts.includes(day.set({ hour: 17, minute: 30 }).toISO()));
+      assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 18 }).toISO()] }, first.token)).status, 409);
+      const otherDay = day.plus({ days: 1 });
+      assert.ok((await call(`/availability?day=${otherDay.toISODate()}&minutes=60`, 'GET', undefined, first.token)).body.starts.includes(otherDay.set({ hour: 10 }).toISO()));
+      const duplicate = { ...custom, hours: { ...custom.hours, days: [{ weekday, start: 720, end: 1080 }, { weekday, start: 600, end: 700 }] } };
+      assert.equal((await call('/profile', 'PUT', duplicate, first.token)).status, 400);
+      assert.equal((await call('/profile', 'PUT', { ...custom, hours: { ...custom.hours, days: [{ weekday, start: 900, end: 800 }] } }, first.token)).status, 400);
+      assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { id: photoId } } }, first.token)).status, 200);
+    });
     await t.test('saved data and session survive an API restart; logout revokes access', async () => {
       await app!.close(); await startServer();
       const state = (await call('/workspace', 'GET', undefined, first.token)).body;
       assert.equal(state.master.profile.firstName, 'Тест'); assert.equal(state.clients.length, 1); assert.equal(state.events.length, 4);
-      assert.equal(state.master.profile.photos.avatar.id, photoId);
+      assert.deepEqual(state.master.profile.photos, { avatar: { id: photoId }, portfolio: [] });
       assert.equal((await getPhoto(photoId, first.token)).status, 200);
       assert.equal(state.events[0].services[0].priceMinor, 700_000);
       assert.equal((await call('/auth/request-code', 'POST', { phone: '+77000000001' })).status, 429);

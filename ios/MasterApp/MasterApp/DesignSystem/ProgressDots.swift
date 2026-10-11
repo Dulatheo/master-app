@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Registration step indicator: the active step renders as an elongated
-/// pill, the rest as small grey dots (matches the 5-step progress
+/// pill, the rest as small grey dots (matches the registration progress
 /// indicator at the bottom of every Registration screen).
 struct ProgressDots: View {
     let total: Int

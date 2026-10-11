@@ -1,28 +1,35 @@
 import SwiftUI
 
-/// Sheet presented from My Services for adding one service. Doesn't touch
-/// `AppState.screen` -- dismissing it (Cancel or Save) just closes the
-/// sheet, leaving whichever Registration step was showing underneath.
+/// Sheet presented from My Services for adding or editing one service.
+/// Doesn't touch `AppState.screen` -- dismissing it (Cancel or Save) just
+/// closes the sheet, leaving whichever Registration step was showing underneath.
 struct AddServiceView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
+    private let editing: MockService?
     @State private var serviceName: String?
     @State private var duration: String?
-    @State private var price: String = ""
+    @State private var price: String
     @State private var activeSheet: ServiceSheet?
 
     private enum ServiceSheet: Identifiable {
         case picker
-        case customService
         case customDuration
         var id: Int { hashValue }
+    }
+
+    init(editing: MockService? = nil) {
+        self.editing = editing
+        _serviceName = State(initialValue: editing?.name)
+        _duration = State(initialValue: editing?.duration)
+        _price = State(initialValue: Self.formatThousands(editing?.price.filter(\.isNumber) ?? ""))
     }
 
     var body: some View {
         NavigationStack {
             form
-                .navigationTitle(Strings.Registration.addServiceTitle)
+                .navigationTitle(editing == nil ? Strings.Registration.addServiceTitle : L("registration.editServiceTitle"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
                 .toolbar {
@@ -32,7 +39,7 @@ struct AddServiceView: View {
                 }
                 .safeAreaInset(edge: .bottom) {
                     PrimaryButton(
-                        title: Strings.Registration.saveService,
+                        title: editing == nil ? Strings.Registration.saveService : Strings.More.saveChanges,
                         style: serviceName == nil ? .disabled : .dark
                     ) {
                         saveService()
@@ -76,9 +83,7 @@ struct AddServiceView: View {
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .picker:
-                servicePickerSheet
-            case .customService:
-                customServiceSheet
+                ServiceCatalogPicker(selected: serviceName) { serviceName = $0 }
             case .customDuration:
                 DurationPickerSheet { label in
                     addCustomDuration(label)
@@ -92,7 +97,7 @@ struct AddServiceView: View {
         VStack(alignment: .leading, spacing: 10) {
             EyebrowText(text: Strings.Registration.duration)
             FlowLayout(spacing: 7) {
-                ForEach(RegistrationMocks.durationOptions + appState.registrationDraft.customDurations, id: \.self) { option in
+                ForEach(durationChoices, id: \.self) { option in
                     PillChip(title: option, isSelected: option == duration) {
                         duration = option
                     }
@@ -103,6 +108,12 @@ struct AddServiceView: View {
             }
         }
         .padding(.vertical, 14)
+    }
+
+    private var durationChoices: [String] {
+        let known = RegistrationMocks.durationOptions + appState.registrationDraft.customDurations
+        guard let duration, !duration.isEmpty, !known.contains(duration) else { return known }
+        return known + [duration]
     }
 
     private var priceCard: some View {
@@ -142,58 +153,6 @@ struct AddServiceView: View {
         return formatter.string(from: NSNumber(value: value)) ?? digits
     }
 
-    private var servicePickerSheet: some View {
-        let options = (appState.registrationDraft.specialization.flatMap { RegistrationMocks.servicesBySpecialization[$0] } ?? [])
-            + appState.registrationDraft.customServiceNames
-        let subtitle = appState.registrationDraft.specialization.map { Strings.Registration.serviceSheetSubtitle(specialization: $0) }
-            ?? Strings.Registration.serviceSheetSubtitleNoSpec
-
-        return BottomSheetContainer(title: Strings.Registration.serviceSheetTitle, subtitle: subtitle) {
-            ScrollView {
-                VStack(spacing: Spacing.sm) {
-                    ForEach(options, id: \.self) { option in
-                        SheetOptionRow(title: option, isSelected: serviceName == option) {
-                            serviceName = option
-                            activeSheet = nil
-                        }
-                    }
-                    Button {
-                        activeSheet = .customService
-                    } label: {
-                        Text(Strings.Registration.addCustomOption)
-                            .font(AppFont.rowTitle)
-                            .foregroundColor(AppColor.brand)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
-                                    .foregroundColor(AppColor.dashedBorder)
-                            )
-                    }
-                }
-            }
-        }
-        .appSheetStyle(
-            height: AppSheetHeight.optionList(
-                rows: options.count,
-                hasSubtitle: true,
-                extraRows: 1
-            )
-        )
-    }
-
-    private var customServiceSheet: some View {
-        CustomValueSheet(
-            title: Strings.Registration.customServiceTitle,
-            placeholder: Strings.Registration.customServicePlaceholder
-        ) { value in
-            appState.registrationDraft.customServiceNames.append(value)
-            serviceName = value
-            activeSheet = nil
-        }
-    }
-
     private func addCustomDuration(_ label: String) {
         let known = RegistrationMocks.durationOptions + appState.registrationDraft.customDurations
         if !known.contains(label) {
@@ -205,9 +164,12 @@ struct AddServiceView: View {
     private func saveService() {
         guard let serviceName else { return }
         let formattedPrice = price.isEmpty ? "0 \(Strings.Registration.currency)" : "\(price) \(Strings.Registration.currency)"
-        appState.registrationDraft.services.append(
-            MockService(name: serviceName, duration: duration ?? "", price: formattedPrice)
-        )
+        let service = MockService(id: editing?.id ?? UUID(), name: serviceName, duration: duration ?? "", price: formattedPrice)
+        if let index = appState.registrationDraft.services.firstIndex(where: { $0.id == service.id }) {
+            appState.registrationDraft.services[index] = service
+        } else {
+            appState.registrationDraft.services.append(service)
+        }
         dismiss()
     }
 }
@@ -283,6 +245,152 @@ private struct DurationPickerSheet: View {
             return "\(hours) h"
         }
         return "\(hours) h \(minutes) min"
+    }
+}
+
+/// Catalog grouped into sections that open their own list, plus the
+/// master's own services, which are stored on the server for this master only.
+private struct ServiceCatalogPicker: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    let selected: String?
+    let onSelect: (String) -> Void
+    @State private var query = ""
+    @State private var customDraft: String?
+    @State private var errorMessage: String?
+    @State private var pendingDelete: BackendCustomService?
+
+    private static let customID = "custom"
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Section {
+                        ForEach(RegistrationMocks.serviceCatalog) { section in
+                            NavigationLink(value: section.id) { sectionLabel(section.title, count: section.items.count) }
+                        }
+                        NavigationLink(value: Self.customID) { sectionLabel(L("serviceCatalog.custom"), count: appState.customServices.count) }
+                    }
+                    Section { addCustomRow("") }
+                } else {
+                    let results = searchResults
+                    Section {
+                        ForEach(results, id: \.self) { optionRow($0) }
+                        if results.isEmpty {
+                            Text(L("location.noResults")).foregroundColor(AppColor.textSecondary)
+                        }
+                    }
+                    Section { addCustomRow(query.trimmingCharacters(in: .whitespaces)) }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("serviceCatalog.searchPlaceholder"))
+            .navigationTitle(Strings.Registration.serviceSheetTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(Strings.Registration.cancel) { dismiss() } }
+            }
+            .navigationDestination(for: String.self) { id in
+                if id == Self.customID { customList } else if let section = RegistrationMocks.serviceCatalog.first(where: { $0.id == id }) { sectionList(section) }
+            }
+        }
+        .tint(AppColor.brand)
+        .disabled(appState.isBusy)
+        .sheet(isPresented: Binding(get: { customDraft != nil }, set: { if !$0 { customDraft = nil } })) {
+            CustomValueSheet(title: Strings.Registration.customServiceTitle, placeholder: Strings.Registration.customServicePlaceholder,
+                             initialValue: customDraft ?? "") { value in
+                Task { await addCustom(value) }
+            }
+        }
+        .confirmationDialog(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+            Button(L("registration.deleteService"), role: .destructive) {
+                if let service = pendingDelete { Task { if !(await appState.deleteCustomService(service)) { errorMessage = appState.lastError } } }
+            }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        }
+        .alert(L("backend.errorTitle"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private var searchResults: [String] {
+        let key = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let all = RegistrationMocks.serviceCatalog.flatMap(\.items) + appState.customServices.map(\.name)
+        var seen = Set<String>()
+        return all.filter { $0.lowercased().contains(key) && seen.insert($0.lowercased()).inserted }
+    }
+
+    private func sectionLabel(_ title: String, count: Int) -> some View {
+        HStack {
+            Text(title).foregroundColor(AppColor.ink)
+            Spacer()
+            Text("\(count)").foregroundColor(AppColor.textSecondary)
+        }
+    }
+
+    private func sectionList(_ section: ServiceCatalogSection) -> some View {
+        List {
+            Section { ForEach(section.items, id: \.self) { optionRow($0) } }
+            Section { addCustomRow("") }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(section.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var customList: some View {
+        List {
+            Section {
+                ForEach(appState.customServices) { service in
+                    optionRow(service.name)
+                        .swipeActions {
+                            Button(L("registration.deleteService"), role: .destructive) { pendingDelete = service }
+                        }
+                        .contextMenu {
+                            Button(L("registration.deleteService"), role: .destructive) { pendingDelete = service }
+                        }
+                }
+            } footer: {
+                if appState.customServices.isEmpty { Text(L("serviceCatalog.customEmpty")) }
+            }
+            Section { addCustomRow("") }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(L("serviceCatalog.custom"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func optionRow(_ name: String) -> some View {
+        Button { choose(name) } label: {
+            HStack {
+                Text(name).foregroundColor(AppColor.ink)
+                Spacer()
+                if name == selected { Image(systemName: "checkmark").foregroundColor(AppColor.brand) }
+            }
+        }
+    }
+
+    private func addCustomRow(_ initial: String) -> some View {
+        Button { customDraft = initial } label: {
+            Label(Strings.Registration.addCustomOption, systemImage: "plus").foregroundColor(AppColor.brand)
+        }
+    }
+
+    private func addCustom(_ name: String) async {
+        guard let created = await appState.addCustomService(named: name) else {
+            customDraft = nil
+            errorMessage = appState.lastError ?? L("backend.requestFailed")
+            return
+        }
+        customDraft = nil
+        choose(created.name)
+    }
+
+    private func choose(_ name: String) {
+        onSelect(name)
+        dismiss()
     }
 }
 

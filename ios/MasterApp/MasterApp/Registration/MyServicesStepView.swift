@@ -1,11 +1,23 @@
 import SwiftUI
 
-/// Registration step 4 content: the service list clients will book from.
-/// "Add service" is a sheet presented from here -- it doesn't touch
+/// Registration step 2 content: the service list clients will book from.
+/// Adding and editing use a sheet presented from here -- it doesn't touch
 /// `AppState.screen`, so returning from it lands back on this same step.
 struct MyServicesStepView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var showAddService = false
+    @State private var editorTarget: EditorTarget?
+    @State private var pendingDelete: MockService?
+
+    private enum EditorTarget: Identifiable {
+        case add
+        case edit(MockService)
+        var id: String {
+            switch self {
+            case .add: return "add"
+            case .edit(let service): return service.id.uuidString
+            }
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -27,7 +39,7 @@ struct MyServicesStepView: View {
                 }
 
                 SecondaryButton(title: Strings.Registration.addService) {
-                    showAddService = true
+                    editorTarget = .add
                 }
                 .padding(.top, 14)
             }
@@ -36,15 +48,27 @@ struct MyServicesStepView: View {
             .padding(.bottom, Spacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
-        .sheet(isPresented: $showAddService) {
-            AddServiceView()
-                .appSheetStyle(showDragIndicator: false)
+        .sheet(item: $editorTarget) { target in
+            switch target {
+            case .add: AddServiceView().appSheetStyle(showDragIndicator: false)
+            case .edit(let service): AddServiceView(editing: service).appSheetStyle(showDragIndicator: false)
+            }
+        }
+        .confirmationDialog(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button(L("registration.deleteService"), role: .destructive) {
+                if let service = pendingDelete { appState.registrationDraft.services.removeAll { $0.id == service.id } }
+            }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        } message: {
+            Text(L("registration.deleteServiceHint"))
         }
     }
 
     private func serviceRow(_ service: MockService) -> some View {
         Card(radius: Radius.cardSmall, padding: 14) {
-            HStack {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(service.name)
                         .font(AppFont.rowTitle)
@@ -57,8 +81,21 @@ struct MyServicesStepView: View {
                 Text(service.price)
                     .font(AppFont.rowTitle)
                     .foregroundColor(AppColor.ink)
+                Menu {
+                    Button { editorTarget = .edit(service) } label: { Label(L("registration.editService"), systemImage: "pencil") }
+                    Button(role: .destructive) { pendingDelete = service } label: { Label(L("registration.deleteService"), systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(AppColor.textSecondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(L("registration.editService"))
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { editorTarget = .edit(service) }
     }
 
     private var emptyState: some View {

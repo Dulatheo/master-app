@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,7 +109,16 @@ import java.time.Instant
         Refreshable(state, Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("notifications.filterAll", "notifications.filterRequests", "notifications.filterCancellations").forEachIndexed { i, key -> FilterChip(filter == i, { filter = i }, { Text(s(key), fontSize = 12.sp) }) } } }
-                if (events.isEmpty()) item { CardBlock { Heading(s("notifications.emptyTitle")); Hint(s("notifications.emptySubtitle")) } }
+                if (events.isEmpty()) item {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    CardBlock(Modifier.testTag("notifications-empty")) {
+                        Heading(s("notifications.emptyTitle")); Hint(s("notifications.emptyShareHint"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CompactAction(s("home.shareLink"), Modifier.weight(1.4f), primary = true) { shareBookingLink(context, state) }
+                            CompactAction(s("notifications.showQRCode"), Modifier.weight(1f)) { openBookingQr(state) }
+                        }
+                    }
+                }
                 items(events, key = { it.id }) { event ->
                     Column {
                         if ("${event.id}:${event.status}" !in state.readNotifications) Box(Modifier.padding(bottom = 5.dp).size(6.dp).background(Green, androidx.compose.foundation.shape.CircleShape))

@@ -30,9 +30,16 @@ struct BookingHours {
     var end: Int
     var breakStart: Int
     var breakEnd: Int
+    /// Per-weekday overrides of start..<end.
+    var days: [Int: Range<Int>] = [:]
 
     func range(on day: Date, calendar: Calendar = BookingCalendar.calendar) -> Range<Int>? {
-        let weekday = (calendar.component(.weekday, from: day) + 5) % 7
+        range(weekday: (calendar.component(.weekday, from: day) + 5) % 7)
+    }
+
+    func range(weekday: Int) -> Range<Int>? {
+        let start = days[weekday]?.lowerBound ?? self.start
+        let end = days[weekday]?.upperBound ?? self.end
         guard weekdays.contains(weekday), start >= 0, end <= 1440, start < end else { return nil }
         return start..<end
     }
@@ -69,9 +76,7 @@ enum BookingCalendar {
         on day: Date, minutes: Int, hours: BookingHours,
         busy: [DateInterval], now: Date = Date(), calendar: Calendar = BookingCalendar.calendar
     ) -> [Date] {
-        let weekday = (calendar.component(.weekday, from: day) + 5) % 7
-        guard minutes > 0, hours.weekdays.contains(weekday),
-              hours.end - hours.start >= minutes else { return [] }
+        guard minutes > 0, let open = hours.range(on: day, calendar: calendar), open.count >= minutes else { return [] }
 
         var intervals = busy
         if hours.breakEnd > hours.breakStart,
@@ -80,10 +85,10 @@ enum BookingCalendar {
             intervals.append(DateInterval(start: start, end: end))
         }
 
-        return stride(from: hours.start, through: hours.end - minutes, by: 15).compactMap { minute in
+        return stride(from: open.lowerBound, through: open.upperBound - minutes, by: 15).compactMap { minute in
             guard let start = date(on: day, minute: minute, calendar: calendar), start >= now,
                   let end = calendar.date(byAdding: .minute, value: minutes, to: start),
-                  let close = date(on: day, minute: hours.end, calendar: calendar), end <= close,
+                  let close = date(on: day, minute: open.upperBound, calendar: calendar), end <= close,
                   !intervals.contains(where: { start < $0.end && end > $0.start }) else { return nil }
             return start
         }

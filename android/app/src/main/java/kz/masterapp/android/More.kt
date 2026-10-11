@@ -80,7 +80,8 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                     PhotoView(p.photos.avatar, state.api, Modifier.size(50.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(p.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Hint(listOfNotNull(p.specialization, p.city.takeIf { it.isNotBlank() }).joinToString(" · "))
+                        val city = Locations.get(context).display(p.city, "", LocalLanguage.current)
+                        Hint(listOfNotNull(s("registrationMocks.specBeautySalon"), city.takeIf { it.isNotBlank() }).joinToString(" · "))
                     }
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFFC2CBC7))
                 }
@@ -100,9 +101,10 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 }
             }
             CardBlock(spacing = 0) {
-                SettingsRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(2) }; HorizontalDivider(color = Soft)
-                SettingsRow(s("more.workplace"), p.address) { if (!state.busy) state.openProfile(3) }; HorizontalDivider(color = Soft)
-                SettingsRow(s("more.workSchedule"), "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!state.busy) state.openProfile(4) }; HorizontalDivider(color = Soft)
+                SettingsRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(1) }; HorizontalDivider(color = Soft)
+                SettingsRow(s("more.workplace"), p.address) { if (!state.busy) state.openProfile(2) }; HorizontalDivider(color = Soft)
+                val ranges = p.hours.weekdays.map { "${minuteLabel(p.hours.startOn(it))} – ${minuteLabel(p.hours.endOn(it))}" }.toSet()
+                SettingsRow(s("more.workSchedule"), if (ranges.size > 1) s("more.hoursVaries") else ranges.firstOrNull() ?: "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!state.busy) state.openProfile(3) }; HorizontalDivider(color = Soft)
                 SettingsRow(s("more.notifications")) { state.tab = 3 }; HorizontalDivider(color = Soft)
                 SettingsRow(s("more.bookingPage")) {
                     if (page?.enabled == true && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
