@@ -168,6 +168,6 @@ import java.time.LocalDate
 }
 @Composable fun ClientFields(client: Client, onChange: (Client) -> Unit) {
     Field(s("addClient.name"), client.name, { onChange(client.copy(name = it)) }, maxLength = 200)
-    Field(s("addClient.phone"), client.phone, { onChange(client.copy(phone = it)) }, KeyboardType.Phone, maxLength = 25)
+    ContactPhoneField(client.phone) { onChange(client.copy(phone = it)) }
     Field(s("addClient.note"), client.note, { onChange(client.copy(note = it)) }, multiline = true)
 }

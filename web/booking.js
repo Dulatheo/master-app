@@ -1,5 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
+MasterPhoneInput.attach($('phone'));
 const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
 const publicPath = `/v1/public/masters/${encodeURIComponent(slug)}`;
 const storageKey = `masterapp.booking.${slug}`;
@@ -42,7 +43,8 @@ function restore() {
     for (const id of (Array.isArray(saved.selected) ? saved.selected : []).slice(0,20)) if (profile?.services.some(s => s.id === id)) selected.add(id);
     if (typeof saved.selectedDay === 'string' && saved.selectedDay >= profile?.minDay && saved.selectedDay <= profile?.maxDay) selectedDay = saved.selectedDay;
     if (selectedDay && typeof saved.selectedStart === 'string' && Number.isFinite(Date.parse(saved.selectedStart))) selectedStart = saved.selectedStart;
-    for (const [field,key,max] of [['first-name','firstName',100],['last-name','lastName',99],['phone','phone',24],['note','note',4000]]) if (typeof saved[key] === 'string') $(field).value = saved[key].slice(0,max);
+    for (const [field,key,max] of [['first-name','firstName',100],['last-name','lastName',99],['phone','phone',32],['note','note',4000]]) if (typeof saved[key] === 'string') $(field).value = saved[key].slice(0,max);
+    $('phone').value = MasterPhoneInput.format($('phone').value);
     if (saved.challenge?.challengeId && new Date(saved.challenge.expiresAt) > new Date()) challenge = saved.challenge;
     if (typeof saved.resumeId === 'string' && /^[a-f0-9-]{36}$/i.test(saved.resumeId)) resumeId=saved.resumeId;
     if (typeof saved.pending?.requestId === 'string' && typeof saved.pending?.signature === 'string') pending = saved.pending;
@@ -124,7 +126,7 @@ function renderContact() {
   $('contact-summary').replaceChildren(node('strong', services.map(s=>s.name).join(' + ')),node('p',selectedStart?dateText(selectedStart,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):''),node('span',`${minutes} мин · ${money(price)}`));
   $('name-fields').hidden=!!resumeId;$('note-field').hidden=!!resumeId;
   $('first-name').required=!resumeId;$('last-name').required=!resumeId;
-  if(!$('phone').value&&session)$('phone').value=session.phone;
+  if(!$('phone').value&&session)$('phone').value=MasterPhoneInput.format(session.phone);
   renderPhoneHint();
   $('approval-hint').textContent=resumeId?'':profile?.autoConfirm?'После подтверждения телефона запись будет оформлена автоматически.':'После подтверждения телефона заявка поступит мастеру. Здесь вы сможете увидеть его решение.';
 }

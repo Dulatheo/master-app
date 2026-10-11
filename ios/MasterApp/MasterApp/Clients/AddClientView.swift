@@ -59,6 +59,10 @@ struct AddClientView: View {
                                 .textContentType(.telephoneNumber)
                                 .keyboardType(.phonePad)
                                 .focused($focusedField, equals: .phone)
+                                .onChange(of: phone) { value in
+                                    let formatted = ContactPhoneFormat.format(value)
+                                    if phone != formatted { phone = formatted }
+                                }
                         }
                     }
                     Card {

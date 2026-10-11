@@ -3,6 +3,10 @@ package kz.masterapp.android
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,22 +87,25 @@ val serviceCatalog = listOf(
                     }
                     FormCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { FormFieldRow(s("registration.price"), price, "0", { price = it }, Modifier.testTag("service-price"), KeyboardType.Decimal, 12, ImeAction.Done, textStyle = MaterialTheme.typography.headlineSmall) }
+                            Box(Modifier.weight(1f)) { FormFieldRow(s("registration.price"), price, "0", { price = it.filterNot(Char::isWhitespace) }, Modifier.testTag("service-price"), KeyboardType.Decimal, 16, ImeAction.Done, textStyle = MaterialTheme.typography.headlineSmall, visualTransformation = remember { PriceGroupingTransformation() }) }
                             Text(s("registration.currency"), Modifier.padding(end = 20.dp), style = MaterialTheme.typography.titleLarge, color = Muted)
                         }
                     }
                     if (parsePrice(price.ifBlank { "0" }) == null) Text(s("backend.invalidService"), color = MaterialTheme.colorScheme.error)
                 }
                 "services" -> {
-                    OutlinedTextField(query, { if (it.length <= 200) query = it }, Modifier.fillMaxWidth().testTag("service-search"),
-                        placeholder = { Text(s("serviceCatalog.searchPlaceholder")) }, singleLine = true)
+                    TextField(query, { if (it.length <= 200) query = it }, Modifier.fillMaxWidth().testTag("service-search"),
+                        placeholder = { Text(s("serviceCatalog.searchPlaceholder")) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        shape = RoundedCornerShape(14.dp), colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent), singleLine = true)
                     val typed = query.trim()
                     if (typed.isEmpty()) FormCard {
                         serviceCatalog.forEachIndexed { index, (id, title, items) ->
                             if (index > 0) FormRowDivider()
-                            FormDisclosureRow(s(title), "${items.size}", Modifier.testTag("service-section-$id")) { page = "section:$id" }
+                            CatalogSectionRow(s(title), items.size, Modifier.testTag("service-section-$id")) { page = "section:$id" }
                         }
-                        if (state != null) { FormRowDivider(); FormDisclosureRow(s("serviceCatalog.custom"), "${customServices.size}", Modifier.testTag("service-section-own")) { page = "own" } }
+                        if (state != null) { FormRowDivider(); CatalogSectionRow(s("serviceCatalog.custom"), customServices.size, Modifier.testTag("service-section-own")) { page = "own" } }
                     } else {
                         val all = serviceCatalog.flatMap { it.third }.map { s(it) } + customServices.map { it.name }
                         val results = all.filter { it.contains(typed, ignoreCase = true) }.distinctBy { it.lowercase() }
@@ -107,7 +114,7 @@ val serviceCatalog = listOf(
                             if (results.isEmpty()) Box(Modifier.padding(16.dp)) { Hint(s("location.noResults")) }
                         }
                     }
-                    TextButton({ custom = typed.ifEmpty { name }; page = "custom-name" }, Modifier.fillMaxWidth().testTag("service-add-custom")) { Text(s("registration.addCustomOption")) }
+                    FormCard { TextButton({ custom = typed.ifEmpty { name }; page = "custom-name" }, Modifier.fillMaxWidth().testTag("service-add-custom")) { Text(s("registration.addCustomOption"), Modifier.fillMaxWidth()) } }
                 }
                 "own" -> {
                     FormCard {
@@ -119,11 +126,11 @@ val serviceCatalog = listOf(
                         }
                         if (customServices.isEmpty()) Box(Modifier.padding(16.dp)) { Hint(s("serviceCatalog.customEmpty")) }
                     }
-                    TextButton({ custom = ""; page = "custom-name" }, Modifier.fillMaxWidth()) { Text(s("registration.addCustomOption")) }
+                    FormCard { TextButton({ custom = ""; page = "custom-name" }, Modifier.fillMaxWidth()) { Text(s("registration.addCustomOption"), Modifier.fillMaxWidth()) } }
                 }
                 else -> if (section != null) {
-                    FormCard { section.third.forEach { key -> val title = s(key); ServiceOption(title, title == name) { name = title; page = "form" } } }
-                    TextButton({ custom = ""; page = "custom-name" }, Modifier.fillMaxWidth()) { Text(s("registration.addCustomOption")) }
+                    FormCard { section.third.forEachIndexed { index, key -> if (index > 0) FormRowDivider(); val title = s(key); ServiceOption(title, title == name) { name = title; page = "form" } } }
+                    FormCard { TextButton({ custom = ""; page = "custom-name" }, Modifier.fillMaxWidth()) { Text(s("registration.addCustomOption"), Modifier.fillMaxWidth()) } }
                 } else FormCard {
                     FormFieldRow(s(if (page == "duration") "registration.minutes" else "registration.service"), custom,
                         s(if (page == "duration") "registration.minutes" else "registration.customServicePlaceholder"), { custom = it }, Modifier.testTag("service-custom"),
@@ -134,15 +141,13 @@ val serviceCatalog = listOf(
         deleting?.let { item -> Confirm(s("registration.deleteServiceQuestion", item.name), s("registration.deleteServiceHint"), s("registration.deleteService"), { deleting = null }) {
             state?.deleteCustomService(item.id); deleting = null
         } }
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        if (page == "form" || page == "duration" || page == "custom-name") Surface(color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.padding(20.dp)) {
                 when (page) {
                     "form" -> Action(s(if (editing) "more.saveChanges" else "registration.saveService"), name.isNotBlank() && duration in 5..720 && parsePrice(price.ifBlank { "0" }) != null, dark = true) {
                         onSave(service.copy(name = name.trim(), minutes = duration!!, priceMinor = parsePrice(price.ifBlank { "0" })!!))
                     }
-                    "services", "own" -> TextButton({ page = "form" }) { Text(s("registration.cancel")) }
-                    else -> if (section != null) TextButton({ page = "form" }) { Text(s("registration.cancel")) }
-                    else Action(s("registration.done"), (if (page == "duration") custom.toIntOrNull() in 5..720 else custom.isNotBlank()) && state?.busy != true) {
+                    else -> Action(s("registration.done"), (if (page == "duration") custom.toIntOrNull() in 5..720 else custom.isNotBlank()) && state?.busy != true) {
                         when {
                             page == "duration" -> { duration = custom.toInt(); page = "form" }
                             state != null -> state.addCustomService(custom.trim()) { created -> name = created.name; page = "form" }
@@ -156,8 +161,8 @@ val serviceCatalog = listOf(
 }
 
 @Composable private fun ServiceOption(title: String, selected: Boolean, onClick: () -> Unit) {
-    TextButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(title, Modifier.weight(1f), color = if (selected) Green else Ink)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (selected) Green else Ink)
         if (selected) Text("✓", color = Green)
     }
 }
@@ -165,4 +170,13 @@ val serviceCatalog = listOf(
 @Composable private fun DurationChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected, onClick, label = { Text(label, fontSize = 12.sp) }, shape = RoundedCornerShape(14.dp), border = null,
         colors = FilterChipDefaults.filterChipColors(containerColor = Soft, selectedContainerColor = Green, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+}
+
+@Composable private fun CatalogSectionRow(title: String, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = Ink)
+        Text(count.toString(), color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
+    }
 }

@@ -146,6 +146,24 @@ class ScreenTest {
         compose.onNodeWithTag("done-add-booking").performClick()
         Assert.assertEquals("booking", state.route)
     }
+    @Test fun clientPhoneFormatsTypingAndPasteWithoutChangingPayload() {
+        val clientState = androidx.compose.runtime.mutableStateOf(Client(name = "Тест", phone = ""))
+        val translations = Translations(application)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStrings provides { key, args -> translations.text("ru", key, *args) }) {
+                MasterTheme { androidx.compose.foundation.layout.Column { ClientFields(clientState.value) { clientState.value = it } } }
+            }
+        }
+        "7771234567".forEach { compose.onNodeWithTag("client-phone").performTextInput(it.toString()) }
+        compose.onNodeWithTag("client-phone").assertTextContains("+7 (777) 123 - 45 - 67")
+        Assert.assertEquals("+77771234567", normalizePhone(clientState.value.phone))
+        compose.onNodeWithTag("client-phone").performTextReplacement("8 (701) 234-56-78")
+        Assert.assertEquals("+77012345678", normalizePhone(clientState.value.phone))
+        compose.onNodeWithTag("client-phone").performTextReplacement("+12025550123")
+        Assert.assertEquals("+12025550123", normalizePhone(clientState.value.phone))
+        compose.onNodeWithTag("client-phone").performTextClearance()
+        Assert.assertEquals("", clientState.value.phone)
+    }
     @Test fun authHasPhoneMaskAndBottomActionsWithoutSettings() {
         application.getSharedPreferences("preferences", Context.MODE_PRIVATE).edit().putBoolean("introSeen", true).commit()
         launch(false)
@@ -161,7 +179,10 @@ class ScreenTest {
         compose.onNodeWithText("Получить код").performClick()
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.challenge != null && !state.busy }
         Assert.assertEquals("+77000000001", requestedPhone)
-        compose.onNodeWithTag("sms-code").assertIsFocused().performTextInput("123456")
+        compose.onNodeWithTag("sms-code").assertIsFocused().performTextInput("123")
+        capture("01-sms-partial")
+        compose.onNodeWithText("Подтвердить").assertIsNotEnabled()
+        compose.onNodeWithTag("sms-code").performTextInput("456")
         compose.onNodeWithText("Подтвердить").assertIsEnabled()
         compose.onNodeWithText("Адрес сервера").assertDoesNotExist()
         val codeBounds = compose.onNodeWithTag("sms-code").fetchSemanticsNode().boundsInRoot
@@ -265,15 +286,20 @@ class ScreenTest {
         compose.runOnUiThread { state.tab = 4 }
         compose.onNodeWithText("Мои услуги").performScrollTo().performClick()
         compose.onNodeWithTag("service-${service.id}").assertExists()
-        compose.onNodeWithText("Изменить").performClick()
+        capture("13-my-services")
+        compose.onNodeWithTag("service-${service.id}").performClick()
         compose.onNodeWithText("Изменить услугу").assertExists()
         compose.onNodeWithTag("service-price").performTextReplacement("9000")
         compose.onAllNodesWithText("Сохранить изменения").onLast().performClick()
         Assert.assertEquals(900000L, state.editProfile.services.single().priceMinor)
+        compose.onNodeWithTag("service-menu-${service.id}").performClick()
         compose.onNodeWithText("Удалить").performClick()
         compose.onNodeWithText("Удалить услугу «Женская стрижка»?").assertExists()
         compose.onAllNodesWithText("Удалить").onLast().performClick()
         Assert.assertTrue(state.editProfile.services.isEmpty())
+        compose.onNodeWithTag("services-empty").assertExists()
+        compose.onNodeWithText("Добавьте то, на что клиенты смогут записаться").assertExists()
+        capture("13-my-services-empty")
     }
     @Test fun workplaceAndHoursUseCompactFormsAndKeepEdits() {
         workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = Profile(firstName = "Айгерим")))
@@ -367,11 +393,16 @@ class ScreenTest {
         compose.onNodeWithText("Добавить услугу").assertIsNotEnabled()
         capture("11-new-service")
         compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onAllNodesWithText("Отмена").assertCountEquals(1)
+        capture("12-service-catalog")
         compose.onNodeWithTag("service-section-nails").performClick()
         compose.onNodeWithText("Ногти").assertExists()
+        compose.onNodeWithText("Отмена").assertDoesNotExist()
+        capture("12-service-options")
         compose.onNodeWithText("Маникюр").performClick()
         compose.onNodeWithText("45 мин").performClick()
         compose.onNodeWithTag("service-price").performTextReplacement("7500")
+        compose.onNodeWithTag("service-price").assertTextContains("7 500")
         compose.onNodeWithText("Добавить услугу").performClick()
         Assert.assertEquals("Маникюр", saved!!.name)
         Assert.assertEquals(45, saved!!.minutes)

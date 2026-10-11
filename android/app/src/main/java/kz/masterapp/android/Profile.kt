@@ -71,27 +71,6 @@ import java.time.LocalDate
         discard = false; state.route = "main"
     }
 }
-@Composable fun ServicesEditor(services: List<Service>, onChange: (List<Service>) -> Unit, state: AppState? = null) {
-    var editing by remember { mutableStateOf<Service?>(null) }
-    var removing by remember { mutableStateOf<Service?>(null) }
-    services.forEach { service ->
-        CardBlock(Modifier.testTag("service-${service.id}")) {
-            Heading(service.name); Hint("${service.minutes} ${s("home.minutes")} · ${money(service.priceMinor)}")
-            Row {
-                TextButton({ editing = service }) { Text(s("android.edit")) }
-                TextButton({ removing = service }) { Text(s("android.remove"), color = MaterialTheme.colorScheme.error) }
-            }
-        }
-    }
-    if (services.isEmpty()) Hint(s("registration.noServicesTitle"))
-    OutlinedButton({ editing = Service() }, enabled = services.size < 100, modifier = Modifier.fillMaxWidth()) { Text(s("registration.addService")) }
-    editing?.let { item -> ServiceDialog(item, { editing = null }, state) { updated ->
-        onChange(if (services.any { it.id == updated.id }) services.map { if (it.id == updated.id) updated else it } else services + updated); editing = null
-    } }
-    removing?.let { item -> Confirm(s("registration.deleteServiceQuestion", item.name), s("registration.deleteServiceHint"), s("registration.deleteService"), { removing = null }) {
-        onChange(services.filterNot { it.id == item.id }); removing = null
-    } }
-}
 @Composable fun TimeInput(label: String, minutes: Int, allowMidnight: Boolean = false, onChange: (Int) -> Unit) {
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
