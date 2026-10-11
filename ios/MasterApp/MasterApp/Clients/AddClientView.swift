@@ -113,7 +113,7 @@ struct AddClientView: View {
         .preferredColorScheme(.light)
         .interactiveDismissDisabled(isDirty || isSaving)
         .disabled(isSaving)
-        .confirmationDialog(Strings.AddClient.discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert(Strings.AddClient.discardTitle, isPresented: $confirmDiscard) {
             Button(Strings.AddClient.discard, role: .destructive) { dismiss() }
             Button(Strings.AddClient.keepEditing, role: .cancel) {}
         }

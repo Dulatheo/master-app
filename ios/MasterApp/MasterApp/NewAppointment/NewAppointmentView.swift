@@ -109,7 +109,7 @@ struct NewAppointmentView: View {
         .preferredColorScheme(.light)
         .interactiveDismissDisabled(isDirty || isCreating)
         .disabled(isCreating)
-        .confirmationDialog(Strings.NewAppointment.discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert(Strings.NewAppointment.discardTitle, isPresented: $confirmDiscard) {
             Button(Strings.NewAppointment.discardChanges, role: .destructive) { dismiss() }
             Button(Strings.NewAppointment.keepEditing, role: .cancel) {}
         }

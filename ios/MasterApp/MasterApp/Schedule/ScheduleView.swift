@@ -169,7 +169,7 @@ struct ScheduleView: View {
                 .sheet(isPresented: $showBreakSheet) {
                     ScheduleBreakSheet(date: selectedDate)
                 }
-                .confirmationDialog(Strings.Schedule.closeDayConfirmTitle, isPresented: $confirmCloseDay, titleVisibility: .visible) {
+                .alert(Strings.Schedule.closeDayConfirmTitle, isPresented: $confirmCloseDay) {
                     Button(Strings.Schedule.closeDayButton, role: .destructive) {
                         Task { saveFailed = !(await appState.saveDayClosed(selectedDate, closed: true)) }
                     }

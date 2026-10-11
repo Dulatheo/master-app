@@ -68,7 +68,7 @@ struct MoreView: View {
         .sheet(item: $destination) { destination in
             SettingsDetailSheet(destination: destination, state: appState)
         }
-        .confirmationDialog(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut, titleVisibility: .visible) {
+        .alert(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut) {
             Button(Strings.More.logOut, role: .destructive) {
                 Task { saveFailed = !(await appState.signOut()) }
             }
@@ -390,7 +390,7 @@ private struct SettingsDetailSheet: View {
         }
         .disabled(source.isBusy)
         .onDisappear { source.adoptCustomServices(from: editor) }
-        .confirmationDialog(L("common.discardTitle"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert(L("common.discardTitle"), isPresented: $confirmDiscard) {
             Button(L("common.discard"), role: .destructive) { dismiss() }
             Button(L("common.keepEditing"), role: .cancel) {}
         } message: {

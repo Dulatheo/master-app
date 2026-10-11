@@ -58,9 +58,9 @@ struct ClientDetailView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
-        .confirmationDialog(client.phone, isPresented: Binding(
+        .alert(client.phone, isPresented: Binding(
             get: { contactAction != nil }, set: { if !$0 { contactAction = nil } }
-        ), titleVisibility: .visible) {
+        )) {
             if let action = contactAction {
                 Button(action == .call ? Strings.Clients.call : Strings.Clients.whatsApp) {
                     let digits = Client.phoneDigits(client.phone)

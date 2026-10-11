@@ -59,14 +59,13 @@ struct MyServicesStepView: View {
             case .edit(let service): AddServiceView(editing: service).appSheetStyle(showDragIndicator: false)
             }
         }
-        .confirmationDialog(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
-                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible) {
+        .alert(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { service in
             Button(L("registration.deleteService"), role: .destructive) {
-                if let service = pendingDelete { appState.registrationDraft.services.removeAll { $0.id == service.id } }
+                appState.registrationDraft.services.removeAll { $0.id == service.id }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text(L("registration.deleteServiceHint"))
         }
     }
