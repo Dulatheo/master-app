@@ -32,9 +32,30 @@ protocol SessionStore {
 
 @MainActor
 final class KeychainSessionStore: SessionStore {
+    private static let servicePrefix = "com.dulatheo.masterapp.session."
     private let service: String
-    init(server: String) { service = "com.dulatheo.masterapp.session." + server }
+    init(server: String) { service = Self.servicePrefix + server }
     private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "master"] }
+    /// Remove this app's sessions for every server, including old local/staging URLs.
+    static func clearAllSessions() throws {
+        let request: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return }
+        guard status == errSecSuccess, let items = result as? [[String: Any]] else { throw BackendError.keychain }
+        for item in items {
+            guard let service = item[kSecAttrService as String] as? String,
+                  service.hasPrefix(servicePrefix) else { continue }
+            var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+            if let account = item[kSecAttrAccount as String] { query[kSecAttrAccount as String] = account }
+            let deletion = SecItemDelete(query as CFDictionary)
+            guard deletion == errSecSuccess || deletion == errSecItemNotFound else { throw BackendError.keychain }
+        }
+    }
     func read() throws -> StoredSession? {
         var request = query
         request[kSecReturnData as String] = true
@@ -79,11 +100,13 @@ final class BackendClient {
     let baseURL: URL?
     private let session: URLSession
     private let store: SessionStore
+    private let checksInstallation: Bool
     private(set) var credential: StoredSession?
     private var pendingKeys: [String: UUID] = [:]
     private let photoCache = NSCache<NSString, NSData>()
     init(baseURL: URL? = BackendConfiguration.url, session: URLSession? = nil, store: SessionStore? = nil) {
         self.baseURL = baseURL
+        checksInstallation = store == nil
         photoCache.totalCostLimit = 12 * 1024 * 1024
         photoCache.countLimit = 14
         if let session { self.session = session } else {
@@ -96,6 +119,13 @@ final class BackendClient {
         self.store = store ?? KeychainSessionStore(server: baseURL?.absoluteString ?? "unconfigured")
     }
     func restoreSession() throws {
+        if checksInstallation {
+            try InstallationSessionReset.prepare(defaults: .standard) {
+                try KeychainSessionStore.clearAllSessions()
+                URLCache.shared.removeAllCachedResponses()
+                HTTPCookieStorage.shared.cookies?.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+            }
+        }
         credential = try store.read()
         if let credential, credential.expiresAt <= Date() { try clearSession() }
     }
