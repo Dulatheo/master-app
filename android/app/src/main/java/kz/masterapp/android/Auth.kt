@@ -83,11 +83,7 @@ fun nationalPhone(value: String): String {
             if (!verification) {
                 Title(s("auth.phoneTitle"))
                 Hint(s(if (BuildConfig.DEBUG) "android.testAuthSubtitle" else "auth.phoneSubtitle"))
-                OutlinedTextField(number, { number = nationalPhone(it) }, Modifier.fillMaxWidth().testTag("phone-input"),
-                    label = { Text(s("addClient.phone")) }, prefix = { Text("+7 ") },
-                    placeholder = { Text(s("auth.phonePlaceholder")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    visualTransformation = remember { KazakhstanPhoneMask() })
+                AuthPhoneField(number, { number = nationalPhone(it) })
                 if (BuildConfig.DEBUG) Hint(s("backend.testCodeHint"))
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     listOf("auth.feature1Title" to "auth.feature1Subtitle", "auth.feature2Title" to "auth.feature2Subtitle", "android.clientMemoryTitle" to "android.clientMemoryBody").forEach { (title, subtitle) ->
@@ -99,10 +95,7 @@ fun nationalPhone(value: String): String {
                 }
             } else {
                 Hint(s("auth.codeSubtitle", state.phone))
-                OutlinedTextField(code, { code = it.filter { c -> c in '0'..'9' }.take(6) },
-                    Modifier.fillMaxWidth().focusRequester(focus).testTag("sms-code"),
-                    label = { Text(s("auth.codeTitle")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+                VerificationCodeField(code, { code = it }, Modifier.focusRequester(focus).testTag("sms-code"))
                 TextButton({ state.requestCode(state.phone) }, enabled = remaining == 0L && !state.busy, contentPadding = PaddingValues(0.dp)) {
                     Text(if (remaining > 0) s("auth.resendIn", "${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}") else s("auth.resendNow"), fontSize = 13.sp)
                 }

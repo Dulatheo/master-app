@@ -390,6 +390,10 @@ struct NewAppointmentView: View {
                 DisclosureGroup(Strings.NewAppointment.newClientDisclosure, isExpanded: $showNewClient) {
                     TextField(Strings.NewAppointment.newClientNamePlaceholder, text: $newClientName).textContentType(.name)
                     TextField(Strings.NewAppointment.newClientPhonePlaceholder, text: $newClientPhone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+                        .onChange(of: newClientPhone) { value in
+                            let formatted = ContactPhoneFormat.format(value)
+                            if newClientPhone != formatted { newClientPhone = formatted }
+                        }
                     if let duplicate = duplicateClient {
                         Button(Strings.NewAppointment.useDuplicateClient(name: duplicate.name)) {
                             selectedClient = duplicate

@@ -32,12 +32,14 @@ import androidx.compose.ui.unit.dp
     maxLength: Int = 100, imeAction: ImeAction = ImeAction.Next,
     multiline: Boolean = false,
     textStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
 ) {
     val focus = LocalFocusManager.current
     FormRow(label) {
         BasicTextField(
             value, { if (it.length <= maxLength) onValue(it) },
             modifier.fillMaxWidth().semantics { contentDescription = label },
+            visualTransformation = visualTransformation,
             singleLine = !multiline, minLines = if (multiline) 3 else 1,
             textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = if (multiline) FontWeight.Normal else FontWeight.SemiBold),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
