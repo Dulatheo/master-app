@@ -39,6 +39,11 @@ class ScreenTest {
     @Before fun before() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.path == "/v1/clients/${client.id}/block" && request.method == "PUT" -> {
+                    val blocked = request.body.readUtf8().contains("true")
+                    workspace = workspace.copy(clients = workspace.clients.map { if (it.id == client.id) it.copy(blocked = blocked) else it })
+                    MockResponse().setBody("{\"ok\":true}")
+                }
                 request.path == "/v1/profile" && request.method == "PUT" -> {
                     val saved = wireJson.decodeFromString<Profile>(request.body.readUtf8())
                     workspace = workspace.copy(master = workspace.master.copy(profileComplete = true, profile = saved))
@@ -439,6 +444,19 @@ class ScreenTest {
         compose.onNodeWithText("Добавить услугу").performClick()
         Assert.assertEquals("Уход для волос", saved!!.name)
         Assert.assertEquals(75, saved!!.minutes)
+    }
+    @Test fun clientCanBeBlockedAndUnblockedFromDetails() {
+        launch(true)
+        compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
+        compose.onNodeWithText("Заблокировать клиента").performScrollTo().performClick()
+        compose.onNodeWithText("Заблокировать клиента?").assertExists()
+        compose.onAllNodesWithText("Заблокировать клиента").onLast().performClick()
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.clients.first().blocked }
+        compose.onNodeWithText("Клиент заблокирован").assertExists()
+        compose.onNodeWithText("Разблокировать клиента").performScrollTo().performClick()
+        compose.onAllNodesWithText("Разблокировать клиента").onLast().performClick()
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && !state.workspace!!.clients.first().blocked }
+        compose.onNodeWithText("Заблокировать клиента").assertExists()
     }
     @Test fun screensMatchNewNavigationAndClientDetails() {
         launch(true)

@@ -86,7 +86,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
     const customer = await login('+77000000002', true);
     const otherCustomer = await login('+77000000001', true);
     await t.test('customer cookie, CSRF, origin and master isolation', async () => {
-      assert.match(customer.cookie!, /HttpOnly/); assert.match(customer.cookie!, /SameSite=Lax/); assert.match(customer.cookie!, /Path=\/v1\/customer/);
+      assert.match(customer.cookie!, /HttpOnly/); assert.match(customer.cookie!, /SameSite=Lax/); assert.match(customer.cookie!, /Path=\/v1;/);
       assert.equal(customer.body.token, undefined);
       assert.ok(new Date(customer.body.expiresAt).getTime() > Date.now() + 29 * 86400000);
       assert.equal((await call('/customer/session', 'GET', undefined, customer.identity)).body.phone, '+77000000002');
@@ -199,6 +199,24 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       await db.pool.query("UPDATE calendar_events SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1", [stale.body.id]);
       assert.equal((await call(`/bookings/${stale.body.id}/confirm`, 'PUT', {}, master.identity)).status, 409);
       assert.equal((await call(`/bookings/${stale.body.id}/cancel`, 'PUT', {}, master.identity)).status, 200);
+    });
+    await t.test('blocking protects all master information for a verified customer', async () => {
+      const path = `/clients/${existingContact.id}/block`;
+      assert.equal((await call(path, 'PUT', { blocked: true }, otherMaster.identity)).status, 404);
+      assert.equal((await call(path, 'PUT', { blocked: true }, master.identity)).status, 200);
+      assert.equal((await call('/workspace', 'GET', undefined, master.identity)).body.clients.find((c: any) => c.id === existingContact.id).blocked, true);
+      assert.equal((await call(url)).status, 200);
+      assert.equal((await call(url, 'GET', undefined, otherCustomer.identity)).status, 200);
+      assert.equal((await call(url, 'GET', undefined, customer.identity)).status, 403);
+      assert.equal((await call(`${url}/availability?day=${day}&services=${service.id}`, 'GET', undefined, customer.identity)).status, 403);
+      assert.equal((await call(endpoint, 'POST', input, customer.identity)).status, 403);
+      assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, customer.identity)).status, 403);
+      assert.equal((await call(`/customer/bookings/${bookingId}`, 'GET', undefined, customer.identity)).status, 403);
+      assert.equal((await call('/customer/bookings', 'GET', undefined, customer.identity)).body.bookings.length, 0);
+      assert.equal((await fetch(base + `${url}/photos/${photoId}`, { headers: { Cookie: customer.identity.cookie! } })).status, 403);
+      assert.equal((await call(path, 'PUT', { blocked: false }, master.identity)).status, 200);
+      assert.equal((await call(url, 'GET', undefined, customer.identity)).status, 200);
+      assert.equal((await call(`/customer/bookings/${bookingId}`, 'GET', undefined, customer.identity)).status, 200);
     });
     await t.test('session survives server restart and is revoked on logout', async () => {
       await app!.close();

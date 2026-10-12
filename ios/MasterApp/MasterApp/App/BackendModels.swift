@@ -148,6 +148,7 @@ struct BackendMaster: Decodable {
 }
 
 struct BackendContact: Codable {
+    var blocked: Bool? = nil
     var id: UUID
     var name, phone, note: String
     init(id: UUID, name: String, phone: String, note: String) {
@@ -165,7 +166,7 @@ struct BackendContact: Codable {
         Client(id: id, name: name, phone: phone,
             initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
             segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
-            totalSpent: "—", averageCheck: "—", upcomingVisit: upcoming, note: note.isEmpty ? nil : note, visitHistory: [])
+            totalSpent: "—", averageCheck: "—", upcomingVisit: upcoming, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false)
     }
 }
 

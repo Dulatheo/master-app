@@ -165,9 +165,11 @@ final class AppState: ObservableObject {
         guard usesBackend else { return addedClients + ClientMocks.all }
         return addedClients.map { contact in
             let upcoming = activeBookings.filter { $0.clientPhone == contact.phone && $0.start >= Date() }.min { $0.start < $1.start }
-            return BackendContact(contact).client(upcoming: upcoming.map {
+            var displayed = BackendContact(contact).client(upcoming: upcoming.map {
                 "\(BookingCalendar.display($0.start, date: .abbreviated, time: .shortened)) · \($0.serviceNames)"
             })
+            displayed.blocked = contact.blocked
+            return displayed
         }
     }
 
@@ -462,6 +464,15 @@ final class AppState: ObservableObject {
         return await perform {
             let result: SavedProfile = try await backend.send("profile", method: "PUT", body: try BackendProfile(draft))
             self.registrationDraft = result.profile.applying(to: draft)
+            await self.reloadAfterSave()
+        }
+    }
+
+    @discardableResult
+    func setClientBlocked(_ client: Client, blocked: Bool) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)/block", method: "PUT", body: ["blocked": blocked])
             await self.reloadAfterSave()
         }
     }

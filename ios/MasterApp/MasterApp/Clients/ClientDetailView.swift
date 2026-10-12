@@ -8,6 +8,8 @@ struct ClientDetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var contactAction: ContactAction?
     @State private var contactUnavailable = false
+    @State private var confirmBlock = false
+    @State private var blockFailed = false
     private let initialClient: Client
     init(client: Client) { initialClient = client }
     private var client: Client { appState.clients.first { $0.id == initialClient.id } ?? initialClient }
@@ -38,6 +40,12 @@ struct ClientDetailView: View {
                 }
 
                 if appState.usesBackend {
+                    Button(L(client.blocked ? "clients.unblock" : "clients.block"), role: .destructive) { confirmBlock = true }
+                        .padding(.top, 18)
+                        .disabled(appState.isBusy)
+                    if client.blocked {
+                        Text(L("clients.blocked")).font(AppFont.body).foregroundColor(AppColor.textSecondary)
+                    }
                     savedAppointments.padding(.top, 18)
                 } else {
                     historySection(client).padding(.top, 18)
@@ -58,6 +66,15 @@ struct ClientDetailView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
+        .alert(L(client.blocked ? "clients.unblockQuestion" : "clients.blockQuestion"), isPresented: $confirmBlock) {
+            Button(L(client.blocked ? "clients.unblock" : "clients.block"), role: .destructive) {
+                Task { blockFailed = !(await appState.setClientBlocked(client, blocked: !client.blocked)) }
+            }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        } message: { Text(L(client.blocked ? "clients.unblockHint" : "clients.blockHint")) }
+        .alert(L("backend.errorTitle"), isPresented: $blockFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
         .alert(client.phone, isPresented: Binding(
             get: { contactAction != nil }, set: { if !$0 { contactAction = nil } }
         )) {

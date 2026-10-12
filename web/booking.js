@@ -13,6 +13,7 @@ function requestID() {
 }
 const pages = ['services', 'date', 'time', 'contact', 'code', 'result', 'profile'];
 let profile, session, step = 'services', profileReturn = 'services', month, selectedStart, selectedDay, challenge, pending, resumeId, result;
+let accessBlocked = false;
 let busy = false, generation = 0, statusTimer;
 const selected = new Set();
 const money = n => new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n / 100);
@@ -24,16 +25,33 @@ async function api(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(session ? { 'X-CSRF-Token': session.csrfToken } : {}) } });
   const body = await response.json();
   if (!response.ok) {
+    if (response.status === 403 && body.message === 'Доступ к странице мастера ограничен.') denyAccess();
     if (response.status === 401 && !path.includes('/auth/')) session = null;
     throw Object.assign(new Error(body.message || 'Не удалось выполнить запрос.'), { status: response.status });
   }
   return body;
+}
+function denyAccess() {
+  accessBlocked = true; profile = null; result = null; pending = null; challenge = null;
+  selected.clear(); selectedDay = null; selectedStart = null; resumeId = null; generation++;
+  clearInterval(statusTimer);
+  try { sessionStorage.removeItem(storageKey); } catch {}
+  for (const page of pages) {
+    const el = $(page + '-page'); el.hidden = true;
+  }
+  for (const id of ['services','slots','result-details','profile-avatar','profile-address','profile-title','specialization','contact-summary']) $(id).replaceChildren();
+  for (const el of document.querySelectorAll('.selection-summary')) el.replaceChildren();
+  $('master-name').textContent = 'Tolyq'; $('avatar').replaceChildren();
+  $('master-link').disabled = true; $('navigation').hidden = true;
+  $('progress').textContent = ''; document.title = 'Tolyq';
+  notify('Доступ к странице мастера ограничен.', true);
 }
 function totals() {
   const services = (profile?.services || []).filter(s => selected.has(s.id));
   return { services, minutes: services.reduce((n,s) => n+s.minutes,0), price: services.reduce((n,s) => n+s.priceMinor,0) };
 }
 function persist() {
+  if (accessBlocked) return;
   try { sessionStorage.setItem(storageKey, JSON.stringify({ selected: [...selected], selectedDay, selectedStart, challenge, pending, resumeId,
     firstName: $('first-name').value, lastName: $('last-name').value, phone: $('phone').value, note: $('note').value })); } catch { /* Booking still works without browser storage. */ }
 }
@@ -51,6 +69,7 @@ function restore() {
   } catch { /* Ignore an outdated or malformed draft. */ }
 }
 function show(next, replace = false) {
+  if (accessBlocked) return;
   if (busy && next !== 'result') return;
   const hash = next === 'result' && result ? `#booking/${result.id}` : `#${next}`;
   if (location.hash !== hash) history[replace ? 'replaceState' : 'pushState'](null, '', hash);
@@ -117,7 +136,7 @@ async function loadSlots() {
     }));
     if(!data.starts.length){$('slots').append(node('p','На эту дату свободного времени нет. Выберите другой день.'));const other=node('button','Выбрать другую дату','text-button');other.type='button';other.onclick=()=>show('date');$('slots').append(other);}
     renderSummaries();persist();
-  }catch(error){ if(current!==generation)return; selectedStart=null; $('slots').replaceChildren(node('p',error.message));const retry=node('button','Повторить загрузку','text-button');retry.type='button';retry.onclick=loadSlots;$('slots').append(retry); }
+  }catch(error){ if(accessBlocked||current!==generation)return; selectedStart=null; $('slots').replaceChildren(node('p',error.message));const retry=node('button','Повторить загрузку','text-button');retry.type='button';retry.onclick=loadSlots;$('slots').append(retry); }
 }
 function renderContact() {
   const {services,minutes,price}=totals();
@@ -147,6 +166,7 @@ function updateResend(){const seconds=Math.max(0,Math.ceil(((challenge?.retryAt|
 setInterval(()=>{if(step==='code')updateResend();},1000);
 function lock(value){busy=value;for(const id of ['contact-next','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','last-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
 async function submitBooking() {
+  await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
   const {services,minutes,price}=totals();
   if(!selectedStart||!services.length)throw new Error('Выберите услугу и время записи.');
@@ -173,7 +193,7 @@ async function refreshResult(quiet=false){
   if(!result)return;
   const id=result.id;
   try{const fresh=await api(`/v1/customer/bookings/${id}`);if(result?.id!==id)return;result=fresh;renderResult();if(!quiet)notify('Статус обновлён.');}
-  catch(error){if(error.status===401){clearInterval(statusTimer);resumeId=id;lock(false);show('contact',true);notify('Подтвердите номер, чтобы открыть запись.');}else if(!quiet)notify(error.message,true);}
+  catch(error){if(accessBlocked)return;if(error.status===401){clearInterval(statusTimer);resumeId=id;lock(false);show('contact',true);notify('Подтвердите номер, чтобы открыть запись.');}else if(!quiet)notify(error.message,true);}
 }
 function renderProfile(){
   $('master-name').textContent=profile.name;document.title=`${profile.name} · Запись · Tolyq`;
@@ -183,6 +203,7 @@ function renderProfile(){
   $('profile-address').replaceChildren(node('h2','Место приёма'),node('p',fullAddress(profile)||'Уточните адрес у мастера.'));if(profile.additionalInfo)$('profile-address').append(node('p',profile.additionalInfo));
 }
 async function recover(error){
+  if(accessBlocked)return;
   notify(error.message,true);
   if(error.status===409||error.status===400){pending=null;selectedStart=null;challenge=null;try{profile=await api(publicPath);for(const id of selected)if(!profile.services.some(s=>s.id===id))selected.delete(id);renderProfile();renderServices();renderSummaries();show(selected.size?'date':'services',true);}catch(e){notify(e.message,true);show('services',true);}persist();}
   else if(error.status===401){challenge=null;show('contact',true);}
@@ -229,6 +250,7 @@ $('cancel-no').onclick=()=>{$('cancel-confirm').hidden=true;};
 $('cancel-yes').onclick=async()=>{if(busy||!result)return;lock(true);try{await api(`/v1/customer/bookings/${result.id}/cancel`,{method:'PUT',body:'{}'});await refreshResult();}catch(error){notify(error.message,true);}finally{lock(false);}};
 $('book-again').onclick=()=>{$('cancel-confirm').hidden=true;if(!profile){notify('Мастер временно закрыл онлайн-запись.',true);return;}selected.clear();selectedStart=null;selectedDay=null;pending=null;challenge=null;resumeId=null;result=null;$('note').value='';$('notice').hidden=true;renderServices();renderSummaries();show('services');};
 async function route(){
+  if(accessBlocked)return;
   if(busy)return;
   const id=location.hash.match(/^#booking\/([a-f0-9-]{36})$/i)?.[1];
   if(id){try{result=await api(`/v1/customer/bookings/${id}`);renderResult();show('result',true);}catch(error){if(error.status===401){resumeId=id;show('contact',true);}else{notify(error.message,true);show('services',true);}}return;}
@@ -243,9 +265,20 @@ async function route(){
 }
 window.addEventListener('popstate',()=>route());
 async function initialize(){
-  const [profileResult,sessionResult]=await Promise.allSettled([api(publicPath),api('/v1/customer/session')]);
+  // Restore first: this also migrates older browser cookies to the public API path.
+  const [sessionResult]=await Promise.allSettled([api('/v1/customer/session')]);
+  const [profileResult]=await Promise.allSettled([api(publicPath)]);
+  if(accessBlocked)return;
   if(profileResult.status==='fulfilled'){profile=profileResult.value;renderProfile();}else{$('master-name').textContent='Tolyq';$('services').textContent=profileResult.reason.message;$('master-link').disabled=true;}
   if(sessionResult.status==='fulfilled')session=sessionResult.value;
   restore();if(profile){renderServices();renderSummaries();}await route();
 }
 initialize();
+
+async function checkAccess() {
+  if (!session || accessBlocked || document.hidden) return;
+  try { await api(publicPath); } catch { /* api clears the screen on a block response. */ }
+}
+setInterval(checkAccess, 15000);
+document.addEventListener('visibilitychange', checkAccess);
+window.addEventListener('pageshow', checkAccess);

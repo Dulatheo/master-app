@@ -8,7 +8,8 @@ export const customerCookie = 'masterapp_customer';
 export type CustomerRequest = Request & { customerId: string; customerPhone: string; customerSessionHash: string; customerExpiresAt: Date };
 export const csrfToken = (sessionHash: string) => createHmac('sha256', configuration().secret).update(`customer-csrf:${sessionHash}`).digest('hex');
 export function setCustomerCookie(res: Response, token: string, expires: Date) {
-  res.cookie(customerCookie, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/v1/customer', expires });
+  res.cookie(customerCookie, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/v1', expires });
+  res.clearCookie(customerCookie, { path: '/v1/customer', httpOnly: true, sameSite: 'lax' });
 }
 
 @Injectable()
@@ -38,9 +39,33 @@ export class CustomerSessionGuard implements CanActivate {
       if (typeof supplied !== 'string' || !/^[a-f0-9]{64}$/.test(supplied)
           || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) throw new ForbiddenException('Обновите страницу и повторите действие.');
     }
-    const session = await this.auth.authenticate(hash, 'customer', req.method === 'DELETE' && req.path === '/v1/customer/session');
+    let session;
+    try {
+      session = await this.auth.authenticate(hash, 'customer', req.method === 'DELETE' && req.path === '/v1/customer/session');
+    } catch (error) {
+      if (error instanceof UnauthorizedException && req.method === 'GET' && req.path === '/v1/customer/session') {
+        const res = context.switchToHttp().getResponse<Response>();
+        for (const path of ['/v1', '/v1/customer']) res.clearCookie(customerCookie, { path, httpOnly: true, sameSite: 'lax' });
+      }
+      throw error;
+    }
     req.customerId = session.accountId; req.customerPhone = session.phone;
     req.customerSessionHash = hash; req.customerExpiresAt = session.expiresAt;
+    return true;
+  }
+}
+
+
+// Public pages remain anonymous, but a supplied customer session must be checked.
+@Injectable()
+export class OptionalCustomerSessionGuard implements CanActivate {
+  constructor(private readonly auth: AuthService) {}
+  async canActivate(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest<CustomerRequest>();
+    const token = req.headers.cookie?.match(/(?:^|;\s*)masterapp_customer=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
+    if (!token) return true;
+    const session = await this.auth.authenticate(digest(token), 'customer');
+    req.customerPhone = session.phone;
     return true;
   }
 }
