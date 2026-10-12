@@ -113,8 +113,12 @@ struct WorkplaceStepView: View {
     private var places: [Workplace] { appState.registrationDraft.workplaces ?? [] }
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                if places.isEmpty { Text(L("places.empty")).foregroundColor(AppColor.textSecondary).padding(30) }
+            VStack(alignment: .leading, spacing: 14) {
+                Text(Strings.Registration.workplaceSubtitle)
+                    .font(AppFont.body)
+                    .foregroundColor(AppColor.textSecondary)
+                    .padding(.top, 8)
+                if places.isEmpty { emptyState }
                 ForEach(places) { place in
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
@@ -138,14 +142,16 @@ struct WorkplaceStepView: View {
                         }
                     }
                 }
-            }.padding(Spacing.lg)
+                SecondaryButton(title: L("places.add")) { editing = Workplace() }
+                    .disabled(places.count >= 30)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
+            .padding(.bottom, Spacing.lg)
         }
-        .safeAreaInset(edge: .bottom) {
-            PrimaryButton(title: L("places.add"), style: places.count < 30 ? .brand : .disabled) { editing = Workplace() }
-                .padding(Spacing.lg).background(.bar)
-        }
+        .scrollDismissesKeyboard(.interactively)
         .sheet(item: $editing) { place in
-            WorkplaceForm(place: place, original: appState.registrationDraft) { updated in
+            WorkplaceForm(place: place, original: appState.registrationDraft, isAdding: !places.contains { $0.id == place.id }) { updated in
                 if let index = appState.registrationDraft.workplaces?.firstIndex(where: { $0.id == updated.id }) {
                     appState.registrationDraft.workplaces?[index] = updated
                 } else { appState.registrationDraft.workplaces = places + [updated] }
@@ -161,7 +167,7 @@ struct WorkplaceStepView: View {
                         return spans.filter { $0.1 > $0.0 }.map { WorkInterval(weekday: day, start: $0.0, end: $0.1, workplaceId: updated.id) }
                     }
                 }
-            }
+            }.appSheetStyle(showDragIndicator: false)
         }
         .sheet(item: $removing) { place in
             NavigationStack {
@@ -171,6 +177,25 @@ struct WorkplaceStepView: View {
                     .toolbar { Button(Strings.Registration.cancel) { removing = nil } }
             }
         }
+    }
+    private var emptyState: some View {
+        VStack(spacing: 5) {
+            Text(L("places.empty"))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(AppColor.textSecondary)
+            Text(L("places.emptyHint"))
+                .font(.system(size: 12.5))
+                .foregroundColor(AppColor.textMuted)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 26)
+        .padding(.horizontal, 20)
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                .foregroundColor(AppColor.dashedBorder)
+        )
     }
     private func remove(_ place: Workplace, replacing target: Workplace) {
         appState.registrationDraft.workplaces = places.filter { $0.id != place.id }
@@ -185,28 +210,34 @@ struct WorkplaceStepView: View {
 private struct WorkplaceForm: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var editor: AppState
-    @State private var name: String
+    let isAdding: Bool
     let place: Workplace
     let onSave: (Workplace) -> Void
-    init(place: Workplace, original: RegistrationDraft, onSave: @escaping (Workplace) -> Void) {
-        self.place=place; self.onSave=onSave
+    init(place: Workplace, original: RegistrationDraft, isAdding: Bool, onSave: @escaping (Workplace) -> Void) {
+        self.place=place; self.onSave=onSave; self.isAdding=isAdding
         let state=AppState(); state.registrationDraft=place.fields(original)
-        _editor=StateObject(wrappedValue: state); _name=State(initialValue: place.name)
+        _editor=StateObject(wrappedValue: state)
     }
     var body: some View {
         NavigationStack {
-            VStack {
-                TextField(L("places.name"), text: $name).padding(Spacing.lg)
-                AddressFieldsStepView().environmentObject(editor)
-            }.navigationTitle(L("places.add"))
+            AddressFieldsStepView()
+                .environmentObject(editor)
+                .background(AppColor.screenBackground.ignoresSafeArea())
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.Registration.cancel) { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton(title: Strings.More.saveChanges, style: editor.registrationDraft.city.isEmpty || editor.registrationDraft.address.isEmpty ? .disabled : .brand) {
+                PrimaryButton(title: isAdding ? L("registration.add") : Strings.More.saveChanges, style: editor.registrationDraft.city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || editor.registrationDraft.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .disabled : .brand) {
                     let d=editor.registrationDraft
-                    onSave(Workplace(id: place.id, name: name, city: d.city, region: d.region, address: d.address, apartment: d.apartment, floor: d.floor, entrance: d.entrance, additionalInfo: d.additionalInfo))
+                    onSave(Workplace(id: place.id, name: place.name, city: d.city, region: d.region, address: d.address, apartment: d.apartment, floor: d.floor, entrance: d.entrance, additionalInfo: d.additionalInfo))
                     dismiss()
-                }.padding(Spacing.lg)
+                }
+                .padding(.horizontal, Spacing.lg)
+                .padding(.vertical, Spacing.base)
+                .background(.bar)
             }
         }
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
     }
 }

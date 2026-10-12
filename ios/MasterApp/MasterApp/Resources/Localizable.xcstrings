@@ -369,6 +369,29 @@
         }
       }
     },
+    "places.emptyHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an address where you will see clients."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттерді қабылдайтын мекенжайды қосыңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте адрес, по которому будете принимать клиентов."
+          }
+        }
+      }
+    },
     "places.end" : {
       "extractionState" : "manual",
       "localizations" : {

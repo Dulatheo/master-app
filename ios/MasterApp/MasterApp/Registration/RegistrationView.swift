@@ -30,8 +30,12 @@ struct RegistrationView: View {
                         ToolbarItem(placement: .navigationBarLeading) {
                             Button(action: goBack) {
                                 Image(systemName: "chevron.left")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .id(appState.registrationStep)
                             .accessibilityLabel(Strings.Registration.back)
+                            .accessibilityIdentifier("registration-back")
                         }
                     }
                 }
@@ -126,9 +130,7 @@ struct RegistrationView: View {
         guard canGoBack,
               let previous = RegistrationStep(rawValue: appState.registrationStep.rawValue - 1) else { return }
         isMovingForward = false
-        withAnimation(.easeInOut(duration: 0.3)) {
-            appState.registrationStep = previous
-        }
+        appState.registrationStep = previous
     }
 }
 
