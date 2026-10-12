@@ -59,7 +59,7 @@ struct RegistrationView: View {
                 case .myServices:
                     MyServicesStepView()
                 case .workingHours:
-                    WorkplaceIntervalsView()
+                    WorkingHoursStepView()
                 }
             }
             .id(appState.registrationStep)

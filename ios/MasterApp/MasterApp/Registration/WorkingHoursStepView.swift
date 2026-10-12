@@ -7,6 +7,11 @@ import SwiftUI
 struct WorkingHoursStepView: View {
     @EnvironmentObject private var appState: AppState
     @State private var activeSheet: HoursSheet?
+    @State private var addressDay: Int?
+    @State private var showingAddresses = false
+    @State private var commonAddress: UUID?
+    @State private var dayAddresses: [Int: UUID] = [:]
+    @State private var loaded = false
 
     private enum HoursSheet: Identifiable {
         case work
@@ -29,6 +34,7 @@ struct WorkingHoursStepView: View {
                 appState.registrationDraft.dayHours = enabled
                     ? Dictionary(uniqueKeysWithValues: (0..<7).map { ($0, DayHours(start: draft.workStart, end: draft.workEnd)) })
                     : [:]
+                syncSchedule()
             }
         )
     }
@@ -59,15 +65,17 @@ struct WorkingHoursStepView: View {
                 }
                 .padding(.bottom, 8)
 
-                Card(radius: Radius.cardLarge) {
+                Group {
                     if customDays.wrappedValue {
                         dayRows
                     } else {
+                        Card(radius: Radius.cardLarge) {
                         FormDisclosureRow(
                             label: Strings.Registration.workingHours,
                             value: formattedRange(start: appState.registrationDraft.workStart, end: appState.registrationDraft.workEnd)
                         ) {
                             activeSheet = .work
+                        }
                         }
                     }
                 }
@@ -85,6 +93,11 @@ struct WorkingHoursStepView: View {
                     }
                 }
 
+                if !customDays.wrappedValue {
+                    Card(radius: Radius.cardLarge) { addressRow(day: nil) }
+                        .padding(.top, 8)
+                }
+
                 Label(Strings.Registration.hoursLaterHint, systemImage: "info.circle")
                     .font(.system(size: 12.5))
                     .foregroundColor(AppColor.textSecondary)
@@ -95,6 +108,28 @@ struct WorkingHoursStepView: View {
             .padding(.bottom, Spacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onAppear(perform: loadSchedule)
+        .sheet(isPresented: $showingAddresses) {
+            NavigationStack {
+                List(appState.registrationDraft.workplaces ?? []) { place in
+                    Button {
+                        if let day = addressDay { dayAddresses[day] = place.id }
+                        else { commonAddress = place.id }
+                        syncSchedule(days: addressDay.map { Set([$0]) })
+                        showingAddresses = false
+                    } label: {
+                        HStack {
+                            Text(place.label).foregroundColor(AppColor.ink)
+                            Spacer()
+                            if place.id == selectedAddress(day: addressDay) { Image(systemName: "checkmark").foregroundColor(AppColor.brand) }
+                        }
+                    }
+                }
+                .navigationTitle(L("places.title"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.Registration.cancel) { showingAddresses = false } } }
+            }.tint(AppColor.brand)
+        }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .work:
@@ -105,6 +140,7 @@ struct WorkingHoursStepView: View {
                 ) { start, end in
                     appState.registrationDraft.workStart = start
                     appState.registrationDraft.workEnd = end
+                    syncSchedule()
                 }
             case .breakTime:
                 TimeRangeSheet(
@@ -114,6 +150,7 @@ struct WorkingHoursStepView: View {
                 ) { start, end in
                     appState.registrationDraft.breakStart = start
                     appState.registrationDraft.breakEnd = end
+                    syncSchedule()
                 }
             case .day(let weekday):
                 let hours = appState.registrationDraft.hours(on: weekday)
@@ -123,6 +160,7 @@ struct WorkingHoursStepView: View {
                     end: hours.end
                 ) { start, end in
                     appState.registrationDraft.dayHours[weekday] = DayHours(start: start, end: end)
+                    syncSchedule(days: [weekday])
                 }
             }
         }
@@ -130,13 +168,22 @@ struct WorkingHoursStepView: View {
 
     private var dayRows: some View {
         let weekdays = appState.registrationDraft.selectedWeekdays.sorted()
-        return VStack(spacing: 0) {
+        return VStack(spacing: 12) {
             ForEach(weekdays, id: \.self) { weekday in
                 let hours = appState.registrationDraft.hours(on: weekday)
-                FormDisclosureRow(label: RegistrationMocks.weekdaySymbols[weekday], value: formattedRange(start: hours.start, end: hours.end)) {
-                    activeSheet = .day(weekday)
+                Card(radius: Radius.cardLarge) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(fullWeekdayName(weekday))
+                            .font(AppFont.rowTitle)
+                            .foregroundColor(AppColor.ink)
+                            .padding(.bottom, 8)
+                        FormDisclosureRow(label: L("newAppointment.time"), value: formattedRange(start: hours.start, end: hours.end)) {
+                            activeSheet = .day(weekday)
+                        }
+                        CardRowDivider()
+                        addressRow(day: weekday)
+                    }
                 }
-                if weekday != weekdays.last { CardRowDivider() }
             }
             if weekdays.isEmpty {
                 Text(Strings.More.hoursValidationHint)
@@ -145,6 +192,14 @@ struct WorkingHoursStepView: View {
                     .padding(.vertical, 14)
             }
         }
+    }
+
+    private func fullWeekdayName(_ weekday: Int) -> String {
+        let formatter = DateFormatter()
+        let language = LocalizationManager.shared.currentLanguage
+        let locale = language == .system ? Locale.current : Locale(identifier: language.rawValue)
+        formatter.locale = locale
+        return formatter.standaloneWeekdaySymbols[(weekday + 1) % 7].capitalized(with: locale)
     }
 
     private func formattedRange(start: Date, end: Date) -> String {
@@ -161,6 +216,7 @@ struct WorkingHoursStepView: View {
                     } else {
                         appState.registrationDraft.selectedWeekdays.insert(index)
                     }
+                    syncSchedule(days: [index])
                 } label: {
                     Text(label)
                         .font(.system(size: 12, weight: .bold))
@@ -174,6 +230,54 @@ struct WorkingHoursStepView: View {
         }
     }
 
+    private func selectedAddress(day: Int?) -> UUID? {
+        let fallback = appState.registrationDraft.defaultWorkplaceId ?? appState.registrationDraft.workplaces?.first?.id
+        return day.flatMap { dayAddresses[$0] } ?? commonAddress ?? fallback
+    }
+
+    private func addressRow(day: Int?) -> some View {
+        let place = appState.registrationDraft.workplaces?.first { $0.id == selectedAddress(day: day) }
+        return FormDisclosureRow(label: Strings.Registration.address, value: place?.label ?? L("places.empty")) {
+            addressDay = day
+            showingAddresses = true
+        }
+    }
+
+    private func syncSchedule(days: Set<Int>? = nil) {
+        let selected = appState.registrationDraft.selectedWeekdays
+        let addresses = Dictionary(uniqueKeysWithValues: selected.compactMap { day -> (Int, UUID)? in
+            guard let id = selectedAddress(day: customDays.wrappedValue ? day : nil) else { return nil }
+            return (day, id)
+        })
+        appState.registrationDraft.updateWeeklyIntervals(addresses: addresses, days: days)
+    }
+
+    private func loadSchedule() {
+        guard !loaded else { return }
+        loaded = true
+        let draft = appState.registrationDraft
+        let weekly = (draft.workIntervals ?? []).filter { $0.date == nil }
+        let groups = Dictionary(grouping: weekly, by: \.weekday)
+        for (day, intervals) in groups {
+            dayAddresses[day] = intervals.sorted { $0.start < $1.start }.first?.workplaceId
+        }
+        let addresses = Set(weekly.map(\.workplaceId))
+        commonAddress = addresses.count == 1 ? addresses.first : draft.defaultWorkplaceId
+        // Read existing hours without rewriting saved intervals merely by opening the screen.
+        if !weekly.isEmpty {
+            appState.registrationDraft.selectedWeekdays = Set(groups.keys)
+            let ranges = groups.mapValues { entries in
+                DayHours(start: RegistrationDraft.defaultTime(entries.map(\.start).min()! / 60, entries.map(\.start).min()! % 60),
+                         end: RegistrationDraft.defaultTime(entries.map(\.end).max()! / 60 % 24, entries.map(\.end).max()! % 60))
+            }
+            let first = ranges[groups.keys.sorted().first!]!
+            appState.registrationDraft.workStart = first.start
+            appState.registrationDraft.workEnd = first.end
+            let varies = ranges.values.contains { $0 != first } || addresses.count > 1 || !draft.dayHours.isEmpty
+            appState.registrationDraft.dayHours = varies ? ranges : [:]
+        }
+    }
+
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.timeZone = BookingCalendar.calendar.timeZone
@@ -184,96 +288,4 @@ struct WorkingHoursStepView: View {
 
 #Preview {
     WorkingHoursStepView().environmentObject(AppState())
-}
-
-struct WorkplaceIntervalsView: View {
-    @EnvironmentObject private var appState: AppState
-    @State private var editing: WorkInterval?
-    private var places: [Workplace] { appState.registrationDraft.workplaces ?? [] }
-    private var sortedIntervals: [WorkInterval] {
-        (appState.registrationDraft.workIntervals ?? []).sorted { a, b in
-            if a.date != b.date { return (a.date ?? "") < (b.date ?? "") }
-            if a.weekday != b.weekday { return a.weekday < b.weekday }
-            return a.start < b.start
-        }
-    }
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                Text(L("places.intervals")).font(AppFont.rowTitle)
-                Text(L("places.weekly") + " / " + L("places.date")).foregroundColor(AppColor.textSecondary)
-                ForEach(sortedIntervals) { interval in
-                    Card {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(intervalTitle(interval))
-                            Text(places.first { $0.id == interval.workplaceId }?.label ?? "").foregroundColor(AppColor.textSecondary)
-                            HStack {
-                                Button(L("registration.editService")) { editing=interval }
-                                Spacer()
-                                Button(L("places.removeInterval"), role: .destructive) { appState.registrationDraft.workIntervals?.removeAll { $0.id == interval.id } }
-                            }
-                        }
-                    }
-                }
-                PrimaryButton(title: L("places.addInterval"), style: places.isEmpty ? .disabled : .brand) {
-                    if let id=appState.registrationDraft.defaultWorkplaceId ?? places.first?.id { editing=WorkInterval(workplaceId:id) }
-                }
-            }.padding(Spacing.lg)
-        }
-        .sheet(item: $editing) { interval in
-            WorkIntervalForm(initial: interval, places: places, all: appState.registrationDraft.workIntervals ?? []) { updated in
-                if let index=appState.registrationDraft.workIntervals?.firstIndex(where: { $0.id==updated.id }) { appState.registrationDraft.workIntervals?[index]=updated }
-                else { appState.registrationDraft.workIntervals=(appState.registrationDraft.workIntervals ?? [])+[updated] }
-            }
-        }
-    }
-}
-private func weekdayName(_ value: Int) -> String {
-    let formatter=DateFormatter()
-    return formatter.weekdaySymbols[(value+1)%7]
-}
-private func time(_ minute: Int) -> String { String(format:"%02d:%02d",minute/60,minute%60) }
-private struct WorkIntervalForm: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var interval: WorkInterval
-    let places: [Workplace]
-    let all: [WorkInterval]
-    let onSave: (WorkInterval)->Void
-    init(initial: WorkInterval, places: [Workplace], all: [WorkInterval], onSave: @escaping (WorkInterval)->Void) {
-        _interval=State(initialValue:initial); self.places=places;self.all=all;self.onSave=onSave
-    }
-    private var overlaps: Bool {
-        all.contains { $0.id != interval.id && (interval.date != nil ? $0.date == interval.date : $0.date == nil && $0.weekday == interval.weekday)
-            && $0.start < interval.end && interval.start < $0.end }
-    }
-    private func timeBinding(_ start: Bool) -> Binding<Date> {
-        Binding(get:{ BookingCalendar.date(on: Date(), minute:start ? interval.start : interval.end) ?? Date() },
-                set:{ if start {interval.start=BookingCalendar.minuteOfDay($0)} else {let minute=BookingCalendar.minuteOfDay($0); interval.end=minute == 0 ? 1440 : minute} })
-    }
-    var body: some View {
-        NavigationStack {
-            Form {
-                Toggle(L("places.date"), isOn:Binding(get:{interval.date != nil},set:{interval.date=$0 ? BackendDate.day(Date()) : nil}))
-                if interval.date != nil {
-                    DatePicker(L("places.date"),selection:Binding(get:{interval.date.flatMap(BackendDate.parseDay) ?? Date()},set:{interval.date=BackendDate.day($0)}),displayedComponents:.date)
-                } else {
-                    Picker(L("places.weekly"),selection:$interval.weekday) { ForEach(0..<7) { Text(weekdayName($0)).tag($0) } }
-                }
-                DatePicker(L("places.start"),selection:timeBinding(true),displayedComponents:.hourAndMinute)
-                DatePicker(L("places.end"),selection:timeBinding(false),displayedComponents:.hourAndMinute)
-                Picker(L("places.title"),selection:$interval.workplaceId) { ForEach(places) { Text($0.label).tag($0.id) } }
-                if overlaps { Text(L("places.validation")).foregroundColor(.red) }
-            }.navigationTitle(L("places.addInterval"))
-                .toolbar { ToolbarItem(placement:.cancellationAction) { Button(Strings.Registration.cancel){dismiss()} } }
-                .safeAreaInset(edge:.bottom) {
-                    PrimaryButton(title:Strings.More.saveChanges,style:interval.end<=interval.start || overlaps ? .disabled : .brand) {onSave(interval);dismiss()}.padding(Spacing.lg)
-                }
-        }
-    }
-}
-
-
-private func intervalTitle(_ interval: WorkInterval) -> String {
-    let day = interval.date ?? weekdayName(interval.weekday)
-    return day + " · " + time(interval.start) + "–" + time(interval.end)
 }

@@ -87,14 +87,17 @@ struct AddressFieldsStepView: View {
                 ZStack(alignment: .topLeading) {
                     if appState.registrationDraft.additionalInfo.isEmpty {
                         Text(Strings.Registration.additionalInfoPlaceholder)
-                            .font(.system(size: 14.5))
+                            .font(.system(size: 14.5, weight: .medium))
                             .foregroundColor(AppColor.textMuted)
                             .padding(.top, 8)
+                            .allowsHitTesting(false)
                     }
                     TextEditor(text: $appState.registrationDraft.additionalInfo)
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundColor(AppColor.ink)
                         .scrollContentBackground(.hidden)
+                        // Cancel the text container's inset so text aligns with the eyebrow and placeholder.
+                        .padding(.horizontal, -5)
                         .frame(height: 72)
                 }
             }
@@ -121,26 +124,10 @@ struct WorkplaceStepView: View {
                 if places.isEmpty { emptyState }
                 ForEach(places) { place in
                     Card {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(place.label).font(AppFont.rowTitle)
-                            if place.id == appState.registrationDraft.defaultWorkplaceId { Text(L("places.default")).foregroundColor(AppColor.brand) }
-                            HStack {
-                                Button(L("registration.editService")) { editing = place }
-                                Spacer()
-                                Menu {
-                                    if place.id != appState.registrationDraft.defaultWorkplaceId {
-                                        Button(L("places.makeDefault")) { appState.registrationDraft.defaultWorkplaceId = place.id }
-                                    }
-                                    if places.count > 1 {
-                                        Button(L("places.delete"), role: .destructive) {
-                                            if places.count == 2, let target = places.first(where: { $0.id != place.id }) { remove(place, replacing: target) }
-                                            else { removing = place }
-                                        }
-                                    }
-                                } label: { Image(systemName: "ellipsis") }
-                            }
-                        }
+                        workplaceItemView(place: place)
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture { editing = place }
                 }
                 SecondaryButton(title: L("places.add")) { editing = Workplace() }
                     .disabled(places.count >= 30)
@@ -178,6 +165,48 @@ struct WorkplaceStepView: View {
             }
         }
     }
+
+    private func workplaceItemView(place: Workplace) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(place.label)
+                    .font(AppFont.rowTitle)
+                    .foregroundColor(AppColor.ink)
+                if place.id == appState.registrationDraft.defaultWorkplaceId {
+                    Text(L("places.default"))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(AppColor.brand)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(AppColor.brandTint, in: Capsule())
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Menu {
+                Button { editing = place } label: {
+                    Label(L("registration.editService"), systemImage: "pencil")
+                }
+                if place.id != appState.registrationDraft.defaultWorkplaceId {
+                    Button(L("places.makeDefault")) { appState.registrationDraft.defaultWorkplaceId = place.id }
+                }
+                if places.count > 1 {
+                    Button(L("places.delete"), role: .destructive) {
+                        if places.count == 2, let target = places.first(where: { $0.id != place.id }) { remove(place, replacing: target) }
+                        else { removing = place }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(AppColor.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(L("registration.editService"))
+        }
+    }
+
     private var emptyState: some View {
         VStack(spacing: 5) {
             Text(L("places.empty"))

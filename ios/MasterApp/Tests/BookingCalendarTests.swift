@@ -47,6 +47,26 @@ struct BookingCalendarTests {
         assert(!withBreak.contains(at(15, 30)), "A visit must not run into an added break")
         assert(!withBreak.contains(at(16)), "An added break blocks new visits")
         assert(withBreak.contains(at(16, 30)), "A visit can start at the break's end")
+        var draft = RegistrationDraft()
+        let addressA = UUID(), addressB = UUID()
+        draft.selectedWeekdays = [0, 1]
+        let exception = WorkInterval(weekday: 0, date: "2030-01-07", start: 600, end: 720, workplaceId: addressB)
+        draft.workIntervals = [exception]
+        draft.updateWeeklyIntervals(addresses: [0: addressA, 1: addressA])
+        let monday = draft.workIntervals!.filter { $0.date == nil && $0.weekday == 0 }
+        assert(monday.map(\.start) == [600, 900] && monday.map(\.end) == [840, 1200], "Shared hours preserve the regular break")
+        let tuesday = draft.workIntervals!.filter { $0.date == nil && $0.weekday == 1 }
+        draft.dayHours[0] = DayHours(start: RegistrationDraft.defaultTime(11, 0), end: RegistrationDraft.defaultTime(19, 0))
+        draft.updateWeeklyIntervals(addresses: [0: addressB, 1: addressA], days: [0])
+        assert(draft.workIntervals!.contains(exception), "Weekly edits preserve date exceptions")
+        assert(draft.workIntervals!.filter { $0.date == nil && $0.weekday == 1 } == tuesday, "Editing one weekday leaves other intervals unchanged")
+        let changedMonday = draft.workIntervals!.filter { $0.date == nil && $0.weekday == 0 }
+        assert(changedMonday.allSatisfy { $0.workplaceId == addressB }, "Per-day address applies to both sides of the break")
+        assert(changedMonday.first?.start == 660 && changedMonday.last?.end == 1140)
+        draft.selectedWeekdays.remove(0)
+        draft.updateWeeklyIntervals(addresses: [1: addressA], days: [0])
+        assert(!draft.workIntervals!.contains { $0.date == nil && $0.weekday == 0 }, "Deselected weekdays stop accepting bookings")
+        assert(draft.workIntervals!.contains(exception))
         print("BookingCalendar: availability, boundaries, dates, and multi-service totals passed")
     }
 }

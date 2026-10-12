@@ -435,7 +435,7 @@ private struct SettingsDetailSheet: View {
             AboutYouStepView()
         case .services: MyServicesStepView(showAddButton: false, addRequest: addServiceRequest)
         case .workplace: WorkplaceStepView()
-        case .hours: WorkplaceIntervalsView()
+        case .hours: WorkingHoursStepView()
         case .notifications:
             ScrollView {
                 Card {

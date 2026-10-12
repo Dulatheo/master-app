@@ -99,6 +99,28 @@ struct AddressPreview: Decodable {
     var affected: [AddressImpact]
 }
 extension RegistrationDraft {
+    /// Rebuild only edited weekdays; date-specific exceptions and other weekdays keep their IDs and addresses.
+    mutating func updateWeeklyIntervals(addresses: [Int: UUID], days: Set<Int>? = nil) {
+        let editedDays = days ?? Set(0..<7)
+        let previous = workIntervals ?? []
+        var updated = previous.filter { $0.date != nil || !editedDays.contains($0.weekday) }
+        let pauseStart = BookingCalendar.minuteOfDay(breakStart)
+        let pauseEnd = BookingCalendar.minuteOfDay(breakEnd)
+        for day in selectedWeekdays.intersection(editedDays).sorted() {
+            guard let placeID = addresses[day] else { continue }
+            let hours = hours(on: day)
+            let start = BookingCalendar.minuteOfDay(hours.start)
+            let endMinute = BookingCalendar.minuteOfDay(hours.end)
+            let end = endMinute == 0 ? 1440 : endMinute
+            let spans = pauseEnd > pauseStart ? [(start, min(end, pauseStart)), (max(start, pauseEnd), end)] : [(start, end)]
+            for (opening, closing) in spans where closing > opening {
+                let existing = previous.first { $0.date == nil && $0.weekday == day && $0.start == opening && $0.end == closing }
+                updated.append(WorkInterval(id: existing?.id ?? UUID(), weekday: day, start: opening, end: closing, workplaceId: placeID))
+            }
+        }
+        workIntervals = updated
+    }
+
     func intervals(on date: Date) -> [WorkInterval] {
         let day = BackendDate.day(date)
         let all = workIntervals ?? []
