@@ -93,14 +93,17 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun logout() { read<OkResult>("DELETE", "auth/session"); clearSession() }
     suspend fun workspace(): Workspace = read("GET", "workspace")
     suspend fun availability(day: String, minutes: Int): List<String> = read<Availability>("GET", "availability?day=$day&minutes=$minutes").starts
-    suspend fun profile(profile: Profile): ProfileResult {
+    suspend fun previewProfile(profile: Profile): AddressPreview = read("POST", "profile/preview", profileBody(profile))
+    suspend fun profile(profile: Profile, confirmationToken: String? = null): ProfileResult =
+        read("PUT", "profile" + (confirmationToken?.let { "?confirmationToken=$it" } ?: ""), profileBody(profile))
+    private fun profileBody(profile: Profile): String {
         // Explicit nulls matter for clearing date, specialty, experience and avatar.
         val body = wireJson.encodeToJsonElement(profile).jsonObject.toMutableMap()
         body["dateOfBirth"] = profile.dateOfBirth?.let(::JsonPrimitive) ?: JsonNull
         body["specialization"] = profile.specialization?.let(::JsonPrimitive) ?: JsonNull
         body["experienceIndex"] = profile.experienceIndex?.let(::JsonPrimitive) ?: JsonNull
         body["photos"] = JsonObject(body.getValue("photos").jsonObject + ("avatar" to (profile.photos.avatar?.let { wireJson.encodeToJsonElement(it) } ?: JsonNull)))
-        return read("PUT", "profile", JsonObject(body).toString())
+        return JsonObject(body).toString()
     }
     suspend fun photo(id: String): ByteArray = bytes("GET", "photos/$id")
     suspend fun setPage(setting: PageSetting): BookingPage = read("PUT", "booking-page", wireJson.encodeToString(setting))
@@ -117,7 +120,8 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun blockClient(id: String, blocked: Boolean): OkResult =
         read("PUT", "clients/$id/block", buildJsonObject { put("blocked", blocked) }.toString())
     suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")) })
-    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false): BookingResult = create("bookings", buildJsonObject {
+    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false, expectedWorkplaces: List<Workplace?>? = null): BookingResult = create("bookings", buildJsonObject {
+        expectedWorkplaces?.let { put("expectedWorkplaces", wireJson.encodeToJsonElement(it)) }
         put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
     })
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })

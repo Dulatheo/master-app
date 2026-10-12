@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (state.showBookingQr) BookingQr(state)
+                AddressChangeReview(state)
                 if (state.error != null) {
                     val error = state.error!!
                     AlertDialog(onDismissRequest = { state.error = null }, title = { Text(s("backend.errorTitle")) },

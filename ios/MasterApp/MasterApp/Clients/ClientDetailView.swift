@@ -11,7 +11,8 @@ struct ClientDetailView: View {
     @State private var confirmBlock = false
     @State private var blockFailed = false
     private let initialClient: Client
-    init(client: Client) { initialClient = client }
+    private let allowBooking: Bool
+    init(client: Client, allowBooking: Bool = true) { initialClient = client; self.allowBooking = allowBooking }
     private var client: Client { appState.clients.first { $0.id == initialClient.id } ?? initialClient }
 
     private enum ContactAction { case call, whatsApp }
@@ -61,7 +62,7 @@ struct ClientDetailView: View {
         .toolbarColorScheme(.light, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button(Strings.Clients.book) { appState.openNewAppointment(client: client) }
+                if allowBooking { Button(Strings.Clients.book) { appState.openNewAppointment(client: client) } }
             }
         }
         .tint(AppColor.brand)
@@ -124,8 +125,8 @@ struct ClientDetailView: View {
 
     private var actionChips: some View {
         HStack(spacing: 8) {
-            actionChip(title: Strings.Clients.book, isPrimary: true) {
-                appState.openNewAppointment(client: client)
+            if allowBooking {
+                actionChip(title: Strings.Clients.book, isPrimary: true) { appState.openNewAppointment(client: client) }
             }
             actionChip(title: Strings.Clients.call, isPrimary: false) { contactAction = .call }
             actionChip(title: Strings.Clients.whatsApp, isPrimary: false) { contactAction = .whatsApp }
@@ -227,6 +228,7 @@ struct ClientDetailView: View {
                 Card(radius: Radius.cardSmall, padding: 12) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(appointment.serviceNames).font(AppFont.rowTitle)
+                        if let place = appointment.workplace { Text(place.label).font(.caption).foregroundColor(AppColor.textSecondary) }
                         Text(BookingCalendar.display(appointment.start, date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundColor(AppColor.textSecondary)
                         if appState.cancelledAppointmentIDs.contains(appointment.id) {

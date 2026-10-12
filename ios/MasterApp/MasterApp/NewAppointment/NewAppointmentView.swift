@@ -81,6 +81,10 @@ struct NewAppointmentView: View {
                     servicesSection
                     dateSection
                     timeSection
+                    if let start = selectedStart {
+                        Text(appState.registrationDraft.workplace(at: start, minutes: totalMinutes)?.label ?? L("places.noInterval"))
+                            .font(AppFont.body).foregroundColor(AppColor.textSecondary)
+                    }
                     detailsSection
                 }
                 .padding(Spacing.lg)

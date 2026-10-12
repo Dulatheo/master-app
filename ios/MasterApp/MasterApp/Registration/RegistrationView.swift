@@ -55,7 +55,7 @@ struct RegistrationView: View {
                 case .myServices:
                     MyServicesStepView()
                 case .workingHours:
-                    WorkingHoursStepView()
+                    WorkplaceIntervalsView()
                 }
             }
             .id(appState.registrationStep)
@@ -85,7 +85,7 @@ struct RegistrationView: View {
     private var stepTitle: String {
         switch appState.registrationStep {
         case .aboutYou: return Strings.Registration.aboutYouTitle
-        case .workplace: return Strings.Registration.workplaceTitle
+        case .workplace: return L("places.title")
         case .myServices: return Strings.Registration.myServicesTitle
         case .workingHours: return Strings.Registration.workingHoursTitle
         }
@@ -102,6 +102,8 @@ struct RegistrationView: View {
 
     private var primaryButtonStyle: PrimaryButton.Style {
         if appState.isBusy { return .disabled }
+        if appState.registrationStep == .workplace && (appState.registrationDraft.workplaces ?? []).isEmpty { return .disabled }
+        if appState.registrationStep == .workingHours && (appState.registrationDraft.workIntervals ?? []).isEmpty { return .disabled }
         if appState.usesBackend && appState.registrationStep == .aboutYou && appState.registrationDraft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .disabled }
         return appState.registrationStep == .workingHours ? .dark : .brand
     }

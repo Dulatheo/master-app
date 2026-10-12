@@ -85,6 +85,7 @@ import java.time.LocalDate
             WeekPager(draft.day, { state.booking = state.booking.copy(day = it.toString(), start = null) }, allowPast = false, cardStyle = true)
             }
             SectionLabel(s("newAppointment.time"))
+            if (draft.start != null) Hint(state.workspace!!.master.profile.workplaceAt(draft.start, minutes)?.label ?: s("places.noInterval"))
             when {
                 !validServices -> Hint(s("newAppointment.chooseServicesHint"))
                 slotLoading -> CircularProgressIndicator(Modifier.size(24.dp))
@@ -121,7 +122,7 @@ import java.time.LocalDate
                 val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
-                    state.mutate({ it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient) }, {
+                    state.mutate({ it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient, repeatStarts(draft.start!!, draft.repeatCount).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }) }, {
                         state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.notice = "newAppointment.appointmentCreatedOne"; state.booking = BookingDraft()
                     })
                 }

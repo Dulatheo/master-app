@@ -44,6 +44,7 @@ class ScreenTest {
                     workspace = workspace.copy(clients = workspace.clients.map { if (it.id == client.id) it.copy(blocked = blocked) else it })
                     MockResponse().setBody("{\"ok\":true}")
                 }
+                request.path == "/v1/profile/preview" -> MockResponse().setBody("{\"token\":\"preview\",\"affected\":[]}")
                 request.path == "/v1/profile" && request.method == "PUT" -> {
                     val saved = wireJson.decodeFromString<Profile>(request.body.readUtf8())
                     workspace = workspace.copy(master = workspace.master.copy(profileComplete = true, profile = saved))
@@ -243,6 +244,12 @@ class ScreenTest {
         compose.onNodeWithText("Далее").performClick()
         compose.onNodeWithText("Далее").performClick()
         compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 3 из 4")
+        compose.onNodeWithText("Далее").assertIsNotEnabled()
+        compose.runOnUiThread {
+            val place = Workplace(city="Алматы", address="Абая 1")
+            state.editProfile = state.editProfile.copy(workplaces=listOf(place), defaultWorkplaceId=place.id,
+                workIntervals=listOf(WorkInterval(workplaceId=place.id)))
+        }
         compose.onNodeWithText("Далее").performClick()
         compose.onNodeWithTag("registration-progress").assertContentDescriptionEquals("Шаг 4 из 4")
         compose.onNodeWithText("Готово").assertExists()
@@ -257,7 +264,7 @@ class ScreenTest {
         compose.onNodeWithTag("registration-progress").assertDoesNotExist()
         compose.onNodeWithText("Далее").assertDoesNotExist()
         compose.onNodeWithText("‹ Назад").assertDoesNotExist()
-        compose.onNodeWithText("+ Добавить услугу").performScrollTo()
+        compose.onNodeWithText("+ Добавить услугу").assertExists()
         compose.waitForIdle()
         compose.onNodeWithText("+ Добавить услугу").performClick()
         compose.onNodeWithTag("beauty-service-suggestions").performClick()
@@ -268,21 +275,19 @@ class ScreenTest {
         // Unchanged settings close without a discard prompt.
         compose.onNodeWithContentDescription("‹ Назад").performClick()
         Assert.assertEquals("main", state.route)
-        compose.onNodeWithText("Место работы").performScrollTo().performClick()
+        compose.onNodeWithText("Места работы").performScrollTo().performClick()
         Assert.assertEquals(2, state.profileStep)
         compose.onNodeWithText("Моя работа").assertDoesNotExist()
         compose.onNodeWithTag("registration-progress").assertDoesNotExist()
         compose.runOnUiThread { state.route = "main" }
         compose.onNodeWithText("График работы").performScrollTo().performClick()
         Assert.assertEquals(3, state.profileStep)
-        compose.onNodeWithTag("work-hours").performClick()
-        compose.onNodeWithText("09:00").performClick()
+        compose.onNodeWithText("Интервалы и адреса").assertExists()
         compose.runOnUiThread {
-            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
-            dialog.updateTime(10, 0)
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            val place = Workplace(city="Алматы", address="Абая 1")
+            state.editProfile = state.editProfile.copy(workplaces=listOf(place), defaultWorkplaceId=place.id,
+                workIntervals=listOf(WorkInterval(workplaceId=place.id)))
         }
-        compose.onAllNodesWithText("Готово").onLast().performClick()
         compose.onNodeWithContentDescription("‹ Назад").performClick()
         compose.onNodeWithText("Отменить изменения?").assertExists()
     }
@@ -322,86 +327,43 @@ class ScreenTest {
         compose.onNodeWithText("Отменить изменения?").assertDoesNotExist()
         Assert.assertEquals("main", state.route)
     }
-    @Test fun workplaceAndHoursUseCompactFormsAndKeepEdits() {
+    @Test fun workplaceListAddsDefaultAddressAndEditsIntervals() {
         workspace = workspace.copy(master = workspace.master.copy(profileComplete = false, profile = Profile(firstName = "Айгерим")))
         launch(true)
         compose.runOnUiThread { state.profileStep = 2 }
-        compose.onNodeWithText("Клиент видит адрес в подтверждении записи").assertExists()
-        compose.onNodeWithText("Фото профиля мастера").assertDoesNotExist()
-        compose.onNodeWithText("Примеры работ и документы").assertDoesNotExist()
-        capture("09-workplace")
-        compose.onNodeWithText("Область").assertDoesNotExist()
-        compose.onNodeWithTag("workplace-city").performClick()
-        compose.onNodeWithTag("location-search").assertExists()
-        compose.onNodeWithText("Астана").assertExists()
-        compose.onNodeWithTag("location-search").performTextInput("Алматинская")
-        compose.onNodeWithText("Алматинская область").performClick()
-        compose.onNodeWithText("Алматинская область").assertExists()
-        compose.onNodeWithTag("location-search").performTextInput("Талг")
-        compose.onNodeWithText("Талгар").performClick()
-        Assert.assertEquals("Талгар", state.editProfile.city)
-        Assert.assertEquals("Алматинская область", state.editProfile.region)
+        compose.onNodeWithText("Далее").assertIsNotEnabled()
+        compose.onNodeWithText("Добавить место работы").performClick()
         compose.onNodeWithTag("workplace-city").performClick()
         compose.onNodeWithTag("location-search").performTextInput("алматы")
         compose.onAllNodesWithText("Алматы").onFirst().performClick()
-        Assert.assertEquals("", state.editProfile.region)
-        compose.onNodeWithTag("workplace-floor").performTextInput("3")
-        compose.onNodeWithTag("workplace-entrance").performTextInput("2")
-        val floor = compose.onNodeWithTag("workplace-floor").fetchSemanticsNode().boundsInRoot
-        val entrance = compose.onNodeWithTag("workplace-entrance").fetchSemanticsNode().boundsInRoot
-        Assert.assertEquals(floor.top, entrance.top, 1f)
+        compose.onNodeWithTag("workplace-address").performTextInput("Абая 1")
+        compose.onNodeWithText("Сохранить изменения").performClick()
+        Assert.assertEquals("Абая 1", state.editProfile.workplaces!!.single().address)
+        Assert.assertEquals(state.editProfile.workplaces!!.single().id, state.editProfile.defaultWorkplaceId)
+        compose.onNodeWithText("Адрес по умолчанию").assertExists()
+        compose.onNodeWithText("Удалить адрес").assertDoesNotExist()
+        capture("09-workplaces")
         compose.onNodeWithText("Далее").performClick()
-        compose.onNodeWithTag("workday-5").assertIsOff().performClick().assertIsOn()
-        Assert.assertEquals("Алматы", state.editProfile.city)
-        Assert.assertEquals("3", state.editProfile.floor)
-        Assert.assertEquals("2", state.editProfile.entrance)
-        Assert.assertTrue(5 in state.editProfile.hours.weekdays)
-        compose.onNodeWithText("Часовой пояс: Алматы (UTC+5)").assertDoesNotExist()
-        compose.onNodeWithText("Первый месяц бесплатно", ignoreCase = true).assertDoesNotExist()
-        compose.onNodeWithText("Перерывы и выходные на отдельные даты можно настроить позже в разделе «Записи».").performScrollTo().assertExists()
-        capture("10-working-hours")
-        compose.onNodeWithTag("work-hours").performClick()
-        compose.onNodeWithText("09:00").performClick()
-        compose.runOnUiThread {
-            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
-            dialog.updateTime(10, 30)
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
-        }
-        compose.onAllNodesWithText("Готово").onLast().performClick()
-        compose.onNodeWithTag("work-hours").assertTextContains("10:30 — 18:00")
-        Assert.assertEquals(630, state.editProfile.hours.start)
-        compose.onNodeWithTag("break-hours").performClick()
-        compose.onNodeWithText("14:00").performClick()
-        compose.runOnUiThread {
-            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
-            dialog.updateTime(12, 0)
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
-        }
-        compose.onAllNodesWithText("Готово").onLast().assertIsNotEnabled()
-        Assert.assertEquals(840, state.editProfile.hours.breakEnd)
-        compose.onNodeWithText("12:00").performClick()
-        compose.runOnUiThread {
-            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
-            dialog.updateTime(14, 30)
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
-        }
-        compose.onAllNodesWithText("Готово").onLast().performClick()
-        compose.onNodeWithTag("break-hours").assertTextContains("13:00 — 14:30")
-        Assert.assertEquals(870, state.editProfile.hours.breakEnd)
-        compose.onNodeWithTag("custom-day-hours").performScrollTo().performClick()
-        compose.onNodeWithTag("work-hours").assertDoesNotExist()
-        compose.onNodeWithTag("day-hours-5").performScrollTo().performClick()
-        compose.onNodeWithText("10:30").performClick()
-        compose.runOnUiThread {
-            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as android.app.TimePickerDialog
-            dialog.updateTime(11, 0)
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
-        }
-        compose.onAllNodesWithText("Готово").onLast().performClick()
-        compose.onNodeWithTag("day-hours-5").assertTextContains("11:00 — 18:00")
-        Assert.assertEquals(660, state.editProfile.hours.startOn(5))
-        Assert.assertEquals(630, state.editProfile.hours.startOn(0))
-        Assert.assertTrue(validHours(state.editProfile.hours))
+        compose.onNodeWithText("Добавить интервал").performScrollTo().performClick()
+        compose.onNodeWithText("Сохранить изменения").assertIsNotEnabled()
+        compose.onNodeWithText("Отмена").performClick()
+        Assert.assertTrue(state.editProfile.workIntervals!!.all { it.end <= 780 || it.start >= 840 })
+        capture("10-working-intervals")
+    }
+    @Test fun deletingDefaultWorkplaceUsesRemainingAddressAndHidesLastDelete() {
+        val a = Workplace(city="Алматы", address="Адрес А")
+        val b = Workplace(city="Алматы", address="Адрес Б")
+        val p = profile.copy(workplaces=listOf(a,b),defaultWorkplaceId=a.id,
+            workIntervals=listOf(WorkInterval(workplaceId=a.id)))
+        workspace = workspace.copy(master=workspace.master.copy(profile=p))
+        launch(true)
+        compose.runOnUiThread { state.openProfile(2) }
+        compose.onAllNodesWithText("Удалить адрес").onFirst().performClick()
+        Assert.assertEquals(listOf(b), state.editProfile.workplaces)
+        Assert.assertEquals(b.id,state.editProfile.defaultWorkplaceId)
+        Assert.assertEquals(b.id,state.editProfile.workIntervals!!.single().workplaceId)
+        compose.onNodeWithText("Удалить адрес").assertDoesNotExist()
+        compose.onNodeWithText("Адрес по умолчанию").assertExists()
     }
     @Test fun serviceEditorSupportsPresetsCustomValuesAndPrice() {
         var saved: Service? = null

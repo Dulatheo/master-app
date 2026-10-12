@@ -228,7 +228,7 @@ final class AppState: ObservableObject {
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
                              duration: Strings.Common.minutesShort(booking.minutes), price: BookingCalendar.money(booking.price),
-                             additionalInfo: booking.note.isEmpty ? nil : booking.note)
+                             additionalInfo: booking.note.isEmpty ? nil : booking.note, workplace: booking.workplace?.label)
         }
         return (activeMockAppointments + created).sorted { $0.time < $1.time }
     }
@@ -247,7 +247,7 @@ final class AppState: ObservableObject {
         entries += activeBookings.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
                           subtitle: ($0.isPending ? L("bookingPage.pending") + " · " : "") + "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
-                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes)
+                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes, workplace: $0.workplace?.label)
         }
         entries += addedBreaks.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: Strings.Schedule.breakLabel,
@@ -263,7 +263,7 @@ final class AppState: ObservableObject {
                                  end: BookingCalendar.minuteOfDay(draft.workEnd),
                                  breakStart: BookingCalendar.minuteOfDay(draft.breakStart),
                                  breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd),
-                                 days: draft.dayHours.mapValues { BookingCalendar.minuteOfDay($0.start)..<BookingCalendar.minuteOfDay($0.end) })
+                                 days: draft.dayHours.mapValues { BookingCalendar.minuteOfDay($0.start)..<BookingCalendar.minuteOfDay($0.end) }, intervals: draft.workIntervals)
     }
 
     func timelineRange(on date: Date) -> Range<Int>? {
@@ -299,6 +299,17 @@ final class AppState: ObservableObject {
                 if components.count == 2,
                    let start = BookingCalendar.date(on: date, minute: components[0] * 60 + components[1]) {
                     busy.append(DateInterval(start: start, duration: Double(BookingCalendar.durationMinutes(entry.subtitle) * 60)))
+                }
+            }
+        }
+        if registrationDraft.workIntervals != nil {
+            return registrationDraft.intervals(on: date).flatMap { interval -> [Date] in
+                guard minutes > 0, interval.end - interval.start >= minutes else { return [] }
+                return stride(from: interval.start, through: interval.end - minutes, by: 15).compactMap { minute in
+                    guard let start=BookingCalendar.date(on: date, minute: minute), start > now else { return nil }
+                    let end=start.addingTimeInterval(Double(minutes*60))
+                    guard !busy.contains(where: { $0.start < end && $0.end > start }) else { return nil }
+                    return start
                 }
             }
         }
@@ -458,13 +469,44 @@ final class AppState: ObservableObject {
         }
     }
 
+    struct PendingAddressChange: Identifiable {
+        let id = UUID()
+        let preview: AddressPreview
+    }
+    @Published var pendingAddressChange: PendingAddressChange?
+    private var addressDecision: CheckedContinuation<Bool, Never>?
+    private(set) var profileSaveCancelled = false
+    func resolveAddressChange(_ confirmed: Bool) {
+        pendingAddressChange = nil
+        addressDecision?.resume(returning: confirmed)
+        addressDecision = nil
+    }
     @discardableResult
     func saveProfile(_ draft: RegistrationDraft) async -> Bool {
         guard let backend else { registrationDraft = draft; return true }
-        return await perform {
-            let result: SavedProfile = try await backend.send("profile", method: "PUT", body: try BackendProfile(draft))
-            self.registrationDraft = result.profile.applying(to: draft)
-            await self.reloadAfterSave()
+        guard !isBusy, addressDecision == nil else { return false }
+        profileSaveCancelled = false
+        do {
+            isBusy = true
+            let body = try BackendProfile(draft)
+            let preview: AddressPreview = try await backend.send("profile/preview", method: "POST", body: body)
+            isBusy = false
+            if !preview.affected.isEmpty {
+                let confirmed = await withCheckedContinuation { continuation in
+                    addressDecision = continuation
+                    pendingAddressChange = PendingAddressChange(preview: preview)
+                }
+                if !confirmed { profileSaveCancelled = true; return false }
+            }
+            return await perform {
+                let result: SavedProfile = try await backend.send("profile?confirmationToken=\(preview.token)", method: "PUT", body: body)
+                self.registrationDraft = result.profile.applying(to: draft)
+                await self.reloadAfterSave()
+            }
+        } catch {
+            isBusy = false
+            lastError = error.localizedDescription
+            return false
         }
     }
 
@@ -494,7 +536,7 @@ final class AppState: ObservableObject {
         let contact = BackendContact(client)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return await perform {
-            let result: CreatedBookings = try await backend.create("bookings", body: CreateBookingsRequest(client: contact,
+            let result: CreatedBookings = try await backend.create("bookings", body: CreateBookingsRequest(expectedWorkplaces: starts.map { self.registrationDraft.workplace(at: $0, minutes: services.reduce(0) { $0 + $1.minutes }) }, client: contact,
                 services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient))
             guard result.ids.count == starts.count else { throw BackendError.invalidResponse }
             if !self.addedClients.contains(where: { $0.id == contact.id }) { self.addedClients.insert(contact.client(), at: 0) }
@@ -652,7 +694,7 @@ final class AppState: ObservableObject {
         addedClients = workspace.clients.map { $0.client() }
         bookings = workspace.events.filter { $0.kind == "booking" }.map {
             Booking(id: $0.id, clientName: $0.clientName ?? "", clientPhone: $0.clientPhone ?? "", start: $0.start,
-                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient, isPending: $0.status == "pending")
+                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient, isPending: $0.status == "pending", workplace: $0.workplace)
         }
         addedBreaks = workspace.events.filter { $0.kind == "break" && $0.status == "scheduled" }.map {
             ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))

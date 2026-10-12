@@ -100,7 +100,8 @@ class PrivateController {
   }
   @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
-  @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.saveProfile(req.masterId, body); }
+  @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
+  @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
   @Put('clients/:id/block') blockClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientBlocked(req.masterId, id, body); }
   @Post('clients') clients(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addClient(req.masterId, body); }
   @Post('custom-services') customService(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addCustomService(req.masterId, body); }

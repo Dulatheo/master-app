@@ -53,7 +53,7 @@ import kz.masterapp.core.Profile
             Modifier.testTag("workplace-city"), placeholder = location.isBlank()) { picking = true }
         if (detected) Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { Hint(s("location.detectedHint")) }
         FormRowDivider()
-        FormFieldRow(s("registration.address"), profile.address, s("registration.addressPlaceholder"), { onChange(profile.copy(address = it)) }, maxLength = 300)
+        FormFieldRow(s("registration.address"), profile.address, s("registration.addressPlaceholder"), { onChange(profile.copy(address = it)) }, Modifier.testTag("workplace-address"), maxLength = 300)
         FormRowDivider()
         FormFieldRow(s("registration.apartment"), profile.apartment, s("registration.apartmentPlaceholder"), { onChange(profile.copy(apartment = it)) }, maxLength = 50)
         FormRowDivider()

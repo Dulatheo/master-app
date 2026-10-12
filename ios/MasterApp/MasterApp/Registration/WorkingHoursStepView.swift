@@ -185,3 +185,95 @@ struct WorkingHoursStepView: View {
 #Preview {
     WorkingHoursStepView().environmentObject(AppState())
 }
+
+struct WorkplaceIntervalsView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var editing: WorkInterval?
+    private var places: [Workplace] { appState.registrationDraft.workplaces ?? [] }
+    private var sortedIntervals: [WorkInterval] {
+        (appState.registrationDraft.workIntervals ?? []).sorted { a, b in
+            if a.date != b.date { return (a.date ?? "") < (b.date ?? "") }
+            if a.weekday != b.weekday { return a.weekday < b.weekday }
+            return a.start < b.start
+        }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Text(L("places.intervals")).font(AppFont.rowTitle)
+                Text(L("places.weekly") + " / " + L("places.date")).foregroundColor(AppColor.textSecondary)
+                ForEach(sortedIntervals) { interval in
+                    Card {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(intervalTitle(interval))
+                            Text(places.first { $0.id == interval.workplaceId }?.label ?? "").foregroundColor(AppColor.textSecondary)
+                            HStack {
+                                Button(L("registration.editService")) { editing=interval }
+                                Spacer()
+                                Button(L("places.removeInterval"), role: .destructive) { appState.registrationDraft.workIntervals?.removeAll { $0.id == interval.id } }
+                            }
+                        }
+                    }
+                }
+                PrimaryButton(title: L("places.addInterval"), style: places.isEmpty ? .disabled : .brand) {
+                    if let id=appState.registrationDraft.defaultWorkplaceId ?? places.first?.id { editing=WorkInterval(workplaceId:id) }
+                }
+            }.padding(Spacing.lg)
+        }
+        .sheet(item: $editing) { interval in
+            WorkIntervalForm(initial: interval, places: places, all: appState.registrationDraft.workIntervals ?? []) { updated in
+                if let index=appState.registrationDraft.workIntervals?.firstIndex(where: { $0.id==updated.id }) { appState.registrationDraft.workIntervals?[index]=updated }
+                else { appState.registrationDraft.workIntervals=(appState.registrationDraft.workIntervals ?? [])+[updated] }
+            }
+        }
+    }
+}
+private func weekdayName(_ value: Int) -> String {
+    let formatter=DateFormatter()
+    return formatter.weekdaySymbols[(value+1)%7]
+}
+private func time(_ minute: Int) -> String { String(format:"%02d:%02d",minute/60,minute%60) }
+private struct WorkIntervalForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var interval: WorkInterval
+    let places: [Workplace]
+    let all: [WorkInterval]
+    let onSave: (WorkInterval)->Void
+    init(initial: WorkInterval, places: [Workplace], all: [WorkInterval], onSave: @escaping (WorkInterval)->Void) {
+        _interval=State(initialValue:initial); self.places=places;self.all=all;self.onSave=onSave
+    }
+    private var overlaps: Bool {
+        all.contains { $0.id != interval.id && (interval.date != nil ? $0.date == interval.date : $0.date == nil && $0.weekday == interval.weekday)
+            && $0.start < interval.end && interval.start < $0.end }
+    }
+    private func timeBinding(_ start: Bool) -> Binding<Date> {
+        Binding(get:{ BookingCalendar.date(on: Date(), minute:start ? interval.start : interval.end) ?? Date() },
+                set:{ if start {interval.start=BookingCalendar.minuteOfDay($0)} else {let minute=BookingCalendar.minuteOfDay($0); interval.end=minute == 0 ? 1440 : minute} })
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Toggle(L("places.date"), isOn:Binding(get:{interval.date != nil},set:{interval.date=$0 ? BackendDate.day(Date()) : nil}))
+                if interval.date != nil {
+                    DatePicker(L("places.date"),selection:Binding(get:{interval.date.flatMap(BackendDate.parseDay) ?? Date()},set:{interval.date=BackendDate.day($0)}),displayedComponents:.date)
+                } else {
+                    Picker(L("places.weekly"),selection:$interval.weekday) { ForEach(0..<7) { Text(weekdayName($0)).tag($0) } }
+                }
+                DatePicker(L("places.start"),selection:timeBinding(true),displayedComponents:.hourAndMinute)
+                DatePicker(L("places.end"),selection:timeBinding(false),displayedComponents:.hourAndMinute)
+                Picker(L("places.title"),selection:$interval.workplaceId) { ForEach(places) { Text($0.label).tag($0.id) } }
+                if overlaps { Text(L("places.validation")).foregroundColor(.red) }
+            }.navigationTitle(L("places.addInterval"))
+                .toolbar { ToolbarItem(placement:.cancellationAction) { Button(Strings.Registration.cancel){dismiss()} } }
+                .safeAreaInset(edge:.bottom) {
+                    PrimaryButton(title:Strings.More.saveChanges,style:interval.end<=interval.start || overlaps ? .disabled : .brand) {onSave(interval);dismiss()}.padding(Spacing.lg)
+                }
+        }
+    }
+}
+
+
+private func intervalTitle(_ interval: WorkInterval) -> String {
+    let day = interval.date ?? weekdayName(interval.weekday)
+    return day + " · " + time(interval.start) + "–" + time(interval.end)
+}

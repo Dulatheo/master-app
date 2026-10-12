@@ -402,7 +402,15 @@ private struct ScheduleDayTimelineView: View {
                     }
                     ScrollViewReader { proxy in
                         ScrollView {
-                            if workingRange != nil { timeline }
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(appState.registrationDraft.intervals(on: date)) { interval in
+                                    if let place = appState.registrationDraft.workplaces?.first(where: { $0.id == interval.workplaceId }) {
+                                        Text(String(format: "%02d:%02d–%02d:%02d · %@", interval.start / 60, interval.start % 60, interval.end / 60, interval.end % 60, place.label))
+                                            .font(.caption).foregroundColor(AppColor.textSecondary).padding(.horizontal)
+                                    }
+                                }
+                                if workingRange != nil { timeline }
+                            }
                         }
                         .onAppear { scrollToStart(proxy) }
                         .onChange(of: calendar.startOfDay(for: date)) { _ in scrollToStart(proxy) }
@@ -448,6 +456,7 @@ private struct ScheduleDayTimelineView: View {
                                 .foregroundColor(AppColor.brand)
                             Text(entry.subtitle)
                             if let price = entry.price { Text(price).font(AppFont.cardTitle) }
+                            if let place = entry.workplace { Text(place).font(AppFont.body) }
                             if let note = entry.additionalInfo { Text(note).font(AppFont.body) }
                             if !entry.isBreak {
                                 Divider()
@@ -516,6 +525,7 @@ private struct ScheduleDayTimelineView: View {
         guard start >= Date(),
               let hours = appState.bookingHours.range(on: date),
               hours.contains(BookingCalendar.minuteOfDay(start)), !appState.isDayClosed(date) else { return }
+        if appState.registrationDraft.workIntervals != nil && appState.registrationDraft.workplace(at: start, minutes: 1) == nil { return }
         tappedStart = start
         tappedPoint = point
         pendingCreation = nil

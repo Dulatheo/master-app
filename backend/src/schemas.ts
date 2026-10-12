@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import { z } from 'zod';
+import { workplaceSchema, intervalSchema } from './workplaces';
 import { phoneSchema } from './auth';
 
 const text = (max: number) => z.string().trim().max(max);
@@ -21,6 +22,9 @@ export const serviceSchema = z.object({
 const dayHoursSchema = z.object({ weekday: z.number().int().min(0).max(6), start: z.number().int().min(0).max(1439), end: z.number().int().min(1).max(1440) })
   .strict().refine(d => d.end > d.start, 'Invalid day hours');
 export const profileSchema = z.object({
+  workplaces: z.array(workplaceSchema).max(30).optional(),
+  defaultWorkplaceId: z.string().uuid().transform(id => id.toLowerCase()).nullable().optional(),
+  workIntervals: z.array(intervalSchema).max(500).optional(),
   firstName: text(100).min(1), lastName: text(100), email: text(254), dateOfBirth: text(10).nullable(),
   // Legacy profile metadata: no longer collected by the beauty-only onboarding.
   specialization: text(200).nullable().default(null), experienceIndex: z.number().int().min(0).max(3).nullable().default(null),
@@ -34,7 +38,22 @@ export const profileSchema = z.object({
     days: z.array(dayHoursSchema).max(7).optional(),
   }).strict().refine(h => h.end > h.start && h.breakEnd >= h.breakStart, 'Invalid working hours')
     .refine(h => new Set((h.days ?? []).map(d => d.weekday)).size === (h.days ?? []).length, 'Each weekday may have only one schedule'),
-}).strict();
+}).strict().superRefine((p, ctx) => {
+  if (p.workplaces === undefined) return;
+  const ids = new Set(p.workplaces.map(w => w.id));
+  const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
+  if (ids.size !== p.workplaces.length) issue('Адреса должны иметь уникальные идентификаторы.');
+  if (p.workplaces.length && !ids.has(p.defaultWorkplaceId ?? '')) issue('Выберите адрес по умолчанию.');
+  if (!p.workplaces.length && p.defaultWorkplaceId) issue('Адрес по умолчанию не найден.');
+  const intervals = p.workIntervals ?? [];
+  if (new Set(intervals.map(i => i.id)).size !== intervals.length) issue('Повторяющиеся интервалы.');
+  for (const i of intervals) if (!ids.has(i.workplaceId)) issue('Выберите существующий адрес для каждого интервала.');
+  for (let a = 0; a < intervals.length; a++) for (let b = a + 1; b < intervals.length; b++) {
+    const x = intervals[a]!, y = intervals[b]!;
+    if ((x.date ? x.date === y.date : !y.date && x.weekday === y.weekday) && x.start < y.end && y.start < x.end)
+      issue('Рабочие интервалы не должны пересекаться.');
+  }
+});
 export type Profile = z.infer<typeof profileSchema>;
 export type Hours = Profile['hours'];
 /** Working range for a weekday (Monday = 0), honoring a per-day override. */
@@ -47,6 +66,7 @@ export const clientSchema = z.object({ id: z.string().uuid(), name: text(200).mi
 const instant = z.string().datetime({ offset: true });
 export const bookingSchema = z.object({
   requestId: z.string().uuid(), client: clientSchema, services: z.array(serviceSchema).min(1).max(20),
+  expectedWorkplaces: z.array(workplaceSchema.nullable()).max(13).optional(),
   starts: z.array(instant).min(1).max(13), note: text(4000), remindClient: z.boolean(),
 }).strict().refine(b => b.services.reduce((sum, item) => sum + item.minutes, 0) <= 720, 'Visit cannot exceed 12 hours');
 export const breakSchema = z.object({ requestId: z.string().uuid(), start: instant, minutes: z.number().int().min(5).max(720) }).strict();

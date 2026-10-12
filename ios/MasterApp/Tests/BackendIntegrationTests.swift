@@ -182,6 +182,31 @@ struct BackendIntegrationTests {
             fatalError("Another master must not download a private photo")
         } catch BackendError.server(let status, _) { check(status == 404, "Foreign photos are hidden") }
 
+        var placesDraft = draft
+        let placeA = Workplace(name: "А", city: "Алматы", address: "Абая 1")
+        let placeB = Workplace(name: "Б", city: "Алматы", address: "Абая 2")
+        placesDraft.photos = ProfilePhotos()
+        placesDraft.workplaces = [placeA, placeB]
+        placesDraft.defaultWorkplaceId = placeA.id
+        placesDraft.workIntervals = (0...6).map { WorkInterval(weekday: $0, start: 600, end: 1200, workplaceId: placeA.id) }
+        check(await other.saveProfile(placesDraft), other.lastError ?? "Multiple workplaces save")
+        check(await other.saveBookings(client: client, services: [service], starts: [start], note: "", remindClient: false), other.lastError ?? "Address booking saves")
+        check(other.bookings.first?.workplace?.id == placeA.id, "Booking stores the schedule address")
+        var movedDraft = other.registrationDraft
+        movedDraft.workIntervals = movedDraft.workIntervals?.map { var interval = $0; interval.workplaceId = placeB.id; return interval }
+        let cancelledSave = Task { await other.saveProfile(movedDraft) }
+        for _ in 0..<100 { if other.pendingAddressChange != nil { break }; try await Task.sleep(nanoseconds: 20_000_000) }
+        check(other.pendingAddressChange?.preview.affected.count == 1, "Preview lists affected client before mutation")
+        other.resolveAddressChange(false)
+        check(!(await cancelledSave.value), "Cancelling address change cancels the save")
+        check(other.bookings.first?.workplace?.id == placeA.id, "Cancel preserves original visit address")
+        let confirmedSave = Task { await other.saveProfile(movedDraft) }
+        for _ in 0..<100 { if other.pendingAddressChange != nil { break }; try await Task.sleep(nanoseconds: 20_000_000) }
+        check(other.pendingAddressChange != nil, "Second attempt requires confirmation")
+        other.resolveAddressChange(true)
+        check(await confirmedSave.value, other.lastError ?? "Confirmed relocation saves")
+        check(other.bookings.first?.workplace?.id == placeB.id, "Confirmed relocation refreshes booking address")
+
         var removedPhotos = restored.registrationDraft
         removedPhotos.photos = ProfilePhotos()
         check(await restored.saveProfile(removedPhotos), restored.lastError ?? "Removing the avatar saves successfully")

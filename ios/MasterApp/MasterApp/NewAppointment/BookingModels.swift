@@ -17,6 +17,7 @@ struct Booking: Identifiable {
     var note: String
     var remindClient: Bool
     var isPending = false
+    var workplace: Workplace?
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     var price: Int { services.reduce(0) { $0 + $1.price } }
@@ -32,9 +33,17 @@ struct BookingHours {
     var breakEnd: Int
     /// Per-weekday overrides of start..<end.
     var days: [Int: Range<Int>] = [:]
+    var intervals: [WorkInterval]?
 
     func range(on day: Date, calendar: Calendar = BookingCalendar.calendar) -> Range<Int>? {
-        range(weekday: (calendar.component(.weekday, from: day) + 5) % 7)
+        if let intervals {
+            let overrides = intervals.filter { $0.date == BackendDate.day(day) }
+            let weekday = (calendar.component(.weekday, from: day) + 5) % 7
+            let active = overrides.isEmpty ? intervals.filter { $0.date == nil && $0.weekday == weekday } : overrides
+            guard let start = active.map(\.start).min(), let end = active.map(\.end).max() else { return nil }
+            return start..<end
+        }
+        return range(weekday: (calendar.component(.weekday, from: day) + 5) % 7)
     }
 
     func range(weekday: Int) -> Range<Int>? {

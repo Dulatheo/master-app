@@ -100,8 +100,8 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { ClientFields(client) { client = it } }
     }, confirmButton = { TextButton({ state.mutate({ it.createClient(client.copy(name = client.name.trim(), phone = normalizePhone(client.phone)!!)) }, onDismiss) }, enabled = !state.busy && client.name.isNotBlank() && normalizePhone(client.phone) != null) { Text(s("addClient.save")) } }, dismissButton = { TextButton(onDismiss, enabled = !state.busy) { Text(s("addClient.cancel")) } })
 }
-@Composable fun ClientDetail(state: AppState) {
-    BackHandler { state.route = "main" }
+@Composable fun ClientDetail(state: AppState, allowBooking: Boolean = true, onBack: () -> Unit = { state.route = "main" }) {
+    BackHandler { onBack() }
     val client = state.workspace!!.clients.find { it.id == state.selectedClient }
     if (client == null) { LaunchedEffect(Unit) { state.route = "main" }; return }
     var confirmBlock by remember { mutableStateOf(false) }
@@ -112,7 +112,7 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { state.error = ApiFailure(key = "clients.contactUnavailableMessage") }
     }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(client.name, leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) { state.route = "main" } }, trailing = { CompactAction(s("clients.book")) { state.openBooking(client) } })
+        ScreenHeader(client.name, leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) { onBack() } }, trailing = { if (allowBooking) CompactAction(s("clients.book")) { state.openBooking(client) } })
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -122,13 +122,14 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompactAction(s("clients.book"), Modifier.weight(1f), primary = true) { state.openBooking(client) }
+                    if (allowBooking) CompactAction(s("clients.book"), Modifier.weight(1f), primary = true) { state.openBooking(client) }
                     CompactAction(s("clients.call"), Modifier.weight(1f)) { contact("tel:${client.phone}") }
                     CompactAction(s("clients.whatsApp"), Modifier.weight(1f)) { contact("https://wa.me/${client.phone.filter(Char::isDigit)}") }
                 }
             }
             if (next != null) item { CardBlock(Modifier.fillMaxWidth(), color = Mint) {
                 SectionLabel(s("clients.upcomingVisit"))
+                next.workplace?.let { Hint(it.label) }
                 Text("${dateLabel(dayOf(next.start).toString(), LocalLanguage.current)} · ${timeOf(next.start)} · ${next.services.joinToString { it.name }}", fontWeight = FontWeight.SemiBold)
             } }
             if (client.note.isNotBlank()) item { CardBlock(Modifier.fillMaxWidth()) { SectionLabel(s("clients.note")); Text(client.note) } }
@@ -145,6 +146,7 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
                     Heading(event.services.joinToString { it.name })
                     Hint("${dateLabel(dayOf(event.start).toString(), LocalLanguage.current)} · ${timeOf(event.start)}")
                     Text(money(event.cost))
+                    event.workplace?.let { Hint(it.label) }
                     if (event.status != "scheduled") Hint(s(if (event.status == "pending") "bookingPage.pending" else "backend.cancelled"))
                 }
             }

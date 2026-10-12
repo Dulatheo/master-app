@@ -18,6 +18,10 @@ struct RegistrationDraft: Equatable {
     var specialization: String?
     var experienceIndex: Int?
 
+    var workplaces: [Workplace]?
+    var defaultWorkplaceId: UUID?
+    var workIntervals: [WorkInterval]?
+
     // Workplace. Both come from the location picker; region stays empty for
     // cities of republican significance.
     var city = ""
@@ -54,4 +58,57 @@ struct RegistrationDraft: Equatable {
 struct DayHours: Equatable {
     var start: Date
     var end: Date
+}
+
+struct Workplace: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name = ""
+    var city = ""
+    var region = ""
+    var address = ""
+    var apartment = ""
+    var floor = ""
+    var entrance = ""
+    var additionalInfo = ""
+    var label: String { [name, city, address, apartment].filter { !$0.isEmpty }.joined(separator: ", ") }
+    func fields(_ draft: RegistrationDraft) -> RegistrationDraft {
+        var result = draft
+        result.city=city; result.region=region; result.address=address; result.apartment=apartment
+        result.floor=floor; result.entrance=entrance; result.additionalInfo=additionalInfo
+        return result
+    }
+}
+struct WorkInterval: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var weekday = 0
+    var date: String?
+    var start = 540
+    var end = 1080
+    var workplaceId: UUID
+}
+struct AddressImpact: Decodable, Identifiable {
+    var id: UUID
+    var clientId: UUID
+    var clientName: String
+    var start: Date
+    var oldWorkplace: Workplace?
+    var newWorkplace: Workplace?
+}
+struct AddressPreview: Decodable {
+    var token: String
+    var affected: [AddressImpact]
+}
+extension RegistrationDraft {
+    func intervals(on date: Date) -> [WorkInterval] {
+        let day = BackendDate.day(date)
+        let all = workIntervals ?? []
+        let exceptions = all.filter { $0.date == day }
+        let weekday = (BookingCalendar.calendar.component(.weekday, from: date) + 5) % 7
+        return (exceptions.isEmpty ? all.filter { $0.date == nil && $0.weekday == weekday } : exceptions).sorted { $0.start < $1.start }
+    }
+    func workplace(at date: Date, minutes: Int) -> Workplace? {
+        let minute = BookingCalendar.minuteOfDay(date)
+        let interval = intervals(on: date).first { minute >= $0.start && minute + minutes <= $0.end }
+        return workplaces?.first { $0.id == interval?.workplaceId }
+    }
 }

@@ -36,13 +36,14 @@ import java.time.LocalDate
     val onboarding = state.workspace?.master?.profileComplete != true
     val servicesSettings = !onboarding && state.profileStep == 1
     var addServiceRequest by remember { mutableIntStateOf(0) }
+    var addWorkplaceRequest by remember { mutableIntStateOf(0) }
     // Settings open one section as a single page; only registration pages through steps.
     val changed = !onboarding && p != state.workspace?.master?.profile
     var discard by remember { mutableStateOf(false) }
     val back = { if (!state.busy && !state.photoProcessing) { if (onboarding) { if (state.profileStep > 0) state.profileStep-- } else if (changed && !servicesSettings) discard = true else state.route = "main" } }
     // Registration is a signed-in root flow. System Back on its first step exits the activity.
     BackHandler(enabled = !onboarding || state.profileStep > 0) { back() }
-    val names = listOf("registration.aboutYouTitle", "registration.myServicesTitle", "registration.workplaceTitle", "registration.workingHoursTitle")
+    val names = listOf("registration.aboutYouTitle", "registration.myServicesTitle", "places.title", "registration.workingHoursTitle")
     Column(Modifier.fillMaxSize()) {
         if (onboarding && state.profileStep == 0) ScreenHeader(s(names[0]))
         else PageTop(s(if (!onboarding && state.profileStep == 0) "more.profile" else names[state.profileStep]), back)
@@ -54,18 +55,19 @@ import java.time.LocalDate
                     ServicesEditor(p.services, { if (servicesSettings) state.saveServices(it) else state.editProfile = p.copy(services = it) }, state,
                         showAddButton = !servicesSettings, addRequest = addServiceRequest, enabled = !state.busy)
                 }
-                2 -> WorkplaceEditor(p) { state.editProfile = it }
-                3 -> HoursEditor(p.hours, { state.editProfile = p.copy(hours = it) })
+                2 -> WorkplacesEditor(p, addWorkplaceRequest) { state.editProfile = it }
+                3 -> WorkIntervalsEditor(p) { state.editProfile = it }
             }
             Spacer(Modifier.height(12.dp))
         }
         Surface(color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.profileStep == 2) Action(s("places.add"), !state.busy && p.workplaces.orEmpty().size < 30) { addWorkplaceRequest++ }
                 if (servicesSettings) Action(s("registration.addService"), !state.busy && p.services.size < 100) { addServiceRequest++ }
-                else if (onboarding && state.profileStep < names.lastIndex) Action(s("registration.next"), !state.busy && !state.photoProcessing && (state.profileStep != 0 || p.firstName.isNotBlank())) { state.profileStep++ }
+                else if (onboarding && state.profileStep < names.lastIndex) Action(s("registration.next"), !state.busy && !state.photoProcessing && ((state.profileStep != 0 || p.firstName.isNotBlank()) && (state.profileStep != 2 || !p.workplaces.isNullOrEmpty()))) { state.profileStep++ }
                 else Action(s(if (onboarding) "registration.done" else "more.saveChanges"), !state.busy && !state.photoProcessing, dark = onboarding) {
                     val dobValid = p.dateOfBirth == null || runCatching { LocalDate.parse(p.dateOfBirth) <= today() }.getOrDefault(false)
-                    if (p.firstName.isBlank() || !dobValid || !validHours(p.hours) || p.services.any { it.name.isBlank() || it.minutes !in 5..720 || it.priceMinor !in 0..1_000_000_000L }) state.error = ApiFailure(key = "android.profileValidation") else state.saveProfile()
+                    if (p.workplaces.isNullOrEmpty() || p.workIntervals.isNullOrEmpty() || p.firstName.isBlank() || !dobValid || !validHours(p.hours) || p.services.any { it.name.isBlank() || it.minutes !in 5..720 || it.priceMinor !in 0..1_000_000_000L }) state.error = ApiFailure(key = "android.profileValidation") else state.saveProfile()
                 }
                 if (onboarding) RegistrationProgress(state.profileStep, names.size)
             }

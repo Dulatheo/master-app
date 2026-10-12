@@ -102,9 +102,10 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
             }
             CardBlock(spacing = 0) {
                 SettingsRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(1) }; HorizontalDivider(color = Soft)
-                SettingsRow(s("more.workplace"), p.address) { if (!state.busy) state.openProfile(2) }; HorizontalDivider(color = Soft)
-                val ranges = p.hours.weekdays.map { "${minuteLabel(p.hours.startOn(it))} – ${minuteLabel(p.hours.endOn(it))}" }.toSet()
-                SettingsRow(s("more.workSchedule"), if (ranges.size > 1) s("more.hoursVaries") else ranges.firstOrNull() ?: "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!state.busy) state.openProfile(3) }; HorizontalDivider(color = Soft)
+                SettingsRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!state.busy) state.openProfile(2) }; HorizontalDivider(color = Soft)
+                val ranges = (p.workIntervals?.map { "${minuteLabel(it.start)} – ${minuteLabel(it.end)}" }
+                    ?: p.hours.weekdays.map { "${minuteLabel(p.hours.startOn(it))} – ${minuteLabel(p.hours.endOn(it))}" }).toSet()
+                SettingsRow(s("more.workSchedule"), if (ranges.size > 1) s("more.hoursVaries") else ranges.firstOrNull() ?: s("more.notSet")) { if (!state.busy) state.openProfile(3) }; HorizontalDivider(color = Soft)
                 SettingsRow(s("more.notifications")) { state.tab = 3 }; HorizontalDivider(color = Soft)
                 SettingsRow(s("more.bookingPage")) {
                     if (page?.enabled == true && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
