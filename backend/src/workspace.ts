@@ -18,7 +18,7 @@ export class WorkspaceService {
     return this.db.transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const master = (await client.query('SELECT id,phone,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
-      const clients = (await client.query('SELECT id,name,phone,note FROM clients WHERE master_id=$1 ORDER BY created_at DESC,id', [masterId])).rows;
+      const clients = (await client.query('SELECT id,name,phone,note,blocked FROM clients WHERE master_id=$1 ORDER BY created_at DESC,id', [masterId])).rows;
       const events = (await client.query(`SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id WHERE e.master_id=$1 ORDER BY e.starts_at,e.id`, [masterId])).rows;
       const closedDays = (await client.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day);
       const bookingPage = (await client.query('SELECT slug,enabled,auto_confirm AS "autoConfirm" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
@@ -71,9 +71,10 @@ export class WorkspaceService {
     });
     return { profile, profileComplete: true };
   }
-  async idempotent<T>(masterId: string, route: string, requestId: string, body: unknown, work: (client: PoolClient, profile: Profile) => Promise<T>): Promise<T> {
+  async idempotent<T>(masterId: string, route: string, requestId: string, body: unknown, work: (client: PoolClient, profile: Profile) => Promise<T>, authorize?: (client: PoolClient) => Promise<void>): Promise<T> {
     return this.db.transaction(async client => {
       const profile = await this.lock(client, masterId);
+      await authorize?.(client);
       const hash = digest(JSON.stringify(body));
       const previous = (await client.query('SELECT payload_hash,response FROM request_results WHERE master_id=$1 AND route=$2 AND request_id=$3', [masterId, route, requestId])).rows[0];
       if (previous) {
@@ -92,6 +93,16 @@ export class WorkspaceService {
       return;
     }
     await client.query('INSERT INTO clients(id,master_id,name,phone,note) VALUES($1,$2,$3,$4,$5)', [contact.id, masterId, contact.name, contact.phone, contact.note]);
+  }
+  async setClientBlocked(masterId: string, id: string, body: unknown) {
+    z.string().uuid().parse(id);
+    const { blocked } = z.object({ blocked: z.boolean() }).strict().parse(body);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const updated = await client.query('UPDATE clients SET blocked=$3 WHERE master_id=$1 AND id=$2 RETURNING id', [masterId, id, blocked]);
+      if (!updated.rowCount) throw new NotFoundException();
+      return { ok: true };
+    });
   }
   async addClient(masterId: string, body: unknown) {
     const input = z.object({ requestId: z.string().uuid(), client: clientSchema }).strict().parse(body);

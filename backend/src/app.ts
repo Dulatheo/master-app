@@ -10,7 +10,7 @@ import { WorkspaceService } from './workspace';
 import { PhotoService } from './photos';
 import { resolve } from 'node:path';
 import { CustomerBookingService } from './customer-booking';
-import { CustomerOriginGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
+import { CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
 import { digest } from './auth';
 import { AuthGateway, SupabaseAuth } from './supabase-auth';
 import { configuration, isLocalPeer } from './config';
@@ -23,12 +23,13 @@ class BookingWebController {
 }
 
 @Controller('v1/public/masters')
+@UseGuards(OptionalCustomerSessionGuard)
 class BookingPublicController {
   constructor(private readonly booking: CustomerBookingService) {}
-  @Get(':slug') profile(@Param('slug') slug: string) { return this.booking.publicProfile(slug); }
-  @Get(':slug/availability') availability(@Param('slug') slug: string, @Query('day') day: string, @Query('services') services: string) { return this.booking.availability(slug, day, services); }
-  @Get(':slug/photos/:id') async photo(@Param('slug') slug: string, @Param('id') id: string, @Res() res: Response) {
-    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }).send(await this.booking.photo(slug, id));
+  @Get(':slug') profile(@Param('slug') slug: string, @Req() req: CustomerRequest) { return this.booking.publicProfile(slug, req.customerPhone); }
+  @Get(':slug/availability') availability(@Param('slug') slug: string, @Query('day') day: string, @Query('services') services: string, @Req() req: CustomerRequest) { return this.booking.availability(slug, day, services, req.customerPhone); }
+  @Get(':slug/photos/:id') async photo(@Param('slug') slug: string, @Param('id') id: string, @Req() req: CustomerRequest, @Res() res: Response) {
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }).send(await this.booking.photo(slug, id, req.customerPhone));
   }
 }
 
@@ -48,10 +49,14 @@ class CustomerAuthController {
 @UseGuards(CustomerOriginGuard, CustomerSessionGuard)
 class CustomerController {
   constructor(private readonly booking: CustomerBookingService, private readonly auth: AuthService) {}
-  @Get('session') session(@Req() req: CustomerRequest) { return { phone: req.customerPhone, expiresAt: req.customerExpiresAt, csrfToken: csrfToken(req.customerSessionHash) }; }
+  @Get('session') session(@Req() req: CustomerRequest, @Res({ passthrough: true }) res: Response) {
+    const token = req.headers.cookie?.match(/(?:^|;\s*)masterapp_customer=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
+    if (token) setCustomerCookie(res, token, req.customerExpiresAt);
+    return { phone: req.customerPhone, expiresAt: req.customerExpiresAt, csrfToken: csrfToken(req.customerSessionHash) }; }
   @Delete('session') async logout(@Req() req: CustomerRequest, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(req.customerSessionHash, 'customer');
     res.clearCookie(customerCookie, { path: '/v1/customer', httpOnly: true, sameSite: 'lax' });
+    res.clearCookie(customerCookie, { path: '/v1', httpOnly: true, sameSite: 'lax' });
     return { ok: true };
   }
   @Get('bookings/:id') bookingDetail(@Req() req: CustomerRequest, @Param('id') id: string) { return this.booking.booking(req.customerId, id); }
@@ -96,6 +101,7 @@ class PrivateController {
   @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.saveProfile(req.masterId, body); }
+  @Put('clients/:id/block') blockClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientBlocked(req.masterId, id, body); }
   @Post('clients') clients(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addClient(req.masterId, body); }
   @Post('custom-services') customService(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addCustomService(req.masterId, body); }
   @Delete('custom-services/:id') deleteCustomService(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.deleteCustomService(req.masterId, id); }
@@ -113,7 +119,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
-    AuthService, SessionGuard, WorkspaceService, PhotoService, CustomerBookingService, CustomerOriginGuard, CustomerSessionGuard,
+    AuthService, SessionGuard, WorkspaceService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });

@@ -114,9 +114,11 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         return try { read<T>("POST", route, body).also { pending.remove(fingerprint) } }
         catch (error: ApiFailure) { if (error.status in 400..499) pending.remove(fingerprint); throw error }
     }
-    suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", wireJson.encodeToJsonElement(client)) })
+    suspend fun blockClient(id: String, blocked: Boolean): OkResult =
+        read("PUT", "clients/$id/block", buildJsonObject { put("blocked", blocked) }.toString())
+    suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")) })
     suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false): BookingResult = create("bookings", buildJsonObject {
-        put("client", wireJson.encodeToJsonElement(client)); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
+        put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
     })
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
     suspend fun createCustomService(name: String): CustomService = create("custom-services", buildJsonObject { put("name", name) })

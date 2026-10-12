@@ -1,4 +1,11 @@
 {
+  "clients.block": {"ru": "Заблокировать клиента", "en": "Block client", "kk": "Клиентті бұғаттау"},
+  "clients.unblock": {"ru": "Разблокировать клиента", "en": "Unblock client", "kk": "Клиентті бұғаттан шығару"},
+  "clients.blocked": {"ru": "Клиент заблокирован", "en": "Client blocked", "kk": "Клиент бұғатталған"},
+  "clients.blockQuestion": {"ru": "Заблокировать клиента?", "en": "Block this client?", "kk": "Клиентті бұғаттау керек пе?"},
+  "clients.unblockQuestion": {"ru": "Разблокировать клиента?", "en": "Unblock this client?", "kk": "Клиентті бұғаттан шығару керек пе?"},
+  "clients.blockHint": {"ru": "После подтверждения номера клиент не сможет просматривать вашу страницу и записываться онлайн. Существующие записи сохранятся.", "en": "After verifying their phone, this client cannot view your page or book online. Existing appointments will remain.", "kk": "Нөмірін растағаннан кейін клиент парақшаңызды көре алмайды және онлайн жазыла алмайды. Бұрынғы жазбалар сақталады."},
+  "clients.unblockHint": {"ru": "Клиент снова сможет просматривать вашу страницу и записываться онлайн.", "en": "This client will be able to view your page and book online again.", "kk": "Клиент парақшаңызды қайта көріп, онлайн жазыла алады."},
   "bookingPage.autoConfirm": {"ru": "Без подтверждения мастера", "en": "Confirm automatically", "kk": "Шебердің растауынсыз"},
   "bookingPage.approvalHint": {"ru": "Если выключено, новые заявки нужно подтвердить на главной или в уведомлениях. Ожидающие заявки занимают время до вашего решения. Настройка действует только на новые заявки.", "en": "When off, confirm new requests on Home or in Notifications. Pending requests reserve their time until you decide. This setting applies only to new requests.", "kk": "Өшірулі болса, жаңа өтінімдерді басты бетте немесе хабарландыруларда растаңыз. Күтудегі өтінімдер шешіміңізге дейін уақытты сақтайды. Баптау тек жаңа өтінімдерге қолданылады."},
   "bookingPage.pending": {"ru": "Ожидает подтверждения", "en": "Awaiting confirmation", "kk": "Растауды күтуде"},

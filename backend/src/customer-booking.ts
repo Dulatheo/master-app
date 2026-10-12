@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Pool, PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
@@ -18,10 +19,15 @@ const bookingInput = z.object({
 @Injectable()
 export class CustomerBookingService {
   constructor(private readonly db: Database, private readonly workspace: WorkspaceService, private readonly photos: PhotoService) {}
-  private async page(slug: string) {
+  private async assertAllowed(masterId: string, phone?: string, query: Pool | PoolClient = this.db.pool) {
+    if (phone && (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND blocked=true', [masterId, phone])).rowCount)
+      throw new ForbiddenException('Доступ к странице мастера ограничен.');
+  }
+  private async page(slug: string, phone?: string) {
     const row = (await this.db.pool.query(`SELECT p.master_id,p.slug,p.enabled,p.auto_confirm,m.profile,m.profile_complete
       FROM booking_pages p JOIN masters m ON m.id=p.master_id WHERE p.slug=$1`, [slug])).rows[0];
     if (!row?.enabled || !row.profile_complete) throw new NotFoundException('Страница записи недоступна. Свяжитесь с мастером.');
+    await this.assertAllowed(row.master_id, phone);
     return { autoConfirm: row.auto_confirm as boolean, masterId: row.master_id as string, profile: profileSchema.parse(row.profile) };
   }
   private dates(profile: Profile) {
@@ -44,15 +50,15 @@ export class CustomerBookingService {
     if (minutes > 720) throw new BadRequestException('Визит не может длиться больше 12 часов.');
     return { services, minutes, totalMinor };
   }
-  async publicProfile(slug: string) {
-    const { profile, autoConfirm } = await this.page(slug);
+  async publicProfile(slug: string, phone?: string) {
+    const { profile, autoConfirm } = await this.page(slug, phone);
     // Only these explicitly published fields may leave the master's workspace.
     return { name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
       autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency,
       services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null }, ...this.dates(profile) };
   }
-  async photo(slug: string, id: string) {
-    const { masterId, profile } = await this.page(slug);
+  async photo(slug: string, id: string, phone?: string) {
+    const { masterId, profile } = await this.page(slug, phone);
     if (profile.photos?.avatar?.id !== id.toLowerCase()) throw new NotFoundException();
     return this.photos.get(masterId, id);
   }
@@ -68,9 +74,9 @@ export class CustomerBookingService {
         WHERE master_id=$1 RETURNING slug,enabled,auto_confirm AS "autoConfirm"`, [masterId, enabled ?? null, autoConfirm ?? null])).rows[0];
     });
   }
-  async availability(slug: string, day: string, rawIds: string) {
+  async availability(slug: string, day: string, rawIds: string, phone?: string) {
     const ids = idsSchema.parse(typeof rawIds === 'string' ? rawIds.split(',') : []);
-    const { masterId, profile } = await this.page(slug);
+    const { masterId, profile } = await this.page(slug, phone);
     this.checkDay(profile, day);
     const { minutes, totalMinor } = this.selection(profile, ids);
     return { ...await this.workspace.availability(masterId, day, String(minutes)), minutes, totalMinor };
@@ -81,6 +87,7 @@ export class CustomerBookingService {
     const page = (await this.db.pool.query('SELECT master_id FROM booking_pages WHERE slug=$1', [slug])).rows[0];
     if (!page) throw new NotFoundException();
     const masterId = page.master_id as string;
+    await this.assertAllowed(masterId, phone);
     return this.workspace.idempotent(masterId, `customer-bookings:${customerId}`, input.requestId, input, async (client, profile) => {
       const page = (await client.query('SELECT auto_confirm FROM booking_pages WHERE master_id=$1 AND enabled=true', [masterId])).rows[0];
       if (!page) throw new NotFoundException('Мастер временно закрыл онлайн-запись.');
@@ -97,22 +104,30 @@ export class CustomerBookingService {
       await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status)
         VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status]);
       return { id, start: start.toISO(), end, services, totalMinor, status };
-    });
+    }, client => this.assertAllowed(masterId, phone, client));
   }
   async bookings(customerId: string) {
     return { bookings: (await this.db.pool.query(`SELECT e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
       p.slug,m.profile->>'firstName' AS "masterName",m.profile->>'timezone' AS timezone
       FROM calendar_events e JOIN masters m ON m.id=e.master_id JOIN booking_pages p ON p.master_id=e.master_id
-      WHERE e.booked_by_customer_id=$1 ORDER BY e.starts_at DESC,e.id`, [customerId])).rows };
+      WHERE e.booked_by_customer_id=$1 AND NOT EXISTS (
+        SELECT 1 FROM clients blocked JOIN customers customer ON customer.phone=blocked.phone
+        WHERE blocked.master_id=e.master_id AND blocked.blocked=true AND customer.id=$1
+      ) ORDER BY e.starts_at DESC,e.id`, [customerId])).rows };
   }
   async booking(customerId: string, id: string) {
     z.string().uuid().parse(id);
+    const owner = (await this.db.pool.query('SELECT e.master_id,c.phone FROM calendar_events e JOIN customers c ON c.id=e.booked_by_customer_id WHERE e.id=$1 AND c.id=$2', [id, customerId])).rows[0];
+    if (owner) await this.assertAllowed(owner.master_id, owner.phone);
     const row = (await this.db.pool.query(`SELECT e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
       p.slug,concat_ws(' ',m.profile->>'firstName',m.profile->>'lastName') AS "masterName",m.profile->>'timezone' AS timezone,
       m.profile->>'city' AS city,m.profile->>'address' AS address,m.profile->>'apartment' AS apartment,
       m.profile->>'floor' AS floor,m.profile->>'entrance' AS entrance,m.profile->>'additionalInfo' AS "additionalInfo"
       FROM calendar_events e JOIN masters m ON m.id=e.master_id JOIN booking_pages p ON p.master_id=e.master_id
-      WHERE e.id=$1 AND e.booked_by_customer_id=$2`, [id, customerId])).rows[0];
+      WHERE e.id=$1 AND e.booked_by_customer_id=$2 AND NOT EXISTS (
+        SELECT 1 FROM clients blocked JOIN customers customer ON customer.phone=blocked.phone
+        WHERE blocked.master_id=e.master_id AND blocked.blocked=true AND customer.id=$2
+      )`, [id, customerId])).rows[0];
     if (!row) throw new NotFoundException('Запись не найдена.');
     return row;
   }

@@ -39,6 +39,7 @@ struct Client: Identifiable, Hashable {
     let upcomingVisit: String?
     let note: String?
     let visitHistory: [ClientVisit]
+    var blocked = false
 
     static func == (lhs: Client, rhs: Client) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

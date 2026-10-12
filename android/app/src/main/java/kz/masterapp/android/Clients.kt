@@ -104,6 +104,7 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
     BackHandler { state.route = "main" }
     val client = state.workspace!!.clients.find { it.id == state.selectedClient }
     if (client == null) { LaunchedEffect(Unit) { state.route = "main" }; return }
+    var confirmBlock by remember { mutableStateOf(false) }
     val events = state.workspace!!.events.filter { it.clientId == client.id && it.kind == "booking" }
     val next = events.filter { it.active && instant(it.end) > Instant.now() }.minByOrNull { instant(it.start) }
     val context = LocalContext.current
@@ -131,6 +132,12 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
                 Text("${dateLabel(dayOf(next.start).toString(), LocalLanguage.current)} · ${timeOf(next.start)} · ${next.services.joinToString { it.name }}", fontWeight = FontWeight.SemiBold)
             } }
             if (client.note.isNotBlank()) item { CardBlock(Modifier.fillMaxWidth()) { SectionLabel(s("clients.note")); Text(client.note) } }
+            item {
+                TextButton({ confirmBlock = true }, enabled = !state.busy) {
+                    Text(s(if (client.blocked) "clients.unblock" else "clients.block"), color = MaterialTheme.colorScheme.error)
+                }
+                if (client.blocked) Hint(s("clients.blocked"))
+            }
             item { Heading(s("android.clientBookings")) }
             if (events.isEmpty()) item { Hint(s("backend.noAppointments")) }
             items(events.sortedByDescending { instant(it.start) }, key = { it.id }) { event ->
@@ -142,5 +149,11 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
                 }
             }
         }
+    }
+    if (confirmBlock) Confirm(s(if (client.blocked) "clients.unblockQuestion" else "clients.blockQuestion"),
+        s(if (client.blocked) "clients.unblockHint" else "clients.blockHint"),
+        s(if (client.blocked) "clients.unblock" else "clients.block"), { confirmBlock = false }) {
+        confirmBlock = false
+        state.mutate({ it.blockClient(client.id, !client.blocked) })
     }
 }

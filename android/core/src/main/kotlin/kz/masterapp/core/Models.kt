@@ -47,7 +47,7 @@ fun normalizePhone(value: String): String? {
     val timezone: String = "Asia/Almaty", val currency: String = "KZT", val services: List<Service> = emptyList(), val hours: Hours = Hours(), val photos: Photos = Photos(),
 ) { val name: String get() = "$firstName $lastName".trim() }
 @Serializable data class Master(val id: String, val phone: String, val profileComplete: Boolean = false, val profile: Profile = Profile())
-@Serializable data class Client(val id: String = newId(), val name: String = "", val phone: String = "", val note: String = "")
+@Serializable data class Client(val id: String = newId(), val name: String = "", val phone: String = "", val note: String = "", val blocked: Boolean = false)
 @Serializable data class Event(
     val id: String, val kind: String, val clientId: String? = null, val clientName: String = "", val clientPhone: String = "",
     val start: String, val end: String, val services: List<Service> = emptyList(), val note: String = "", val remindClient: Boolean = false,
