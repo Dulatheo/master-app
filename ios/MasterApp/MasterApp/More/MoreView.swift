@@ -158,10 +158,6 @@ struct MoreView: View {
             VStack(alignment: .leading, spacing: 10) {
                 BookingPageControl(state: appState)
                 if appState.bookingPage?.enabled == true, let url = appState.bookingURL {
-                    Text(url.absoluteString)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(AppColor.ink)
-                        .textSelection(.enabled)
                     HStack(spacing: 8) {
                         Button(justCopied ? Strings.More.copied : Strings.More.copy, action: copyLink)
                         Button(Strings.More.showQR) { showQRSheet = true }
@@ -538,30 +534,66 @@ private struct SettingsDetailSheet: View {
 private struct BookingPageControl: View {
     @ObservedObject var state: AppState
     @State private var saveFailed = false
+    private enum Info: String, Identifiable {
+        case online, approval
+        var id: String { rawValue }
+        var title: String { L(self == .online ? "bookingPage.enabled" : "bookingPage.autoConfirm") }
+        var text: String { L(self == .online ? "bookingPage.publicInfo" : "bookingPage.approvalHint") }
+    }
+    @State private var info: Info?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(L("bookingPage.enabled"), isOn: Binding(
-                get: { state.bookingPage?.enabled == true },
-                set: { enabled in Task { saveFailed = !(await state.setBookingPageEnabled(enabled)) } }
-            ))
-            .disabled(state.isBusy || !state.usesBackend)
-            Toggle(L("bookingPage.autoConfirm"), isOn: Binding(
-                get: { state.bookingPage?.autoConfirm ?? false },
-                set: { enabled in Task { saveFailed = !(await state.setAutoConfirmBookings(enabled)) } }
-            ))
-            .disabled(state.isBusy || !state.usesBackend)
-            Text(L("bookingPage.approvalHint"))
-                .font(.system(size: 12)).foregroundColor(AppColor.textSecondary)
-            Text(L("bookingPage.publicInfo"))
-                .font(.system(size: 12)).foregroundColor(AppColor.textSecondary)
-            if let url = state.bookingURL, ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") {
-                Text(L("bookingPage.localOnly"))
-                    .font(.system(size: 12)).foregroundColor(AppColor.textSecondary)
+            HStack {
+                Toggle(L("bookingPage.enabled"), isOn: Binding(
+                    get: { state.bookingPage?.enabled == true },
+                    set: { enabled in Task { saveFailed = !(await state.setBookingPageEnabled(enabled)) } }
+                ))
+                .disabled(state.isBusy || !state.usesBackend)
+                infoButton(.online)
             }
+            HStack {
+                Toggle(L("bookingPage.autoConfirm"), isOn: Binding(
+                    get: { state.bookingPage?.autoConfirm ?? false },
+                    set: { enabled in Task { saveFailed = !(await state.setAutoConfirmBookings(enabled)) } }
+                ))
+                .disabled(state.isBusy || !state.usesBackend)
+                infoButton(.approval)
+            }
+        }
+        .sheet(item: $info) { selected in
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(selected.text)
+                        if selected == .online, let url = state.bookingURL, ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") {
+                            Text(L("bookingPage.localOnly"))
+                        }
+                    }
+                    .font(AppFont.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Spacing.lg)
+                }
+                .navigationTitle(selected.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Strings.Registration.done) { info = nil }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(state.lastError ?? L("backend.requestFailed")) }
+    }
+    private func infoButton(_ selection: Info) -> some View {
+        Button { info = selection } label: {
+            Image(systemName: "info.circle").font(.title3)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(L("bookingPage.info") + ": " + selection.title)
     }
 }
 

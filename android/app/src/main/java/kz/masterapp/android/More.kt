@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,6 +71,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     var help by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(false) }
     var publish by remember { mutableStateOf(false) }
+    var bookingInfo by remember { mutableStateOf<String?>(null) }
     val page = w.bookingPage
     val link = page?.let { state.api!!.bookingUrl(it) }
     Column(Modifier.fillMaxSize()) {
@@ -87,12 +89,19 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 }
             }
             CardBlock(color = Mint) {
-                Toggle(s("bookingPage.enabled"), page?.enabled == true, !state.busy) { enabled -> if (enabled) publish = true else state.mutate({ it.setPage(PageSetting(enabled = false)) }) }
-                Toggle(s("bookingPage.autoConfirm"), page?.autoConfirm == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(autoConfirm = enabled)) }) }
-                Hint(s("bookingPage.approvalHint"))
-                Hint(s("bookingPage.publicInfo"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Toggle(s("bookingPage.enabled"), page?.enabled == true, !state.busy) { enabled -> if (enabled) publish = true else state.mutate({ it.setPage(PageSetting(enabled = false)) }) }
+                    }
+                    IconButton({ bookingInfo = "online" }) { Icon(Icons.Rounded.Info, s("bookingPage.info") + ": " + s("bookingPage.enabled"), tint = Green) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        Toggle(s("bookingPage.autoConfirm"), page?.autoConfirm == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(autoConfirm = enabled)) }) }
+                    }
+                    IconButton({ bookingInfo = "approval" }) { Icon(Icons.Rounded.Info, s("bookingPage.info") + ": " + s("bookingPage.autoConfirm"), tint = Green) }
+                }
                 if (link != null && page.enabled) {
-                    Text(link, fontSize = 14.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CompactAction(s("more.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Tolyq", link)); state.notice = "more.copied" }
                         CompactAction(s("home.showQRCode")) { openBookingQr(state) }
@@ -128,6 +137,13 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
         }
     }
     if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; state.logout() }
+    if (bookingInfo != null) ModalBottomSheet(onDismissRequest = { bookingInfo = null }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Heading(s(if (bookingInfo == "online") "bookingPage.enabled" else "bookingPage.autoConfirm"))
+            Text(s(if (bookingInfo == "online") "bookingPage.publicInfo" else "bookingPage.approvalHint"))
+            TextButton({ bookingInfo = null }, Modifier.align(Alignment.End)) { Text(s("registration.done")) }
+        }
+    }
     if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; state.mutate({ it.setPage(PageSetting(enabled = true)) }) }
     if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
 }

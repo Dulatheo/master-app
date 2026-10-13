@@ -1,5 +1,6 @@
 {
-  "service.color": {"ru": "Цвет услуги", "en": "Service color", "kk": "Қызмет түсі"},
+  "bookingPage.info": {"ru": "Об онлайн-записи", "en": "About online booking", "kk": "Онлайн жазылу туралы"},
+  "service.color": {"ru": "Метка", "en": "Label", "kk": "Белгі"},
   "service.color.0": {"ru": "Бирюзовый", "en": "Teal", "kk": "Көгілдір"},
   "service.color.1": {"ru": "Синий", "en": "Blue", "kk": "Көк"},
   "service.color.2": {"ru": "Фиолетовый", "en": "Purple", "kk": "Күлгін"},
