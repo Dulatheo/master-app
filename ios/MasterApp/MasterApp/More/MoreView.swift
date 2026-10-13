@@ -42,15 +42,8 @@ struct MoreView: View {
     }
 
     private var workScheduleValue: String {
-        if let intervals = draft.workIntervals {
-            let ranges = Set(intervals.map { String(format: "%02d:%02d – %02d:%02d", $0.start / 60, $0.start % 60, $0.end / 60, $0.end % 60) })
-            return ranges.count > 1 ? L("more.hoursVaries") : ranges.first ?? Strings.More.notSet
-        }
-        let ranges = Set(draft.selectedWeekdays.map { draft.hours(on: $0) }.map {
-            "\(Self.timeFormatter.string(from: $0.start)) – \(Self.timeFormatter.string(from: $0.end))"
-        })
-        if ranges.count > 1 { return L("more.hoursVaries") }
-        return ranges.first ?? "\(Self.timeFormatter.string(from: draft.workStart)) – \(Self.timeFormatter.string(from: draft.workEnd))"
+        if !draft.dayHours.isEmpty { return L("more.hoursVaries") }
+        return "\(Self.timeFormatter.string(from: draft.workStart)) – \(Self.timeFormatter.string(from: draft.workEnd))"
     }
 
     private static let timeFormatter: DateFormatter = {
@@ -294,6 +287,8 @@ private struct SettingsDetailSheet: View {
     @State private var saveFailed = false
     @State private var confirmDiscard = false
     @State private var addServiceRequest = 0
+    @State private var addWorkplaceRequest = 0
+    @State private var savingWorkplace = false
     @State private var showAddressClients = false
     let destination: SettingsDestination
 
@@ -312,7 +307,7 @@ private struct SettingsDetailSheet: View {
         switch destination {
         case .notifications:
             return editor.notifyBookingRequests != source.notifyBookingRequests || editor.notifyCancellations != source.notifyCancellations
-        case .profile, .workplace, .hours:
+        case .profile, .hours:
             return editor.registrationDraft != source.registrationDraft
         default:
             return false
@@ -335,6 +330,7 @@ private struct SettingsDetailSheet: View {
     var body: some View {
         NavigationStack {
             content
+                .disabled(savingWorkplace)
                 .environmentObject(editor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AppColor.screenBackground.ignoresSafeArea())
@@ -343,9 +339,9 @@ private struct SettingsDetailSheet: View {
                 .toolbarColorScheme(.light, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(destination.isEditable && destination != .services ? Strings.Registration.cancel : Strings.Registration.done) {
+                        Button(destination.isEditable && destination != .services && destination != .workplace ? Strings.Registration.cancel : Strings.Registration.done) {
                             if hasChanges { confirmDiscard = true } else { dismiss() }
-                        }
+                        }.disabled(savingWorkplace)
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
@@ -355,6 +351,10 @@ private struct SettingsDetailSheet: View {
                         }
                         .padding(Spacing.lg)
                         .background(.bar)
+                    } else if destination == .workplace {
+                        PrimaryButton(title: L("places.add"), style: (editor.registrationDraft.workplaces ?? []).count < 30 ? .brand : .disabled) {
+                            addWorkplaceRequest += 1
+                        }.padding(Spacing.lg).background(.bar)
                     } else if destination.isEditable {
                         VStack(spacing: 8) {
                             if destination == .hours && (editor.registrationDraft.workIntervals ?? []).isEmpty {
@@ -380,7 +380,7 @@ private struct SettingsDetailSheet: View {
         }
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .interactiveDismissDisabled(hasChanges || source.isBusy)
+        .interactiveDismissDisabled(hasChanges || source.isBusy || savingWorkplace)
         .onChange(of: editor.registrationDraft.services) { services in
             guard destination == .services, services != source.registrationDraft.services else { return }
             Task {
@@ -392,6 +392,16 @@ private struct SettingsDetailSheet: View {
                     editor.registrationDraft.services = source.registrationDraft.services
                     saveFailed = true
                 }
+            }
+        }
+        .onChange(of: editor.registrationDraft) { draft in
+            guard destination == .workplace, !savingWorkplace, draft != source.registrationDraft else { return }
+            savingWorkplace = true
+            Task {
+                let saved = await source.saveProfile(draft)
+                editor.registrationDraft = source.registrationDraft
+                if !saved && !source.profileSaveCancelled { saveFailed = true }
+                savingWorkplace = false
             }
         }
         .disabled(source.isBusy)
@@ -434,7 +444,7 @@ private struct SettingsDetailSheet: View {
         case .profile:
             AboutYouStepView()
         case .services: MyServicesStepView(showAddButton: false, addRequest: addServiceRequest)
-        case .workplace: WorkplaceStepView()
+        case .workplace: WorkplaceStepView(showAddButton: false, addRequest: addWorkplaceRequest)
         case .hours: WorkingHoursStepView()
         case .notifications:
             ScrollView {

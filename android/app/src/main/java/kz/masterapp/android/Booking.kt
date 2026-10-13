@@ -84,8 +84,18 @@ import java.time.LocalDate
             DateButton(draft.day, { state.booking = state.booking.copy(day = it, start = null) })
             WeekPager(draft.day, { state.booking = state.booking.copy(day = it.toString(), start = null) }, allowPast = false, cardStyle = true)
             }
+            val profile = state.workspace!!.master.profile
+            val intervals = profile.intervalsOn(java.time.LocalDate.parse(draft.day))
+            val addresses = intervals.mapNotNull { interval -> profile.workplaces?.find { it.id == interval.workplaceId } }.distinctBy { it.id }
+            val address = when {
+                draft.start != null -> profile.workplaceAt(draft.start, minutes)?.label
+                addresses.size == 1 -> addresses.first().label
+                addresses.isNotEmpty() -> intervals.mapNotNull { interval -> profile.workplaces?.find { it.id == interval.workplaceId }?.let { "${minuteLabel(interval.start)}–${minuteLabel(interval.end)} · ${it.label}" } }.joinToString("\n")
+                profile.workIntervals == null -> profile.address.takeIf { it.isNotBlank() }
+                else -> null
+            }
+            Hint(address ?: s("places.noInterval"))
             SectionLabel(s("newAppointment.time"))
-            if (draft.start != null) Hint(state.workspace!!.master.profile.workplaceAt(draft.start, minutes)?.label ?: s("places.noInterval"))
             when {
                 !validServices -> Hint(s("newAppointment.chooseServicesHint"))
                 slotLoading -> CircularProgressIndicator(Modifier.size(24.dp))

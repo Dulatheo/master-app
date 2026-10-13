@@ -8,6 +8,7 @@ struct AppButtonStyle: ButtonStyle {
         case dark
         case secondary
         case destructive
+        case destructiveFilled
     }
 
     var variant: Variant = .brand
@@ -38,6 +39,7 @@ struct AppButtonStyle: ButtonStyle {
         guard isEnabled else { return AppColor.disabledBackground }
         switch variant {
         case .brand: return AppColor.brand
+        case .destructiveFilled: return .red
         case .dark: return AppColor.ink
         case .secondary, .destructive: return AppColor.cardBackground
         }

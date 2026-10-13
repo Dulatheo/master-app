@@ -50,6 +50,8 @@ export const profileSchema = z.object({
   for (const i of intervals) if (!ids.has(i.workplaceId)) issue('Выберите существующий адрес для каждого интервала.');
   for (let a = 0; a < intervals.length; a++) for (let b = a + 1; b < intervals.length; b++) {
     const x = intervals[a]!, y = intervals[b]!;
+    if ((x.date ? x.date === y.date : !y.date && x.weekday === y.weekday) && x.workplaceId !== y.workplaceId)
+      issue('Для одного дня можно выбрать только один адрес.');
     if ((x.date ? x.date === y.date : !y.date && x.weekday === y.weekday) && x.start < y.end && y.start < x.end)
       issue('Рабочие интервалы не должны пересекаться.');
   }

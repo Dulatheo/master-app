@@ -110,6 +110,8 @@ struct AddressFieldsStepView: View {
 }
 
 struct WorkplaceStepView: View {
+    var showAddButton = true
+    var addRequest = 0
     @EnvironmentObject private var appState: AppState
     @State private var editing: Workplace?
     @State private var removing: Workplace?
@@ -129,14 +131,17 @@ struct WorkplaceStepView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { editing = place }
                 }
-                SecondaryButton(title: L("places.add")) { editing = Workplace() }
-                    .disabled(places.count >= 30)
+                if showAddButton {
+                    SecondaryButton(title: L("places.add")) { editing = Workplace() }
+                        .disabled(places.count >= 30)
+                }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
             .padding(.bottom, Spacing.lg)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: addRequest) { _ in editing = Workplace() }
         .sheet(item: $editing) { place in
             WorkplaceForm(place: place, original: appState.registrationDraft, isAdding: !places.contains { $0.id == place.id }) { updated in
                 if let index = appState.registrationDraft.workplaces?.firstIndex(where: { $0.id == updated.id }) {

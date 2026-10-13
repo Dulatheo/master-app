@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import kz.masterapp.core.*
 import java.time.LocalDate
 
-@Composable fun WorkplacesEditor(profile: Profile, addRequest: Int = 0, onChange: (Profile) -> Unit) {
+@Composable fun WorkplacesEditor(profile: Profile, addRequest: Int = 0, enabled: Boolean = true, onChange: (Profile) -> Unit) {
     var editing by remember { mutableStateOf<Workplace?>(null) }
     var removing by remember { mutableStateOf<Workplace?>(null) }
     LaunchedEffect(addRequest) { if (addRequest > 0) editing = Workplace() }
@@ -23,7 +23,7 @@ import java.time.LocalDate
         CardBlock(Modifier.fillMaxWidth()) {
             Heading(place.label)
             if (place.id == profile.defaultWorkplaceId) Hint(s("places.default"))
-            TextButton({ editing = place }) { Text(s("registration.editService")) }
+            TextButton({ editing = place }, enabled = enabled) { Text(s("registration.editService")) }
             if (place.id != profile.defaultWorkplaceId) TextButton({ onChange(profile.copy(defaultWorkplaceId = place.id)) }) { Text(s("places.makeDefault")) }
             if (places.size > 1) TextButton({
                 if (places.size == 2) {
@@ -44,7 +44,7 @@ import java.time.LocalDate
                         FormFieldRow(s("places.name"), name, "", { name = it }, maxLength = 100)
                         WorkplaceEditor(fields) { fields = it }
                     }
-                    Box(Modifier.padding(20.dp)) { Action(s("more.saveChanges"), fields.city.isNotBlank() && fields.address.isNotBlank()) {
+                    Box(Modifier.padding(20.dp)) { Action(s("more.saveChanges"), enabled && fields.city.isNotBlank() && fields.address.isNotBlank()) {
                         val updated = place.copy(name=name, city=fields.city, region=fields.region, address=fields.address,
                             apartment=fields.apartment, floor=fields.floor, entrance=fields.entrance, additionalInfo=fields.additionalInfo)
                         val next = if (places.any { it.id == place.id }) places.map { if (it.id == place.id) updated else it } else places + updated
@@ -101,12 +101,16 @@ private fun replacePlace(p: Profile, id: String, target: String) = p.copy(
                 else FlowRow { (0..6).forEach { day -> FilterChip(i.weekday==day,{i=i.copy(weekday=day)},{Text(java.time.DayOfWeek.of(day+1).getDisplayName(java.time.format.TextStyle.SHORT,java.util.Locale(LocalLanguage.current)))}) } }
                 TimeInput(s("places.start"),i.start) { i=i.copy(start=it) }
                 TimeInput(s("places.end"),i.end,allowMidnight=true) { i=i.copy(end=it) }
+                Text(s("registration.address"))
                 places.forEach { place -> Row { RadioButton(i.workplaceId==place.id,{i=i.copy(workplaceId=place.id)}); Text(place.label) } }
                 if(overlapping) Hint(s("places.validation"))
             }
         }, confirmButton={ TextButton({
             val all=p.workIntervals.orEmpty()
-            onChange(p.copy(workIntervals=if(all.any {it.id==i.id}) all.map {if(it.id==i.id)i else it} else all+i)); editing=null
+            val updated = if(all.any {it.id==i.id}) all.map {if(it.id==i.id)i else it} else all+i
+            onChange(p.copy(workIntervals=updated.map { interval ->
+                if (if (i.date != null) interval.date == i.date else interval.date == null && interval.weekday == i.weekday) interval.copy(workplaceId=i.workplaceId) else interval
+            })); editing=null
         },enabled=i.end>i.start && !overlapping) {Text(s("more.saveChanges"))} },
         dismissButton={TextButton({editing=null}){Text(s("registration.cancel"))}})
     }

@@ -115,9 +115,9 @@ import java.util.Locale
     val date = LocalDate.parse(day)
     val spans = w.master.profile.intervalsOn(date)
     if (w.master.profile.workIntervals != null && spans.isEmpty()) { Hint(s("places.noInterval")); return }
-    spans.forEach { interval ->
+    spans.distinctBy { it.workplaceId }.forEach { interval ->
         val place = w.master.profile.workplaces.orEmpty().find { it.id == interval.workplaceId }
-        Hint("${minuteLabel(interval.start)}–${minuteLabel(interval.end)} · ${place?.label.orEmpty()}")
+        Hint("${s("registration.address")}: ${place?.label.orEmpty()}")
     }
     val open = w.master.profile.intervalsOn(date).minOfOrNull { it.start } ?: h.startOn(date.dayOfWeek.value - 1)
     val close = w.master.profile.intervalsOn(date).maxOfOrNull { it.end } ?: h.endOn(date.dayOfWeek.value - 1)

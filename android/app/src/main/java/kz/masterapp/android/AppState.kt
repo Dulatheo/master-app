@@ -197,21 +197,30 @@ class AppState @JvmOverloads constructor(
     }
     /** The first save finishes registration and shows the "all set" screen; later saves are profile edits. */
     var pendingAddressChange by mutableStateOf<Pair<Profile, AddressPreview>?>(null)
-    fun saveProfile(confirmationToken: String? = null) {
+    private var addressSaveStaysInEditor = false
+    fun saveProfile(confirmationToken: String? = null, stayInEditor: Boolean = false) {
+        if (busy) return
+        if (pendingAddressChange == null) addressSaveStaysInEditor = stayInEditor
         val finishesRegistration = workspace?.master?.profileComplete == false
         run { api ->
-            val draft = pendingAddressChange?.first ?: editProfile
-            val preview = api.previewProfile(draft)
-            if (preview.affected.isNotEmpty() && confirmationToken != preview.token) {
-                pendingAddressChange = draft to preview
-                return@run
+            val keepEditor = addressSaveStaysInEditor
+            try {
+                val draft = pendingAddressChange?.first ?: editProfile
+                val preview = api.previewProfile(draft)
+                if (preview.affected.isNotEmpty() && confirmationToken != preview.token) {
+                    pendingAddressChange = draft to preview
+                    return@run
+                }
+                val result = api.profile(draft, confirmationToken)
+                workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
+                editProfile = result.profile
+                pendingAddressChange = null
+                if (finishesRegistration) route = "welcome" else { if (!keepEditor) route = "main"; notice = "android.saved" }
+                reload(api)
+            } catch (error: Exception) {
+                if (keepEditor) { editProfile = workspace!!.master.profile; pendingAddressChange = null }
+                throw error
             }
-            val result = api.profile(draft, confirmationToken)
-            workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
-            editProfile = result.profile
-            pendingAddressChange = null
-            if (finishesRegistration) route = "welcome" else { route = "main"; notice = "android.saved" }
-            reload(api)
         }
     }
     /** Settings service changes persist immediately without leaving the list. */

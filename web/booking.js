@@ -134,7 +134,7 @@ async function loadSlots() {
     slotLocations=data.locations || {}; changedStarts=data.changedStarts || [];
     if (!data.starts.includes(selectedStart)) selectedStart=null;
     $('slots').replaceChildren(...data.starts.map(start=>{
-      const button=node('button',dateText(start,{hour:'2-digit',minute:'2-digit'}) + (slotLocations[start] ? '\n' + fullAddress(slotLocations[start]) : ''),'slot');button.type='button';button.setAttribute('aria-pressed',String(selectedStart===start));
+      const button=node('button',dateText(start,{hour:'2-digit',minute:'2-digit'}),'slot');button.type='button';button.setAttribute('aria-pressed',String(selectedStart===start));
       button.addEventListener('click',()=>{ if(busy)return; selectedStart=start;pending=null;for(const el of $('slots').children)el.setAttribute('aria-pressed',String(el===button));renderSummaries();persist(); });return button;
     }));
     if(!data.starts.length){$('slots').append(node('p','На эту дату свободного времени нет. Выберите другой день.'));const other=node('button','Выбрать другую дату','text-button');other.type='button';other.onclick=()=>show('date');$('slots').append(other);}
@@ -214,7 +214,7 @@ function renderProfile(){
   $('profile-title').textContent=profile.name;$('specialization').textContent=profile.specialization||'';
   $('profile-address').replaceChildren(node('h2','Места приёма'));
   const places=profile.workplaces || [profile];
-  for(const place of places) { $('profile-address').append(node('h3',place.name||'Место приёма'),node('p',fullAddress(place)||'Уточните адрес у мастера.'));if(place.additionalInfo)$('profile-address').append(node('p',place.additionalInfo)); }
+  for(const place of places) { $('profile-address').append(node('p',fullAddress(place)||'Уточните адрес у мастера.'));if(place.additionalInfo)$('profile-address').append(node('p',place.additionalInfo)); }
 }
 async function recover(error){
   if(accessBlocked)return;

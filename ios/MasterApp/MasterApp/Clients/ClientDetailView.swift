@@ -41,9 +41,6 @@ struct ClientDetailView: View {
                 }
 
                 if appState.usesBackend {
-                    Button(L(client.blocked ? "clients.unblock" : "clients.block"), role: .destructive) { confirmBlock = true }
-                        .padding(.top, 18)
-                        .disabled(appState.isBusy)
                     if client.blocked {
                         Text(L("clients.blocked")).font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     }
@@ -125,11 +122,16 @@ struct ClientDetailView: View {
 
     private var actionChips: some View {
         HStack(spacing: 8) {
-            if allowBooking {
-                actionChip(title: Strings.Clients.book, isPrimary: true) { appState.openNewAppointment(client: client) }
-            }
+            actionChip(title: Strings.Clients.whatsApp, isPrimary: true) { contactAction = .whatsApp }
             actionChip(title: Strings.Clients.call, isPrimary: false) { contactAction = .call }
-            actionChip(title: Strings.Clients.whatsApp, isPrimary: false) { contactAction = .whatsApp }
+            if appState.usesBackend {
+                Button { confirmBlock = true } label: {
+                    Text(L(client.blocked ? "clients.unblockShort" : "clients.blockShort"))
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                }
+                    .buttonStyle(AppButtonStyle(variant: .destructiveFilled))
+                    .disabled(appState.isBusy)
+            }
         }
     }
 

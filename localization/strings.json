@@ -1,4 +1,7 @@
 {
+  "clients.blockedStatus": {"ru":"Заблокирован","en":"Blocked","kk":"Бұғатталған"},
+  "clients.blockShort": {"ru":"В Блок","en":"Block","kk":"Бұғаттау"},
+  "clients.unblockShort": {"ru":"Разблокировать","en":"Unblock","kk":"Бұғаттан шығару"},
   "places.start": {"ru":"Начало","en":"Start","kk":"Басталуы"},
   "places.end": {"ru":"Окончание","en":"End","kk":"Аяқталуы"},
   "places.title": {"ru": "Места работы", "en": "Workplaces", "kk": "Жұмыс орындары"},
