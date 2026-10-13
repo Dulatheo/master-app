@@ -11,7 +11,6 @@ import SwiftUI
 /// standard iOS tab+stack navigation.
 struct MainTabShell: View {
     @EnvironmentObject private var appState: AppState
-    @State private var showAppointmentNotice = false
 
     var body: some View {
         TabBarView(selection: tabSelection) { tab in
@@ -31,16 +30,13 @@ struct MainTabShell: View {
         .background(AppColor.screenBackground.ignoresSafeArea())
         .preferredColorScheme(.light)
         .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
-            showAppointmentNotice = appState.appointmentNotice != nil
+            // Confirm once the form is gone, so the banner lands on the schedule.
+            if let notice = appState.appointmentNotice {
+                appState.appointmentNotice = nil
+                SuccessBanner.show(notice)
+            }
         }) {
             NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate, start: appState.newAppointmentStart)
-        }
-        .alert(appState.appointmentNotice ?? Strings.NewAppointment.appointmentsCreated(1), isPresented: $showAppointmentNotice) {
-            Button(Strings.NewAppointment.viewInSchedule) {
-                appState.appointmentNotice = nil
-                appState.go(to: .schedule)
-            }
-            Button(Strings.Registration.done, role: .cancel) { appState.appointmentNotice = nil }
         }
     }
 

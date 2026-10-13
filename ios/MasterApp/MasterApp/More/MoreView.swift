@@ -364,6 +364,7 @@ private struct SettingsDetailSheet: View {
                                         source.notifyCancellations = editor.notifyCancellations
                                         dismiss()
                                     } else if await source.saveProfile(editor.registrationDraft) {
+                                        if destination == .hours { SuccessBanner.show(L("banner.hoursUpdated")) }
                                         dismiss()
                                     } else if !source.profileSaveCancelled { saveFailed = true }
                                 }
@@ -380,9 +381,12 @@ private struct SettingsDetailSheet: View {
         .onChange(of: editor.registrationDraft.services) { services in
             guard destination == .services, services != source.registrationDraft.services else { return }
             Task {
+                let before = source.registrationDraft.services
                 var draft = source.registrationDraft
                 draft.services = services
                 if await source.saveProfile(draft) {
+                    SuccessBanner.show(SuccessBanner.listChange(from: before, to: services,
+                        added: L("banner.serviceAdded"), updated: L("banner.serviceUpdated"), deleted: L("banner.serviceDeleted")))
                     editor.registrationDraft = source.registrationDraft
                 } else {
                     editor.registrationDraft.services = source.registrationDraft.services
@@ -393,8 +397,13 @@ private struct SettingsDetailSheet: View {
         .onChange(of: editor.registrationDraft) { draft in
             guard destination == .workplace, !savingWorkplace, draft != source.registrationDraft else { return }
             savingWorkplace = true
+            let before = source.registrationDraft.workplaces ?? []
             Task {
                 let saved = await source.saveProfile(draft)
+                if saved {
+                    SuccessBanner.show(SuccessBanner.listChange(from: before, to: draft.workplaces ?? [],
+                        added: L("banner.addressAdded"), updated: L("banner.addressUpdated"), deleted: L("banner.addressDeleted")))
+                }
                 editor.registrationDraft = source.registrationDraft
                 if !saved && !source.profileSaveCancelled { saveFailed = true }
                 savingWorkplace = false

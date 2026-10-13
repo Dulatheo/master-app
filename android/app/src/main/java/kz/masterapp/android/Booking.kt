@@ -133,7 +133,7 @@ import java.time.LocalDate
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
                     state.mutate({ it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient, repeatStarts(draft.start!!, draft.repeatCount).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }) }, {
-                        state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.notice = "newAppointment.appointmentCreatedOne"; state.booking = BookingDraft()
+                        state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.showBanner(if (draft.repeatCount > 1) "banner.appointmentsAdded" else "banner.appointmentAdded"); state.booking = BookingDraft()
                     })
                 }
             }

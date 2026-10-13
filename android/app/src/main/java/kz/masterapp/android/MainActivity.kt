@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (state.notice != null) AlertDialog(onDismissRequest = { state.notice = null }, text = { Text(s(state.notice!!)) },
                     confirmButton = { TextButton({ state.notice = null }) { Text(s("newAppointment.ok")) } })
+                SuccessBannerHost(state)
                 var splashVisible by rememberSaveable { mutableStateOf(splash) }
                 AnimatedVisibility(splashVisible, enter = EnterTransition.None, exit = fadeOut(tween(350))) {
                     SplashScreen(loading = state.signedIn && state.workspace == null && state.error == null) { splashVisible = false }

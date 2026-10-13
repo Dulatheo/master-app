@@ -20,6 +20,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -112,6 +117,18 @@ class ScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag("splash").assertDoesNotExist()
         compose.onNodeWithTag("onboarding").assertExists()
+    }
+    @Test fun successBannerLooksLikeDesign() {
+        compose.setContent { MasterTheme { Box(Modifier.fillMaxSize().background(Soft)) { SuccessBanner("Услуга добавлена", 24.dp) {} } } }
+        compose.mainClock.advanceTimeBy(1200)
+        compose.onNodeWithText("Услуга добавлена").assertExists()
+        capture("13-success-banner")
+    }
+        @Test fun bannerKeysFollowListChanges() {
+        val a = Service(id = "a"); val b = Service(id = "b")
+        Assert.assertEquals("banner.serviceAdded", listChangeKey(listOf(a), listOf(a, b), { it.id }, "service"))
+        Assert.assertEquals("banner.serviceDeleted", listChangeKey(listOf(a, b), listOf(a), { it.id }, "service"))
+        Assert.assertEquals("banner.addressUpdated", listChangeKey(listOf(a), listOf(a.copy(name = "x")), { it.id }, "address"))
     }
     @Test fun introSignInSkipsToPhoneEntry() {
         launch(false)
@@ -303,6 +320,9 @@ class ScreenTest {
         compose.onAllNodesWithText("Сохранить изменения").onLast().performClick()
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.editProfile.services.single().priceMinor == 900000L }
         Assert.assertEquals(900000L, workspace.master.profile.services.single().priceMinor)
+        Assert.assertEquals("banner.serviceUpdated", state.banner?.key)
+        compose.onNodeWithTag("success-banner").assertExists()
+        compose.onNodeWithText("Услуга изменена").assertExists()
         compose.onNodeWithText("Сохранить изменения").assertDoesNotExist()
         compose.onNodeWithTag("service-menu-${service.id}").performClick()
         compose.onNodeWithText("Удалить").performClick()
@@ -310,6 +330,7 @@ class ScreenTest {
         compose.onAllNodesWithText("Удалить").onLast().performClick()
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.editProfile.services.isEmpty() }
         Assert.assertTrue(workspace.master.profile.services.isEmpty())
+        Assert.assertEquals("banner.serviceDeleted", state.banner?.key)
         compose.onNodeWithTag("services-empty").assertExists()
         compose.onNodeWithText("Добавьте то, на что клиенты смогут записаться").assertExists()
         capture("13-my-services-empty")

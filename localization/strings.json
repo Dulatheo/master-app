@@ -1940,5 +1940,15 @@
   "onboarding.doneBody": {"ru": "Теперь клиенты могут записываться к вам по ссылке. Отправьте её клиентам или добавьте первую запись самостоятельно.", "en": "Clients can now book with you via your link. Send it to them or add your first booking yourself.", "kk": "Енді клиенттер сізге сілтеме арқылы жазыла алады. Оны клиенттерге жіберіңіз немесе алғашқы жазбаны өзіңіз қосыңыз."},
   "onboarding.doneInvite": {"ru": "Пригласить клиентов", "en": "Invite clients", "kk": "Клиенттерді шақыру"},
   "onboarding.doneAddAppointment": {"ru": "Добавить запись", "en": "Add booking", "kk": "Жазба қосу"},
-  "onboarding.doneSchedule": {"ru": "Перейти к расписанию", "en": "Go to schedule", "kk": "Кестеге өту"}
+  "onboarding.doneSchedule": {"ru": "Перейти к расписанию", "en": "Go to schedule", "kk": "Кестеге өту"},
+  "banner.appointmentAdded": {"ru": "Запись добавлена", "en": "Booking added", "kk": "Жазба қосылды"},
+  "banner.appointmentsAdded": {"ru": "Записи добавлены", "en": "Bookings added", "kk": "Жазбалар қосылды"},
+  "banner.appointmentCancelled": {"ru": "Запись отменена", "en": "Booking cancelled", "kk": "Жазба тоқтатылды"},
+  "banner.serviceAdded": {"ru": "Услуга добавлена", "en": "Service added", "kk": "Қызмет қосылды"},
+  "banner.serviceUpdated": {"ru": "Услуга изменена", "en": "Service updated", "kk": "Қызмет өзгертілді"},
+  "banner.serviceDeleted": {"ru": "Услуга удалена", "en": "Service deleted", "kk": "Қызмет жойылды"},
+  "banner.addressAdded": {"ru": "Адрес добавлен", "en": "Address added", "kk": "Мекенжай қосылды"},
+  "banner.addressUpdated": {"ru": "Адрес изменён", "en": "Address updated", "kk": "Мекенжай өзгертілді"},
+  "banner.addressDeleted": {"ru": "Адрес удалён", "en": "Address deleted", "kk": "Мекенжай жойылды"},
+  "banner.hoursUpdated": {"ru": "График работы изменён", "en": "Working hours updated", "kk": "Жұмыс кестесі өзгертілді"}
 }
