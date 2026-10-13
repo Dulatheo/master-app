@@ -223,7 +223,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       const b = { ...a, id: randomUUID(), name: 'Салон Б', address: 'Адрес Б' };
       const weekday = tomorrow.weekday - 1;
       const first = { id: randomUUID(), weekday, date: null, start: 600, end: 780, workplaceId: a.id };
-      const second = { ...first, id: randomUUID(), start: 900, end: 1200, workplaceId: b.id };
+      const second = { ...first, id: randomUUID(), start: 900, end: 1200, workplaceId: a.id };
       const multi = { ...profile, photos: { avatar: null, portfolio: [] }, workplaces: [a,b], defaultWorkplaceId: a.id, workIntervals: [first,second] };
       assert.equal((await call('/profile','PUT',multi,otherMaster.identity)).status,200);
       const otherPage = (await call('/workspace','GET',undefined,otherMaster.identity)).body.bookingPage;
@@ -239,7 +239,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/profile','PUT',invalid,otherMaster.identity)).status,400);
       const created = await call(target,'POST',{...input,requestId:randomUUID(),expectedWorkplace:a},customer.identity);
       assert.equal(created.status,201); assert.equal(created.body.workplace.id,a.id);
-      const moved = { ...multi, workIntervals:[{...first,workplaceId:b.id},second] };
+      const moved = { ...multi, workIntervals:[{...first,workplaceId:b.id},{...second,workplaceId:b.id}] };
       const preview = await call('/profile/preview','POST',moved,otherMaster.identity);
       assert.equal(preview.status,201); assert.equal(preview.body.affected.length,1);
       assert.equal(preview.body.affected[0].oldWorkplace.id,a.id);
@@ -260,7 +260,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(target,'POST',stale,customer.identity)).status,409);
       const manual = {requestId:randomUUID(), client:{id:randomUUID(), name:'Manual',phone:'+77000000888',note:''},services:[service],starts:[tomorrow.plus({hours:11}).toISO()],note:'',remindClient:false,expectedWorkplaces:[a]};
       assert.equal((await call('/bookings','POST',manual,otherMaster.identity)).status,409);
-      const noInterval = {...moved, workIntervals:[second]};
+      const noInterval = {...moved, workIntervals:[moved.workIntervals[1]]};
       assert.equal((await call('/profile/preview','POST',noInterval,otherMaster.identity)).status,409);
       const uppercase = {...moved, workplaces:moved.workplaces.map(p=>({...p,id:p.id.toUpperCase()})),defaultWorkplaceId:a.id.toUpperCase(), workIntervals:moved.workIntervals.map(i=>({...i,id:i.id.toUpperCase(),workplaceId:i.workplaceId.toUpperCase()}))};
       assert.equal((await call('/profile','PUT',uppercase,otherMaster.identity)).status,200);
@@ -269,7 +269,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/profile','PUT',deleted,otherMaster.identity)).status,200);
       assert.equal((await call('/profile','PUT',{...deleted,workplaces:[],defaultWorkplaceId:null,workIntervals:[]},otherMaster.identity)).status,400);
       // A date exception replaces that weekday's repeating intervals.
-      const exception = {...second,id:randomUUID(),date:tomorrow.plus({days:7}).toISODate(),start:960,end:1080};
+      const exception = {...moved.workIntervals[1],id:randomUUID(),date:tomorrow.plus({days:7}).toISODate(),start:960,end:1080};
       assert.equal((await call('/profile','PUT',{...deleted,workIntervals:[...deleted.workIntervals,exception]},otherMaster.identity)).status,200);
       const exceptionSlots = await call(`${publicURL}/availability?day=${exception.date}&services=${service.id}`);
       assert.ok(exceptionSlots.body.starts.every((v:string)=>DateTime.fromISO(v).setZone('Asia/Almaty').hour>=16));

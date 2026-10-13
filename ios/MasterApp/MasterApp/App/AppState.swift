@@ -228,7 +228,7 @@ final class AppState: ObservableObject {
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
                              duration: Strings.Common.minutesShort(booking.minutes), price: BookingCalendar.money(booking.price),
-                             additionalInfo: booking.note.isEmpty ? nil : booking.note, workplace: booking.workplace?.label)
+                             additionalInfo: booking.note.isEmpty ? nil : booking.note, workplace: booking.workplace?.label, serviceColor: booking.services.first?.resolvedColor ?? ServicePalette.colors[0])
         }
         return (activeMockAppointments + created).sorted { $0.time < $1.time }
     }
@@ -247,7 +247,7 @@ final class AppState: ObservableObject {
         entries += activeBookings.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
                           subtitle: ($0.isPending ? L("bookingPage.pending") + " · " : "") + "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
-                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes, workplace: $0.workplace?.label)
+                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes, workplace: $0.workplace?.label, serviceColor: $0.services.first?.resolvedColor ?? ServicePalette.colors[0])
         }
         entries += addedBreaks.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: Strings.Schedule.breakLabel,

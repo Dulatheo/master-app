@@ -115,3 +115,5 @@ fun dateLabel(day: String, lang: String): String = LocalDate.parse(day).format(D
 @Composable fun Refreshable(state: AppState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { state.refresh() }, modifier = modifier.fillMaxSize().then(Modifier.testTag("refresh-area")), content = content)
 }
+
+fun serviceTint(service: kz.masterapp.core.Service?): Color = Color(android.graphics.Color.parseColor(service?.resolvedColor ?: kz.masterapp.core.serviceColors.first()))

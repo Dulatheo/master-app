@@ -606,6 +606,15 @@ struct ScheduleView: View {
                 }
             }
         }
+        .overlay(alignment: .leading) {
+            if !entry.isBreak {
+                Rectangle()
+                    .fill(ServicePalette.display(entry.serviceColor))
+                    .frame(width: 3)
+                    .allowsHitTesting(false)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous))
         .modifier(AppointmentRowMenu(appointmentID: entry.id, clientName: entry.title, isEnabled: !entry.isBreak))
     }
 

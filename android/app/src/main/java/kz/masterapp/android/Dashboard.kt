@@ -74,7 +74,7 @@ import java.time.Instant
     var expanded by remember { mutableStateOf(false) }
     CardBlock {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${timeOf(event.start)} – ${timeOf(event.end)}", color = Green, fontWeight = FontWeight.Bold)
+            Text("${timeOf(event.start)} – ${timeOf(event.end)}", color = if (event.kind == "break") Muted else serviceTint(event.services.firstOrNull()), fontWeight = FontWeight.Bold)
             if (event.kind == "booking") Text(money(event.cost), fontWeight = FontWeight.SemiBold)
         }
         if (showDate) Hint(dateLabel(dayOf(event.start).toString(), LocalLanguage.current))

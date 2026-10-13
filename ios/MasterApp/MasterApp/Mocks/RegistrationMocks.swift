@@ -7,6 +7,8 @@ struct MockService: Identifiable, Equatable {
     var name: String
     var duration: String
     var price: String
+    var color: String? = nil
+    var resolvedColor: String { color ?? ServicePalette.defaultColor(for: id) }
 }
 
 struct ServiceCatalogSection: Identifiable, Hashable {

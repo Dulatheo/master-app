@@ -12,6 +12,7 @@ struct ScheduleEntry: Identifiable {
     let additionalInfo: String?
     var durationMinutes: Int = 30
     var workplace: String? = nil
+    var serviceColor: String = "#0F766E"
 }
 
 /// Static mock data for the Schedule screen. Kept intentionally small:

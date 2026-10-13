@@ -219,6 +219,13 @@ struct HomeView: View {
                 }
             }
         }
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(ServicePalette.display(appointment.serviceColor))
+                .frame(width: 3)
+                .allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous))
         .modifier(AppointmentRowMenu(appointmentID: appointment.id, clientName: appointment.name))
     }
 

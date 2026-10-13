@@ -1,11 +1,20 @@
 import Foundation
 
+enum ServicePalette {
+    static let colors = ["#0F766E", "#2563EB", "#7C3AED", "#BE185D", "#B45309", "#15803D", "#4338CA", "#B91C1C"]
+    static func defaultColor(for id: UUID) -> String {
+        colors[(Int(id.uuidString.prefix(2), radix: 16) ?? 0) % colors.count]
+    }
+}
+
 /// Values are captured per visit; editing them never changes the service catalog.
 struct BookingService: Identifiable, Equatable {
     var id = UUID()
     var name: String
     var minutes: Int
     var price: Int
+    var color: String? = nil
+    var resolvedColor: String { color ?? ServicePalette.defaultColor(for: id) }
 }
 
 struct Booking: Identifiable {

@@ -4,6 +4,15 @@ import Foundation
 @main
 struct BookingCalendarTests {
     static func main() {
+        let legacyService = BookingService(id: UUID(uuidString: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa")!, name: "Hair", minutes: 30, price: 5000)
+        assert(legacyService.resolvedColor == "#7C3AED")
+        var coloredService = legacyService
+        coloredService.color = "#BE185D"
+        let payload = BackendService(coloredService)
+        let decoded = try! JSONDecoder().decode(BackendService.self, from: JSONEncoder().encode(payload))
+        assert(decoded.bookingService.resolvedColor == "#BE185D")
+        assert(decoded.catalogService.resolvedColor == "#BE185D")
+
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let day = calendar.date(from: DateComponents(year: 2026, month: 9, day: 10))!

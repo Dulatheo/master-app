@@ -4,6 +4,13 @@ package kz.masterapp.android
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Search
@@ -50,6 +57,7 @@ val serviceCatalog = listOf(
 
 /** Same editor for catalog services and per-appointment adjustments. [state] enables the master's own saved services. */
 @Composable fun ServiceEditor(service: Service, onDismiss: () -> Unit, onSave: (Service) -> Unit, modifier: Modifier = Modifier, state: AppState? = null) {
+    var color by rememberSaveable(service.id) { mutableStateOf(service.resolvedColor) }
     var name by rememberSaveable(service.id) { mutableStateOf(service.name) }
     var price by rememberSaveable(service.id) { mutableStateOf(if (service.name.isBlank() && service.priceMinor == 0L) "" else priceInput(service.priceMinor)) }
     var duration by rememberSaveable(service.id) { mutableStateOf<Int?>(if (service.name.isBlank()) null else service.minutes) }
@@ -89,6 +97,23 @@ val serviceCatalog = listOf(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f)) { FormFieldRow(s("registration.price"), price, "0", { price = it.filterNot(Char::isWhitespace) }, Modifier.testTag("service-price"), KeyboardType.Decimal, 16, ImeAction.Done, textStyle = MaterialTheme.typography.headlineSmall, visualTransformation = remember { PriceGroupingTransformation() }) }
                             Text(s("registration.currency"), Modifier.padding(end = 20.dp), style = MaterialTheme.typography.titleLarge, color = Muted)
+                        }
+                    }
+                    FormCard {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionLabel(s("service.color"))
+                            serviceColors.chunked(4).forEachIndexed { row, colors ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    colors.forEachIndexed { column, hex ->
+                                        val label = s("service.color.${row * 4 + column}")
+                                        Box(Modifier.size(48.dp).background(Color(android.graphics.Color.parseColor(hex)), CircleShape)
+                                            .selectable(selected = color == hex, role = Role.RadioButton, onClick = { color = hex })
+                                            .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                                            if (color == hex) Text("✓", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     if (parsePrice(price.ifBlank { "0" }) == null) Text(s("backend.invalidService"), color = MaterialTheme.colorScheme.error)
@@ -145,7 +170,7 @@ val serviceCatalog = listOf(
             Box(Modifier.padding(20.dp)) {
                 when (page) {
                     "form" -> Action(s(if (editing) "more.saveChanges" else "registration.saveService"), name.isNotBlank() && duration in 5..720 && parsePrice(price.ifBlank { "0" }) != null, dark = true) {
-                        onSave(service.copy(name = name.trim(), minutes = duration!!, priceMinor = parsePrice(price.ifBlank { "0" })!!))
+                        onSave(service.copy(name = name.trim(), minutes = duration!!, priceMinor = parsePrice(price.ifBlank { "0" })!!, color = color))
                     }
                     else -> Action(s("registration.done"), (if (page == "duration") custom.toIntOrNull() in 5..720 else custom.isNotBlank()) && state?.busy != true) {
                         when {

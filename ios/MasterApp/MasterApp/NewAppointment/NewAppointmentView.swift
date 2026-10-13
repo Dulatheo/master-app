@@ -468,7 +468,7 @@ struct NewAppointmentView: View {
                 } else {
                     services.append(BookingService(id: service.id, name: service.name,
                                                    minutes: max(5, BookingCalendar.durationMinutes(service.duration)),
-                                                   price: Int(service.price.filter(\.isNumber)) ?? 0))
+                                                   price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor))
                 }
             } label: {
                 HStack {

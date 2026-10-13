@@ -61,7 +61,7 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/auth/verify', 'POST', { challengeId: first.challengeId, code: codes.get('+77000000001') })).status, 401);
       assert.equal((await call('/auth/request-code', 'POST', { phone: '+77000000001' })).status, 429);
     });
-    const service = { id: randomUUID(), name: 'Маникюр', minutes: 60, priceMinor: 700_000 };
+    const service = { id: randomUUID(), name: 'Маникюр', minutes: 60, priceMinor: 700_000, color: '#BE185D' };
     const profile = { firstName: 'Тест', lastName: 'Мастер', email: '', dateOfBirth: null, specialization: 'Маникюр', experienceIndex: null,
       city: 'Алматы', region: '', address: '', apartment: '', floor: '', entrance: '', additionalInfo: '', timezone: 'Asia/Almaty', currency: 'KZT', services: [service],
       hours: { weekdays: [0, 1, 2, 3, 4, 5, 6], start: 600, end: 1200, breakStart: 840, breakEnd: 900 } };
@@ -242,6 +242,8 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.deepEqual(state.master.profile.photos, { avatar: { id: photoId }, portfolio: [] });
       assert.equal((await getPhoto(photoId, first.token)).status, 200);
       assert.equal(state.events[0].services[0].priceMinor, 700_000);
+      assert.equal(state.events[0].services[0].color, service.color);
+      assert.equal(state.master.profile.services[0].color, service.color);
       assert.equal((await call('/auth/request-code', 'POST', { phone: '+77000000001' })).status, 429);
       assert.equal((await call('/auth/session', 'DELETE', undefined, first.token)).status, 200);
       assert.equal((await call('/workspace', 'GET', undefined, first.token)).status, 401);

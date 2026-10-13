@@ -343,7 +343,7 @@ struct ScheduleCalendarView: View {
                         isTransitioning && !reduceMotion && movingWeek.contains(calendar.startOfDay(for: date)) ? 0 : 1)
                 HStack(spacing: 3) {
                     ForEach(Array(entries.prefix(3))) { entry in
-                        Circle().fill(entry.isBreak ? AppColor.textMuted : AppColor.brand)
+                        Circle().fill(entry.isBreak ? AppColor.textMuted : ServicePalette.display(entry.serviceColor))
                             .frame(width: 5, height: 5)
                     }
                     if appState.isDayClosed(date) {
@@ -716,10 +716,10 @@ private struct ScheduleDayTimelineView: View {
                             .padding(.horizontal, 7)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .padding(.top, height >= 24 ? 5 : 0)
-                            .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.brandDark)
-                            .background(entry.isBreak ? AppColor.disabledBackground : AppColor.brandTint)
+                            .foregroundColor(entry.isBreak ? AppColor.textSecondary : ServicePalette.display(entry.serviceColor))
+                            .background(entry.isBreak ? AppColor.disabledBackground : ServicePalette.display(entry.serviceColor).opacity(0.12))
                             .overlay(alignment: .leading) {
-                                Rectangle().fill(entry.isBreak ? AppColor.textMuted : AppColor.brand).frame(width: 3)
+                                Rectangle().fill(entry.isBreak ? AppColor.textMuted : ServicePalette.display(entry.serviceColor)).frame(width: 3)
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
