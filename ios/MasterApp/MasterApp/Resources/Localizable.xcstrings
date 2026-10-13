@@ -4,12 +4,6 @@
     "bookingPage.info" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Об онлайн-записи"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21,28 +15,34 @@
             "state" : "translated",
             "value" : "Онлайн жазылу туралы"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Об онлайн-записи"
+          }
         }
       }
     },
     "service.color" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цвет услуги"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Service color"
+            "value" : "Label"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Қызмет түсі"
+            "value" : "Белгі"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Метка"
           }
         }
       }
@@ -50,12 +50,6 @@
     "service.color.0" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бирюзовый"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -67,18 +61,18 @@
             "state" : "translated",
             "value" : "Көгілдір"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бирюзовый"
+          }
         }
       }
     },
     "service.color.1" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синий"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -90,18 +84,18 @@
             "state" : "translated",
             "value" : "Көк"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синий"
+          }
         }
       }
     },
     "service.color.2" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Фиолетовый"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -113,18 +107,18 @@
             "state" : "translated",
             "value" : "Күлгін"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фиолетовый"
+          }
         }
       }
     },
     "service.color.3" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Розовый"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -136,18 +130,18 @@
             "state" : "translated",
             "value" : "Қызғылт"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розовый"
+          }
         }
       }
     },
     "service.color.4" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Янтарный"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -159,18 +153,18 @@
             "state" : "translated",
             "value" : "Кәріптас"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Янтарный"
+          }
         }
       }
     },
     "service.color.5" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зелёный"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182,18 +176,18 @@
             "state" : "translated",
             "value" : "Жасыл"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зелёный"
+          }
         }
       }
     },
     "service.color.6" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Индиго"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -205,18 +199,18 @@
             "state" : "translated",
             "value" : "Индиго"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Индиго"
+          }
         }
       }
     },
     "service.color.7" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Красный"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -228,19 +222,18 @@
             "state" : "translated",
             "value" : "Қызыл"
           }
-        }
-      }
-    },
-
-    "clients.blockedStatus" : {
-      "extractionState" : "manual",
-      "localizations" : {
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Заблокирован"
+            "value" : "Красный"
           }
-        },
+        }
+      }
+    },
+    "clients.blockedStatus" : {
+      "extractionState" : "manual",
+      "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -252,18 +245,18 @@
             "state" : "translated",
             "value" : "Бұғатталған"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблокирован"
+          }
         }
       }
     },
     "clients.unblockShort" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разблокировать"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -275,18 +268,18 @@
             "state" : "translated",
             "value" : "Бұғаттан шығару"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разблокировать"
+          }
         }
       }
     },
     "clients.blockShort" : {
       "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В Блок"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -297,6 +290,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Бұғаттау"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В Блок"
           }
         }
       }
