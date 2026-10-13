@@ -46,3 +46,9 @@ enum AppColor {
     /// Dashed borders on empty states and "add" tiles.
     static let dashedBorder = Color(hex: 0xCBD8D3)
 }
+
+extension ServicePalette {
+    static func display(_ hex: String) -> Color {
+        Color(hex: UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0x0F766E)
+    }
+}

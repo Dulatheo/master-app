@@ -153,9 +153,9 @@ import java.util.Locale
             val duration = Duration.between(maxOf(workStart, instant(event.start)), minOf(workEnd, instant(event.end))).toMinutes()
             Surface(Modifier.offset(x = 55.dp + usable * lane.index / lane.count, y = (top * pxPerMinute).dp)
                 .width(usable / lane.count - 3.dp).height((duration * pxPerMinute).dp).clickable { onEvent(event) },
-                color = if (event.kind == "break") Color(0xFFECEEEA) else if (event.status == "pending") Color(0xFFFFEDCA) else Mint, shape = RoundedCornerShape(8.dp)) {
+                color = if (event.kind == "break") Color(0xFFECEEEA) else serviceTint(event.services.firstOrNull()).copy(alpha = 0.12f), shape = RoundedCornerShape(8.dp)) {
                 Column(Modifier.padding(5.dp)) {
-                    Text(if (event.kind == "break") s("schedule.breakLabel") else event.clientName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(if (event.kind == "break") s("schedule.breakLabel") else (if (event.status == "pending") s("bookingPage.pending") + " · " else "") + event.clientName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text("${timeOf(event.start)} · ${event.services.joinToString { it.name }}", fontSize = 10.sp, maxLines = 2)
                 }
             }

@@ -10,6 +10,14 @@ import java.util.TimeZone
 import kotlin.test.*
 
 class CoreTest {
+    @Test fun serviceColorsSurviveSerializationAndOldServicesHaveStableColors() {
+        val old = Json.decodeFromString<Service>("""{"id":"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa","name":"Hair","minutes":30,"priceMinor":500000}""")
+        assertEquals("#7C3AED", old.resolvedColor)
+        val selected = old.copy(color = "#BE185D")
+        assertEquals(selected, Json.decodeFromString<Service>(Json.encodeToString(Service.serializer(), selected)))
+        assertEquals("#BE185D", selected.resolvedColor)
+    }
+
     @Test fun serverPolicyRejectsPublicCleartextAndCredentials() {
         assertNotNull(validApiUrl("http://10.0.2.2:3000/v1/", true))
         assertNotNull(validApiUrl("http://MacBook-Pro-Dulat.local:3000/v1", true))

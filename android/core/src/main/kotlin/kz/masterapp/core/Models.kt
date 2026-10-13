@@ -30,7 +30,11 @@ fun normalizePhone(value: String): String? {
     return ("+" + normalized).takeIf { it.matches(Regex("\\+[1-9][0-9]{7,14}")) }
 }
 
-@Serializable data class Service(val id: String = newId(), val name: String = "", val minutes: Int = 60, val priceMinor: Long = 0)
+val serviceColors = listOf("#0F766E", "#2563EB", "#7C3AED", "#BE185D", "#B45309", "#15803D", "#4338CA", "#B91C1C")
+fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrNull(16) ?: 0) % serviceColors.size]
+@Serializable data class Service(val id: String = newId(), val name: String = "", val minutes: Int = 60, val priceMinor: Long = 0, val color: String? = null) {
+    val resolvedColor: String get() = color?.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) } ?: defaultServiceColor(id)
+}
 @Serializable data class Photo(val id: String = newId(), val data: String? = null)
 @Serializable data class Photos(val avatar: Photo? = null)
 @Serializable data class DayHours(val weekday: Int, val start: Int, val end: Int)

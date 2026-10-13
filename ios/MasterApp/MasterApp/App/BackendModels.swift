@@ -46,13 +46,14 @@ struct BackendService: Codable {
     var name: String
     var minutes: Int
     var priceMinor: Int
+    var color: String?
     init(_ service: BookingService) {
-        id = service.id; name = service.name; minutes = service.minutes
+        id = service.id; name = service.name; minutes = service.minutes; color = service.resolvedColor
         let price = service.price.multipliedReportingOverflow(by: 100)
         priceMinor = price.overflow ? -1 : price.partialValue
     }
-    var bookingService: BookingService { BookingService(id: id, name: name, minutes: minutes, price: priceMinor / 100) }
-    var catalogService: MockService { MockService(id: id, name: name, duration: Strings.Common.minutesShort(minutes), price: BookingCalendar.money(priceMinor / 100)) }
+    var bookingService: BookingService { BookingService(id: id, name: name, minutes: minutes, price: priceMinor / 100, color: color) }
+    var catalogService: MockService { MockService(id: id, name: name, duration: Strings.Common.minutesShort(minutes), price: BookingCalendar.money(priceMinor / 100), color: color) }
 }
 
 struct BackendProfile: Codable {
@@ -89,7 +90,7 @@ struct BackendProfile: Codable {
             guard let price = Int($0.price.filter(\.isNumber)), (0...10_000_000).contains(price), (5...720).contains(minutes) else {
                 throw BackendError.server(400, L("backend.invalidService"))
             }
-            return BackendService(BookingService(id: $0.id, name: $0.name, minutes: minutes, price: price))
+            return BackendService(BookingService(id: $0.id, name: $0.name, minutes: minutes, price: price, color: $0.resolvedColor))
         }
         hours = Hours(weekdays: draft.selectedWeekdays.sorted(), start: BookingCalendar.minuteOfDay(draft.workStart),
             end: BookingCalendar.minuteOfDay(draft.workEnd), breakStart: BookingCalendar.minuteOfDay(draft.breakStart), breakEnd: BookingCalendar.minuteOfDay(draft.breakEnd),

@@ -10,6 +10,7 @@ struct TodayAppointment: Identifiable {
     let price: String
     let additionalInfo: String?
     var workplace: String? = nil
+    var serviceColor: String = "#0F766E"
 }
 
 /// Static mock data for the Home screen, matching the prototype's

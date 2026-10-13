@@ -1,3 +1,4 @@
+import { colorServices } from './service-colors';
 import { intervalsOn, workplaceAt, addressKey } from './workplaces';
 import { ConflictException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -95,6 +96,7 @@ export class WorkspaceService {
     return this.db.transaction(async client => {
       const previous = await this.lock(client, masterId);
       this.preservePlaces(profile, previous);
+      profile.services = colorServices(profile.services, previous.services);
       return this.addressImpact(client, masterId, previous, profile);
     });
   }
@@ -105,6 +107,7 @@ export class WorkspaceService {
     await this.db.transaction(async client => {
       const previous = await this.lock(client, masterId);
       this.preservePlaces(profile, previous);
+      profile.services = colorServices(profile.services, previous.services);
       const impact = await this.addressImpact(client, masterId, previous, profile);
       if (impact.affected.length && confirmationToken !== impact.token)
         throw new ConflictException('Адреса существующих записей изменятся. Проверьте список клиентов и подтвердите уведомление.');
@@ -202,7 +205,7 @@ export class WorkspaceService {
         await this.checkSlot(client, masterId, profile, start, minutes, 'booking');
         const id = randomUUID();
         await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace)
-          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(input.services), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes))]);
+          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(colorServices(input.services, profile.services)), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes))]);
         ids.push(id);
       }
       return { ids, seriesId };

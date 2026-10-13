@@ -1,4 +1,14 @@
 {
+  "service.color": {"ru": "Цвет услуги", "en": "Service color", "kk": "Қызмет түсі"},
+  "service.color.0": {"ru": "Бирюзовый", "en": "Teal", "kk": "Көгілдір"},
+  "service.color.1": {"ru": "Синий", "en": "Blue", "kk": "Көк"},
+  "service.color.2": {"ru": "Фиолетовый", "en": "Purple", "kk": "Күлгін"},
+  "service.color.3": {"ru": "Розовый", "en": "Pink", "kk": "Қызғылт"},
+  "service.color.4": {"ru": "Янтарный", "en": "Amber", "kk": "Кәріптас"},
+  "service.color.5": {"ru": "Зелёный", "en": "Green", "kk": "Жасыл"},
+  "service.color.6": {"ru": "Индиго", "en": "Indigo", "kk": "Индиго"},
+  "service.color.7": {"ru": "Красный", "en": "Red", "kk": "Қызыл"},
+
   "clients.blockedStatus": {"ru":"Заблокирован","en":"Blocked","kk":"Бұғатталған"},
   "clients.blockShort": {"ru":"В Блок","en":"Block","kk":"Бұғаттау"},
   "clients.unblockShort": {"ru":"Разблокировать","en":"Unblock","kk":"Бұғаттан шығару"},

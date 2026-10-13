@@ -10,6 +10,7 @@ struct AddServiceView: View {
     private let editing: MockService?
     @State private var serviceName: String?
     @State private var duration: String?
+    @State private var color: String
     @State private var price: String
     @State private var activeSheet: ServiceSheet?
 
@@ -21,6 +22,7 @@ struct AddServiceView: View {
 
     init(editing: MockService? = nil) {
         self.editing = editing
+        _color = State(initialValue: editing?.resolvedColor ?? ServicePalette.defaultColor(for: UUID()))
         _serviceName = State(initialValue: editing?.name)
         _duration = State(initialValue: editing?.duration)
         _price = State(initialValue: Self.formatThousands(editing?.price.filter(\.isNumber) ?? ""))
@@ -67,6 +69,25 @@ struct AddServiceView: View {
                         }
                         CardRowDivider()
                         durationSection
+                    }
+                }
+                .padding(.top, 12)
+
+                Card {
+                    VStack(alignment: .leading, spacing: 12) {
+                        EyebrowText(text: L("service.color"))
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
+                            ForEach(Array(ServicePalette.colors.enumerated()), id: \.element) { index, hex in
+                                Button { color = hex } label: {
+                                    Circle().fill(ServicePalette.display(hex))
+                                        .frame(width: 44, height: 44)
+                                        .overlay { if color == hex { Image(systemName: "checkmark").foregroundColor(.white).font(.headline) } }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L("service.color.\(index)"))
+                                .accessibilityAddTraits(color == hex ? .isSelected : [])
+                            }
+                        }
                     }
                 }
                 .padding(.top, 12)
@@ -164,7 +185,7 @@ struct AddServiceView: View {
     private func saveService() {
         guard let serviceName else { return }
         let formattedPrice = price.isEmpty ? "0 \(Strings.Registration.currency)" : "\(price) \(Strings.Registration.currency)"
-        let service = MockService(id: editing?.id ?? UUID(), name: serviceName, duration: duration ?? "", price: formattedPrice)
+        let service = MockService(id: editing?.id ?? UUID(), name: serviceName, duration: duration ?? "", price: formattedPrice, color: color)
         if let index = appState.registrationDraft.services.firstIndex(where: { $0.id == service.id }) {
             appState.registrationDraft.services[index] = service
         } else {

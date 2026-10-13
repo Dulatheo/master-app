@@ -18,6 +18,7 @@ export const photosSchema = z.object({ avatar: photoSchema.nullable(), portfolio
 export const serviceSchema = z.object({
   id: z.string().uuid(), name: text(200).min(1), minutes: z.number().int().min(5).max(720),
   priceMinor: z.number().int().min(0).max(1_000_000_000),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).transform(value => value.toUpperCase()).optional(),
 }).strict();
 const dayHoursSchema = z.object({ weekday: z.number().int().min(0).max(6), start: z.number().int().min(0).max(1439), end: z.number().int().min(1).max(1440) })
   .strict().refine(d => d.end > d.start, 'Invalid day hours');
