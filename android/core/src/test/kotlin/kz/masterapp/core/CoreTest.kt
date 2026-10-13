@@ -45,6 +45,24 @@ class CoreTest {
         assertTrue(breakSlots(w.copy(closedDays = listOf(day.toString())),day,30,Instant.EPOCH).isEmpty())
         assertTrue(breakSlots(w,day.plusDays(1),30,Instant.EPOCH).isEmpty())
     }
+    @Test fun workplaceIntervalsRespectBoundariesAndDateOverrides() {
+        val date = LocalDate.of(2030,1,2)
+        val a = Workplace(city="Алматы", address="А")
+        val b = Workplace(city="Алматы", address="Б")
+        val p = Profile(workplaces=listOf(a,b), defaultWorkplaceId=a.id, workIntervals=listOf(
+            WorkInterval(weekday=2,start=600,end=720,workplaceId=a.id),
+            WorkInterval(weekday=2,start=780,end=900,workplaceId=b.id)))
+        assertEquals(a, p.workplaceAt(startAt(date,660),60))
+        assertNull(p.workplaceAt(startAt(date,675),60))
+        assertEquals(b, p.workplaceAt(startAt(date,780),60))
+        val exception = p.copy(workIntervals=p.workIntervals!! + WorkInterval(date=date.toString(), start=960,end=1080,workplaceId=b.id))
+        assertNull(exception.workplaceAt(startAt(date,600),30))
+        assertEquals(b,exception.workplaceAt(startAt(date,960),30))
+        val w = Workspace(Master("m","+77000000001",true,exception))
+        val slots = breakSlots(w,date,60,Instant.EPOCH)
+        assertEquals(startAt(date,960),slots.first())
+        assertEquals(startAt(date,1020),slots.last())
+    }
     @Test fun overlappingTimelineUsesLanesButTouchingEventsReuseThem() {
         fun event(id: String, from: Int, to: Int) = Event(id,"booking",start=startAt(LocalDate.of(2030,1,2),from),end=startAt(LocalDate.of(2030,1,2),to))
         val lanes = timelineLanes(listOf(event("a",540,600),event("b",570,630),event("c",600,660),event("d",660,700)))

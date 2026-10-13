@@ -185,7 +185,11 @@ final class BackendClient {
     }
     private func requestData(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> Data {
         guard let baseURL, baseURL.scheme == "https" || localURLAllowed(baseURL) else { throw BackendError.configuration }
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        var url = URLComponents(url: baseURL.appendingPathComponent(String(parts[0])), resolvingAgainstBaseURL: false)!
+        if parts.count > 1 { url.percentEncodedQuery = String(parts[1]) }
+        guard let endpointURL = url.url else { throw BackendError.configuration }
+        var request = URLRequest(url: endpointURL)
         request.httpMethod = method; request.httpBody = data
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if authenticated {

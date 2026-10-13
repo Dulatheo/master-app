@@ -16,6 +16,7 @@ let profile, session, step = 'services', profileReturn = 'services', month, sele
 let accessBlocked = false;
 let busy = false, generation = 0, statusTimer;
 const selected = new Set();
+let slotLocations = {}, changedStarts = [];
 const money = n => new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n / 100);
 const dateText = (date, options) => new Intl.DateTimeFormat('ru-KZ', { timeZone: 'Asia/Almaty', ...options }).format(new Date(date));
 const normalizedPhone = () => { let digits = $('phone').value.replace(/\D/g, ''); if (digits.length === 11 && digits[0] === '8') digits = '7' + digits.slice(1); return '+' + digits; };
@@ -88,6 +89,7 @@ function show(next, replace = false) {
 function renderSummaries() {
   const { services, minutes, price } = totals();
   for (const el of document.querySelectorAll('.selection-summary')) el.replaceChildren(node('strong',services.map(s=>s.name).join(' + ')), node('span',`${minutes} мин · ${money(price)}`));
+  if (selectedStart && slotLocations[selectedStart]) for (const el of document.querySelectorAll('.selection-summary')) el.append(node('p', fullAddress(slotLocations[selectedStart])));
   $('services-next').hidden = !services.length;
   $('time-next').disabled = !selectedStart || busy;
 }
@@ -129,6 +131,7 @@ async function loadSlots() {
     const services = totals().services;
     const data = await api(`${publicPath}/availability?${new URLSearchParams({day:selectedDay,services:services.map(s=>s.id).join(',')})}`);
     if (current !== generation) return;
+    slotLocations=data.locations || {}; changedStarts=data.changedStarts || [];
     if (!data.starts.includes(selectedStart)) selectedStart=null;
     $('slots').replaceChildren(...data.starts.map(start=>{
       const button=node('button',dateText(start,{hour:'2-digit',minute:'2-digit'}),'slot');button.type='button';button.setAttribute('aria-pressed',String(selectedStart===start));
@@ -147,6 +150,9 @@ function renderContact() {
   $('first-name').required=!resumeId;$('last-name').required=!resumeId;
   if(!$('phone').value&&session)$('phone').value=MasterPhoneInput.format(session.phone);
   renderPhoneHint();
+  const place = slotLocations[selectedStart];
+  if (place) $('contact-summary').append(node('p', 'Место приёма: ' + fullAddress(place)));
+  if (changedStarts.includes(selectedStart)) $('contact-summary').append(node('p','Изменился адрес приёма. На выбранную дату мастер принимает по адресу: ' + fullAddress(place) + '. Проверьте адрес перед визитом.','address-warning'));
   $('approval-hint').textContent=resumeId?'':profile?.autoConfirm?'После подтверждения телефона запись будет оформлена автоматически.':'После подтверждения телефона заявка поступит мастеру. Здесь вы сможете увидеть его решение.';
 }
 function renderPhoneHint(){ const verified=session?.phone===normalizedPhone();$('phone-hint').textContent=verified?'Номер уже подтверждён в этом браузере. Повторный код не нужен.':'Отправим код для подтверждения номера. Для теста: +77000000002.'; }
@@ -157,6 +163,12 @@ async function requestCode() {
   challenge={...data,phone,retryAt:Date.now()+data.retryAfterSeconds*1000};$('code').value='';persist();
 }
 function renderCode(){
+  const summary=$('code-booking-summary'); summary.hidden=!!resumeId;
+  summary.replaceChildren();
+  if (!resumeId && selectedStart) {
+    summary.append(node('strong',dateText(selectedStart,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})));
+    if (slotLocations[selectedStart]) summary.append(node('p',fullAddress(slotLocations[selectedStart])));
+  }
   $('code-destination').textContent=challenge?`Для номера ${challenge.phone}`:'Подтвердите свой номер телефона.';
   $('verify').textContent=resumeId?'Открыть запись':'Подтвердить и записаться';
   const verified = session?.phone === challenge?.phone;
@@ -170,11 +182,11 @@ async function submitBooking() {
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
   const {services,minutes,price}=totals();
   if(!selectedStart||!services.length)throw new Error('Выберите услугу и время записи.');
-  const body={serviceIds:services.map(s=>s.id),start:selectedStart,name:`${$('first-name').value.trim()} ${$('last-name').value.trim()}`.trim(),note:$('note').value.trim(),expectedTotalMinor:price,expectedMinutes:minutes};
+  const body={...(profile.workplaces ? {expectedWorkplace:slotLocations[selectedStart] || null} : {}),serviceIds:services.map(s=>s.id),start:selectedStart,name:`${$('first-name').value.trim()} ${$('last-name').value.trim()}`.trim(),note:$('note').value.trim(),expectedTotalMinor:price,expectedMinutes:minutes};
   const signature=JSON.stringify({phone:session.phone,...body});
   if(!pending||pending.signature!==signature)pending={requestId:requestID(),signature};persist();
   const created=await api(`/v1/customer/masters/${encodeURIComponent(slug)}/bookings`,{method:'POST',body:JSON.stringify({...body,requestId:pending.requestId})});
-  result={...created,masterName:profile.name,city:profile.city,address:profile.address,apartment:profile.apartment,floor:profile.floor,entrance:profile.entrance,additionalInfo:profile.additionalInfo,note:body.note};
+  result={...created,masterName:profile.name,city:profile.city,address:profile.address,apartment:profile.apartment,floor:profile.floor,entrance:profile.entrance,additionalInfo:profile.additionalInfo,note:body.note,...(created.workplace || {}) ,id:created.id};
   pending=null;challenge=null;persist();$('notice').hidden=true;renderResult();show('result',true);
   await refreshResult(true);
 }
@@ -200,7 +212,9 @@ function renderProfile(){
   $('avatar').replaceChildren();$('profile-avatar').replaceChildren();
   if(profile.photos.avatar){for(const id of ['avatar','profile-avatar']){const img=node('img');img.src=`${publicPath}/photos/${profile.photos.avatar.id}`;img.alt=id==='avatar'?'':profile.name;$(id).append(img);}}else $('avatar').textContent=profile.name.split(/\s+/).map(s=>s[0]).slice(0,2).join('');
   $('profile-title').textContent=profile.name;$('specialization').textContent=profile.specialization||'';
-  $('profile-address').replaceChildren(node('h2','Место приёма'),node('p',fullAddress(profile)||'Уточните адрес у мастера.'));if(profile.additionalInfo)$('profile-address').append(node('p',profile.additionalInfo));
+  $('profile-address').replaceChildren(node('h2','Места приёма'));
+  const places=profile.workplaces || [profile];
+  for(const place of places) { $('profile-address').append(node('p',fullAddress(place)||'Уточните адрес у мастера.'));if(place.additionalInfo)$('profile-address').append(node('p',place.additionalInfo)); }
 }
 async function recover(error){
   if(accessBlocked)return;
@@ -261,6 +275,7 @@ async function route(){
   if(['time','contact','code'].includes(next)&&!selectedDay&&!resumeId)next='date';
   if(['contact','code'].includes(next)&&!selectedStart&&!resumeId)next='time';
   if(next==='code'&&!challenge)next='contact';if(next==='result')next='services';
+  if (['contact','code'].includes(next) && selectedDay && !resumeId) await loadSlots();
   show(next,true);if(next==='time')await loadSlots();
 }
 window.addEventListener('popstate',()=>route());

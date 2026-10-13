@@ -32,6 +32,16 @@ private struct MonthRowFrames: PreferenceKey {
     }
 }
 
+/// Geometry preferences can change several times during a lazy layout pass.
+/// Collect the latest measurements without invalidating the view, then publish
+/// them together on the next main-queue turn, outside that layout pass.
+private final class CalendarFrameBuffer {
+    var month: [Date: CGRect] = [:]
+    var rows: [Date: CGRect] = [:]
+    var week: [Date: CGRect] = [:]
+    var updateScheduled = false
+}
+
 /// One calendar surface: the selected month row folds into the week selector.
 /// Both modes read the same session data as the original appointment list.
 struct ScheduleCalendarView: View {
@@ -45,6 +55,7 @@ struct ScheduleCalendarView: View {
     @State private var isTransitioning = false
     @State private var animationRunning = false
     @State private var pendingCollapse = false
+    @State private var frameBuffer = CalendarFrameBuffer()
     @State private var monthFrames: [Date: CGRect] = [:]
     @State private var monthRowFrames: [Date: CGRect] = [:]
     @State private var sourceRowBottom: CGFloat = ScheduleCalendarLayout.weekHeaderHeight
@@ -94,22 +105,16 @@ struct ScheduleCalendarView: View {
                 .coordinateSpace(name: "scheduleCalendarTransition")
                 .clipped()
                 .onPreferenceChange(MonthDateFrames.self) { frames in
-                    monthFrames = frames
-                    if pendingCollapse {
-                        beginCollapseIfVisible(in: geometry.size)
-                    }
+                    frameBuffer.month = frames
+                    scheduleFrameUpdate(in: geometry.size)
                 }
                 .onPreferenceChange(MonthRowFrames.self) { frames in
-                    monthRowFrames = frames
-                    if pendingCollapse { beginCollapseIfVisible(in: geometry.size) }
+                    frameBuffer.rows = frames
+                    scheduleFrameUpdate(in: geometry.size)
                 }
                 .onPreferenceChange(WeekDateFrames.self) { frames in
-                    weekFrames = frames
-                    if isTransitioning && !animationRunning && !pendingCollapse && progress == 0,
-                        frames[calendar.startOfDay(for: appState.scheduleDate)] != nil
-                    {
-                        animate(to: 1)
-                    }
+                    frameBuffer.week = frames
+                    scheduleFrameUpdate(in: geometry.size)
                 }
                 .toolbar {
                     if showTimeline {
@@ -128,6 +133,24 @@ struct ScheduleCalendarView: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private func scheduleFrameUpdate(in size: CGSize) {
+        guard !frameBuffer.updateScheduled else { return }
+        frameBuffer.updateScheduled = true
+        DispatchQueue.main.async {
+            frameBuffer.updateScheduled = false
+            if monthFrames != frameBuffer.month { monthFrames = frameBuffer.month }
+            if monthRowFrames != frameBuffer.rows { monthRowFrames = frameBuffer.rows }
+            if weekFrames != frameBuffer.week { weekFrames = frameBuffer.week }
+            if pendingCollapse {
+                beginCollapseIfVisible(in: size)
+            } else if isTransitioning && !animationRunning && progress == 0,
+                weekFrames[calendar.startOfDay(for: appState.scheduleDate)] != nil
+            {
+                animate(to: 1)
             }
         }
     }
@@ -402,7 +425,15 @@ private struct ScheduleDayTimelineView: View {
                     }
                     ScrollViewReader { proxy in
                         ScrollView {
-                            if workingRange != nil { timeline }
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(Array(Set(appState.registrationDraft.intervals(on: date).map(\.workplaceId))), id: \.self) { workplaceId in
+                                    if let place = appState.registrationDraft.workplaces?.first(where: { $0.id == workplaceId }) {
+                                        Text("\(Strings.Registration.address): \(place.label)")
+                                            .font(.caption).foregroundColor(AppColor.textSecondary).padding(.horizontal)
+                                    }
+                                }
+                                if workingRange != nil { timeline }
+                            }
                         }
                         .onAppear { scrollToStart(proxy) }
                         .onChange(of: calendar.startOfDay(for: date)) { _ in scrollToStart(proxy) }
@@ -448,6 +479,7 @@ private struct ScheduleDayTimelineView: View {
                                 .foregroundColor(AppColor.brand)
                             Text(entry.subtitle)
                             if let price = entry.price { Text(price).font(AppFont.cardTitle) }
+                            if let place = entry.workplace { Text(place).font(AppFont.body) }
                             if let note = entry.additionalInfo { Text(note).font(AppFont.body) }
                             if !entry.isBreak {
                                 Divider()
@@ -516,6 +548,7 @@ private struct ScheduleDayTimelineView: View {
         guard start >= Date(),
               let hours = appState.bookingHours.range(on: date),
               hours.contains(BookingCalendar.minuteOfDay(start)), !appState.isDayClosed(date) else { return }
+        if appState.registrationDraft.workIntervals != nil && appState.registrationDraft.workplace(at: start, minutes: 1) == nil { return }
         tappedStart = start
         tappedPoint = point
         pendingCreation = nil

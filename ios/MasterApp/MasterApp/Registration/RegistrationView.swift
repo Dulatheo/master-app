@@ -30,8 +30,12 @@ struct RegistrationView: View {
                         ToolbarItem(placement: .navigationBarLeading) {
                             Button(action: goBack) {
                                 Image(systemName: "chevron.left")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .id(appState.registrationStep)
                             .accessibilityLabel(Strings.Registration.back)
+                            .accessibilityIdentifier("registration-back")
                         }
                     }
                 }
@@ -85,7 +89,7 @@ struct RegistrationView: View {
     private var stepTitle: String {
         switch appState.registrationStep {
         case .aboutYou: return Strings.Registration.aboutYouTitle
-        case .workplace: return Strings.Registration.workplaceTitle
+        case .workplace: return L("places.title")
         case .myServices: return Strings.Registration.myServicesTitle
         case .workingHours: return Strings.Registration.workingHoursTitle
         }
@@ -102,6 +106,8 @@ struct RegistrationView: View {
 
     private var primaryButtonStyle: PrimaryButton.Style {
         if appState.isBusy { return .disabled }
+        if appState.registrationStep == .workplace && (appState.registrationDraft.workplaces ?? []).isEmpty { return .disabled }
+        if appState.registrationStep == .workingHours && (appState.registrationDraft.workIntervals ?? []).isEmpty { return .disabled }
         if appState.usesBackend && appState.registrationStep == .aboutYou && appState.registrationDraft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .disabled }
         return appState.registrationStep == .workingHours ? .dark : .brand
     }
@@ -124,9 +130,7 @@ struct RegistrationView: View {
         guard canGoBack,
               let previous = RegistrationStep(rawValue: appState.registrationStep.rawValue - 1) else { return }
         isMovingForward = false
-        withAnimation(.easeInOut(duration: 0.3)) {
-            appState.registrationStep = previous
-        }
+        appState.registrationStep = previous
     }
 }
 

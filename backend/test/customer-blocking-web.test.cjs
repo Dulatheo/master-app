@@ -52,3 +52,19 @@ test('anonymous browsing remains available; verification checks access before cr
   assert.equal(b.get('master-name').textContent, 'Tolyq');
   assert.equal(b.get('services').children.length, 0);
 });
+test('booking shows the schedule address and recent-change warning through confirmation', async () => {
+  const b = browser(false);
+  await new Promise(setImmediate);
+  vm.runInContext(`
+    profile={name:'Master',autoConfirm:false,services:[{id:'s',name:'Service',minutes:60,priceMinor:100000}],photos:{}};
+    selected.clear(); selected.add('s'); selectedStart='2030-01-02T10:00:00+05:00';
+    slotLocations={[selectedStart]:{city:'Алматы',address:'Адрес Б',apartment:'2'}};
+    changedStarts=[selectedStart]; renderContact(); renderCode();
+  `, b.context);
+  const text = el => [el.textContent, ...el.children.map(text)].join(' ');
+  assert.match(text(b.get('contact-summary')), /Адрес Б/);
+  assert.match(text(b.get('contact-summary')), /Изменился адрес приёма/);
+  assert.match(text(b.get('code-booking-summary')), /Адрес Б/);
+  vm.runInContext('changedStarts=[]; renderContact()', b.context);
+  assert.doesNotMatch(text(b.get('contact-summary')), /Изменился адрес приёма/);
+});

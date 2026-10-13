@@ -213,6 +213,7 @@ struct HomeView: View {
                         .foregroundColor(AppColor.ink)
                 }
 
+                if let place = appointment.workplace { Text(place).font(AppFont.body).foregroundColor(AppColor.textSecondary) }
                 if let additionalInfo = appointment.additionalInfo {
                     AppointmentAdditionalInfoView(text: additionalInfo)
                 }
@@ -259,6 +260,7 @@ struct BookingRequestCard: View {
                 Text(booking.clientName).font(AppFont.cardTitle)
                 Text(BookingCalendar.display(booking.start, date: .abbreviated, time: .shortened)).font(AppFont.rowTitle)
                 Text(booking.serviceNames).font(AppFont.body)
+                if let place = booking.workplace { Text(place.label).font(AppFont.body).foregroundColor(AppColor.textSecondary) }
                 Text("\(Strings.Common.minutesShort(booking.minutes)) · \(BookingCalendar.money(booking.price))")
                     .font(.caption).foregroundColor(AppColor.textSecondary)
                 Text(booking.clientPhone).font(.caption).textSelection(.enabled)

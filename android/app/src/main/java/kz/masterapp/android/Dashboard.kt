@@ -80,6 +80,7 @@ import java.time.Instant
         if (showDate) Hint(dateLabel(dayOf(event.start).toString(), LocalLanguage.current))
         Heading(if (event.kind == "break") s("schedule.breakLabel") else event.clientName)
         if (event.services.isNotEmpty()) Hint(event.services.joinToString(" · ") { it.name } + " · ${event.minutes} " + s("home.minutes"))
+        event.workplace?.let { Hint(it.label) }
         if (event.note.isNotBlank()) {
             Text(event.note, maxLines = if (expanded) Int.MAX_VALUE else 2, modifier = Modifier.clickable { expanded = !expanded }, fontSize = 14.sp)
             if (!expanded && event.note.length > 80) TextButton({ expanded = true }) { Text(s("appointment.more")) }

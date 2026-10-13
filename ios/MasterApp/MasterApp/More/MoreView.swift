@@ -37,15 +37,13 @@ struct MoreView: View {
     private var bookingSlug: String { appState.bookingURL?.absoluteString ?? "" }
 
     private var workplaceValue: String {
-        draft.address.isEmpty ? Strings.More.notSet : draft.address
+        if let places = draft.workplaces { return places.count > 1 ? String(places.count) : places.first?.address ?? Strings.More.notSet }
+        return draft.address.isEmpty ? Strings.More.notSet : draft.address
     }
 
     private var workScheduleValue: String {
-        let ranges = Set(draft.selectedWeekdays.map { draft.hours(on: $0) }.map {
-            "\(Self.timeFormatter.string(from: $0.start)) – \(Self.timeFormatter.string(from: $0.end))"
-        })
-        if ranges.count > 1 { return L("more.hoursVaries") }
-        return ranges.first ?? "\(Self.timeFormatter.string(from: draft.workStart)) – \(Self.timeFormatter.string(from: draft.workEnd))"
+        if !draft.dayHours.isEmpty { return L("more.hoursVaries") }
+        return "\(Self.timeFormatter.string(from: draft.workStart)) – \(Self.timeFormatter.string(from: draft.workEnd))"
     }
 
     private static let timeFormatter: DateFormatter = {
@@ -262,7 +260,7 @@ private enum SettingsDestination: String, Identifiable {
         switch self {
         case .profile: return Strings.More.profile
         case .services: return Strings.More.myServices
-        case .workplace: return Strings.More.workplace
+        case .workplace: return L("places.title")
         case .hours: return Strings.More.workSchedule
         case .notifications: return Strings.More.notifications
         case .bookingPage: return Strings.More.bookingPage
@@ -289,6 +287,9 @@ private struct SettingsDetailSheet: View {
     @State private var saveFailed = false
     @State private var confirmDiscard = false
     @State private var addServiceRequest = 0
+    @State private var addWorkplaceRequest = 0
+    @State private var savingWorkplace = false
+    @State private var showAddressClients = false
     let destination: SettingsDestination
 
     init(destination: SettingsDestination, state: AppState) {
@@ -306,7 +307,7 @@ private struct SettingsDetailSheet: View {
         switch destination {
         case .notifications:
             return editor.notifyBookingRequests != source.notifyBookingRequests || editor.notifyCancellations != source.notifyCancellations
-        case .profile, .workplace, .hours:
+        case .profile, .hours:
             return editor.registrationDraft != source.registrationDraft
         default:
             return false
@@ -329,6 +330,7 @@ private struct SettingsDetailSheet: View {
     var body: some View {
         NavigationStack {
             content
+                .disabled(savingWorkplace)
                 .environmentObject(editor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AppColor.screenBackground.ignoresSafeArea())
@@ -337,9 +339,9 @@ private struct SettingsDetailSheet: View {
                 .toolbarColorScheme(.light, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(destination.isEditable && destination != .services ? Strings.Registration.cancel : Strings.Registration.done) {
+                        Button(destination.isEditable && destination != .services && destination != .workplace ? Strings.Registration.cancel : Strings.Registration.done) {
                             if hasChanges { confirmDiscard = true } else { dismiss() }
-                        }
+                        }.disabled(savingWorkplace)
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
@@ -349,13 +351,17 @@ private struct SettingsDetailSheet: View {
                         }
                         .padding(Spacing.lg)
                         .background(.bar)
+                    } else if destination == .workplace {
+                        PrimaryButton(title: L("places.add"), style: (editor.registrationDraft.workplaces ?? []).count < 30 ? .brand : .disabled) {
+                            addWorkplaceRequest += 1
+                        }.padding(Spacing.lg).background(.bar)
                     } else if destination.isEditable {
                         VStack(spacing: 8) {
-                            if destination == .hours && !hoursValid {
+                            if destination == .hours && (editor.registrationDraft.workIntervals ?? []).isEmpty {
                                 Text(Strings.More.hoursValidationHint)
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
                             }
-                            PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && !hoursValid ? .disabled : .brand) {
+                            PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && (editor.registrationDraft.workIntervals ?? []).isEmpty ? .disabled : .brand) {
                                 Task {
                                     if destination == .notifications {
                                         source.notifyBookingRequests = editor.notifyBookingRequests
@@ -363,7 +369,7 @@ private struct SettingsDetailSheet: View {
                                         dismiss()
                                     } else if await source.saveProfile(editor.registrationDraft) {
                                         dismiss()
-                                    } else { saveFailed = true }
+                                    } else if !source.profileSaveCancelled { saveFailed = true }
                                 }
                             }
                         }
@@ -374,7 +380,7 @@ private struct SettingsDetailSheet: View {
         }
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .interactiveDismissDisabled(hasChanges || source.isBusy)
+        .interactiveDismissDisabled(hasChanges || source.isBusy || savingWorkplace)
         .onChange(of: editor.registrationDraft.services) { services in
             guard destination == .services, services != source.registrationDraft.services else { return }
             Task {
@@ -388,8 +394,39 @@ private struct SettingsDetailSheet: View {
                 }
             }
         }
+        .onChange(of: editor.registrationDraft) { draft in
+            guard destination == .workplace, !savingWorkplace, draft != source.registrationDraft else { return }
+            savingWorkplace = true
+            Task {
+                let saved = await source.saveProfile(draft)
+                editor.registrationDraft = source.registrationDraft
+                if !saved && !source.profileSaveCancelled { saveFailed = true }
+                savingWorkplace = false
+            }
+        }
         .disabled(source.isBusy)
         .onDisappear { source.adoptCustomServices(from: editor) }
+        .alert(L("places.review"), isPresented: Binding(
+            get: { source.pendingAddressChange != nil && !showAddressClients },
+            set: { _ in }
+        )) {
+            Button(L("places.showClients")) { showAddressClients = true }
+            Button(L("places.cancel"), role: .cancel) {
+                editor.registrationDraft = source.registrationDraft
+                source.resolveAddressChange(false)
+            }
+        } message: { Text(L("places.reviewHint")) }
+        .sheet(isPresented: $showAddressClients, onDismiss: {
+            source.resolveAddressChange(false)
+        }) {
+            if let pending = source.pendingAddressChange {
+                AddressChangeReviewView(preview: pending.preview, source: source) { confirmed in
+                    if !confirmed { editor.registrationDraft = source.registrationDraft }
+                    source.resolveAddressChange(confirmed)
+                    showAddressClients = false
+                }
+            }
+        }
         .alert(L("common.discardTitle"), isPresented: $confirmDiscard) {
             Button(L("common.discard"), role: .destructive) { dismiss() }
             Button(L("common.keepEditing"), role: .cancel) {}
@@ -407,7 +444,7 @@ private struct SettingsDetailSheet: View {
         case .profile:
             AboutYouStepView()
         case .services: MyServicesStepView(showAddButton: false, addRequest: addServiceRequest)
-        case .workplace: WorkplaceStepView()
+        case .workplace: WorkplaceStepView(showAddButton: false, addRequest: addWorkplaceRequest)
         case .hours: WorkingHoursStepView()
         case .notifications:
             ScrollView {
@@ -525,5 +562,33 @@ private struct BookingPageControl: View {
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(state.lastError ?? L("backend.requestFailed")) }
+    }
+}
+
+private struct AddressChangeReviewView: View {
+    let preview: AddressPreview
+    @ObservedObject var source: AppState
+    let resolve: (Bool)->Void
+    var body: some View {
+        NavigationStack {
+            VStack {
+                    List(preview.affected) { item in
+                        VStack(alignment:.leading,spacing:8) {
+                            if let client=source.clients.first(where:{$0.id==item.clientId}) {
+                                NavigationLink(item.clientName) { ClientDetailView(client:client, allowBooking:false).environmentObject(source) }
+                            } else { Text(item.clientName) }
+                            Text(BookingCalendar.display(item.start,date:.abbreviated,time:.shortened))
+                            Text(L("places.old")+": "+(item.oldWorkplace?.label ?? ""))
+                            Text(L("places.new")+": "+(item.newWorkplace?.label ?? ""))
+                        }
+                    }
+            }.navigationTitle(L("places.review")).navigationBarTitleDisplayMode(.inline)
+                .safeAreaInset(edge:.bottom) {
+                    VStack {
+                        PrimaryButton(title:L("places.confirm"),style:.brand){resolve(true)}
+                        Button(L("places.cancel")){resolve(false)}
+                    }.padding(Spacing.lg).background(.bar)
+                }
+        }.interactiveDismissDisabled()
     }
 }

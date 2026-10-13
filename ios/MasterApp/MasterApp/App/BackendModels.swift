@@ -56,6 +56,9 @@ struct BackendService: Codable {
 }
 
 struct BackendProfile: Codable {
+    var workplaces: [Workplace]?
+    var defaultWorkplaceId: UUID?
+    var workIntervals: [WorkInterval]?
     var firstName, lastName, email: String
     var dateOfBirth: String?
     var specialization: String?
@@ -72,6 +75,7 @@ struct BackendProfile: Codable {
         struct Day: Codable { var weekday, start, end: Int }
     }
     init(_ draft: RegistrationDraft) throws {
+        workplaces = draft.workplaces; defaultWorkplaceId = draft.defaultWorkplaceId; workIntervals = draft.workIntervals
         firstName = draft.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
         photos = draft.photos
         lastName = draft.lastName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -95,6 +99,7 @@ struct BackendProfile: Codable {
     }
     func applying(to draft: RegistrationDraft) -> RegistrationDraft {
         var result = draft
+        result.workplaces=workplaces; result.defaultWorkplaceId=defaultWorkplaceId; result.workIntervals=workIntervals
         result.photos = photos ?? ProfilePhotos()
         result.firstName = firstName; result.lastName = lastName; result.email = email
         result.dateOfBirth = dateOfBirth.flatMap(BackendDate.parseDay)
@@ -115,10 +120,14 @@ struct BackendProfile: Codable {
         return result
     }
     enum CodingKeys: String, CodingKey {
+        case workplaces, defaultWorkplaceId, workIntervals
         case firstName, lastName, email, dateOfBirth, specialization, experienceIndex, city, region, address, apartment, floor, entrance, additionalInfo, timezone, currency, services, hours, photos
     }
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(workplaces, forKey: .workplaces)
+        try values.encodeIfPresent(defaultWorkplaceId, forKey: .defaultWorkplaceId)
+        try values.encodeIfPresent(workIntervals, forKey: .workIntervals)
         try values.encode(firstName, forKey: .firstName); try values.encode(lastName, forKey: .lastName)
         try values.encode(email, forKey: .email); try values.encode(dateOfBirth, forKey: .dateOfBirth)
         try values.encode(specialization, forKey: .specialization); try values.encode(experienceIndex, forKey: .experienceIndex)
@@ -171,6 +180,7 @@ struct BackendContact: Codable {
 }
 
 struct BackendEvent: Decodable {
+    var workplace: Workplace?
     var id: UUID
     var kind: String
     var clientId: UUID?
@@ -199,6 +209,7 @@ struct EmptyResponse: Decodable {}
 struct SavedProfile: Decodable { var profile: BackendProfile }
 struct CreateContactRequest: Encodable { var client: BackendContact }
 struct CreateBookingsRequest: Encodable {
+    var expectedWorkplaces: [Workplace?]? = nil
     var client: BackendContact
     var services: [BackendService]
     var starts: [String]

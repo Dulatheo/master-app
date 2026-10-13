@@ -218,6 +218,62 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(url, 'GET', undefined, customer.identity)).status, 200);
       assert.equal((await call(`/customer/bookings/${bookingId}`, 'GET', undefined, customer.identity)).status, 200);
     });
+    await t.test('workplaces, interval boundaries and confirmed address relocation', async () => {
+      const a = { id: randomUUID(), name: 'Салон А', city: 'Алматы', region: '', address: 'Адрес А', apartment: '', floor: '', entrance: '', additionalInfo: '' };
+      const b = { ...a, id: randomUUID(), name: 'Салон Б', address: 'Адрес Б' };
+      const weekday = tomorrow.weekday - 1;
+      const first = { id: randomUUID(), weekday, date: null, start: 600, end: 780, workplaceId: a.id };
+      const second = { ...first, id: randomUUID(), start: 900, end: 1200, workplaceId: b.id };
+      const multi = { ...profile, photos: { avatar: null, portfolio: [] }, workplaces: [a,b], defaultWorkplaceId: a.id, workIntervals: [first,second] };
+      assert.equal((await call('/profile','PUT',multi,otherMaster.identity)).status,200);
+      const otherPage = (await call('/workspace','GET',undefined,otherMaster.identity)).body.bookingPage;
+      const publicURL = `/public/masters/${otherPage.slug}`;
+      const target = `/customer/masters/${otherPage.slug}/bookings`;
+      const slots = await call(`${publicURL}/availability?day=${day}&services=${service.id}`);
+      assert.equal(slots.status,200);
+      assert.equal(slots.body.locations[start].id,a.id);
+      assert.deepEqual(slots.body.changedStarts, []);
+      assert.ok(!slots.body.starts.includes(tomorrow.plus({hours:12,minutes:30}).toISO()));
+      assert.ok(slots.body.starts.includes(tomorrow.plus({hours:15}).toISO()));
+      const invalid = { ...multi, workIntervals: [first,{...second,start:700}] };
+      assert.equal((await call('/profile','PUT',invalid,otherMaster.identity)).status,400);
+      const created = await call(target,'POST',{...input,requestId:randomUUID(),expectedWorkplace:a},customer.identity);
+      assert.equal(created.status,201); assert.equal(created.body.workplace.id,a.id);
+      const moved = { ...multi, workIntervals:[{...first,workplaceId:b.id},second] };
+      const preview = await call('/profile/preview','POST',moved,otherMaster.identity);
+      assert.equal(preview.status,201); assert.equal(preview.body.affected.length,1);
+      assert.equal(preview.body.affected[0].oldWorkplace.id,a.id);
+      assert.equal(preview.body.affected[0].newWorkplace.id,b.id);
+      assert.equal((await call('/profile','PUT',moved,otherMaster.identity)).status,409);
+      assert.equal((await call(`/customer/bookings/${created.body.id}`,'GET',undefined,customer.identity)).body.workplace.id,a.id);
+      // Another booking arriving while the master reads the list invalidates the old confirmation.
+      const arriving = await call(target,'POST',{...input,requestId:randomUUID(),start:tomorrow.plus({hours:11}).toISO(),expectedWorkplace:a},customer.identity);
+      assert.equal(arriving.status,201);
+      assert.equal((await call('/profile?confirmationToken='+preview.body.token,'PUT',moved,otherMaster.identity)).status,409);
+      const refreshed = await call('/profile/preview','POST',moved,otherMaster.identity);
+      assert.equal(refreshed.body.affected.length,2);
+      assert.equal((await call('/profile?confirmationToken='+refreshed.body.token,'PUT',moved,otherMaster.identity)).status,200);
+      assert.equal((await call(`/customer/bookings/${created.body.id}`,'GET',undefined,customer.identity)).body.address,b.address);
+      const changedSlots = await call(`${publicURL}/availability?day=${day}&services=${service.id}`);
+      assert.ok(changedSlots.body.changedStarts.length > 0);
+      const stale = {...input,requestId:randomUUID(),start:tomorrow.plus({hours:11}).toISO(),expectedWorkplace:a};
+      assert.equal((await call(target,'POST',stale,customer.identity)).status,409);
+      const manual = {requestId:randomUUID(), client:{id:randomUUID(), name:'Manual',phone:'+77000000888',note:''},services:[service],starts:[tomorrow.plus({hours:11}).toISO()],note:'',remindClient:false,expectedWorkplaces:[a]};
+      assert.equal((await call('/bookings','POST',manual,otherMaster.identity)).status,409);
+      const noInterval = {...moved, workIntervals:[second]};
+      assert.equal((await call('/profile/preview','POST',noInterval,otherMaster.identity)).status,409);
+      const uppercase = {...moved, workplaces:moved.workplaces.map(p=>({...p,id:p.id.toUpperCase()})),defaultWorkplaceId:a.id.toUpperCase(), workIntervals:moved.workIntervals.map(i=>({...i,id:i.id.toUpperCase(),workplaceId:i.workplaceId.toUpperCase()}))};
+      assert.equal((await call('/profile','PUT',uppercase,otherMaster.identity)).status,200);
+      // Deleting the former default with a replacement is safe and doesn't relocate again.
+      const deleted = {...moved,workplaces:[b],defaultWorkplaceId:b.id};
+      assert.equal((await call('/profile','PUT',deleted,otherMaster.identity)).status,200);
+      assert.equal((await call('/profile','PUT',{...deleted,workplaces:[],defaultWorkplaceId:null,workIntervals:[]},otherMaster.identity)).status,400);
+      // A date exception replaces that weekday's repeating intervals.
+      const exception = {...second,id:randomUUID(),date:tomorrow.plus({days:7}).toISODate(),start:960,end:1080};
+      assert.equal((await call('/profile','PUT',{...deleted,workIntervals:[...deleted.workIntervals,exception]},otherMaster.identity)).status,200);
+      const exceptionSlots = await call(`${publicURL}/availability?day=${exception.date}&services=${service.id}`);
+      assert.ok(exceptionSlots.body.starts.every((v:string)=>DateTime.fromISO(v).setZone('Asia/Almaty').hour>=16));
+    });
     await t.test('session survives server restart and is revoked on logout', async () => {
       await app!.close();
       db = new Database({ options: `-c search_path=${schema},public` });

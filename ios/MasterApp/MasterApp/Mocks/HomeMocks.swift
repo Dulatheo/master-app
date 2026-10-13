@@ -9,6 +9,7 @@ struct TodayAppointment: Identifiable {
     let duration: String
     let price: String
     let additionalInfo: String?
+    var workplace: String? = nil
 }
 
 /// Static mock data for the Home screen, matching the prototype's

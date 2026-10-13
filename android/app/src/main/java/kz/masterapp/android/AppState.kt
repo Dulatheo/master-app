@@ -196,12 +196,32 @@ class AppState @JvmOverloads constructor(
         workspace = workspace?.let { w -> w.copy(customServices = w.customServices.filterNot { it.id == id }) }
     }
     /** The first save finishes registration and shows the "all set" screen; later saves are profile edits. */
-    fun saveProfile() {
+    var pendingAddressChange by mutableStateOf<Pair<Profile, AddressPreview>?>(null)
+    private var addressSaveStaysInEditor = false
+    fun saveProfile(confirmationToken: String? = null, stayInEditor: Boolean = false) {
+        if (busy) return
+        if (pendingAddressChange == null) addressSaveStaysInEditor = stayInEditor
         val finishesRegistration = workspace?.master?.profileComplete == false
-        mutate({ api ->
-            val result = api.profile(editProfile)
-            workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
-        }, { if (finishesRegistration) route = "welcome" else { route = "main"; notice = "android.saved" } })
+        run { api ->
+            val keepEditor = addressSaveStaysInEditor
+            try {
+                val draft = pendingAddressChange?.first ?: editProfile
+                val preview = api.previewProfile(draft)
+                if (preview.affected.isNotEmpty() && confirmationToken != preview.token) {
+                    pendingAddressChange = draft to preview
+                    return@run
+                }
+                val result = api.profile(draft, confirmationToken)
+                workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
+                editProfile = result.profile
+                pendingAddressChange = null
+                if (finishesRegistration) route = "welcome" else { if (!keepEditor) route = "main"; notice = "android.saved" }
+                reload(api)
+            } catch (error: Exception) {
+                if (keepEditor) { editProfile = workspace!!.master.profile; pendingAddressChange = null }
+                throw error
+            }
+        }
     }
     /** Settings service changes persist immediately without leaving the list. */
     fun saveServices(services: List<Service>) = run { api ->

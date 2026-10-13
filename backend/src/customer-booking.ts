@@ -1,3 +1,4 @@
+import { workplaceAt, addressKey, workplaceSchema } from './workplaces';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
@@ -11,6 +12,7 @@ import { daySchema, Profile, profileSchema } from './schemas';
 const idsSchema = z.array(z.string().uuid().transform(id => id.toLowerCase())).min(1).max(20)
   .refine(ids => new Set(ids).size === ids.length, 'Выберите каждую услугу только один раз.');
 const bookingInput = z.object({
+  expectedWorkplace: workplaceSchema.nullable().optional(),
   requestId: z.string().uuid(), serviceIds: idsSchema, start: z.string().datetime({ offset: true }),
   name: z.string().trim().min(1).max(200), note: z.string().trim().max(4000),
   expectedTotalMinor: z.number().int().min(0).max(20_000_000_000), expectedMinutes: z.number().int().min(5).max(720),
@@ -55,7 +57,7 @@ export class CustomerBookingService {
     // Only these explicitly published fields may leave the master's workspace.
     return { name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
       autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency,
-      services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null }, ...this.dates(profile) };
+      workplaces: profile.workplaces, services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null }, ...this.dates(profile) };
   }
   async photo(slug: string, id: string, phone?: string) {
     const { masterId, profile } = await this.page(slug, phone);
@@ -79,7 +81,12 @@ export class CustomerBookingService {
     const { masterId, profile } = await this.page(slug, phone);
     this.checkDay(profile, day);
     const { minutes, totalMinor } = this.selection(profile, ids);
-    return { ...await this.workspace.availability(masterId, day, String(minutes)), minutes, totalMinor };
+    const available = await this.workspace.availability(masterId, day, String(minutes));
+    const changes = (await this.db.pool.query("SELECT before_profile,after_profile FROM workplace_changes WHERE master_id=$1 AND changed_at>now()-interval '7 days'", [masterId])).rows;
+    const changedStarts = available.starts.filter(start => changes.some(change =>
+      workplaceAt(change.before_profile, DateTime.fromISO(start), minutes) !== null &&
+      addressKey(workplaceAt(change.before_profile, DateTime.fromISO(start), minutes)) !== addressKey(workplaceAt(change.after_profile, DateTime.fromISO(start), minutes))));
+    return { ...available, ...(profile.workplaces !== undefined ? { changedStarts } : {}), minutes, totalMinor };
   }
   async create(slug: string, customerId: string, phone: string, body: unknown) {
     const input = bookingInput.parse(body);
@@ -95,19 +102,21 @@ export class CustomerBookingService {
       const { services, minutes, totalMinor } = this.selection(profile, input.serviceIds);
       if (minutes !== input.expectedMinutes || totalMinor !== input.expectedTotalMinor) throw new ConflictException('Стоимость или длительность изменились. Обновите страницу и проверьте услуги.');
       const start = DateTime.fromISO(input.start, { setZone: true });
+      if (profile.workplaces !== undefined && addressKey(input.expectedWorkplace ?? null) !== addressKey(workplaceAt(profile, start, minutes)))
+        throw new ConflictException('Адрес приёма изменился. Выберите время заново и проверьте новый адрес.');
       this.checkDay(profile, start.setZone(profile.timezone).toISODate()!);
       await this.workspace.checkSlot(client, masterId, profile, start, minutes, 'booking');
       let contact = (await client.query('SELECT id FROM clients WHERE master_id=$1 AND phone=$2', [masterId, phone])).rows[0];
       if (!contact) contact = (await client.query(`INSERT INTO clients(id,master_id,name,phone,note) VALUES($1,$2,$3,$4,'') RETURNING id`, [randomUUID(), masterId, input.name, phone])).rows[0];
       const id = randomUUID();
       const end = start.plus({ minutes }).toISO()!;
-      await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status)
-        VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status]);
-      return { id, start: start.toISO(), end, services, totalMinor, status };
+      await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status,workplace)
+        VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status, JSON.stringify(workplaceAt(profile, start, minutes))]);
+      return { id, start: start.toISO(), end, services, totalMinor, status, workplace: workplaceAt(profile, start, minutes) };
     }, client => this.assertAllowed(masterId, phone, client));
   }
   async bookings(customerId: string) {
-    return { bookings: (await this.db.pool.query(`SELECT e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
+    return { bookings: (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
       p.slug,m.profile->>'firstName' AS "masterName",m.profile->>'timezone' AS timezone
       FROM calendar_events e JOIN masters m ON m.id=e.master_id JOIN booking_pages p ON p.master_id=e.master_id
       WHERE e.booked_by_customer_id=$1 AND NOT EXISTS (
@@ -119,7 +128,7 @@ export class CustomerBookingService {
     z.string().uuid().parse(id);
     const owner = (await this.db.pool.query('SELECT e.master_id,c.phone FROM calendar_events e JOIN customers c ON c.id=e.booked_by_customer_id WHERE e.id=$1 AND c.id=$2', [id, customerId])).rows[0];
     if (owner) await this.assertAllowed(owner.master_id, owner.phone);
-    const row = (await this.db.pool.query(`SELECT e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
+    const row = (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
       p.slug,concat_ws(' ',m.profile->>'firstName',m.profile->>'lastName') AS "masterName",m.profile->>'timezone' AS timezone,
       m.profile->>'city' AS city,m.profile->>'address' AS address,m.profile->>'apartment' AS apartment,
       m.profile->>'floor' AS floor,m.profile->>'entrance' AS entrance,m.profile->>'additionalInfo' AS "additionalInfo"
@@ -129,7 +138,7 @@ export class CustomerBookingService {
         WHERE blocked.master_id=e.master_id AND blocked.blocked=true AND customer.id=$2
       )`, [id, customerId])).rows[0];
     if (!row) throw new NotFoundException('Запись не найдена.');
-    return row;
+    return { ...row, ...(row.workplace ?? {}) , id: row.id };
   }
   async cancel(customerId: string, id: string) {
     z.string().uuid().parse(id);

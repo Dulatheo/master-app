@@ -79,7 +79,18 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
                     CardBlock(Modifier.fillMaxWidth().clickable { state.selectedClient = client.id; state.route = "client" }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ClientAvatar(client.name, 42)
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(client.name, fontWeight = FontWeight.SemiBold); Hint(client.phone) }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(client.name, fontWeight = FontWeight.SemiBold)
+                                Hint(client.phone)
+                                if (client.blocked) Surface(
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = CircleShape,
+                                ) {
+                                    Text(s("clients.blockedStatus"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                             Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
                         }
                     }
@@ -100,8 +111,8 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { ClientFields(client) { client = it } }
     }, confirmButton = { TextButton({ state.mutate({ it.createClient(client.copy(name = client.name.trim(), phone = normalizePhone(client.phone)!!)) }, onDismiss) }, enabled = !state.busy && client.name.isNotBlank() && normalizePhone(client.phone) != null) { Text(s("addClient.save")) } }, dismissButton = { TextButton(onDismiss, enabled = !state.busy) { Text(s("addClient.cancel")) } })
 }
-@Composable fun ClientDetail(state: AppState) {
-    BackHandler { state.route = "main" }
+@Composable fun ClientDetail(state: AppState, allowBooking: Boolean = true, onBack: () -> Unit = { state.route = "main" }) {
+    BackHandler { onBack() }
     val client = state.workspace!!.clients.find { it.id == state.selectedClient }
     if (client == null) { LaunchedEffect(Unit) { state.route = "main" }; return }
     var confirmBlock by remember { mutableStateOf(false) }
@@ -112,7 +123,7 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { state.error = ApiFailure(key = "clients.contactUnavailableMessage") }
     }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(client.name, leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) { state.route = "main" } }, trailing = { CompactAction(s("clients.book")) { state.openBooking(client) } })
+        ScreenHeader(client.name, leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) { onBack() } }, trailing = { if (allowBooking) CompactAction(s("clients.book")) { state.openBooking(client) } })
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -122,22 +133,22 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompactAction(s("clients.book"), Modifier.weight(1f), primary = true) { state.openBooking(client) }
+                    CompactAction(s("clients.whatsApp"), Modifier.weight(1f), primary = true) { contact("https://wa.me/${client.phone.filter(Char::isDigit)}") }
                     CompactAction(s("clients.call"), Modifier.weight(1f)) { contact("tel:${client.phone}") }
-                    CompactAction(s("clients.whatsApp"), Modifier.weight(1f)) { contact("https://wa.me/${client.phone.filter(Char::isDigit)}") }
+                    Button({ confirmBlock = true }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !state.busy,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                        Text(s(if (client.blocked) "clients.unblockShort" else "clients.blockShort"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
             if (next != null) item { CardBlock(Modifier.fillMaxWidth(), color = Mint) {
                 SectionLabel(s("clients.upcomingVisit"))
+                next.workplace?.let { Hint(it.label) }
                 Text("${dateLabel(dayOf(next.start).toString(), LocalLanguage.current)} · ${timeOf(next.start)} · ${next.services.joinToString { it.name }}", fontWeight = FontWeight.SemiBold)
             } }
             if (client.note.isNotBlank()) item { CardBlock(Modifier.fillMaxWidth()) { SectionLabel(s("clients.note")); Text(client.note) } }
-            item {
-                TextButton({ confirmBlock = true }, enabled = !state.busy) {
-                    Text(s(if (client.blocked) "clients.unblock" else "clients.block"), color = MaterialTheme.colorScheme.error)
-                }
-                if (client.blocked) Hint(s("clients.blocked"))
-            }
+            if (client.blocked) item { Hint(s("clients.blocked")) }
             item { Heading(s("android.clientBookings")) }
             if (events.isEmpty()) item { Hint(s("backend.noAppointments")) }
             items(events.sortedByDescending { instant(it.start) }, key = { it.id }) { event ->
@@ -145,6 +156,7 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
                     Heading(event.services.joinToString { it.name })
                     Hint("${dateLabel(dayOf(event.start).toString(), LocalLanguage.current)} · ${timeOf(event.start)}")
                     Text(money(event.cost))
+                    event.workplace?.let { Hint(it.label) }
                     if (event.status != "scheduled") Hint(s(if (event.status == "pending") "bookingPage.pending" else "backend.cancelled"))
                 }
             }

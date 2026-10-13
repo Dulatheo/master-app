@@ -73,6 +73,19 @@ struct NewAppointmentView: View {
         return nil
     }
 
+    private var appointmentAddress: String {
+        let draft = appState.registrationDraft
+        if let start = selectedStart { return draft.workplace(at: start, minutes: totalMinutes)?.label ?? L("places.noInterval") }
+        let intervals = draft.intervals(on: selectedDate)
+        let places = intervals.compactMap { interval in draft.workplaces?.first { $0.id == interval.workplaceId } }
+        if Set(places.map(\.id)).count == 1 { return places.first!.label }
+        if intervals.isEmpty { return draft.workIntervals == nil && !draft.address.isEmpty ? draft.address : L("places.noInterval") }
+        return intervals.compactMap { interval -> String? in
+            guard let place = draft.workplaces?.first(where: { $0.id == interval.workplaceId }) else { return nil }
+            return String(format: "%02d:%02d–%02d:%02d · %@", interval.start / 60, interval.start % 60, interval.end / 60, interval.end % 60, place.label)
+        }.joined(separator: "\n")
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -80,6 +93,8 @@ struct NewAppointmentView: View {
                     clientSection
                     servicesSection
                     dateSection
+                    Text(appointmentAddress)
+                        .font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     timeSection
                     detailsSection
                 }

@@ -152,6 +152,16 @@ struct ClientsListView: View {
                         Text(appState.usesBackend ? client.phone : "\(client.visitCount) \(Strings.Clients.visits) · \(client.lastVisit)")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(AppColor.textSecondary)
+                        if client.blocked {
+                            Text(L("clients.blockedStatus"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.red)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.red.opacity(0.1))
+                                .clipShape(Capsule())
+                                .padding(.top, 4)
+                        }
                     }
 
                     Spacer()

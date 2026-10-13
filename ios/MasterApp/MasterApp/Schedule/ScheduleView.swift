@@ -600,6 +600,7 @@ struct ScheduleView: View {
                     }
                 }
 
+                if let place = entry.workplace { Text(place).font(AppFont.body).foregroundColor(AppColor.textSecondary) }
                 if let additionalInfo = entry.additionalInfo {
                     AppointmentAdditionalInfoView(text: additionalInfo)
                 }

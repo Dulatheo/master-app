@@ -88,7 +88,10 @@ import java.util.Locale
                             DayTimeline(day, w, { freeAt = it }, { detail = it.id })
                             val h = w.master.profile.hours
                             val date = LocalDate.parse(day); val weekday = date.dayOfWeek.value - 1
-                            events.filter { instant(it.start) < instant(startAt(date, h.startOn(weekday))) || instant(it.end) > instant(startAt(date, h.endOn(weekday))) }.forEach { EventCard(it, state) }
+                            val spans = w.master.profile.intervalsOn(date)
+                            val open = if (w.master.profile.workIntervals != null) spans.minOfOrNull { it.start } else h.startOn(weekday)
+                            val closing = if (w.master.profile.workIntervals != null) spans.maxOfOrNull { it.end } else h.endOn(weekday)
+                            events.filter { open == null || closing == null || instant(it.start) < instant(startAt(date, open)) || instant(it.end) > instant(startAt(date, closing)) }.forEach { EventCard(it, state) }
                             TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) }
                         }
                     }
@@ -110,8 +113,14 @@ import java.util.Locale
 @Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit) {
     val h = w.master.profile.hours
     val date = LocalDate.parse(day)
-    val open = h.startOn(date.dayOfWeek.value - 1)
-    val close = h.endOn(date.dayOfWeek.value - 1)
+    val spans = w.master.profile.intervalsOn(date)
+    if (w.master.profile.workIntervals != null && spans.isEmpty()) { Hint(s("places.noInterval")); return }
+    spans.distinctBy { it.workplaceId }.forEach { interval ->
+        val place = w.master.profile.workplaces.orEmpty().find { it.id == interval.workplaceId }
+        Hint("${s("registration.address")}: ${place?.label.orEmpty()}")
+    }
+    val open = w.master.profile.intervalsOn(date).minOfOrNull { it.start } ?: h.startOn(date.dayOfWeek.value - 1)
+    val close = w.master.profile.intervalsOn(date).maxOfOrNull { it.end } ?: h.endOn(date.dayOfWeek.value - 1)
     val workStart = instant(startAt(date, open))
     val workEnd = instant(startAt(date, close))
     val events = w.events.filter { it.active && instant(it.start) < workEnd && instant(it.end) > workStart }
@@ -124,13 +133,13 @@ import java.util.Locale
         for (minute in open until close step 15) {
             val start = startAt(date, minute)
             val busy = events.any { instant(start) >= instant(it.start) && instant(start) < instant(it.end) }
-            val regular = minute >= h.breakStart && minute < h.breakEnd
-            val available = !busy && !regular && day !in w.closedDays && date.dayOfWeek.value - 1 in h.weekdays && instant(start) > Instant.now()
+            val regular = if (w.master.profile.workIntervals != null) w.master.profile.intervalsOn(date).none { minute >= it.start && minute < it.end } else minute >= h.breakStart && minute < h.breakEnd
+            val available = !busy && !regular && day !in w.closedDays && (w.master.profile.workIntervals != null || date.dayOfWeek.value - 1 in h.weekdays) && instant(start) > Instant.now()
             Row(Modifier.fillMaxWidth().offset(y = ((minute - open) * pxPerMinute).dp).height((15 * pxPerMinute).dp).clickable(enabled = available) { onFree(start) }) {
                 Text(if ((minute - open) % 60 == 0) minuteLabel(minute) else "", Modifier.width(55.dp), fontSize = 11.sp, color = Muted)
                 Box(Modifier.weight(1f).fillMaxHeight().background(if (regular) Mint else Color.Transparent)) {
                     if ((minute - open) % 60 == 0) HorizontalDivider(color = Color(0xFFDDE3E0))
-                    if (minute == h.breakStart && h.breakEnd > h.breakStart) Text(s("schedule.breakLabel"), fontSize = 10.sp, color = Muted)
+                    if (w.master.profile.workIntervals == null && minute == h.breakStart && h.breakEnd > h.breakStart) Text(s("schedule.breakLabel"), fontSize = 10.sp, color = Muted)
                 }
             }
         }

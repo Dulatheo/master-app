@@ -41,6 +41,7 @@ fun normalizePhone(value: String): String? {
     fun endOn(weekday: Int): Int = days.firstOrNull { it.weekday == weekday }?.end ?: end
 }
 @Serializable data class Profile(
+    val workplaces: List<Workplace>? = null, val defaultWorkplaceId: String? = null, val workIntervals: List<WorkInterval>? = null,
     val firstName: String = "", val lastName: String = "", val email: String = "", val dateOfBirth: String? = null,
     val specialization: String? = null, val experienceIndex: Int? = null,
     val city: String = "", val region: String = "", val address: String = "", val apartment: String = "", val floor: String = "", val entrance: String = "", val additionalInfo: String = "",
@@ -51,7 +52,7 @@ fun normalizePhone(value: String): String? {
 @Serializable data class Event(
     val id: String, val kind: String, val clientId: String? = null, val clientName: String = "", val clientPhone: String = "",
     val start: String, val end: String, val services: List<Service> = emptyList(), val note: String = "", val remindClient: Boolean = false,
-    val status: String = "scheduled", val seriesId: String? = null,
+    val status: String = "scheduled", val seriesId: String? = null, val workplace: Workplace? = null,
 ) {
     val cost: Long get() = services.sumOf { it.priceMinor }
     val minutes: Long get() = Duration.between(instant(start), instant(end)).toMinutes()
@@ -84,11 +85,13 @@ fun validHours(h: Hours): Boolean = h.weekdays.isNotEmpty() && h.start in 0..143
     h.days.all { it.weekday in 0..6 && it.start in 0..1439 && it.end in 1..1440 && it.end > it.start } &&
     (h.breakEnd == h.breakStart || h.days.isNotEmpty() || (h.breakStart >= h.start && h.breakEnd <= h.end))
 fun breakSlots(workspace: Workspace, day: LocalDate, minutes: Int, now: Instant = Instant.now()): List<String> {
-    val h = workspace.master.profile.hours
+    val profile = workspace.master.profile
+    val h = profile.hours
     val weekday = day.dayOfWeek.value - 1
-    val open = h.startOn(weekday); val close = h.endOn(weekday)
-    if (minutes !in 5..720 || day.toString() in workspace.closedDays || weekday !in h.weekdays || close - minutes < open) return emptyList()
-    return (open..close - minutes step 15).map { startAt(day, it) }.filter { value ->
+    if (minutes !in 5..720 || day.toString() in workspace.closedDays) return emptyList()
+    val spans = if (profile.workIntervals != null) profile.intervalsOn(day).map { it.start to it.end }
+        else if (weekday in h.weekdays) listOf(h.startOn(weekday) to h.endOn(weekday)) else emptyList()
+    return spans.flatMap { (open, close) -> if (close - minutes < open) emptyList() else (open..close - minutes step 15).map { startAt(day, it) } }.filter { value ->
         val start = instant(value); val end = start.plusSeconds(minutes * 60L)
         start > now && workspace.events.none { it.active && start < instant(it.end) && end > instant(it.start) }
     }
@@ -97,4 +100,25 @@ fun repeatStarts(first: String, count: Int): List<String> {
     require(count in 1..13)
     val local = instant(first).atZone(masterZone)
     return (0 until count).map { local.plusWeeks(4L * it).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) }
+}
+
+
+@Serializable data class Workplace(val id: String = newId(), val name: String = "", val city: String = "", val region: String = "",
+    val address: String = "", val apartment: String = "", val floor: String = "", val entrance: String = "", val additionalInfo: String = "") {
+    val label: String get() = listOf(name, city, address, apartment).filter { it.isNotBlank() }.joinToString(", ")
+    fun fields(p: Profile) = p.copy(city=city, region=region, address=address, apartment=apartment, floor=floor, entrance=entrance, additionalInfo=additionalInfo)
+}
+@Serializable data class WorkInterval(val id: String = newId(), val weekday: Int = 0, val date: String? = null, val start: Int = 540, val end: Int = 1080, val workplaceId: String)
+@Serializable data class AddressImpact(val id: String, val clientId: String, val clientName: String, val start: String, val oldWorkplace: Workplace? = null, val newWorkplace: Workplace? = null)
+@Serializable data class AddressPreview(val token: String, val affected: List<AddressImpact>)
+fun Profile.intervalsOn(day: LocalDate): List<WorkInterval> {
+    val all = workIntervals.orEmpty()
+    return all.filter { it.date == day.toString() }.ifEmpty { all.filter { it.date == null && it.weekday == day.dayOfWeek.value - 1 } }.sortedBy { it.start }
+}
+fun Profile.workplaceAt(start: String?, minutes: Int): Workplace? {
+    if (start == null) return null
+    val local = instant(start).atZone(masterZone)
+    val minute = local.hour * 60 + local.minute
+    val interval = intervalsOn(local.toLocalDate()).firstOrNull { minute >= it.start && minute + minutes <= it.end }
+    return workplaces?.firstOrNull { it.id == interval?.workplaceId }
 }

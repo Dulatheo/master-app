@@ -1,3 +1,4 @@
+import { intervalsOn, workplaceAt, addressKey } from './workplaces';
 import { ConflictException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
@@ -9,7 +10,7 @@ import { PhotoService } from './photos';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
-  e.starts_at AS start,e.ends_at AS end,e.services,concat_ws(E'\n',nullif(e.note,''),nullif(e.customer_note,'')) AS note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId"`;
+  e.starts_at AS start,e.ends_at AS end,e.services,concat_ws(E'\n',nullif(e.note,''),nullif(e.customer_note,'')) AS note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace`;
 
 @Injectable()
 export class WorkspaceService {
@@ -50,12 +51,67 @@ export class WorkspaceService {
     if (!master) throw new NotFoundException();
     return master.profile;
   }
-  async saveProfile(masterId: string, body: unknown) {
+  private preservePlaces(profile: Profile, previous: Profile) {
+    if (previous.workplaces && profile.workplaces === undefined) {
+      if (JSON.stringify(profile.hours) !== JSON.stringify(previous.hours) || profile.address !== previous.address)
+        throw new ConflictException('Обновите приложение для изменения адресов и графика.');
+      profile.workplaces = previous.workplaces; profile.defaultWorkplaceId = previous.defaultWorkplaceId;
+      profile.workIntervals = previous.workIntervals;
+    }
+    if (previous.workplaces?.length && profile.workplaces?.length === 0)
+      throw new BadRequestException('Нельзя удалить единственный адрес.');
+    const main = profile.workplaces?.find(p => p.id === profile.defaultWorkplaceId);
+    if (main) for (const key of ['city','region','address','apartment','floor','entrance','additionalInfo'] as const) profile[key] = main[key];
+  }
+  private async addressImpact(client: PoolClient, masterId: string, previous: Profile, profile: Profile) {
+    const events = (await client.query(`SELECT e.id,e.client_id AS "clientId",c.name AS "clientName",e.starts_at AS start,e.ends_at AS end,e.workplace
+      FROM calendar_events e JOIN clients c ON c.id=e.client_id AND c.master_id=e.master_id
+      WHERE e.master_id=$1 AND e.kind='booking' AND e.status IN ('scheduled','pending') AND e.ends_at>now() ORDER BY e.starts_at,e.id`, [masterId])).rows;
+    const affected = [];
+    for (const event of events) {
+      const start = DateTime.fromJSDate(event.start);
+      const minutes = (event.end.getTime()-event.start.getTime())/60000;
+      const oldPlace = event.workplace ?? workplaceAt(previous, start, minutes);
+      const newPlace = workplaceAt(profile, start, minutes);
+      if (profile.workplaces?.length && !newPlace) {
+        // Only reject a newly introduced gap; unrelated profile edits remain possible.
+        if (workplaceAt(previous, start, minutes)) throw new ConflictException('В новом графике есть запись без рабочего интервала. Сначала перенесите запись или сохраните интервал для неё.');
+      }
+      if (oldPlace && !newPlace && previous.workplaces?.length) {
+        // Legacy visits outside the current hours keep their saved address on unrelated edits.
+        const retained = profile.workplaces?.find(place => place.id === oldPlace.id);
+        if (retained && addressKey(retained) === addressKey(oldPlace)) continue;
+        throw new ConflictException('Нельзя оставить существующую запись без адреса. Добавьте рабочий интервал для этой записи.');
+      }
+      if (addressKey(oldPlace) !== addressKey(newPlace)) affected.push({ id: event.id, clientId: event.clientId,
+        clientName: event.clientName, start: event.start, oldWorkplace: oldPlace, newWorkplace: newPlace });
+    }
+    const token = digest(JSON.stringify({ previous, profile, affected }));
+    return { token, affected };
+  }
+  async previewProfile(masterId: string, body: unknown) {
+    const profile = profileSchema.parse(body);
+    if (profile.photos) profile.photos.portfolio = [];
+    return this.db.transaction(async client => {
+      const previous = await this.lock(client, masterId);
+      this.preservePlaces(profile, previous);
+      return this.addressImpact(client, masterId, previous, profile);
+    });
+  }
+  async saveProfile(masterId: string, body: unknown, confirmationToken?: string) {
     const profile = profileSchema.parse(body);
     if (profile.photos) profile.photos.portfolio = [];
     const prepared = profile.photos ? await this.photos.prepare(profile.photos) : undefined;
     await this.db.transaction(async client => {
       const previous = await this.lock(client, masterId);
+      this.preservePlaces(profile, previous);
+      const impact = await this.addressImpact(client, masterId, previous, profile);
+      if (impact.affected.length && confirmationToken !== impact.token)
+        throw new ConflictException('Адреса существующих записей изменятся. Проверьте список клиентов и подтвердите уведомление.');
+      for (const item of impact.affected) await client.query('UPDATE calendar_events SET workplace=$3 WHERE master_id=$1 AND id=$2', [masterId, item.id, JSON.stringify(item.newWorkplace)]);
+      if (JSON.stringify([previous.workplaces,previous.workIntervals]) !== JSON.stringify([profile.workplaces,profile.workIntervals])) {
+        await client.query('INSERT INTO workplace_changes(master_id,before_profile,after_profile) VALUES($1,$2,$3)', [masterId, JSON.stringify({ workplaces: previous.workplaces, workIntervals: previous.workIntervals, timezone: previous.timezone }), JSON.stringify({ workplaces: profile.workplaces, workIntervals: profile.workIntervals, timezone: profile.timezone })]);
+      }
       if (profile.photos && prepared) profile.photos = await this.photos.save(client, masterId, profile.photos, prepared);
       else if (previous.photos) {
         // Clients that omit photos keep the avatar; stored portfolio images are deleted.
@@ -112,6 +168,11 @@ export class WorkspaceService {
     });
   }
   private inHours(profile: Profile, start: DateTime, minutes: number, kind: 'booking' | 'break') {
+    if (profile.workplaces !== undefined) {
+      const local = start.setZone(profile.timezone), minute = local.hour * 60 + local.minute;
+      const interval = intervalsOn(profile, local).find(i => minute >= i.start && minute + minutes <= i.end);
+      return !!interval && !!workplaceAt(profile, start, minutes) && local.second === 0 && local.millisecond === 0 && (minute - interval.start) % 15 === 0;
+    }
     if (!profile.hours) throw new BadRequestException('Сначала заполните профиль и рабочий график.');
     const local = start.setZone(profile.timezone);
     const h = profile.hours;
@@ -133,12 +194,15 @@ export class WorkspaceService {
       const seriesId = input.starts.length > 1 ? randomUUID() : null;
       await this.ensureClient(client, masterId, input.client);
       const ids: string[] = [];
-      for (const raw of input.starts) {
+      for (const [index, raw] of input.starts.entries()) {
         const start = DateTime.fromISO(raw, { setZone: true });
+        if (input.expectedWorkplaces && addressKey(input.expectedWorkplaces[index] ?? null) !== addressKey(workplaceAt(profile, start, minutes))) {
+          throw new ConflictException('Адрес приёма изменился. Обновите расписание и проверьте адрес перед созданием записи.');
+        }
         await this.checkSlot(client, masterId, profile, start, minutes, 'booking');
         const id = randomUUID();
-        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id)
-          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(input.services), input.note, input.remindClient, seriesId]);
+        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace)
+          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(input.services), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes))]);
         ids.push(id);
       }
       return { ids, seriesId };
@@ -194,14 +258,19 @@ export class WorkspaceService {
     if (snapshot.closedDays.includes(day)) return { starts: [] };
     const starts: string[] = [];
     const midnight = DateTime.fromISO(day, { zone: profile.timezone });
-    const range = dayRange(profile.hours, midnight.weekday - 1);
-    for (let minute = range.start; minute + minutes <= range.end; minute += 15) {
+    const intervals = intervalsOn(profile, midnight);
+    const range = profile.workplaces !== undefined
+      ? { start: Math.min(...intervals.map(i => i.start)), end: Math.max(...intervals.map(i => i.end)) }
+      : dayRange(profile.hours, midnight.weekday - 1);
+    const locations: Record<string, unknown> = {};
+    for (let minute = range.start; minute + minutes <= range.end; minute += profile.workplaces !== undefined ? 1 : 15) {
       const start = midnight.plus({ minutes: minute });
       const end = start.plus({ minutes });
       if (start.toMillis() <= Date.now() || !this.inHours(profile, start, minutes, 'booking')) continue;
       if (snapshot.events.some(e => ['scheduled', 'pending'].includes(e.status) && new Date(e.start).getTime() < end.toMillis() && new Date(e.end).getTime() > start.toMillis())) continue;
       starts.push(start.toISO()!);
+      locations[start.toISO()!] = workplaceAt(profile, start, minutes);
     }
-    return { starts };
+    return profile.workplaces !== undefined ? { starts, locations } : { starts };
   }
 }
