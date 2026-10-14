@@ -94,6 +94,13 @@ struct HistoryView: View {
                         dayGroup(group.day, group.items)
                     }
                 }
+                Text(L("history.pendingHint"))
+                    .font(.system(size: 12))
+                    .foregroundColor(AppColor.textMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 12)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.bottom, Spacing.lg)

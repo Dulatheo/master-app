@@ -91,6 +91,10 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                         }
                     }
                 }
+                item {
+                    Text(s("history.pendingHint"), Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("history-pending-hint"),
+                        color = Faint, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
             }
         }
     }

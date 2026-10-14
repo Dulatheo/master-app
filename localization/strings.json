@@ -1981,5 +1981,6 @@
   "history.statCancelled": {"ru": "отмен", "en": "cancellations", "kk": "бас тарту"},
   "history.statusDone": {"ru": "Завершён", "en": "Completed", "kk": "Аяқталды"},
   "history.statusCancelled": {"ru": "Отменён", "en": "Cancelled", "kk": "Бас тартылды"},
-  "history.empty": {"ru": "За этот период приёмов нет", "en": "No appointments in this period", "kk": "Бұл кезеңде қабылдау жоқ"}
+  "history.empty": {"ru": "За этот период приёмов нет", "en": "No appointments in this period", "kk": "Бұл кезеңде қабылдау жоқ"},
+  "history.pendingHint": {"ru": "Неподтверждённые записи не попадают в историю. Здесь показаны только завершённые и отменённые приёмы.", "en": "Unconfirmed bookings are not included in the history. Only completed and cancelled appointments are shown here.", "kk": "Расталмаған жазылулар тарихқа кірмейді. Мұнда тек аяқталған және бас тартылған қабылдаулар көрсетіледі."}
 }

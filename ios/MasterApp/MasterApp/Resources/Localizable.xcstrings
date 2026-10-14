@@ -13106,6 +13106,29 @@
         }
       }
     },
+    "history.pendingHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unconfirmed bookings are not included in the history. Only completed and cancelled appointments are shown here."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расталмаған жазылулар тарихқа кірмейді. Мұнда тек аяқталған және бас тартылған қабылдаулар көрсетіледі."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неподтверждённые записи не попадают в историю. Здесь показаны только завершённые и отменённые приёмы."
+          }
+        }
+      }
+    },
     "ДС" : {
 
     }
