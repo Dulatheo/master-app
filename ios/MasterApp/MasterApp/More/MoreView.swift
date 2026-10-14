@@ -77,6 +77,14 @@ struct MoreView: View {
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        .onAppear { presentBookingSettingsIfNeeded() }
+        .onChange(of: appState.openBookingSettings) { _ in presentBookingSettingsIfNeeded() }
+    }
+
+    private func presentBookingSettingsIfNeeded() {
+        guard appState.openBookingSettings else { return }
+        appState.openBookingSettings = false
+        destination = .bookingSettings
     }
 
     private var settingsContent: some View {
@@ -85,8 +93,10 @@ struct MoreView: View {
                 profileCard
                     .padding(.top, 14)
 
-                linkCard
-                    .padding(.top, 12)
+                if appState.bookingPage?.enabled == true {
+                    linkCard
+                        .padding(.top, 12)
+                }
 
                 settingsGroup1
                     .padding(.top, 16)
@@ -156,8 +166,10 @@ struct MoreView: View {
     private var linkCard: some View {
         Card(radius: Radius.cardLarge, background: AppColor.brandTint) {
             VStack(alignment: .leading, spacing: 10) {
-                BookingPageControl(state: appState)
-                if appState.bookingPage?.enabled == true, let url = appState.bookingURL {
+                Text(Strings.More.linkLabel)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(AppColor.ink)
+                if let url = appState.bookingURL {
                     HStack(spacing: 8) {
                         Button(justCopied ? Strings.More.copied : Strings.More.copy, action: copyLink)
                         Button(Strings.More.showQR) { showQRSheet = true }
@@ -193,6 +205,8 @@ struct MoreView: View {
                 settingsRow(.hours, value: workScheduleValue)
                 CardRowDivider()
                 settingsRow(.notifications)
+                CardRowDivider()
+                settingsRow(.bookingSettings)
                 CardRowDivider()
                 settingsRow(.bookingPage)
             }
@@ -250,7 +264,7 @@ struct MoreView: View {
 }
 
 private enum SettingsDestination: String, Identifiable {
-    case profile, services, workplace, hours, notifications, bookingPage, language, support, about
+    case profile, services, workplace, hours, notifications, bookingSettings, bookingPage, language, support, about
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -259,6 +273,7 @@ private enum SettingsDestination: String, Identifiable {
         case .workplace: return L("places.title")
         case .hours: return Strings.More.workSchedule
         case .notifications: return Strings.More.notifications
+        case .bookingSettings: return Strings.More.bookingSettings
         case .bookingPage: return Strings.More.bookingPage
         case .language: return Strings.More.language
         case .support: return Strings.More.helpAndSupport
@@ -462,10 +477,15 @@ private struct SettingsDetailSheet: View {
                     }
                 }.padding(Spacing.lg)
             }
+        case .bookingSettings:
+            ScrollView {
+                Card {
+                    BookingPageControl(state: source)
+                }.padding(Spacing.lg)
+            }
         case .bookingPage:
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    BookingPageControl(state: source)
                     if source.bookingPage?.enabled == true, let url = source.bookingURL {
                         Text(url.absoluteString).textSelection(.enabled)
                         ShareLink(item: url) { Text(Strings.More.share) }
@@ -543,66 +563,48 @@ private struct SettingsDetailSheet: View {
 private struct BookingPageControl: View {
     @ObservedObject var state: AppState
     @State private var saveFailed = false
-    private enum Info: String, Identifiable {
-        case online, approval
-        var id: String { rawValue }
-        var title: String { L(self == .online ? "bookingPage.enabled" : "bookingPage.autoConfirm") }
-        var text: String { L(self == .online ? "bookingPage.publicInfo" : "bookingPage.approvalHint") }
+
+    private var onlineHint: String {
+        var text = L("bookingPage.publicInfo")
+        if let url = state.bookingURL, ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") {
+            text += "\n\n" + L("bookingPage.localOnly")
+        }
+        return text
     }
-    @State private var info: Info?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Toggle(L("bookingPage.enabled"), isOn: Binding(
+        VStack(alignment: .leading, spacing: 16) {
+            setting(
+                L("bookingPage.enabled"),
+                hint: onlineHint,
+                isOn: Binding(
                     get: { state.bookingPage?.enabled == true },
                     set: { enabled in Task { saveFailed = !(await state.setBookingPageEnabled(enabled)) } }
-                ))
-                .disabled(state.isBusy || !state.usesBackend)
-                infoButton(.online)
-            }
-            HStack {
-                Toggle(L("bookingPage.autoConfirm"), isOn: Binding(
+                )
+            )
+            setting(
+                L("bookingPage.autoConfirm"),
+                hint: L("bookingPage.approvalHint"),
+                isOn: Binding(
                     get: { state.bookingPage?.autoConfirm ?? false },
                     set: { enabled in Task { saveFailed = !(await state.setAutoConfirmBookings(enabled)) } }
-                ))
-                .disabled(state.isBusy || !state.usesBackend)
-                infoButton(.approval)
-            }
-        }
-        .sheet(item: $info) { selected in
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(selected.text)
-                        if selected == .online, let url = state.bookingURL, ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") {
-                            Text(L("bookingPage.localOnly"))
-                        }
-                    }
-                    .font(AppFont.body)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Spacing.lg)
-                }
-                .navigationTitle(selected.title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(Strings.Registration.done) { info = nil }
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+                )
+            )
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(state.lastError ?? L("backend.requestFailed")) }
     }
-    private func infoButton(_ selection: Info) -> some View {
-        Button { info = selection } label: {
-            Image(systemName: "info.circle").font(.title3)
-                .frame(width: 44, height: 44)
+
+    private func setting(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(title, isOn: isOn)
+                .disabled(state.isBusy || !state.usesBackend)
+            Text(hint)
+                .font(AppFont.bodySmall)
+                .foregroundColor(AppColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityLabel(L("bookingPage.info") + ": " + selection.title)
     }
 }
 

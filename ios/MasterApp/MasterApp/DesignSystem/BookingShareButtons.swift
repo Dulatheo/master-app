@@ -3,7 +3,7 @@ import CoreImage
 import UIKit
 
 /// "Share link" + "QR code" pair for empty states. Without a published
-/// booking page both open More, where online booking is switched on.
+/// booking page both open More → Appointment settings, where online booking is switched on.
 struct BookingShareButtons: View {
     @EnvironmentObject private var appState: AppState
     var qrTitle: String = Strings.Home.showQRCode
@@ -18,13 +18,18 @@ struct BookingShareButtons: View {
                     .buttonStyle(AppButtonStyle(variant: .brand))
                 SecondaryButton(title: qrTitle) { showQR = true }
             } else {
-                PrimaryButton(title: Strings.Home.shareLink, style: .brand) { appState.go(to: .more) }
-                SecondaryButton(title: qrTitle) { appState.go(to: .more) }
+                PrimaryButton(title: Strings.Home.shareLink, style: .brand) { openBookingSettings() }
+                SecondaryButton(title: qrTitle) { openBookingSettings() }
             }
         }
         .sheet(isPresented: $showQR) {
             BookingQRCodeSheet(link: link?.absoluteString ?? "")
         }
+    }
+
+    private func openBookingSettings() {
+        appState.openBookingSettings = true
+        appState.go(to: .more)
     }
 }
 

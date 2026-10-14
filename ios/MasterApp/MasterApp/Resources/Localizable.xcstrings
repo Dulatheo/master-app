@@ -4389,6 +4389,29 @@
         }
       }
     },
+    "more.bookingSettings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appointment settings"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазылу баптаулары"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройка записей"
+          }
+        }
+      }
+    },
     "more.bookingPage" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -441,6 +441,7 @@ enum Strings {
         static var workplace: String { L("more.workplace") }
         static var workSchedule: String { L("more.workSchedule") }
         static var notifications: String { L("more.notifications") }
+        static var bookingSettings: String { L("more.bookingSettings") }
         static var bookingPage: String { L("more.bookingPage") }
 
         static var language: String { L("more.language") }

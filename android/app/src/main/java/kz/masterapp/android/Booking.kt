@@ -186,10 +186,11 @@ import java.time.LocalDate
 }
 @Composable fun ClientFields(client: Client, onChange: (Client) -> Unit) {
     var showingContacts by remember { mutableStateOf(false) }
+    val fromContacts = s("clients.fromContacts")
     ContactPhoneField(client.phone, trailingIcon = {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Mint)
             .clickable { showingContacts = true }
-            .semantics { contentDescription = s("clients.fromContacts") }, Alignment.Center) {
+            .semantics { contentDescription = fromContacts }, Alignment.Center) {
             Icon(painterResource(R.drawable.ic_contact_import), null, Modifier.size(22.dp), tint = Color.Unspecified)
         }
     }) { onChange(client.copy(phone = it)) }

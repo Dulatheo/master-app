@@ -590,6 +590,11 @@
     "ru": "1.0.0",
     "kk": "1.0.0"
   },
+  "more.bookingSettings": {
+    "en": "Appointment settings",
+    "ru": "Настройка записей",
+    "kk": "Жазылу баптаулары"
+  },
   "more.bookingPage": {
     "en": "Booking page",
     "ru": "Страница записи",
