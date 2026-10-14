@@ -191,6 +191,9 @@ struct BackendEvent: Decodable {
     var note: String
     var remindClient: Bool
     var status: String
+    /// When the booking (or the client's request) was made; "5 мин назад" on request cards.
+    var createdAt: Date?
+    var customerNote: String?
 }
 struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool?; var clientsOnly: Bool? }
 struct BackendWorkspace: Decodable {

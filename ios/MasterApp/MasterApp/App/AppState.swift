@@ -586,7 +586,7 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func cancelSavedAppointment(id: UUID) async -> Bool {
+    func cancelSavedAppointment(id: UUID, banner: String = L("banner.appointmentCancelled")) async -> Bool {
         let cancelled: Bool
         if let backend {
             cancelled = await perform {
@@ -598,7 +598,7 @@ final class AppState: ObservableObject {
         } else {
             cancelled = cancelAppointment(id: id)
         }
-        if cancelled { SuccessBanner.show(L("banner.appointmentCancelled")) }
+        if cancelled { SuccessBanner.show(banner) }
         return cancelled
     }
 
@@ -658,6 +658,7 @@ final class AppState: ObservableObject {
             let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/confirm", method: "PUT", body: [String: String]())
             if let index = self.bookings.firstIndex(where: { $0.id == id }) { self.bookings[index].isPending = false }
             self.hasPendingRequest = !self.pendingBookings.isEmpty
+            SuccessBanner.show(L("banner.requestConfirmed"))
             await self.reloadAfterSave()
         }
     }
@@ -753,7 +754,8 @@ final class AppState: ObservableObject {
         addedClients = workspace.clients.map { $0.client() }
         bookings = workspace.events.filter { $0.kind == "booking" }.map {
             Booking(id: $0.id, clientName: $0.clientName ?? "", clientPhone: $0.clientPhone ?? "", start: $0.start,
-                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient, isPending: $0.status == "pending", workplace: $0.workplace)
+                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient, isPending: $0.status == "pending", workplace: $0.workplace,
+                createdAt: $0.createdAt, customerNote: $0.customerNote ?? "")
         }
         addedBreaks = workspace.events.filter { $0.kind == "break" && $0.status == "scheduled" }.map {
             ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))

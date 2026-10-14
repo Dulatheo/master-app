@@ -121,6 +121,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal(workspace.events.length, 1); assert.equal(workspace.clients.length, 1);
       assert.equal(workspace.clients[0].name, existingContact.name); assert.equal(workspace.clients[0].note, existingContact.note);
       assert.equal(workspace.events[0].clientPhone, '+77000000002'); assert.equal(workspace.events[0].note, input.note);
+      assert.equal(workspace.events[0].customerNote, input.note); assert.ok(Date.parse(workspace.events[0].createdAt) <= Date.now()); // Request card: "From client", "5 min ago".
       await db.pool.query('UPDATE calendar_events SET note=$1 WHERE id=$2', ['Private master event note', bookingId]);
       const own = (await call('/customer/bookings', 'GET', undefined, customer.identity)).body.bookings;
       assert.equal(own.length, 1); assert.equal(own[0].note, input.note); assert.equal(JSON.stringify(own).includes('Private'), false);

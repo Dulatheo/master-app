@@ -55,6 +55,12 @@ class ScreenTest {
                     workspace = workspace.copy(master = workspace.master.copy(profileComplete = true, profile = saved))
                     MockResponse().setBody(wireJson.encodeToString(ProfileResult(saved, true)))
                 }
+                request.path?.matches(Regex("/v1/bookings/[^/]+/(cancel|confirm)")) == true && request.method == "PUT" -> {
+                    val id = request.path!!.split('/')[3]
+                    val status = if (request.path!!.endsWith("confirm")) "scheduled" else "cancelled"
+                    workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(status = status) else it })
+                    MockResponse().setBody("""{"ok":true}""")
+                }
                 request.path?.matches(Regex("/v1/bookings/[^/]+/restore")) == true && request.method == "PUT" -> {
                     val id = request.path!!.split('/')[3]
                     workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(status = "scheduled") else it })
@@ -186,6 +192,33 @@ class ScreenTest {
         compose.onAllNodesWithText("10:00 – 11:00 · Женская стрижка").assertCountEquals(1) // Restored visit is active again.
         compose.onNodeWithText("12:00 – 13:00 · Женская стрижка").assertExists()
         capture("22-timeline-details")
+    }
+    @Test fun pendingRequestsPageAndActWithBanners() {
+        val created = java.time.Instant.now().minusSeconds(5 * 60).toString()
+        fun request(name: String, phone: String, days: Long, minute: Int, minutes: Int, price: Long, note: String) = event.copy(
+            id = newId(), clientName = name, clientPhone = phone, status = "pending", note = note, customerNote = note.ifEmpty { null }, createdAt = created,
+            start = startAt(today().plusDays(days), minute), end = startAt(today().plusDays(days), minute + minutes),
+            services = listOf(Service(name = "Окрашивание", minutes = minutes, priceMinor = price * 100)))
+        val first = request("Дана Ж.", "+77014821560", 3, 840, 120, 12000, "Хочу из тёмного в светло-русый, фото пришлю в WhatsApp")
+        val second = request("Алина С.", "+77079132248", 4, 690, 90, 9000, "Если можно, чуть пораньше, к 11:00")
+        val third = request("Сауле Б.", "+77752607109", 5, 960, 180, 25000, "")
+        workspace = workspace.copy(events = workspace.events + first + second + third)
+        launch(true)
+        compose.onNodeWithText("Ожидает подтверждения").assertExists()
+        compose.onNodeWithText("3").assertExists()
+        compose.onNodeWithText("+7 701 482 15 60").assertExists()
+        compose.onAllNodesWithText("5 мин назад").onFirst().assertExists()
+        capture("23-pending-requests")
+        compose.onNodeWithTag("request-${first.id}").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        capture("23-pending-requests-paged")
+        compose.onAllNodesWithTag("request-decline")[0].performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 2 }
+        Assert.assertEquals("banner.requestDeclined", state.banner?.key)
+        compose.onNodeWithText("2").assertExists()
+        compose.onAllNodesWithTag("request-confirm")[0].performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 1 }
+        Assert.assertEquals("banner.requestConfirmed", state.banner?.key)
     }
     @Test fun bannerKeysFollowListChanges() {
         val a = Service(id = "a"); val b = Service(id = "b")

@@ -388,6 +388,19 @@ private struct ScheduleDayTimelineView: View {
     private var workingRange: Range<Int>? { appState.timelineRange(on: date) }
     private var firstMinute: Int { workingRange?.lowerBound ?? 0 }
     private var lastMinute: Int { workingRange?.upperBound ?? 0 }
+    /// Regular breaks: gaps between the day's work intervals (or the classic lunch break).
+    private var regularBreaks: [Range<Int>] {
+        let draft = appState.registrationDraft
+        if draft.workIntervals != nil {
+            let intervals = draft.intervals(on: date)
+            return zip(intervals, intervals.dropFirst()).compactMap { $0.end < $1.start ? $0.end..<$1.start : nil }
+        }
+        let hours = appState.bookingHours
+        return hours.breakEnd > hours.breakStart ? [hours.breakStart..<hours.breakEnd] : []
+    }
+    static let breakFill = Color(hex: 0xECEEEA)
+    static let breakStripe = Color(hex: 0xB9C0C5)
+
     private var timeMarkers: [Int] {
         guard firstMinute < lastMinute else { return [] }
         return [firstMinute] + Array(stride(from: (firstMinute / 60 + 1) * 60, to: lastMinute, by: 60)) + [lastMinute]
@@ -698,6 +711,19 @@ private struct ScheduleDayTimelineView: View {
                             )
                     }
                 }
+                // Regular breaks as grey bands behind the hour lines.
+                ForEach(regularBreaks.filter { $0.upperBound > firstMinute && $0.lowerBound < lastMinute }, id: \.lowerBound) { gap in
+                    let start = max(gap.lowerBound, firstMinute), end = min(gap.upperBound, lastMinute)
+                    Text(Strings.Schedule.breakLabel)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(AppColor.textSecondary)
+                        .padding(.leading, 9)
+                        .padding(.top, 4)
+                        .frame(width: contentWidth, height: CGFloat(end - start) / 60 * hourHeight, alignment: .topLeading)
+                        .background(Self.breakFill)
+                        .offset(x: 56, y: 8 + CGFloat(start - firstMinute) / 60 * hourHeight)
+                        .allowsHitTesting(false)
+                }
                 ForEach(timeMarkers, id: \.self) { minute in
                     HStack(spacing: 8) {
                         Text(String(format: "%02d:%02d", minute / 60, minute % 60)).font(
@@ -735,9 +761,9 @@ private struct ScheduleDayTimelineView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height >= 30 ? .topLeading : .leading)
                             .padding(.top, height >= 30 ? 4 : 0)
                             .foregroundColor(entry.isBreak ? AppColor.textSecondary : ServicePalette.display(entry.serviceColor))
-                            .background(entry.isBreak ? AppColor.disabledBackground : ServicePalette.display(entry.serviceColor).opacity(0.12))
+                            .background(entry.isBreak ? Self.breakFill : ServicePalette.display(entry.serviceColor).opacity(0.12))
                             .overlay(alignment: .leading) {
-                                Rectangle().fill(entry.isBreak ? AppColor.textMuted : ServicePalette.display(entry.serviceColor)).frame(width: 3)
+                                Rectangle().fill(entry.isBreak ? Self.breakStripe : ServicePalette.display(entry.serviceColor)).frame(width: 3)
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                         }

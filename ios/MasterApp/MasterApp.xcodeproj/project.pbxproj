@@ -72,6 +72,7 @@
 		E09A7B836554CDB772C56488 /* RegistrationMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */; };
 		E5D7E2287C568066CDA6428E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4CCFBDE1F69B12F9796726 /* RootView.swift */; };
 		EC082E8CED472111DF7000BD /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8C0895F5645252A5E3A29A /* HomeView.swift */; };
+		FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */; };
 		EFB0A04E5E9D5A2359666DC2 /* FlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97885580845D9A0178862076 /* FlowLayout.swift */; };
 		FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */; };
 		FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695BE665CE82410F4659C4D8 /* LocalizationManager.swift */; };
@@ -102,6 +103,7 @@
 		386D60BB0DE347FC89D508EE /* NewAppointmentMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentMocks.swift; sourceTree = "<group>"; };
 		38DFC349F679F70955296BBA /* PillChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillChip.swift; sourceTree = "<group>"; };
 		3B8C0895F5645252A5E3A29A /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingRequestsSection.swift; sourceTree = "<group>"; };
 		43AF8C048E0B5CD46A3D7165 /* CustomValueSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomValueSheet.swift; sourceTree = "<group>"; };
 		4C574A370BC0A06ED4B18686 /* RegistrationMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationMocks.swift; sourceTree = "<group>"; };
 		4CECECDBE9B2D7D9933D42AA /* MasterApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MasterApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -335,6 +337,7 @@
 			isa = PBXGroup;
 			children = (
 				3B8C0895F5645252A5E3A29A /* HomeView.swift */,
+				CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -485,6 +488,7 @@
 				11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */,
 				D565EA2D228282589BE14018 /* TimeRangeSheet.swift in Sources */,
 				EC082E8CED472111DF7000BD /* HomeView.swift in Sources */,
+				FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */,
 				153FD15901AFDA3560C2F2DF /* ClientMocks.swift in Sources */,
 				7E26C7C468CE3C7A2E360718 /* HomeMocks.swift in Sources */,
 				C56FF065CA3660046651F1B2 /* NewAppointmentMocks.swift in Sources */,

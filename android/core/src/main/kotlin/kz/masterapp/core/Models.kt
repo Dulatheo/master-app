@@ -59,6 +59,8 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
     val id: String, val kind: String, val clientId: String? = null, val clientName: String = "", val clientPhone: String = "",
     val start: String, val end: String, val services: List<Service> = emptyList(), val note: String = "", val remindClient: Boolean = false,
     val status: String = "scheduled", val seriesId: String? = null, val workplace: Workplace? = null,
+    /** When the booking or the client's request was made ("5 мин назад"), and what the client wrote. */
+    val createdAt: String? = null, val customerNote: String? = null,
 ) {
     val cost: Long get() = services.sumOf { it.priceMinor }
     val minutes: Long get() = Duration.between(instant(start), instant(end)).toMinutes()

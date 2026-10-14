@@ -27,6 +27,9 @@ struct Booking: Identifiable {
     var remindClient: Bool
     var isPending = false
     var workplace: Workplace?
+    var createdAt: Date? = nil
+    /// What the client wrote when requesting online ("От клиента").
+    var customerNote = ""
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     var price: Int { services.reduce(0) { $0 + $1.price } }
