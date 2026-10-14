@@ -43,26 +43,33 @@ struct AddClientView: View {
                         .font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
+                            EyebrowText(text: Strings.AddClient.phone)
+                            HStack {
+                                TextField(Strings.AddClient.phonePlaceholder, text: $phone)
+                                    .textContentType(.telephoneNumber)
+                                    .keyboardType(.phonePad)
+                                    .focused($focusedField, equals: .phone)
+                                    .onChange(of: phone) { value in
+                                        let formatted = ContactPhoneFormat.format(value)
+                                        if phone != formatted { phone = formatted }
+                                    }
+                                ContactImportButton { selectedName, selectedPhone in
+                                    name = selectedName
+                                    phone = ContactPhoneFormat.format(selectedPhone)
+                                    focusedField = nil
+                                }
+                            }
+                        }
+                    }
+                    Card {
+                        VStack(alignment: .leading, spacing: 10) {
                             EyebrowText(text: Strings.AddClient.name)
                             TextField(Strings.AddClient.namePlaceholder, text: $name)
                                 .textContentType(.name)
                                 .textInputAutocapitalization(.words)
                                 .focused($focusedField, equals: .name)
                                 .submitLabel(.next)
-                                .onSubmit { focusedField = .phone }
-                        }
-                    }
-                    Card {
-                        VStack(alignment: .leading, spacing: 10) {
-                            EyebrowText(text: Strings.AddClient.phone)
-                            TextField(Strings.AddClient.phonePlaceholder, text: $phone)
-                                .textContentType(.telephoneNumber)
-                                .keyboardType(.phonePad)
-                                .focused($focusedField, equals: .phone)
-                                .onChange(of: phone) { value in
-                                    let formatted = ContactPhoneFormat.format(value)
-                                    if phone != formatted { phone = formatted }
-                                }
+                                .onSubmit { focusedField = .note }
                         }
                     }
                     Card {

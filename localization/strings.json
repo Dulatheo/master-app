@@ -1,4 +1,15 @@
 {
+  "contacts.search": {"ru": "Имя или номер телефона", "en": "Name or phone number", "kk": "Аты немесе телефон нөмірі"},
+  "contacts.permission": {"ru": "Разрешите доступ к контактам в настройках, чтобы выбрать имя и номер клиента.", "en": "Allow contacts access in Settings to choose a client’s name and number.", "kk": "Клиенттің аты мен нөмірін таңдау үшін баптауларда контактілерге қол жеткізуге рұқсат беріңіз."},
+  "contacts.settings": {"ru": "Открыть настройки", "en": "Open Settings", "kk": "Баптауларды ашу"},
+  "contacts.empty": {"ru": "Нет контактов с номерами телефонов", "en": "No contacts with phone numbers", "kk": "Телефон нөмірлері бар контактілер жоқ"},
+  "contacts.noName": {"ru": "Без имени", "en": "No name", "kk": "Аты жоқ"},
+  "contacts.retry": {"ru": "Повторить", "en": "Retry", "kk": "Қайталау"},
+  "contacts.limited": {"ru": "Показаны только контакты, к которым вы разрешили доступ. Изменить доступ можно в настройках.", "en": "Only contacts you allowed are shown. You can change access in Settings.", "kk": "Тек рұқсат берілген контактілер көрсетіледі. Рұқсатты баптауларда өзгертуге болады."},
+
+  "clients.fromContacts": {"ru": "Выбрать из контактов", "en": "Choose from contacts", "kk": "Контактілерден таңдау"},
+  "clients.contactImportError": {"ru": "Не удалось открыть контакт. Введите имя и номер вручную.", "en": "Could not open the contact. Enter the name and phone number manually.", "kk": "Контактіні ашу мүмкін болмады. Аты мен телефон нөмірін қолмен енгізіңіз."},
+
   "bookingPage.info": {"ru": "Об онлайн-записи", "en": "About online booking", "kk": "Онлайн жазылу туралы"},
   "service.color": {"ru": "Метка", "en": "Label", "kk": "Белгі"},
   "service.color.0": {"ru": "Бирюзовый", "en": "Teal", "kk": "Көгілдір"},

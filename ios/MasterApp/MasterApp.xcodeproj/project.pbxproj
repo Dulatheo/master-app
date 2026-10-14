@@ -40,6 +40,7 @@
 		849D944BA4A71EC9B49201A2 /* AppCalendarSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7513DC19D57D0F64A5923B /* AppCalendarSheet.swift */; };
 		87731D63214B60E1A2CE5244 /* SecondaryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D14AA26201766C8CF034FB9 /* SecondaryButton.swift */; };
 		8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E9189C1FAE625BA17353CB /* AddClientView.swift */; };
+		FA1300000000000000000001 /* ContactImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1300000000000000000002 /* ContactImport.swift */; };
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DFC349F679F70955296BBA /* PillChip.swift */; };
@@ -141,6 +142,7 @@
 		EA81C5002160EAB5BD721E99 /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
 		F08E06649002653E1DE18F60 /* Spacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spacing.swift; sourceTree = "<group>"; };
 		F1E9189C1FAE625BA17353CB /* AddClientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddClientView.swift; sourceTree = "<group>"; };
+		FA1300000000000000000002 /* ContactImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactImport.swift; sourceTree = "<group>"; };
 		F2661052631FEB461391CABC /* ClientsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsListView.swift; sourceTree = "<group>"; };
 		F504AC2E512DF58D55473400 /* AppButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppButtonStyle.swift; sourceTree = "<group>"; };
 		F8FF605F9605777098AC6AD2 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
@@ -265,6 +267,7 @@
 			isa = PBXGroup;
 			children = (
 				F1E9189C1FAE625BA17353CB /* AddClientView.swift */,
+				FA1300000000000000000002 /* ContactImport.swift */,
 				704C71D734B2E99C74AACE7A /* ClientDetailView.swift */,
 				F2661052631FEB461391CABC /* ClientsListView.swift */,
 			);
@@ -450,6 +453,7 @@
 				64086E233744A8693919F3E9 /* PhoneEntryStepView.swift in Sources */,
 				FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */,
 				8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */,
+				FA1300000000000000000001 /* ContactImport.swift in Sources */,
 				628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */,
 				CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */,
 				DB475FE6A57C540212722A82 /* AppButtonStyle.swift in Sources */,
@@ -519,6 +523,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Debug.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
+				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -546,6 +551,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Release.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
+				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
