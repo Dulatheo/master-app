@@ -2014,5 +2014,7 @@
   "request.agoDays": {"ru": "%d дн назад", "en": "%d d ago", "kk": "%d күн бұрын"},
   "request.fromClient": {"ru": "От клиента:", "en": "From client:", "kk": "Клиенттен:"},
   "banner.requestConfirmed": {"ru": "Запись подтверждена", "en": "Booking confirmed", "kk": "Жазба расталды"},
-  "banner.requestDeclined": {"ru": "Заявка отклонена", "en": "Request declined", "kk": "Өтінім қабылданбады"}
+  "banner.requestDeclined": {"ru": "Заявка отклонена", "en": "Request declined", "kk": "Өтінім қабылданбады"},
+  "profile.phone": {"ru": "Номер телефона", "en": "Phone number", "kk": "Телефон нөмірі"},
+  "profile.phoneHint": {"ru": "Используется для входа в приложение", "en": "Used to sign in to the app", "kk": "Қолданбаға кіру үшін қолданылады"}
 }

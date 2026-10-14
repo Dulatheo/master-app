@@ -220,6 +220,14 @@ class ScreenTest {
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 1 }
         Assert.assertEquals("banner.requestConfirmed", state.banner?.key)
     }
+    @Test fun profileShowsReadOnlyMasterPhone() {
+        launch(true)
+        compose.runOnUiThread { state.openProfile() }
+        compose.onNodeWithTag("profile-phone").performScrollTo().assertExists()
+        compose.onNodeWithText("+7 (700) 000 - 00 - 01").assertExists()
+        compose.onNodeWithText("Используется для входа в приложение").assertExists()
+        capture("24-profile-phone")
+    }
     @Test fun bannerKeysFollowListChanges() {
         val a = Service(id = "a"); val b = Service(id = "b")
         Assert.assertEquals("banner.serviceAdded", listChangeKey(listOf(a), listOf(a, b), { it.id }, "service"))
