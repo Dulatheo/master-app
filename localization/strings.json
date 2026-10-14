@@ -1968,5 +1968,18 @@
   "banner.addressAdded": {"ru": "Адрес добавлен", "en": "Address added", "kk": "Мекенжай қосылды"},
   "banner.addressUpdated": {"ru": "Адрес изменён", "en": "Address updated", "kk": "Мекенжай өзгертілді"},
   "banner.addressDeleted": {"ru": "Адрес удалён", "en": "Address deleted", "kk": "Мекенжай жойылды"},
-  "banner.hoursUpdated": {"ru": "График работы изменён", "en": "Working hours updated", "kk": "Жұмыс кестесі өзгертілді"}
+  "banner.hoursUpdated": {"ru": "График работы изменён", "en": "Working hours updated", "kk": "Жұмыс кестесі өзгертілді"},
+  "history.title": {"ru": "История приёмов", "en": "Appointment history", "kk": "Қабылдау тарихы"},
+  "history.periodWeek": {"ru": "Неделя", "en": "Week", "kk": "Апта"},
+  "history.periodMonth": {"ru": "Месяц", "en": "Month", "kk": "Ай"},
+  "history.periodAll": {"ru": "Всё время", "en": "All time", "kk": "Барлық уақыт"},
+  "history.filterAll": {"ru": "Все", "en": "All", "kk": "Барлығы"},
+  "history.filterDone": {"ru": "Завершены", "en": "Completed", "kk": "Аяқталған"},
+  "history.filterCancelled": {"ru": "Отменены", "en": "Cancelled", "kk": "Бас тартылған"},
+  "history.statDone": {"ru": "приёмов", "en": "appointments", "kk": "қабылдау"},
+  "history.statRevenue": {"ru": "выручка, ₸", "en": "revenue, ₸", "kk": "түсім, ₸"},
+  "history.statCancelled": {"ru": "отмен", "en": "cancellations", "kk": "бас тарту"},
+  "history.statusDone": {"ru": "Завершён", "en": "Completed", "kk": "Аяқталды"},
+  "history.statusCancelled": {"ru": "Отменён", "en": "Cancelled", "kk": "Бас тартылды"},
+  "history.empty": {"ru": "За этот период приёмов нет", "en": "No appointments in this period", "kk": "Бұл кезеңде қабылдау жоқ"}
 }

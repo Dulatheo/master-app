@@ -1,0 +1,124 @@
+package kz.masterapp.android
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kz.masterapp.core.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val Faint = Color(0xFF9AA2AA)
+private val Secondary = Color(0xFF5B646D)
+private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(AnnotatedString(priceInput(minor))).text.text
+
+@Composable fun HistoryScreen(state: AppState) {
+    var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
+    var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
+    val all = appointmentHistory(state.workspace!!.events, period)
+    val shown = all.filter { it.matches(filter) }
+    val days = shown.groupBy { dayOf(it.start) }
+    val lang = LocalLanguage.current
+    BackHandler { state.history = false }
+    Column(Modifier.fillMaxSize()) {
+        PageTop(s("history.title"), onBack = { state.history = false })
+        Refreshable(state, Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize().testTag("history-list"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)).background(Color.White).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HistoryPeriod.entries.forEach { item ->
+                            Text(s(item.key), Modifier.weight(1f).clip(RoundedCornerShape(999.dp)).background(if (period == item) Green else Color.Transparent)
+                                .clickable { period = item }.padding(vertical = 9.dp), color = if (period == item) Color.White else Secondary,
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(vertical = 16.dp, horizontal = 8.dp).height(IntrinsicSize.Min)) {
+                        HistoryStat(all.count { it.status != "cancelled" }.toString(), s("history.statDone"))
+                        VerticalDivider(color = Color(0xFFEEF2F0))
+                        HistoryStat(grouped(historyRevenue(all)), s("history.statRevenue"))
+                        VerticalDivider(color = Color(0xFFEEF2F0))
+                        HistoryStat(all.count { it.status == "cancelled" }.toString(), s("history.statCancelled"))
+                    }
+                }
+                item {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HistoryFilter.entries.forEach { item ->
+                            Text(s(item.key), Modifier.clip(RoundedCornerShape(999.dp)).background(if (filter == item) Ink else Color.White)
+                                .clickable { filter = item }.padding(horizontal = 12.dp, vertical = 7.dp),
+                                color = if (filter == item) Color.White else Secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (shown.isEmpty()) item {
+                    Text(s("history.empty"), Modifier.fillMaxWidth().padding(vertical = 40.dp).testTag("history-empty"), color = Faint, fontSize = 13.5.sp, textAlign = TextAlign.Center)
+                }
+                items(days.entries.toList(), key = { it.key.toString() }) { (day, events) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(day.format(DateTimeFormatter.ofPattern("d MMM, EEEE", Locale.forLanguageTag(lang))).uppercase(Locale.forLanguageTag(lang)),
+                                color = Faint, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                            val total = historyRevenue(events)
+                            if (total > 0) Text(grouped(total) + " ₸", color = Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 16.dp, vertical = 2.dp)) {
+                            events.forEachIndexed { index, event ->
+                                HistoryRow(event)
+                                if (index < events.lastIndex) HorizontalDivider(color = Color(0xFFF1F5F3))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun RowScope.HistoryStat(value: String, label: String) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = Faint, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable private fun HistoryRow(event: Event) {
+    val cancelled = event.status == "cancelled"
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(IntrinsicSize.Min).alpha(if (cancelled) 0.75f else 1f),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(timeOf(event.start), Modifier.width(46.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(serviceTint(event.services.firstOrNull())))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(event.clientName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(event.services.joinToString(", ") { it.name }, color = Faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(grouped(event.cost) + " ₸", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                textDecoration = if (cancelled) TextDecoration.LineThrough else TextDecoration.None)
+            Text(s(if (cancelled) "history.statusCancelled" else "history.statusDone"),
+                Modifier.clip(RoundedCornerShape(999.dp)).background(if (cancelled) Color(0xFFF1F3F5) else Mint).padding(horizontal = 8.dp, vertical = 2.dp),
+                color = if (cancelled) Muted else Color(0xFF0B7A58), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
