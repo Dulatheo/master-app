@@ -47,12 +47,15 @@ private val SplashTrack = Color(0xFFC9EBDC)
  */
 @Composable fun SplashScreen(loading: Boolean, onFinished: () -> Unit) {
     val start = remember { System.nanoTime() }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val finished by rememberUpdatedState(onFinished)
     LaunchedEffect(loading) {
         if (loading) return@LaunchedEffect
         val elapsed = (System.nanoTime() - start) / 1e9f
         val cycles = max(1f, ceil(elapsed / SplashCycle))
         delay(((cycles * SplashCycle - elapsed) * 1000).toLong())
+        // One light tap as the app appears.
+        singleHaptic(context)
         finished()
     }
     // `spWord`: hidden for the first 10% of 1.2 s, in by 30%.

@@ -43,7 +43,11 @@ struct SplashView: View {
         let elapsed = Date().timeIntervalSince(start)
         let cycles = max(1, (elapsed / SplashMark.cycle).rounded(.up))
         let remaining = cycles * SplashMark.cycle - elapsed
-        DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { onFinished() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
+            // One light tap as the app appears.
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onFinished()
+        }
     }
 }
 

@@ -97,7 +97,7 @@ import java.time.Instant
         else if (event.kind == "booking") TextButton({ cancel = true }, enabled = !state.busy) { Text(s("appointmentCancellation.action"), color = MaterialTheme.colorScheme.error) }
     }
     if (cancel) Confirm(s("appointmentCancellation.title"), s("appointmentCancellation.message", event.clientName), s("appointmentCancellation.confirm"), { cancel = false }) {
-        cancel = false; state.mutate({ it.cancel(event.id) })
+        cancel = false; state.mutate({ it.cancel(event.id) }) { state.showBanner("banner.appointmentCancelled") }
     }
 }
 @Composable fun NotificationsScreen(state: AppState) {

@@ -2,7 +2,9 @@
 package kz.masterapp.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
@@ -16,7 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -133,7 +140,7 @@ import java.time.LocalDate
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
                     state.mutate({ it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient, repeatStarts(draft.start!!, draft.repeatCount).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }) }, {
-                        state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.notice = "newAppointment.appointmentCreatedOne"; state.booking = BookingDraft()
+                        state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.showBanner(if (draft.repeatCount > 1) "banner.appointmentsAdded" else "banner.appointmentAdded"); state.booking = BookingDraft()
                     })
                 }
             }
@@ -178,7 +185,18 @@ import java.time.LocalDate
     if (discard) Confirm(s("newAppointment.discardTitle"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) { state.booking = BookingDraft(); state.route = "main" }
 }
 @Composable fun ClientFields(client: Client, onChange: (Client) -> Unit) {
+    var showingContacts by remember { mutableStateOf(false) }
+    ContactPhoneField(client.phone, trailingIcon = {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Mint)
+            .clickable { showingContacts = true }
+            .semantics { contentDescription = s("clients.fromContacts") }, Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_contact_import), null, Modifier.size(22.dp), tint = Color.Unspecified)
+        }
+    }) { onChange(client.copy(phone = it)) }
     Field(s("addClient.name"), client.name, { onChange(client.copy(name = it)) }, maxLength = 200)
-    ContactPhoneField(client.phone) { onChange(client.copy(phone = it)) }
+    if (showingContacts) DeviceContactsDialog(onDismiss = { showingContacts = false }) { contact ->
+        onChange(client.copy(name = contact.name, phone = contactPhoneFormat(contact.phone)))
+        showingContacts = false
+    }
     Field(s("addClient.note"), client.note, { onChange(client.copy(note = it)) }, multiline = true)
 }

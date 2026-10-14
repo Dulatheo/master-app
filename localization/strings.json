@@ -1,4 +1,15 @@
 {
+  "contacts.search": {"ru": "Имя или номер телефона", "en": "Name or phone number", "kk": "Аты немесе телефон нөмірі"},
+  "contacts.permission": {"ru": "Разрешите доступ к контактам в настройках, чтобы выбрать имя и номер клиента.", "en": "Allow contacts access in Settings to choose a client’s name and number.", "kk": "Клиенттің аты мен нөмірін таңдау үшін баптауларда контактілерге қол жеткізуге рұқсат беріңіз."},
+  "contacts.settings": {"ru": "Открыть настройки", "en": "Open Settings", "kk": "Баптауларды ашу"},
+  "contacts.empty": {"ru": "Нет контактов с номерами телефонов", "en": "No contacts with phone numbers", "kk": "Телефон нөмірлері бар контактілер жоқ"},
+  "contacts.noName": {"ru": "Без имени", "en": "No name", "kk": "Аты жоқ"},
+  "contacts.retry": {"ru": "Повторить", "en": "Retry", "kk": "Қайталау"},
+  "contacts.limited": {"ru": "Показаны только контакты, к которым вы разрешили доступ. Изменить доступ можно в настройках.", "en": "Only contacts you allowed are shown. You can change access in Settings.", "kk": "Тек рұқсат берілген контактілер көрсетіледі. Рұқсатты баптауларда өзгертуге болады."},
+
+  "clients.fromContacts": {"ru": "Выбрать из контактов", "en": "Choose from contacts", "kk": "Контактілерден таңдау"},
+  "clients.contactImportError": {"ru": "Не удалось открыть контакт. Введите имя и номер вручную.", "en": "Could not open the contact. Enter the name and phone number manually.", "kk": "Контактіні ашу мүмкін болмады. Аты мен телефон нөмірін қолмен енгізіңіз."},
+
   "bookingPage.info": {"ru": "Об онлайн-записи", "en": "About online booking", "kk": "Онлайн жазылу туралы"},
   "service.color": {"ru": "Метка", "en": "Label", "kk": "Белгі"},
   "service.color.0": {"ru": "Бирюзовый", "en": "Teal", "kk": "Көгілдір"},
@@ -1940,5 +1951,15 @@
   "onboarding.doneBody": {"ru": "Теперь клиенты могут записываться к вам по ссылке. Отправьте её клиентам или добавьте первую запись самостоятельно.", "en": "Clients can now book with you via your link. Send it to them or add your first booking yourself.", "kk": "Енді клиенттер сізге сілтеме арқылы жазыла алады. Оны клиенттерге жіберіңіз немесе алғашқы жазбаны өзіңіз қосыңыз."},
   "onboarding.doneInvite": {"ru": "Пригласить клиентов", "en": "Invite clients", "kk": "Клиенттерді шақыру"},
   "onboarding.doneAddAppointment": {"ru": "Добавить запись", "en": "Add booking", "kk": "Жазба қосу"},
-  "onboarding.doneSchedule": {"ru": "Перейти к расписанию", "en": "Go to schedule", "kk": "Кестеге өту"}
+  "onboarding.doneSchedule": {"ru": "Перейти к расписанию", "en": "Go to schedule", "kk": "Кестеге өту"},
+  "banner.appointmentAdded": {"ru": "Запись добавлена", "en": "Booking added", "kk": "Жазба қосылды"},
+  "banner.appointmentsAdded": {"ru": "Записи добавлены", "en": "Bookings added", "kk": "Жазбалар қосылды"},
+  "banner.appointmentCancelled": {"ru": "Запись отменена", "en": "Booking cancelled", "kk": "Жазба тоқтатылды"},
+  "banner.serviceAdded": {"ru": "Услуга добавлена", "en": "Service added", "kk": "Қызмет қосылды"},
+  "banner.serviceUpdated": {"ru": "Услуга изменена", "en": "Service updated", "kk": "Қызмет өзгертілді"},
+  "banner.serviceDeleted": {"ru": "Услуга удалена", "en": "Service deleted", "kk": "Қызмет жойылды"},
+  "banner.addressAdded": {"ru": "Адрес добавлен", "en": "Address added", "kk": "Мекенжай қосылды"},
+  "banner.addressUpdated": {"ru": "Адрес изменён", "en": "Address updated", "kk": "Мекенжай өзгертілді"},
+  "banner.addressDeleted": {"ru": "Адрес удалён", "en": "Address deleted", "kk": "Мекенжай жойылды"},
+  "banner.hoursUpdated": {"ru": "График работы изменён", "en": "Working hours updated", "kk": "Жұмыс кестесі өзгертілді"}
 }

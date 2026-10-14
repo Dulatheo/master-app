@@ -52,7 +52,7 @@ fun contactPhoneFormat(value: String): String {
     }
 }
 
-@Composable fun ContactPhoneField(value: String, onChange: (String) -> Unit) {
+@Composable fun ContactPhoneField(value: String, trailingIcon: @Composable (() -> Unit)? = null, onChange: (String) -> Unit) {
     var editing by remember { mutableStateOf(TextFieldValue(value)) }
     LaunchedEffect(value) { if (editing.text != value) editing = TextFieldValue(value, TextRange(value.length)) }
     OutlinedTextField(editing, { next ->
@@ -65,6 +65,6 @@ fun contactPhoneFormat(value: String): String {
         editing = TextFieldValue(formatted, TextRange(cursor))
         onChange(formatted)
     }, Modifier.fillMaxWidth().testTag("client-phone"), label = { Text(s("addClient.phone")) },
-        placeholder = { Text("+7 (777) 123 - 45 - 67") }, singleLine = true,
+        placeholder = { Text("+7 (777) 123 - 45 - 67") }, singleLine = true, trailingIcon = trailingIcon,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
 }

@@ -332,7 +332,7 @@ final class AppState: ObservableObject {
                     services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient)
         }
         scheduleDate = starts[0]
-        appointmentNotice = Strings.NewAppointment.appointmentsCreated(starts.count)
+        appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
         return true
     }
 
@@ -545,7 +545,7 @@ final class AppState: ObservableObject {
                     services: services, note: note, remindClient: remindClient))
             }
             if let first = starts.first { self.scheduleDate = first }
-            self.appointmentNotice = Strings.NewAppointment.appointmentsCreated(starts.count)
+            self.appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
             await self.reloadAfterSave()
         }
     }
@@ -574,13 +574,19 @@ final class AppState: ObservableObject {
 
     @discardableResult
     func cancelSavedAppointment(id: UUID) async -> Bool {
-        guard let backend else { return cancelAppointment(id: id) }
-        return await perform {
-            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/cancel", method: "PUT", body: [String: String]())
-            self.cancelledAppointmentIDs.insert(id)
-            self.hasPendingRequest = !self.pendingBookings.isEmpty
-            await self.reloadAfterSave()
+        let cancelled: Bool
+        if let backend {
+            cancelled = await perform {
+                let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/cancel", method: "PUT", body: [String: String]())
+                self.cancelledAppointmentIDs.insert(id)
+                self.hasPendingRequest = !self.pendingBookings.isEmpty
+                await self.reloadAfterSave()
+            }
+        } else {
+            cancelled = cancelAppointment(id: id)
         }
+        if cancelled { SuccessBanner.show(L("banner.appointmentCancelled")) }
+        return cancelled
     }
 
     @discardableResult

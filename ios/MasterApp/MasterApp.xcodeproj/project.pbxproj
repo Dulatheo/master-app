@@ -15,6 +15,7 @@
 		036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E06649002653E1DE18F60 /* Spacing.swift */; };
 		0A002FBB870DB1843E8B1A1A /* AppointmentAdditionalInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7222C815AEAD2AEB09A01D62 /* AppointmentAdditionalInfoView.swift */; };
 		11051D182AFEC96B5274AE39 /* ProgressDots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0043F8FB5158DBA97EC6063B /* ProgressDots.swift */; };
+		40EF12CF6F38D5501ABF1AD9 /* SuccessBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA31C794E5037873D1267F4 /* SuccessBanner.swift */; };
 		11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD50A4855A214265845A109 /* TabBarView.swift */; };
 		153FD15901AFDA3560C2F2DF /* ClientMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56427EFF7DF0A24D946004FC /* ClientMocks.swift */; };
 		15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7436431232015D2024A1E6B /* ScheduleView.swift */; };
@@ -39,6 +40,7 @@
 		849D944BA4A71EC9B49201A2 /* AppCalendarSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7513DC19D57D0F64A5923B /* AppCalendarSheet.swift */; };
 		87731D63214B60E1A2CE5244 /* SecondaryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D14AA26201766C8CF034FB9 /* SecondaryButton.swift */; };
 		8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E9189C1FAE625BA17353CB /* AddClientView.swift */; };
+		FA1300000000000000000001 /* ContactImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1300000000000000000002 /* ContactImport.swift */; };
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DFC349F679F70955296BBA /* PillChip.swift */; };
@@ -83,6 +85,7 @@
 		95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingShareButtons.swift; sourceTree = "<group>"; };
 		4BDF75E75349B19C08E29EDC /* LocationPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPickerView.swift; sourceTree = "<group>"; };
 		0043F8FB5158DBA97EC6063B /* ProgressDots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressDots.swift; sourceTree = "<group>"; };
+		0FA31C794E5037873D1267F4 /* SuccessBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuccessBanner.swift; sourceTree = "<group>"; };
 		034B18DE9D8470EED82D3B4A /* HomeMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMocks.swift; sourceTree = "<group>"; };
 		057EAD146B18CCB644A85162 /* Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
 		0BC4BA4A8D2571A3624B561B /* PhoneEntryStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneEntryStepView.swift; sourceTree = "<group>"; };
@@ -139,6 +142,7 @@
 		EA81C5002160EAB5BD721E99 /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
 		F08E06649002653E1DE18F60 /* Spacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spacing.swift; sourceTree = "<group>"; };
 		F1E9189C1FAE625BA17353CB /* AddClientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddClientView.swift; sourceTree = "<group>"; };
+		FA1300000000000000000002 /* ContactImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactImport.swift; sourceTree = "<group>"; };
 		F2661052631FEB461391CABC /* ClientsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsListView.swift; sourceTree = "<group>"; };
 		F504AC2E512DF58D55473400 /* AppButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppButtonStyle.swift; sourceTree = "<group>"; };
 		F8FF605F9605777098AC6AD2 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
@@ -263,6 +267,7 @@
 			isa = PBXGroup;
 			children = (
 				F1E9189C1FAE625BA17353CB /* AddClientView.swift */,
+				FA1300000000000000000002 /* ContactImport.swift */,
 				704C71D734B2E99C74AACE7A /* ClientDetailView.swift */,
 				F2661052631FEB461391CABC /* ClientsListView.swift */,
 			);
@@ -289,6 +294,7 @@
 				38DFC349F679F70955296BBA /* PillChip.swift */,
 				D84D3095F524548CE11E2D6C /* PrimaryButton.swift */,
 				0043F8FB5158DBA97EC6063B /* ProgressDots.swift */,
+				0FA31C794E5037873D1267F4 /* SuccessBanner.swift */,
 				0D14AA26201766C8CF034FB9 /* SecondaryButton.swift */,
 				24E5FE62D2CAC3CFD59AD693 /* SheetPresentation.swift */,
 				F08E06649002653E1DE18F60 /* Spacing.swift */,
@@ -447,6 +453,7 @@
 				64086E233744A8693919F3E9 /* PhoneEntryStepView.swift in Sources */,
 				FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */,
 				8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */,
+				FA1300000000000000000001 /* ContactImport.swift in Sources */,
 				628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */,
 				CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */,
 				DB475FE6A57C540212722A82 /* AppButtonStyle.swift in Sources */,
@@ -464,6 +471,7 @@
 				9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */,
 				1676D3830D1C94EA0EE09715 /* PrimaryButton.swift in Sources */,
 				11051D182AFEC96B5274AE39 /* ProgressDots.swift in Sources */,
+				40EF12CF6F38D5501ABF1AD9 /* SuccessBanner.swift in Sources */,
 				87731D63214B60E1A2CE5244 /* SecondaryButton.swift in Sources */,
 				23E7CEC100491929E817A4CA /* SheetPresentation.swift in Sources */,
 				036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */,
@@ -515,6 +523,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Debug.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
+				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -542,6 +551,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Release.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
+				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

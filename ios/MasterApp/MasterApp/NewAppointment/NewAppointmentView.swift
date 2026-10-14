@@ -403,12 +403,18 @@ struct NewAppointmentView: View {
         List {
             Section {
                 DisclosureGroup(Strings.NewAppointment.newClientDisclosure, isExpanded: $showNewClient) {
-                    TextField(Strings.NewAppointment.newClientNamePlaceholder, text: $newClientName).textContentType(.name)
-                    TextField(Strings.NewAppointment.newClientPhonePlaceholder, text: $newClientPhone).keyboardType(.phonePad).textContentType(.telephoneNumber)
-                        .onChange(of: newClientPhone) { value in
-                            let formatted = ContactPhoneFormat.format(value)
-                            if newClientPhone != formatted { newClientPhone = formatted }
+                    HStack {
+                        TextField(Strings.NewAppointment.newClientPhonePlaceholder, text: $newClientPhone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+                            .onChange(of: newClientPhone) { value in
+                                let formatted = ContactPhoneFormat.format(value)
+                                if newClientPhone != formatted { newClientPhone = formatted }
+                            }
+                        ContactImportButton { name, phone in
+                            newClientName = name
+                            newClientPhone = ContactPhoneFormat.format(phone)
                         }
+                    }
+                    TextField(Strings.NewAppointment.newClientNamePlaceholder, text: $newClientName).textContentType(.name)
                     if let duplicate = duplicateClient {
                         Button(Strings.NewAppointment.useDuplicateClient(name: duplicate.name)) {
                             selectedClient = duplicate

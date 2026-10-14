@@ -83,6 +83,12 @@ class AppState @JvmOverloads constructor(
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<ApiFailure?>(null)
     var notice by mutableStateOf<String?>(null)
+    /** Success banner at the top of the screen; see SuccessBanner.kt. */
+    var banner by mutableStateOf<Banner?>(null)
+    fun showBanner(key: String) {
+        banner = Banner(System.nanoTime(), key)
+        successHaptic(getApplication())
+    }
     var challenge by mutableStateOf<Challenge?>(null); private set
     var phone by mutableStateOf(""); private set
     var retryAt by mutableStateOf(Instant.EPOCH); private set
@@ -204,6 +210,8 @@ class AppState @JvmOverloads constructor(
         val finishesRegistration = workspace?.master?.profileComplete == false
         run { api ->
             val keepEditor = addressSaveStaysInEditor
+            val before = workspace?.master?.profile
+            val editsHours = profileStep == 3
             try {
                 val draft = pendingAddressChange?.first ?: editProfile
                 val preview = api.previewProfile(draft)
@@ -215,7 +223,17 @@ class AppState @JvmOverloads constructor(
                 workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
                 editProfile = result.profile
                 pendingAddressChange = null
-                if (finishesRegistration) route = "welcome" else { if (!keepEditor) route = "main"; notice = "android.saved" }
+                val bannerKey = when {
+                    finishesRegistration || before == null -> null
+                    editsHours -> "banner.hoursUpdated"
+                    before.workplaces != result.profile.workplaces || before.defaultWorkplaceId != result.profile.defaultWorkplaceId ->
+                        listChangeKey(before.workplaces.orEmpty(), result.profile.workplaces.orEmpty(), { it.id }, "address")
+                    else -> null
+                }
+                if (finishesRegistration) route = "welcome" else {
+                    if (!keepEditor) route = "main"
+                    if (bannerKey != null) showBanner(bannerKey) else notice = "android.saved"
+                }
                 reload(api)
             } catch (error: Exception) {
                 if (keepEditor) { editProfile = workspace!!.master.profile; pendingAddressChange = null }
@@ -229,6 +247,7 @@ class AppState @JvmOverloads constructor(
         val result = api.profile(current.copy(services = services))
         workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile)) }
         editProfile = result.profile
+        showBanner(listChangeKey(current.services, services, { it.id }, "service"))
     }
     fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null) {
         booking = BookingDraft(client = client, day = day, start = start); route = "booking"
