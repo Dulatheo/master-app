@@ -8,7 +8,9 @@ import { Database } from './database';
 import { WorkspaceService } from './workspace';
 import { PhotoService } from './photos';
 import { daySchema, Profile, profileSchema } from './schemas';
+import { phoneSchema } from './auth';
 
+const restrictedBooking = 'К сожалению данному мастеру запись ограничена.';
 const idsSchema = z.array(z.string().uuid().transform(id => id.toLowerCase())).min(1).max(20)
   .refine(ids => new Set(ids).size === ids.length, 'Выберите каждую услугу только один раз.');
 const bookingInput = z.object({
@@ -24,6 +26,13 @@ export class CustomerBookingService {
   private async assertAllowed(masterId: string, phone?: string, query: Pool | PoolClient = this.db.pool) {
     if (phone && (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND blocked=true', [masterId, phone])).rowCount)
       throw new ForbiddenException('Доступ к странице мастера ограничен.');
+  }
+  /** When the master limits online booking to saved clients, an unknown number cannot book. */
+  private async assertClientBase(masterId: string, phone: string, query: Pool | PoolClient = this.db.pool) {
+    const page = (await query.query('SELECT clients_only FROM booking_pages WHERE master_id=$1', [masterId])).rows[0];
+    if (!page?.clients_only) return;
+    const known = (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2', [masterId, phone])).rowCount;
+    if (!known) throw new ForbiddenException(restrictedBooking);
   }
   private async page(slug: string, phone?: string) {
     const row = (await this.db.pool.query(`SELECT p.master_id,p.slug,p.enabled,p.auto_confirm,m.profile,m.profile_complete
@@ -65,16 +74,27 @@ export class CustomerBookingService {
     return this.photos.get(masterId, id);
   }
   async setEnabled(masterId: string, body: unknown) {
-    const { enabled, autoConfirm } = z.object({ enabled: z.boolean().optional(), autoConfirm: z.boolean().optional() }).strict().refine(v => v.enabled !== undefined || v.autoConfirm !== undefined).parse(body);
+    const { enabled, autoConfirm, clientsOnly } = z.object({
+      enabled: z.boolean().optional(), autoConfirm: z.boolean().optional(), clientsOnly: z.boolean().optional(),
+    }).strict().refine(v => v.enabled !== undefined || v.autoConfirm !== undefined || v.clientsOnly !== undefined).parse(body);
     return this.db.transaction(async client => {
       const row = (await client.query('SELECT profile,profile_complete FROM masters WHERE id=$1 FOR UPDATE', [masterId])).rows[0];
       if (!row) throw new NotFoundException();
       if (enabled && (!row.profile_complete || !row.profile.services?.length)) throw new BadRequestException('Сначала заполните профиль и добавьте услуги.');
       const publishable = row.profile_complete && row.profile.services?.length > 0;
       await client.query(`INSERT INTO booking_pages(master_id,slug,enabled) VALUES($1,$2,$3) ON CONFLICT(master_id) DO NOTHING`, [masterId, 'm-' + randomUUID().replaceAll('-', ''), publishable]);
-      return (await client.query(`UPDATE booking_pages SET enabled=COALESCE($2,enabled),auto_confirm=COALESCE($3,auto_confirm)
-        WHERE master_id=$1 RETURNING slug,enabled,auto_confirm AS "autoConfirm"`, [masterId, enabled ?? null, autoConfirm ?? null])).rows[0];
+      return (await client.query(`UPDATE booking_pages SET enabled=COALESCE($2,enabled),auto_confirm=COALESCE($3,auto_confirm),clients_only=COALESCE($4,clients_only)
+        WHERE master_id=$1 RETURNING slug,enabled,auto_confirm AS "autoConfirm",clients_only AS "clientsOnly"`, [masterId, enabled ?? null, autoConfirm ?? null, clientsOnly ?? null])).rows[0];
     });
+  }
+  async checkClientAccess(slug: string, body: unknown) {
+    const { phone } = z.object({ phone: phoneSchema }).strict().parse(body);
+    const row = (await this.db.pool.query(`SELECT p.master_id,p.enabled,m.profile_complete
+      FROM booking_pages p JOIN masters m ON m.id=p.master_id WHERE p.slug=$1`, [slug])).rows[0];
+    if (!row?.enabled || !row.profile_complete) throw new NotFoundException('Страница записи недоступна. Свяжитесь с мастером.');
+    await this.assertAllowed(row.master_id, phone);
+    await this.assertClientBase(row.master_id, phone);
+    return { allowed: true };
   }
   async availability(slug: string, day: string, rawIds: string, phone?: string) {
     const ids = idsSchema.parse(typeof rawIds === 'string' ? rawIds.split(',') : []);
@@ -95,6 +115,7 @@ export class CustomerBookingService {
     if (!page) throw new NotFoundException();
     const masterId = page.master_id as string;
     await this.assertAllowed(masterId, phone);
+    await this.assertClientBase(masterId, phone);
     return this.workspace.idempotent(masterId, `customer-bookings:${customerId}`, input.requestId, input, async (client, profile) => {
       const page = (await client.query('SELECT auto_confirm FROM booking_pages WHERE master_id=$1 AND enabled=true', [masterId])).rows[0];
       if (!page) throw new NotFoundException('Мастер временно закрыл онлайн-запись.');
@@ -113,7 +134,7 @@ export class CustomerBookingService {
       await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status,workplace)
         VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status, JSON.stringify(workplaceAt(profile, start, minutes))]);
       return { id, start: start.toISO(), end, services, totalMinor, status, workplace: workplaceAt(profile, start, minutes) };
-    }, client => this.assertAllowed(masterId, phone, client));
+    }, async client => { await this.assertAllowed(masterId, phone, client); await this.assertClientBase(masterId, phone, client); });
   }
   async bookings(customerId: string) {
     return { bookings: (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,

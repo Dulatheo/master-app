@@ -609,6 +609,14 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
+    func setClientsOnlyBookings(_ enabled: Bool) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["clientsOnly": enabled])
+        }
+    }
+
+    @discardableResult
     func confirmBookingRequest(id: UUID) async -> Bool {
         guard let backend else { return false }
         return await perform {

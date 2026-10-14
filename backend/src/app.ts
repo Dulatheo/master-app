@@ -28,6 +28,7 @@ class BookingPublicController {
   constructor(private readonly booking: CustomerBookingService) {}
   @Get(':slug') profile(@Param('slug') slug: string, @Req() req: CustomerRequest) { return this.booking.publicProfile(slug, req.customerPhone); }
   @Get(':slug/availability') availability(@Param('slug') slug: string, @Query('day') day: string, @Query('services') services: string, @Req() req: CustomerRequest) { return this.booking.availability(slug, day, services, req.customerPhone); }
+  @Post(':slug/client-access') @HttpCode(200) @UseGuards(CustomerOriginGuard) clientAccess(@Param('slug') slug: string, @Body() body: unknown) { return this.booking.checkClientAccess(slug, body); }
   @Get(':slug/photos/:id') async photo(@Param('slug') slug: string, @Param('id') id: string, @Req() req: CustomerRequest, @Res() res: Response) {
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' }).send(await this.booking.photo(slug, id, req.customerPhone));
   }

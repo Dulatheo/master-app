@@ -20,6 +20,7 @@ let slotLocations = {}, changedStarts = [];
 const money = n => new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n / 100);
 const dateText = (date, options) => new Intl.DateTimeFormat('ru-KZ', { timeZone: 'Asia/Almaty', ...options }).format(new Date(date));
 const normalizedPhone = () => { let digits = $('phone').value.replace(/\D/g, ''); if (digits.length === 11 && digits[0] === '8') digits = '7' + digits.slice(1); return '+' + digits; };
+const restrictedBooking = 'К сожалению данному мастеру запись ограничена.';
 const node = (tag, text, className) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; };
 function notify(message, error = false) { $('notice').textContent = message; $('notice').classList.toggle('error', error); $('notice').hidden = false; }
 async function api(path, options = {}) {
@@ -156,6 +157,11 @@ function renderContact() {
   $('approval-hint').textContent=resumeId?'':profile?.autoConfirm?'После подтверждения телефона запись будет оформлена автоматически.':'После подтверждения телефона заявка поступит мастеру. Здесь вы сможете увидеть его решение.';
 }
 function renderPhoneHint(){ const verified=session?.phone===normalizedPhone();$('phone-hint').textContent=verified?'Номер уже подтверждён в этом браузере. Повторный код не нужен.':'Отправим код для подтверждения номера. Для теста: +77000000002.'; }
+async function ensureClientAccess(phone) {
+  if (!/^\+[1-9]\d{6,14}$/.test(phone)) throw new Error('Введите номер в международном формате, например +77000000002.');
+  try { await api(`${publicPath}/client-access`, { method: 'POST', body: JSON.stringify({ phone }) }); }
+  catch (error) { if (error.message === restrictedBooking) $('phone-hint').textContent = restrictedBooking; throw error; }
+}
 async function requestCode() {
   const phone=normalizedPhone();
   if(!/^\+[1-9]\d{6,14}$/.test(phone))throw new Error('Введите номер в международном формате, например +77000000002.');
@@ -178,6 +184,7 @@ function updateResend(){const seconds=Math.max(0,Math.ceil(((challenge?.retryAt|
 setInterval(()=>{if(step==='code')updateResend();},1000);
 function lock(value){busy=value;for(const id of ['contact-next','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','last-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
 async function submitBooking() {
+  if (!resumeId) await ensureClientAccess(session?.phone || normalizedPhone());
   await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
   const {services,minutes,price}=totals();
@@ -228,7 +235,7 @@ $('contact-form').addEventListener('submit',async e=>{
   if(!resumeId&&(!$('first-name').value.trim()||!$('last-name').value.trim())){notify('Укажите имя и фамилию.',true);return;}
   lock(true);$('notice').hidden=true;
   const alreadyVerified=session?.phone===normalizedPhone();
-  try{persist();if(alreadyVerified){await submitBooking();}else{await requestCode();lock(false);show('code');$('code').focus();}}
+  try{persist();if(!resumeId)await ensureClientAccess(normalizedPhone());if(alreadyVerified){await submitBooking();}else{await requestCode();lock(false);show('code');$('code').focus();}}
   catch(error){lock(false);if(alreadyVerified)await recover(error);else notify(error.message,true);}finally{lock(false);}
 });
 $('code-form').addEventListener('submit',async e=>{

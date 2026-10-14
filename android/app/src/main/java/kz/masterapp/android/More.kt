@@ -146,6 +146,10 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                     Toggle(s("bookingPage.autoConfirm"), page?.autoConfirm == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(autoConfirm = enabled)) }) }
                     Text(s("bookingPage.approvalHint"), color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Toggle(s("bookingPage.clientsOnly"), page?.clientsOnly == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(clientsOnly = enabled)) }) }
+                    Text(s("bookingPage.clientsOnlyHint"), color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }

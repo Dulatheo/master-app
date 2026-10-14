@@ -23,7 +23,7 @@ export class WorkspaceService {
       const clients = (await client.query('SELECT id,name,phone,note,blocked FROM clients WHERE master_id=$1 ORDER BY created_at DESC,id', [masterId])).rows;
       const events = (await client.query(`SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id WHERE e.master_id=$1 ORDER BY e.starts_at,e.id`, [masterId])).rows;
       const closedDays = (await client.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day);
-      const bookingPage = (await client.query('SELECT slug,enabled,auto_confirm AS "autoConfirm" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
+      const bookingPage = (await client.query('SELECT slug,enabled,auto_confirm AS "autoConfirm",clients_only AS "clientsOnly" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
       const customServices = (await client.query('SELECT id,name FROM custom_services WHERE master_id=$1 ORDER BY created_at,id', [masterId])).rows;
       return { master, clients, events, closedDays, bookingPage, customServices };
     });

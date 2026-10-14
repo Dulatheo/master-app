@@ -2365,6 +2365,52 @@
         }
       }
     },
+    "bookingPage.clientsOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client list only"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тек клиенттік база"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только для клиентской базы"
+          }
+        }
+      }
+    },
+    "bookingPage.clientsOnlyHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only people already in your client list can book online. If a number is not in the list, the booking page says that booking is restricted."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Онлайн тек клиенттер тізіміндегі адамдар жазыла алады. Нөмір базаға жоқ болса, жазылу бетінде жазылу шектелгені көрсетіледі."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записаться онлайн смогут только клиенты из вашего списка. Если номера нет в базе, на странице записи появится сообщение, что запись ограничена."
+          }
+        }
+      }
+    },
     "bookingPage.cancelQuestion" : {
       "extractionState" : "manual",
       "localizations" : {

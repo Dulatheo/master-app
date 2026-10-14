@@ -590,6 +590,14 @@ private struct BookingPageControl: View {
                     set: { enabled in Task { saveFailed = !(await state.setAutoConfirmBookings(enabled)) } }
                 )
             )
+            setting(
+                L("bookingPage.clientsOnly"),
+                hint: L("bookingPage.clientsOnlyHint"),
+                isOn: Binding(
+                    get: { state.bookingPage?.clientsOnly ?? false },
+                    set: { enabled in Task { saveFailed = !(await state.setClientsOnlyBookings(enabled)) } }
+                )
+            )
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
