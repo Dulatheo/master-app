@@ -96,6 +96,8 @@ class AppState @JvmOverloads constructor(
     var route by mutableStateOf("main")
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
     var bookingSettings by mutableStateOf(false)
+    /** Opens More → Appointment history. */
+    var history by mutableStateOf(false)
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
     var photoProcessing by mutableStateOf(false); private set
@@ -170,7 +172,7 @@ class AppState @JvmOverloads constructor(
         api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
     }
     fun logout() = run { api ->
-        api.logout(); showBookingQr = false; bookingSettings = false; readNotifications = emptySet(); signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
+        api.logout(); showBookingQr = false; bookingSettings = false; history = false; readNotifications = emptySet(); signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->
@@ -244,6 +246,8 @@ class AppState @JvmOverloads constructor(
         }
     }
     /** Settings service changes persist immediately without leaving the list. */
+    /** Marks a finished visit as a no-show, or restores it as completed. */
+    fun setNoShow(id: String, noShow: Boolean, onDone: () -> Unit = {}) = mutate({ it.attendance(id, noShow) }, onDone)
     fun saveServices(services: List<Service>) = run { api ->
         val current = workspace?.master?.profile ?: return@run
         val result = api.profile(current.copy(services = services))

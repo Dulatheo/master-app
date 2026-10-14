@@ -243,6 +243,20 @@ export class WorkspaceService {
     });
     return { ok: true };
   }
+  /** Marks a finished confirmed visit as a no-show, or restores it as completed. */
+  async setAttendance(masterId: string, id: string, body: unknown) {
+    z.string().uuid().parse(id);
+    const { noShow } = z.object({ noShow: z.boolean() }).strict().parse(body);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const event = (await client.query("SELECT status,ends_at FROM calendar_events WHERE master_id=$1 AND id=$2 AND kind='booking'", [masterId, id])).rows[0];
+      if (!event) throw new NotFoundException('Запись не найдена.');
+      if (!['scheduled', 'no_show'].includes(event.status)) throw new ConflictException('Отметить неявку можно только у подтверждённой записи.');
+      if (new Date(event.ends_at).getTime() > Date.now()) throw new ConflictException('Приём ещё не завершился.');
+      await client.query('UPDATE calendar_events SET status=$3 WHERE master_id=$1 AND id=$2', [masterId, id, noShow ? 'no_show' : 'scheduled']);
+      return { ok: true };
+    });
+  }
   async closeDay(masterId: string, day: string, body: unknown) {
     daySchema.parse(day);
     const { closed } = z.object({ closed: z.boolean() }).strict().parse(body);

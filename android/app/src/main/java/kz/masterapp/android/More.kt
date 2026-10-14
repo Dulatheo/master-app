@@ -64,6 +64,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
 }
 @Composable fun MoreScreen(state: AppState) {
     if (state.bookingSettings) { BookingSettingsScreen(state); return }
+    if (state.history) { HistoryScreen(state); return }
     val context = LocalContext.current
     val w = state.workspace!!
     val p = w.master.profile
@@ -95,6 +96,10 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                     CompactAction(s("home.showQRCode")) { openBookingQr(state) }
                     CompactAction(s("more.share")) { shareBookingLink(context, state) }
                 }
+            }
+            CardBlock(spacing = 0) {
+                val completed = appointmentHistory(w.events, HistoryPeriod.MONTH).count { it.matches(HistoryFilter.DONE) }
+                SettingsRow(s("history.title"), completed.takeIf { it > 0 }?.toString()) { state.history = true }
             }
             CardBlock(spacing = 0) {
                 SettingsRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(1) }; HorizontalDivider(color = Soft)

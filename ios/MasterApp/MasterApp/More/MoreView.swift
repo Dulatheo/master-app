@@ -98,8 +98,11 @@ struct MoreView: View {
                         .padding(.top, 12)
                 }
 
-                settingsGroup1
+                historyGroup
                     .padding(.top, 16)
+
+                settingsGroup1
+                    .padding(.top, 12)
 
                 settingsGroup2
                     .padding(.top, 12)
@@ -194,6 +197,36 @@ struct MoreView: View {
     }
 
     // MARK: - Settings groups
+
+    private var historyGroup: some View {
+        let completed = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
+                                                   noShow: appState.noShowAppointmentIDs, period: .month)
+            .filter(\.isDone).count
+        return Card {
+            NavigationLink {
+                HistoryView()
+            } label: {
+                HStack {
+                    Text(L("history.title"))
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundColor(AppColor.ink)
+                    Spacer()
+                    if completed > 0 {
+                        Text("\(completed)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(AppColor.textSecondary)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(AppColor.chevron)
+                }
+                .padding(.vertical, 13)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
 
     private var settingsGroup1: some View {
         Card {

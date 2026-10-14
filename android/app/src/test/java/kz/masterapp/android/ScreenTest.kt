@@ -55,6 +55,12 @@ class ScreenTest {
                     workspace = workspace.copy(master = workspace.master.copy(profileComplete = true, profile = saved))
                     MockResponse().setBody(wireJson.encodeToString(ProfileResult(saved, true)))
                 }
+                request.path?.matches(Regex("/v1/bookings/[^/]+/attendance")) == true && request.method == "PUT" -> {
+                    val id = request.path!!.split('/')[3]
+                    val noShow = request.body.readUtf8().contains("true")
+                    workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(status = if (noShow) "no_show" else "scheduled") else it })
+                    MockResponse().setBody("""{"ok":true}""")
+                }
                 request.path == "/v1/workspace" -> { loads.incrementAndGet(); MockResponse().setBody(wireJson.encodeToString(workspace)) }
                 request.path == "/v1/auth/request-code" -> { requestedPhone = wireJson.decodeFromString<RequestCode>(request.body.readUtf8()).phone; MockResponse().setBody(wireJson.encodeToString(Challenge("challenge", "2099-01-01T00:00:00Z", 60))) }
                 request.path?.startsWith("/v1/availability") == true -> MockResponse().setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
@@ -124,7 +130,28 @@ class ScreenTest {
         compose.onNodeWithText("Услуга добавлена").assertExists()
         capture("13-success-banner")
     }
-        @Test fun bannerKeysFollowListChanges() {
+        @Test fun historyDetailsMarkAndRestoreNoShow() {
+        val past = today().minusDays(1)
+        val visit = event.copy(id = newId(), start = startAt(past, 600), end = startAt(past, 660))
+        workspace = workspace.copy(events = workspace.events + visit)
+        launch(true)
+        compose.runOnUiThread { state.tab = 4; state.history = true }
+        compose.onNodeWithTag("history-row-${visit.id}").performClick()
+        compose.onNodeWithTag("history-detail").assertExists()
+        compose.onNodeWithText("Отметить «Не пришёл»").assertExists()
+        compose.onNodeWithText("Стрижка до плеч. Использовать средства для чувствительной кожи.", substring = true).assertExists()
+        compose.onNodeWithTag("history-mark-no-show").performClick()
+        compose.onNodeWithText("Приём будет отмечен как неявка", substring = true).assertExists()
+        capture("21-history-no-show-confirm")
+        compose.onNodeWithTag("history-no-show-confirm").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == visit.id }.status == "no_show" }
+        compose.onNodeWithTag("history-restore").assertExists()
+        capture("21-history-no-show")
+        compose.onNodeWithTag("history-restore").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == visit.id }.status == "scheduled" }
+        compose.onNodeWithTag("history-mark-no-show").assertExists()
+    }
+    @Test fun bannerKeysFollowListChanges() {
         val a = Service(id = "a"); val b = Service(id = "b")
         Assert.assertEquals("banner.serviceAdded", listChangeKey(listOf(a), listOf(a, b), { it.id }, "service"))
         Assert.assertEquals("banner.serviceDeleted", listChangeKey(listOf(a, b), listOf(a), { it.id }, "service"))
