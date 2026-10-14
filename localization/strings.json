@@ -2007,5 +2007,14 @@
   "banner.appointmentRestored": {"ru": "Запись восстановлена", "en": "Booking restored", "kk": "Жазба қалпына келтірілді"},
   "banner.statusChanged": {"ru": "Статус изменён", "en": "Status updated", "kk": "Күйі өзгертілді"},
   "common.durationHours": {"ru": "%d ч", "en": "%d h", "kk": "%d сағ"},
-  "history.detailAddress": {"ru": "Адрес", "en": "Address", "kk": "Мекенжай"}
+  "history.detailAddress": {"ru": "Адрес", "en": "Address", "kk": "Мекенжай"},
+  "request.agoNow": {"ru": "только что", "en": "just now", "kk": "жаңа ғана"},
+  "request.agoMinutes": {"ru": "%d мин назад", "en": "%d min ago", "kk": "%d мин бұрын"},
+  "request.agoHours": {"ru": "%d ч назад", "en": "%d h ago", "kk": "%d сағ бұрын"},
+  "request.agoDays": {"ru": "%d дн назад", "en": "%d d ago", "kk": "%d күн бұрын"},
+  "request.fromClient": {"ru": "От клиента:", "en": "From client:", "kk": "Клиенттен:"},
+  "banner.requestConfirmed": {"ru": "Запись подтверждена", "en": "Booking confirmed", "kk": "Жазба расталды"},
+  "banner.requestDeclined": {"ru": "Заявка отклонена", "en": "Request declined", "kk": "Өтінім қабылданбады"},
+  "profile.phone": {"ru": "Номер телефона", "en": "Phone number", "kk": "Телефон нөмірі"},
+  "profile.phoneHint": {"ru": "Используется для входа в приложение", "en": "Used to sign in to the app", "kk": "Қолданбаға кіру үшін қолданылады"}
 }

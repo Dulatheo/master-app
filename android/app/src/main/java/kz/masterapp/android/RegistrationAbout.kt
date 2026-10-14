@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +51,23 @@ import java.util.Locale
         FormFieldRow(s("registration.email"), p.email, s("registration.emailPlaceholder"),
             { state.editProfile = state.editProfile.copy(email = it) }, Modifier.testTag("registration-email"),
             type = KeyboardType.Email, maxLength = 254, imeAction = ImeAction.Done)
+    }
+    // Sign-in number: read-only for now (changing it will come later).
+    state.workspace?.master?.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.fillMaxWidth().testTag("profile-phone"), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        FormRow(s("profile.phone")) {
+                            Text("+7 " + KazakhstanPhoneMask().filter(androidx.compose.ui.text.AnnotatedString(nationalPhone(phone))).text.text,
+                                color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Icon(Icons.Rounded.Lock, null, Modifier.padding(end = 16.dp).size(18.dp), tint = Muted)
+                }
+            }
+            Text(s("profile.phoneHint"), Modifier.padding(horizontal = 4.dp), color = Muted, fontSize = 12.sp)
+        }
     }
 }
 

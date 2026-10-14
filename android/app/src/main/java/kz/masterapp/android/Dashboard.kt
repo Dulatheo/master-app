@@ -49,7 +49,7 @@ import java.time.Instant
                         }
                     }
                 }
-                if (pending.isNotEmpty()) { item { Heading(s("bookingPage.requests")) }; items(pending, key = { "pending-${it.id}" }) { EventCard(it, state, true) } }
+                if (pending.isNotEmpty()) item { PendingRequestsSection(state, pending) }
                 if (visits.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().fillParentMaxHeight(if (pending.isEmpty()) .65f else .5f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
                         Heading(s("home.emptyTitle"))

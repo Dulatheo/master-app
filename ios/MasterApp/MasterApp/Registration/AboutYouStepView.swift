@@ -32,6 +32,8 @@ struct AboutYouStepView: View {
                     }
                 }
                 .padding(.top, 12)
+
+                if !appState.masterPhone.isEmpty { phoneCard.padding(.top, 12) }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
@@ -120,6 +122,33 @@ struct AboutYouStepView: View {
         formatter.timeStyle = .none
         return formatter
     }()
+
+    /// Sign-in number: read-only for now (changing it will come later).
+    private var phoneCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Card {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        EyebrowText(text: L("profile.phone"))
+                        Text(ContactPhoneFormat.format(appState.masterPhone))
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundColor(AppColor.ink)
+                            .textSelection(.enabled)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(AppColor.textMuted)
+                }
+                .padding(.vertical, 13)
+                .accessibilityElement(children: .combine)
+            }
+            Text(L("profile.phoneHint"))
+                .font(.system(size: 12))
+                .foregroundColor(AppColor.textMuted)
+                .padding(.horizontal, 4)
+        }
+    }
 }
 
 private struct BirthDateSheet: View {

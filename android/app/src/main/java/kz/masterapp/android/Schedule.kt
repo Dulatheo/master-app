@@ -117,6 +117,9 @@ import java.util.Locale
         else AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } })
     } }
 }
+/** Grey for breaks, as on iOS. */
+private val BreakFill = Color(0xFFECEEEA)
+private val BreakStripe = Color(0xFFB9C0C5)
 @Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit) {
     val h = w.master.profile.hours
     val date = LocalDate.parse(day)
@@ -140,13 +143,15 @@ import java.util.Locale
         for (minute in open until close step 15) {
             val start = startAt(date, minute)
             val busy = events.any { instant(start) >= instant(it.start) && instant(start) < instant(it.end) }
-            val regular = if (w.master.profile.workIntervals != null) w.master.profile.intervalsOn(date).none { minute >= it.start && minute < it.end } else minute >= h.breakStart && minute < h.breakEnd
+            fun isBreak(m: Int) = if (w.master.profile.workIntervals != null) w.master.profile.intervalsOn(date).none { m >= it.start && m < it.end } else m >= h.breakStart && m < h.breakEnd
+            val regular = isBreak(minute)
             val available = !busy && !regular && day !in w.closedDays && (w.master.profile.workIntervals != null || date.dayOfWeek.value - 1 in h.weekdays) && instant(start) > Instant.now()
             Row(Modifier.fillMaxWidth().offset(y = ((minute - open) * pxPerMinute).dp).height((15 * pxPerMinute).dp).clickable(enabled = available) { onFree(start) }) {
                 Text(if ((minute - open) % 60 == 0) minuteLabel(minute) else "", Modifier.width(55.dp), fontSize = 11.sp, color = Muted)
-                Box(Modifier.weight(1f).fillMaxHeight().background(if (regular) Mint else Color.Transparent)) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(if (regular) BreakFill else Color.Transparent)) {
                     if ((minute - open) % 60 == 0) HorizontalDivider(color = Color(0xFFDDE3E0))
-                    if (w.master.profile.workIntervals == null && minute == h.breakStart && h.breakEnd > h.breakStart) Text(s("schedule.breakLabel"), fontSize = 10.sp, color = Muted)
+                    // Label the first slot of each regular break.
+                    if (regular && (minute == open || !isBreak(minute - 15))) Text(s("schedule.breakLabel"), Modifier.padding(start = 9.dp, top = 3.dp), fontSize = 10.5.sp, color = Muted)
                 }
             }
         }
@@ -160,13 +165,14 @@ import java.util.Locale
             val duration = Duration.between(maxOf(workStart, instant(event.start)), minOf(workEnd, instant(event.end))).toMinutes()
             Surface(Modifier.offset(x = 55.dp + usable * lane.index / lane.count, y = (top * pxPerMinute).dp)
                 .width(usable / lane.count - 3.dp).height((duration * pxPerMinute).dp).clickable { onEvent(event) },
-                color = if (event.kind == "break") Color(0xFFECEEEA) else serviceTint(event.services.firstOrNull()).copy(alpha = 0.12f), shape = RoundedCornerShape(6.dp)) {
+                color = if (event.kind == "break") BreakFill else serviceTint(event.services.firstOrNull()).copy(alpha = 0.12f), shape = RoundedCornerShape(6.dp)) {
                 // Service stripe on the left, name over "10:15 – 10:45 · Service" (one line for 15-minute blocks), as on iOS.
                 val tint = if (event.kind == "break") Muted else serviceTint(event.services.firstOrNull())
+                val stripe = if (event.kind == "break") BreakStripe else tint
                 val title = if (event.kind == "break") s("schedule.breakLabel") else (if (event.status == "pending") s("bookingPage.pending") + " · " else "") + event.clientName
                 val details = "${timeOf(event.start)} – ${timeOf(event.end)}" + if (event.kind == "break") "" else " · " + event.services.joinToString { it.name }
                 Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(tint))
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(stripe))
                     if (duration * pxPerMinute >= 30) Column(Modifier.padding(start = 6.dp, end = 4.dp, top = 3.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(title, color = tint, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(details, color = tint, fontSize = 10.5.sp, lineHeight = 13.sp, maxLines = if (duration * pxPerMinute >= 52) 2 else 1, overflow = TextOverflow.Ellipsis)

@@ -52,8 +52,10 @@ struct HomeView: View {
                 }
 
                 if appState.usesBackend {
-                    ForEach(appState.pendingBookings) { booking in
-                        BookingRequestCard(booking: booking).padding(.top, 16)
+                    if !appState.pendingBookings.isEmpty {
+                        PendingRequestsSection(requests: appState.pendingBookings)
+                            .padding(.horizontal, -Spacing.lg) // Cards scroll edge to edge.
+                            .padding(.top, 16)
                     }
                 } else if appState.hasPendingRequest {
                     newRequestCard.padding(.top, 16)
