@@ -53,6 +53,8 @@ final class AppState: ObservableObject {
     }
 
     @Published var screen: Screen = .auth
+    /// Set before opening More so the appointment-settings sheet appears.
+    @Published var openBookingSettings = false
 
     // MARK: - Onboarding
 
@@ -350,6 +352,7 @@ final class AppState: ObservableObject {
         registrationStep = .aboutYou
         registrationDraft = RegistrationDraft()
         isNewAppointmentPresented = false
+        openBookingSettings = false
         bookings = []
         addedClients = []
         addedBreaks = []
@@ -602,6 +605,14 @@ final class AppState: ObservableObject {
         guard let backend else { return false }
         return await perform {
             self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["autoConfirm": enabled])
+        }
+    }
+
+    @discardableResult
+    func setClientsOnlyBookings(_ enabled: Bool) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["clientsOnly": enabled])
         }
     }
 

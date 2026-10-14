@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 NavigationBarItem(
                     modifier = Modifier.testTag("navigation-$index"),
                     selected = state.tab == index,
-                    onClick = { state.route = "main"; state.tab = index },
+                    onClick = { if (index != 4) state.bookingSettings = false; state.route = "main"; state.tab = index },
                     icon = { BadgedBox(badge = { if (index == 3 && state.unreadNotifications) Badge() }) { Icon(icons[index], null) } },
                     label = { Text(s(labels[index]), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 )

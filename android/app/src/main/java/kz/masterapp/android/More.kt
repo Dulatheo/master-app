@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package kz.masterapp.android
 
+import androidx.activity.compose.BackHandler
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,7 +32,7 @@ import kz.masterapp.core.*
 private fun availableLink(state: AppState): String? {
     val page = state.workspace?.bookingPage
     if (page?.enabled == true) return state.api?.bookingUrl(page)
-    state.tab = 4; state.route = "main"; state.notice = "android.enableBookingLink"
+    state.tab = 4; state.route = "main"; state.bookingSettings = true; state.notice = "android.enableBookingLink"
     return null
 }
 fun shareBookingLink(context: Context, state: AppState) {
@@ -63,6 +63,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     )
 }
 @Composable fun MoreScreen(state: AppState) {
+    if (state.bookingSettings) { BookingSettingsScreen(state); return }
     val context = LocalContext.current
     val w = state.workspace!!
     val p = w.master.profile
@@ -71,7 +72,6 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     var help by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(false) }
     var publish by remember { mutableStateOf(false) }
-    var bookingInfo by remember { mutableStateOf<String?>(null) }
     val page = w.bookingPage
     val link = page?.let { state.api!!.bookingUrl(it) }
     Column(Modifier.fillMaxSize()) {
@@ -88,25 +88,12 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFFC2CBC7))
                 }
             }
-            CardBlock(color = Mint) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Toggle(s("bookingPage.enabled"), page?.enabled == true, !state.busy) { enabled -> if (enabled) publish = true else state.mutate({ it.setPage(PageSetting(enabled = false)) }) }
-                    }
-                    IconButton({ bookingInfo = "online" }) { Icon(Icons.Rounded.Info, s("bookingPage.info") + ": " + s("bookingPage.enabled"), tint = Green) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        Toggle(s("bookingPage.autoConfirm"), page?.autoConfirm == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(autoConfirm = enabled)) }) }
-                    }
-                    IconButton({ bookingInfo = "approval" }) { Icon(Icons.Rounded.Info, s("bookingPage.info") + ": " + s("bookingPage.autoConfirm"), tint = Green) }
-                }
-                if (link != null && page.enabled) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        CompactAction(s("more.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Tolyq", link)); state.notice = "more.copied" }
-                        CompactAction(s("home.showQRCode")) { openBookingQr(state) }
-                        CompactAction(s("more.share")) { shareBookingLink(context, state) }
-                    }
+            if (link != null && page?.enabled == true) CardBlock(color = Mint) {
+                Text(s("more.linkLabel"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CompactAction(s("more.copy")) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Tolyq", link)); state.notice = "more.copied" }
+                    CompactAction(s("home.showQRCode")) { openBookingQr(state) }
+                    CompactAction(s("more.share")) { shareBookingLink(context, state) }
                 }
             }
             CardBlock(spacing = 0) {
@@ -114,6 +101,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 SettingsRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!state.busy) state.openProfile(2) }; HorizontalDivider(color = Soft)
                 SettingsRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!state.busy) state.openProfile(3) }; HorizontalDivider(color = Soft)
                 SettingsRow(s("more.notifications")) { state.tab = 3 }; HorizontalDivider(color = Soft)
+                SettingsRow(s("more.bookingSettings")) { state.bookingSettings = true }; HorizontalDivider(color = Soft)
                 SettingsRow(s("more.bookingPage")) {
                     if (page?.enabled == true && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
                 }
@@ -137,13 +125,33 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
         }
     }
     if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; state.logout() }
-    if (bookingInfo != null) ModalBottomSheet(onDismissRequest = { bookingInfo = null }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Heading(s(if (bookingInfo == "online") "bookingPage.enabled" else "bookingPage.autoConfirm"))
-            Text(s(if (bookingInfo == "online") "bookingPage.publicInfo" else "bookingPage.approvalHint"))
-            TextButton({ bookingInfo = null }, Modifier.align(Alignment.End)) { Text(s("registration.done")) }
+    if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; state.mutate({ it.setPage(PageSetting(enabled = true)) }) }
+    if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
+}
+@Composable private fun BookingSettingsScreen(state: AppState) {
+    val page = state.workspace?.bookingPage
+    var publish by remember { mutableStateOf(false) }
+    val host = page?.let { state.api?.bookingUrl(it) }?.let { Uri.parse(it).host }
+    val onlineHint = s("bookingPage.publicInfo") + if (host in setOf("localhost", "127.0.0.1", "::1")) "\n\n" + s("bookingPage.localOnly") else ""
+    BackHandler { state.bookingSettings = false }
+    Column(Modifier.fillMaxSize()) {
+        PageTop(s("more.bookingSettings"), onBack = { state.bookingSettings = false })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
+            CardBlock {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Toggle(s("bookingPage.enabled"), page?.enabled == true, !state.busy) { enabled -> if (enabled) publish = true else state.mutate({ it.setPage(PageSetting(enabled = false)) }) }
+                    Text(onlineHint, color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Toggle(s("bookingPage.autoConfirm"), page?.autoConfirm == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(autoConfirm = enabled)) }) }
+                    Text(s("bookingPage.approvalHint"), color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Toggle(s("bookingPage.clientsOnly"), page?.clientsOnly == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(clientsOnly = enabled)) }) }
+                    Text(s("bookingPage.clientsOnlyHint"), color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
     if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; state.mutate({ it.setPage(PageSetting(enabled = true)) }) }
-    if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
 }

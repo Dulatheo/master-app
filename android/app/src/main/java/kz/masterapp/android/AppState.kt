@@ -94,6 +94,8 @@ class AppState @JvmOverloads constructor(
     var retryAt by mutableStateOf(Instant.EPOCH); private set
     var tab by mutableIntStateOf(0)
     var route by mutableStateOf("main")
+    /** Opens More → Appointment settings, including from share/QR when booking is off. */
+    var bookingSettings by mutableStateOf(false)
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
     var photoProcessing by mutableStateOf(false); private set
@@ -168,7 +170,7 @@ class AppState @JvmOverloads constructor(
         api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
     }
     fun logout() = run { api ->
-        api.logout(); showBookingQr = false; readNotifications = emptySet(); signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
+        api.logout(); showBookingQr = false; bookingSettings = false; readNotifications = emptySet(); signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->

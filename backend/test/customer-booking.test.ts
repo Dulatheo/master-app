@@ -62,7 +62,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
     const page = (await call('/workspace', 'GET', undefined, master.identity)).body.bookingPage;
     const url = `/public/masters/${page.slug}`;
     await t.test('publication defaults on, can be turned off, and exposes only whitelisted fields', async () => {
-      assert.equal(page.enabled, true); assert.equal(page.autoConfirm, false);
+      assert.equal(page.enabled, true); assert.equal(page.autoConfirm, false); assert.equal(page.clientsOnly, false);
       assert.equal((await call(url)).status, 200);
       assert.equal((await call('/booking-page', 'PUT', { enabled: false }, master.identity)).status, 200);
       assert.equal((await call(url)).status, 404);
@@ -199,6 +199,26 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       await db.pool.query("UPDATE calendar_events SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1", [stale.body.id]);
       assert.equal((await call(`/bookings/${stale.body.id}/confirm`, 'PUT', {}, master.identity)).status, 409);
       assert.equal((await call(`/bookings/${stale.body.id}/cancel`, 'PUT', {}, master.identity)).status, 200);
+    });
+    await t.test('clients-only booking accepts saved numbers and refuses everyone else', async () => {
+      const access = `${url}/client-access`;
+      assert.equal((await call(access, 'POST', { phone: '+77000000003' })).body.allowed, true);
+      const enabled = await call('/booking-page', 'PUT', { clientsOnly: true }, master.identity);
+      assert.equal(enabled.status, 200); assert.equal(enabled.body.clientsOnly, true); assert.equal(enabled.body.enabled, true);
+      const refused = await call(access, 'POST', { phone: '+77000000003' });
+      assert.equal(refused.status, 403); assert.equal(refused.body.message, 'К сожалению данному мастеру запись ограничена.');
+      assert.equal((await call(access, 'POST', { phone: '+77000000002' })).status, 200);
+      assert.equal((await call(access, 'POST', { phone: '87000000002' })).status, 400);
+      assert.equal((await call(access, 'POST', { phone: '+77000000002' }, {}, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+      const stranger = await login('+77000000003', true);
+      const before = (await call('/workspace', 'GET', undefined, master.identity)).body.clients.length;
+      const denied = await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.plus({ hours: 16 }).toISO() }, stranger.identity);
+      assert.equal(denied.status, 403); assert.equal(denied.body.message, 'К сожалению данному мастеру запись ограничена.');
+      assert.equal((await call('/workspace', 'GET', undefined, master.identity)).body.clients.length, before);
+      const allowed = await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.plus({ hours: 16 }).toISO() }, customer.identity);
+      assert.equal(allowed.status, 201);
+      await call(`/bookings/${allowed.body.id}/cancel`, 'PUT', {}, master.identity);
+      assert.equal((await call('/booking-page', 'PUT', { clientsOnly: false }, master.identity)).body.clientsOnly, false);
     });
     await t.test('blocking protects all master information for a verified customer', async () => {
       const path = `/clients/${existingContact.id}/block`;

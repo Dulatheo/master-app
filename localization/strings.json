@@ -57,6 +57,8 @@
   "clients.blockHint": {"ru": "После подтверждения номера клиент не сможет просматривать вашу страницу и записываться онлайн. Существующие записи сохранятся.", "en": "After verifying their phone, this client cannot view your page or book online. Existing appointments will remain.", "kk": "Нөмірін растағаннан кейін клиент парақшаңызды көре алмайды және онлайн жазыла алмайды. Бұрынғы жазбалар сақталады."},
   "clients.unblockHint": {"ru": "Клиент снова сможет просматривать вашу страницу и записываться онлайн.", "en": "This client will be able to view your page and book online again.", "kk": "Клиент парақшаңызды қайта көріп, онлайн жазыла алады."},
   "bookingPage.autoConfirm": {"ru": "Без подтверждения мастера", "en": "Confirm automatically", "kk": "Шебердің растауынсыз"},
+  "bookingPage.clientsOnly": {"ru": "Только для клиентской базы", "en": "Client list only", "kk": "Тек клиенттік база"},
+  "bookingPage.clientsOnlyHint": {"ru": "Записаться онлайн смогут только клиенты из вашего списка. Если номера нет в базе, на странице записи появится сообщение, что запись ограничена.", "en": "Only people already in your client list can book online. If a number is not in the list, the booking page says that booking is restricted.", "kk": "Онлайн тек клиенттер тізіміндегі адамдар жазыла алады. Нөмір базаға жоқ болса, жазылу бетінде жазылу шектелгені көрсетіледі."},
   "bookingPage.approvalHint": {"ru": "Если выключено, новые заявки нужно подтвердить на главной или в уведомлениях. Ожидающие заявки занимают время до вашего решения. Настройка действует только на новые заявки.", "en": "When off, confirm new requests on Home or in Notifications. Pending requests reserve their time until you decide. This setting applies only to new requests.", "kk": "Өшірулі болса, жаңа өтінімдерді басты бетте немесе хабарландыруларда растаңыз. Күтудегі өтінімдер шешіміңізге дейін уақытты сақтайды. Баптау тек жаңа өтінімдерге қолданылады."},
   "bookingPage.pending": {"ru": "Ожидает подтверждения", "en": "Awaiting confirmation", "kk": "Растауды күтуде"},
   "bookingPage.requests": {"ru": "Заявки на запись", "en": "Booking requests", "kk": "Жазылу өтінімдері"},
@@ -589,6 +591,11 @@
     "en": "1.0.0",
     "ru": "1.0.0",
     "kk": "1.0.0"
+  },
+  "more.bookingSettings": {
+    "en": "Appointment settings",
+    "ru": "Настройка записей",
+    "kk": "Жазылу баптаулары"
   },
   "more.bookingPage": {
     "en": "Booking page",

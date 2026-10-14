@@ -192,7 +192,7 @@ struct BackendEvent: Decodable {
     var remindClient: Bool
     var status: String
 }
-struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool? }
+struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool?; var clientsOnly: Bool? }
 struct BackendWorkspace: Decodable {
     var bookingPage: BackendBookingPage?
     var master: BackendMaster

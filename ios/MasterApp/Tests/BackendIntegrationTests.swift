@@ -45,6 +45,7 @@ struct BackendIntegrationTests {
         check(await state.setBookingPageEnabled(true), state.lastError ?? "Enable booking page failed")
         check(state.bookingPage?.enabled == true && state.bookingURL?.path.hasPrefix("/book/m-") == true, "Published page uses actual API origin and stable slug")
         check(state.bookingPage?.autoConfirm == false, "New web requests need approval by default")
+        check(state.bookingPage?.clientsOnly != true, "Online booking is open to new clients by default")
         let publishedURL = state.bookingURL
         check(await state.setBookingPageEnabled(false), "Disable booking page failed")
         check(state.bookingURL == publishedURL, "Toggling publication preserves the link")

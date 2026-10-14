@@ -62,7 +62,7 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
     val minutes: Long get() = Duration.between(instant(start), instant(end)).toMinutes()
     val active: Boolean get() = status != "cancelled"
 }
-@Serializable data class BookingPage(val slug: String, val enabled: Boolean = false, val autoConfirm: Boolean = false)
+@Serializable data class BookingPage(val slug: String, val enabled: Boolean = false, val autoConfirm: Boolean = false, val clientsOnly: Boolean = false)
 @Serializable data class CustomService(val id: String, val name: String)
 @Serializable data class Workspace(val master: Master, val clients: List<Client> = emptyList(), val events: List<Event> = emptyList(), val closedDays: List<String> = emptyList(),
     val bookingPage: BookingPage? = null, val customServices: List<CustomService> = emptyList())
@@ -80,7 +80,7 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
 @Serializable data class NewBooking(val requestId: String, val client: Client, val services: List<Service>, val starts: List<String>, val note: String, val remindClient: Boolean = false)
 @Serializable data class NewBreak(val requestId: String, val start: String, val minutes: Int)
 @Serializable data class CloseDay(val closed: Boolean)
-@Serializable data class PageSetting(val enabled: Boolean? = null, val autoConfirm: Boolean? = null)
+@Serializable data class PageSetting(val enabled: Boolean? = null, val autoConfirm: Boolean? = null, val clientsOnly: Boolean? = null)
 
 // With per-day hours the break only applies on the days it fits into.
 fun validHours(h: Hours): Boolean = h.weekdays.isNotEmpty() && h.start in 0..1439 && h.end in 1..1440 && h.end > h.start &&
