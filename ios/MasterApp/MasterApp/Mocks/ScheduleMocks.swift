@@ -13,6 +13,11 @@ struct ScheduleEntry: Identifiable {
     var durationMinutes: Int = 30
     var workplace: String? = nil
     var serviceColor: String = "#0F766E"
+    /// Set for real bookings; drives the cancelled / no-show row styling.
+    var status: AppointmentStatus? = nil
+    /// Timeline block detail: "10:15 – 10:45 · Стрижка".
+    var details: String = ""
+    var isOff: Bool { status?.isOff ?? false }
 }
 
 /// Static mock data for the Schedule screen. Kept intentionally small:

@@ -248,6 +248,8 @@ class AppState @JvmOverloads constructor(
     /** Settings service changes persist immediately without leaving the list. */
     /** Marks a finished visit as a no-show, or restores it as completed. */
     fun setNoShow(id: String, noShow: Boolean, onDone: () -> Unit = {}) = mutate({ it.attendance(id, noShow) }, onDone)
+    /** Brings back a cancelled booking that has not started, if its time is still free. */
+    fun restoreBooking(id: String, onDone: () -> Unit = {}) = mutate({ it.restore(id) }, onDone)
     fun saveServices(services: List<Service>) = run { api ->
         val current = workspace?.master?.profile ?: return@run
         val result = api.profile(current.copy(services = services))

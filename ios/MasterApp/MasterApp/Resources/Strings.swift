@@ -504,5 +504,11 @@ enum Strings {
     /// same translation under multiple namespaces.
     enum Common {
         static func minutesShort(_ count: Int) -> String { String(format: L("common.minutesShort"), count) }
+        /// Compact visit length as in the design: "45 мин", "1 ч", "1 ч 30".
+        static func duration(_ minutes: Int) -> String {
+            guard minutes >= 60 else { return minutesShort(minutes) }
+            let hours = String(format: L("common.durationHours"), minutes / 60)
+            return minutes % 60 == 0 ? hours : "\(hours) \(minutes % 60)"
+        }
     }
 }

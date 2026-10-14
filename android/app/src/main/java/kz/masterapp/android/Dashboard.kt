@@ -1,6 +1,7 @@
 package kz.masterapp.android
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,14 +35,15 @@ import java.time.Instant
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item { Hint(dateLabel(today().toString(), LocalLanguage.current)); Title(s("home.greeting") + ", " + w.master.profile.firstName) }
                 if (visits.isNotEmpty()) item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CardBlock(Modifier.weight(1f), color = Green) {
-                            Text(s("home.clientsStat").uppercase(), color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
+                    // Equal width and height on every screen and font size: both cards take the taller one's height.
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CardBlock(Modifier.weight(1f).fillMaxHeight(), color = Green) {
+                            Text(s("home.clientsStat").uppercase(), color = Color.White.copy(alpha = .8f), fontSize = 11.sp, maxLines = 2)
                             Text("${visits.size}", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                             Text(money(visits.sumOf { it.cost }), color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
                         }
-                        CardBlock(Modifier.weight(1f)) {
-                            SectionLabel(s("home.untilVisitStat"))
+                        CardBlock(Modifier.weight(1f).fillMaxHeight()) {
+                            Text(s("home.untilVisitStat").uppercase(), color = Muted, fontSize = 11.sp, maxLines = 2)
                             Text(next?.let { Duration.between(Instant.now(), instant(it.start)).toMinutes().toString() } ?: "—", color = Green, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                             Hint(s("home.minutes"))
                         }
@@ -58,8 +60,12 @@ import java.time.Instant
                         }
                     }
                 } else {
-                    item { Heading(s("home.todayAppointments")) }
-                    items(visits, key = { it.id }) { EventCard(it, state) }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Heading(s("home.todayAppointments"))
+                            AppointmentList(state, visits)
+                        }
+                    }
                 }
             }
         }

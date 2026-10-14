@@ -470,6 +470,16 @@ private struct ScheduleDayTimelineView: View {
                 .environmentObject(appState)
         }
         .sheet(item: $selectedEntry) { entry in
+            if !entry.isBreak, appState.booking(id: entry.id) != nil {
+                // Same details sheet as the Schedule list and Home.
+                AppointmentDetailSheet(bookingID: entry.id).environmentObject(appState)
+            } else {
+                entryDetails(entry)
+            }
+        }
+    }
+
+    private func entryDetails(_ entry: ScheduleEntry) -> some View {
             NavigationStack {
                 ScrollView {
                     Card {
@@ -502,7 +512,6 @@ private struct ScheduleDayTimelineView: View {
             }
             .preferredColorScheme(.light)
             .presentationDetents([.medium, .large])
-        }
     }
 
     private var creationMenu: some View {
@@ -709,13 +718,22 @@ private struct ScheduleDayTimelineView: View {
                         Button {
                             selectedEntry = entry
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                                if height >= 44 { Text(entry.subtitle).font(.system(size: 10)).lineLimit(1) }
+                            // Name over "10:15 – 10:45 · Service"; a 15-minute block fits one line.
+                            Group {
+                                if height >= 30 || entry.details.isEmpty {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                                        if !entry.details.isEmpty { Text(entry.details).font(.system(size: 10.5)).lineLimit(height >= 52 ? 2 : 1) }
+                                    }
+                                } else {
+                                    (Text(entry.title).font(.system(size: 11, weight: .semibold)) + Text("  " + entry.details).font(.system(size: 10)))
+                                        .lineLimit(1)
+                                }
                             }
-                            .padding(.horizontal, 7)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .padding(.top, height >= 24 ? 5 : 0)
+                            .padding(.leading, 9)
+                            .padding(.trailing, 5)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height >= 30 ? .topLeading : .leading)
+                            .padding(.top, height >= 30 ? 4 : 0)
                             .foregroundColor(entry.isBreak ? AppColor.textSecondary : ServicePalette.display(entry.serviceColor))
                             .background(entry.isBreak ? AppColor.disabledBackground : ServicePalette.display(entry.serviceColor).opacity(0.12))
                             .overlay(alignment: .leading) {

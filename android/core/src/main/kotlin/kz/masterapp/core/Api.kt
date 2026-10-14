@@ -111,6 +111,7 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun confirm(id: String): OkResult = read("PUT", "bookings/$id/confirm")
     suspend fun cancel(id: String): OkResult = read("PUT", "bookings/$id/cancel")
     /** Marks a finished visit as a no-show, or restores it as completed. */
+    suspend fun restore(id: String): OkResult = read("PUT", "bookings/$id/restore")
     suspend fun attendance(id: String, noShow: Boolean): OkResult = read("PUT", "bookings/$id/attendance", "{\"noShow\":$noShow}")
     private suspend inline fun <reified T> create(route: String, payload: JsonObject): T {
         val fingerprint = session?.masterId + route + MessageDigest.getInstance("SHA-256").digest(payload.toString().toByteArray()).joinToString("") { "%02x".format(it) }

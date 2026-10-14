@@ -227,6 +227,25 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 409);
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
     });
+    await t.test('a cancelled future booking is restored only while its time is free', async () => {
+      const slot = day.set({ hour: 17 }).toISO();
+      const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot] }, first.token);
+      assert.equal(created.status, 201);
+      const id = created.body.ids[0];
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 200); // Already active: no-op.
+      assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, second.token)).status, 404);
+      const taken = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot] }, first.token);
+      assert.equal(taken.status, 201);
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 409);
+      assert.equal((await call(`/bookings/${taken.body.ids[0]}/cancel`, 'PUT', {}, first.token)).status, 200);
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 200);
+      const status = (await call('/workspace', 'GET', undefined, first.token)).body.events.find((e: any) => e.id === id).status;
+      assert.equal(status, 'scheduled');
+      await admin.query(`UPDATE ${schema}.calendar_events SET status='cancelled',starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1`, [id]);
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 409); // Past.
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id = ANY($1)`, [[id, taken.body.ids[0]]]); // Later checks count events.
+    });
     await t.test('closed days block new visits without deleting existing visits', async () => {
       assert.equal((await call(`/closed-days/${day.toISODate()}`, 'PUT', { closed: true }, first.token)).status, 200);
       assert.equal((await call(`/availability?day=${day.toISODate()}&minutes=60`, 'GET', undefined, first.token)).body.starts.length, 0);
