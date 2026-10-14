@@ -28,6 +28,13 @@ struct AppointmentHistoryTests {
         assert(week.filter { AppointmentHistory.matches($0, .cancelled) }.map(\.id) == [cancelled.id])
         assert(week.filter { AppointmentHistory.matches($0, .done) }.map(\.id) == [done.id])
 
+        // A no-show stays in history, leaves revenue, and has its own filter.
+        let missed = AppointmentHistory.entries(all, cancelled: cancelledIDs, noShow: [done.id], period: .week, now: now)
+        assert(missed.map(\.status) == [.noShow, .cancelled])
+        assert(AppointmentHistory.revenue(missed) == 0, "No-shows do not count as revenue")
+        assert(missed.filter { AppointmentHistory.matches($0, .noShow) }.map(\.id) == [done.id])
+        assert(missed.filter { AppointmentHistory.matches($0, .done) }.isEmpty)
+
         let month = AppointmentHistory.entries(all, cancelled: cancelledIDs, period: .month, now: now)
         assert(month.map(\.id) == [done.id, cancelled.id, older.id])
         let everything = AppointmentHistory.entries(all, cancelled: cancelledIDs, period: .all, now: now)

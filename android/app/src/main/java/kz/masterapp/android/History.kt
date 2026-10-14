@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,9 +34,11 @@ private val Faint = Color(0xFF9AA2AA)
 private val Secondary = Color(0xFF5B646D)
 private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(AnnotatedString(priceInput(minor))).text.text
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun HistoryScreen(state: AppState) {
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val all = appointmentHistory(state.workspace!!.events, period)
     val shown = all.filter { it.matches(filter) }
     val days = shown.groupBy { dayOf(it.start) }
@@ -56,11 +59,11 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 }
                 item {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(vertical = 16.dp, horizontal = 8.dp).height(IntrinsicSize.Min)) {
-                        HistoryStat(all.count { it.status != "cancelled" }.toString(), s("history.statDone"))
+                        HistoryStat(all.count { it.matches(HistoryFilter.DONE) }.toString(), s("history.statDone"))
                         VerticalDivider(color = Color(0xFFEEF2F0))
                         HistoryStat(grouped(historyRevenue(all)), s("history.statRevenue"))
                         VerticalDivider(color = Color(0xFFEEF2F0))
-                        HistoryStat(all.count { it.status == "cancelled" }.toString(), s("history.statCancelled"))
+                        HistoryStat(all.count { !it.matches(HistoryFilter.DONE) }.toString(), s("history.statCancelled"))
                     }
                 }
                 item {
@@ -85,7 +88,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                         }
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 16.dp, vertical = 2.dp)) {
                             events.forEachIndexed { index, event ->
-                                HistoryRow(event)
+                                HistoryRow(event) { selectedId = event.id }
                                 if (index < events.lastIndex) HorizontalDivider(color = Color(0xFFF1F5F3))
                             }
                         }
@@ -98,6 +101,100 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
             }
         }
     }
+    all.firstOrNull { it.id == selectedId }?.let { event ->
+        ModalBottomSheet(onDismissRequest = { selectedId = null }, containerColor = Color.White, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+            HistoryDetail(state, event)
+        }
+    }
+}
+
+/** Visuals of a history status: label key, text color, pill background. */
+private data class StatusStyle(val key: String, val foreground: Color, val background: Color)
+private val NoShowText = Color(0xFFB0532F)
+private val NoShowTint = Color(0xFFFBEAE3)
+private val NoShowFill = Color(0xFFD9653B)
+private fun statusStyle(event: Event) = when (event.status) {
+    "cancelled" -> StatusStyle("history.statusCancelled", Muted, Color(0xFFF1F3F5))
+    "no_show" -> StatusStyle("history.statusNoShow", NoShowText, NoShowTint)
+    else -> StatusStyle("history.statusDone", Color(0xFF0B7A58), Mint)
+}
+
+@Composable private fun StatusPill(event: Event, large: Boolean = false) {
+    val style = statusStyle(event)
+    Text(s(style.key), Modifier.clip(RoundedCornerShape(999.dp)).background(style.background)
+        .padding(horizontal = if (large) 10.dp else 8.dp, vertical = if (large) 4.dp else 2.dp),
+        color = style.foreground, fontSize = if (large) 12.sp else 10.5.sp, fontWeight = FontWeight.SemiBold)
+}
+
+/** Details of one past appointment; a finished visit can be marked as a no-show and restored. */
+@Composable private fun HistoryDetail(state: AppState, event: Event) {
+    var confirming by remember(event.id) { mutableStateOf(false) }
+    val lang = LocalLanguage.current
+    val locale = Locale.forLanguageTag(lang)
+    val done = event.matches(HistoryFilter.DONE)
+    val price = grouped(event.cost) + " ₸"
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 34.dp).testTag("history-detail")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(event.clientName, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+                if (event.clientPhone.isNotBlank()) Text("+7 " + KazakhstanPhoneMask().filter(AnnotatedString(nationalPhone(event.clientPhone))).text.text, color = Faint, fontSize = 13.sp)
+            }
+            StatusPill(event, large = true)
+        }
+        Column(Modifier.padding(top = 18.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Soft).padding(horizontal = 14.dp, vertical = 4.dp)) {
+            DetailRow(s("history.detailService")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(serviceTint(event.services.firstOrNull())))
+                    Text(event.services.joinToString(", ") { it.name }, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+                }
+            }
+            HorizontalDivider(color = Color(0xFFE6ECE9))
+            DetailRow(s("history.detailDate")) { Text(dayOf(event.start).format(DateTimeFormatter.ofPattern("d MMM, EEEE", locale)), fontWeight = FontWeight.SemiBold) }
+            HorizontalDivider(color = Color(0xFFE6ECE9))
+            DetailRow(s("history.detailTime")) { Text("${timeOf(event.start)} – ${timeOf(event.end)} · ${event.minutes} ${s("home.minutes")}", fontWeight = FontWeight.SemiBold) }
+            HorizontalDivider(color = Color(0xFFE6ECE9))
+            DetailRow(s("history.detailPrice")) {
+                Text(price, fontWeight = FontWeight.Bold, textDecoration = if (done) TextDecoration.None else TextDecoration.LineThrough)
+            }
+        }
+        if (event.note.isNotBlank()) Text(androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)); append(s("history.detailNote") + " "); pop()
+            append(event.note)
+        }, Modifier.padding(top = 12.dp), color = Secondary, fontSize = 13.sp, lineHeight = 19.sp)
+        Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                done && confirming -> {
+                    Text(s("history.noShowConfirm", price), Modifier.fillMaxWidth(), color = Secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DetailAction(s("history.noShowCancel"), Secondary, Soft, !state.busy, Modifier.weight(1f)) { confirming = false }
+                        DetailAction(s("history.noShowYes"), Color.White, NoShowFill, !state.busy, Modifier.weight(1f).testTag("history-no-show-confirm")) {
+                            state.setNoShow(event.id, true) { confirming = false }
+                        }
+                    }
+                }
+                done -> {
+                    Text(s("history.noShowHint"), Modifier.fillMaxWidth(), color = Faint, fontSize = 12.sp, textAlign = TextAlign.Center)
+                    DetailAction(s("history.markNoShow"), NoShowText, NoShowTint, !state.busy, Modifier.testTag("history-mark-no-show")) { confirming = true }
+                }
+                event.status == "no_show" -> DetailAction(s("history.restoreDone"), Color(0xFF0B7A58), Mint, !state.busy, Modifier.testTag("history-restore")) {
+                    state.setNoShow(event.id, false)
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun DetailRow(title: String, value: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Secondary, fontSize = 13.5.sp)
+        Spacer(Modifier.weight(1f))
+        CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontSize = 13.5.sp, color = Ink)) { value() }
+    }
+}
+
+@Composable private fun DetailAction(label: String, foreground: Color, background: Color, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(label, modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(background).clickable(enabled = enabled, onClick = onClick).padding(vertical = 15.dp),
+        color = foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
 }
 
 @Composable private fun RowScope.HistoryStat(value: String, label: String) {
@@ -107,9 +204,9 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
     }
 }
 
-@Composable private fun HistoryRow(event: Event) {
-    val cancelled = event.status == "cancelled"
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(IntrinsicSize.Min).alpha(if (cancelled) 0.75f else 1f),
+@Composable private fun HistoryRow(event: Event, onClick: () -> Unit) {
+    val missed = !event.matches(HistoryFilter.DONE)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("history-row-${event.id}").padding(vertical = 12.dp).height(IntrinsicSize.Min).alpha(if (missed) 0.75f else 1f),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(timeOf(event.start), Modifier.width(46.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(serviceTint(event.services.firstOrNull())))
@@ -119,10 +216,8 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(grouped(event.cost) + " ₸", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
-                textDecoration = if (cancelled) TextDecoration.LineThrough else TextDecoration.None)
-            Text(s(if (cancelled) "history.statusCancelled" else "history.statusDone"),
-                Modifier.clip(RoundedCornerShape(999.dp)).background(if (cancelled) Color(0xFFF1F3F5) else Mint).padding(horizontal = 8.dp, vertical = 2.dp),
-                color = if (cancelled) Muted else Color(0xFF0B7A58), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                textDecoration = if (missed) TextDecoration.LineThrough else TextDecoration.None)
+            StatusPill(event)
         }
     }
 }

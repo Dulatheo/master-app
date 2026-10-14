@@ -210,6 +210,23 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(`/bookings/${bookingId}/cancel`, 'PUT', {}, first.token)).status, 200);
       assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID() }, first.token)).status, 201);
     });
+    await t.test('only finished confirmed visits can be marked as no-show and restored', async () => {
+      const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 16 }).toISO()] }, first.token);
+      assert.equal(created.status, 201);
+      const id = created.body.ids[0];
+      assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 409); // Not finished yet.
+      await admin.query(`UPDATE ${schema}.calendar_events SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1`, [id]);
+      assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, second.token)).status, 404);
+      assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: 'yes' }, first.token)).status, 400);
+      assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 200);
+      const status = async () => (await call('/workspace', 'GET', undefined, first.token)).body.events.find((e: any) => e.id === id).status;
+      assert.equal(await status(), 'no_show');
+      assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: false }, first.token)).status, 200);
+      assert.equal(await status(), 'scheduled');
+      assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
+      assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 409);
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
+    });
     await t.test('closed days block new visits without deleting existing visits', async () => {
       assert.equal((await call(`/closed-days/${day.toISODate()}`, 'PUT', { closed: true }, first.token)).status, 200);
       assert.equal((await call(`/availability?day=${day.toISODate()}&minutes=60`, 'GET', undefined, first.token)).body.starts.length, 0);

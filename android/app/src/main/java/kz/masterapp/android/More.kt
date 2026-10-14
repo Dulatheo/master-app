@@ -98,7 +98,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 }
             }
             CardBlock(spacing = 0) {
-                val completed = appointmentHistory(w.events, HistoryPeriod.MONTH).count { it.status != "cancelled" }
+                val completed = appointmentHistory(w.events, HistoryPeriod.MONTH).count { it.matches(HistoryFilter.DONE) }
                 SettingsRow(s("history.title"), completed.takeIf { it > 0 }?.toString()) { state.history = true }
             }
             CardBlock(spacing = 0) {

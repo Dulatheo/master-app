@@ -137,6 +137,8 @@ final class AppState: ObservableObject {
     @Published private(set) var addedBreaks: [ScheduleBreak] = []
     @Published private(set) var closedDays: Set<Date> = []
     @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
+    /// Finished visits the client did not attend (server status `no_show`).
+    @Published private(set) var noShowAppointmentIDs: Set<UUID> = []
     @Published var notificationsRead = false
     @Published var hasPendingRequest = true
     var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
@@ -358,6 +360,7 @@ final class AppState: ObservableObject {
         addedBreaks = []
         closedDays = []
         cancelledAppointmentIDs = []
+        noShowAppointmentIDs = []
         customServices = []
         notificationsRead = false
         hasPendingRequest = !usesBackend
@@ -592,6 +595,20 @@ final class AppState: ObservableObject {
         return cancelled
     }
 
+    /// Marks a finished visit as a no-show, or restores it as completed.
+    @discardableResult
+    func setNoShow(id: UUID, _ noShow: Bool) async -> Bool {
+        guard let backend else {
+            if noShow { noShowAppointmentIDs.insert(id) } else { noShowAppointmentIDs.remove(id) }
+            return true
+        }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/attendance", method: "PUT", body: ["noShow": noShow])
+            if noShow { self.noShowAppointmentIDs.insert(id) } else { self.noShowAppointmentIDs.remove(id) }
+            await self.reloadAfterSave()
+        }
+    }
+
     @discardableResult
     func setBookingPageEnabled(_ enabled: Bool) async -> Bool {
         guard let backend else { return false }
@@ -686,13 +703,20 @@ final class AppState: ObservableObject {
         isBusy = true
         writeCount += 1
         lastError = nil
-        defer { isBusy = false }
-        do { try await work(); return true }
-        catch let error as BackendError where error.isUnauthorized && backend?.credential != nil {
-            do { try backend?.clearSession() } catch { lastError = error.localizedDescription; return false }
-            logOut()
-            lastError = L("backend.sessionExpired")
+        do {
+            try await work()
+            isBusy = false
+            return true
+        } catch let error as BackendError where error.isUnauthorized && backend?.credential != nil {
+            do { try backend?.clearSession(); logOut(); lastError = L("backend.sessionExpired") }
+            catch { lastError = error.localizedDescription }
         } catch { lastError = error.localizedDescription }
+        isBusy = false
+        // RootView disables the whole UI (sheets included) while busy. Callers show
+        // an error alert right after this returns; an alert built in the same update
+        // as `isBusy = false` keeps its buttons disabled forever. Let the screen
+        // re-enable first.
+        try? await Task.sleep(nanoseconds: 50_000_000)
         return false
     }
 
@@ -717,6 +741,7 @@ final class AppState: ObservableObject {
             ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))
         }
         cancelledAppointmentIDs = Set(workspace.events.filter { $0.status == "cancelled" }.map(\.id))
+        noShowAppointmentIDs = Set(workspace.events.filter { $0.status == "no_show" }.map(\.id))
         closedDays = Set(workspace.closedDays.compactMap(BackendDate.parseDay))
         customServices = workspace.customServices ?? []
         hasPendingRequest = !pendingBookings.isEmpty

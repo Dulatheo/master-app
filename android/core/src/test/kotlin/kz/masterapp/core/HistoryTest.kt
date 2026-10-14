@@ -29,4 +29,14 @@ class HistoryTest {
         assertEquals(listOf("done", "cancelled", "older", "oldest"), all.map { it.id })
         assertEquals(3300000, historyRevenue(all))
     }
+
+    @Test fun noShowsStayInHistoryWithoutRevenue() {
+        val events = listOf(event("done", 0, 600, 600000), event("missed", 1, 600, 500000, "no_show"),
+            event("missedFuture", -1, 600, 500000, "no_show"), event("cancelled", 2, 600, 900000, "cancelled"))
+        val week = appointmentHistory(events, HistoryPeriod.WEEK, now)
+        assertEquals(listOf("done", "missed", "cancelled"), week.map { it.id })
+        assertEquals(600000, historyRevenue(week))
+        assertEquals(listOf("missed"), week.filter { it.matches(HistoryFilter.NO_SHOW) }.map { it.id })
+        assertEquals(listOf("done"), week.filter { it.matches(HistoryFilter.DONE) }.map { it.id })
+    }
 }

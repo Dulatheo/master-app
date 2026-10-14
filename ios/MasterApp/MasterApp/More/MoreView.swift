@@ -199,8 +199,9 @@ struct MoreView: View {
     // MARK: - Settings groups
 
     private var historyGroup: some View {
-        let completed = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs, period: .month)
-            .filter { !$0.cancelled }.count
+        let completed = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
+                                                   noShow: appState.noShowAppointmentIDs, period: .month)
+            .filter(\.isDone).count
         return Card {
             NavigationLink {
                 HistoryView()
