@@ -18,7 +18,9 @@ fun dayOf(value: String): LocalDate = instant(value).atZone(masterZone).toLocalD
 fun timeOf(value: String): String = instant(value).atZone(masterZone).format(DateTimeFormatter.ofPattern("HH:mm"))
 fun startAt(day: LocalDate, minutes: Int): String = day.atStartOfDay(masterZone).plusMinutes(minutes.toLong()).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 fun minuteLabel(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
-fun money(minor: Long): String = BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString() + " ₸"
+/** "12 000 ₸", "1 990.5 ₸": thousands separated by a space, as in the iOS app. */
+fun money(minor: Long): String = java.text.DecimalFormat("#,##0.##", java.text.DecimalFormatSymbols(java.util.Locale.ROOT).apply { groupingSeparator = ' ' })
+    .format(BigDecimal.valueOf(minor, 2)) + " ₸"
 fun priceInput(minor: Long): String = BigDecimal.valueOf(minor, 2).stripTrailingZeros().toPlainString()
 fun parsePrice(value: String): Long? = runCatching {
     BigDecimal(value.trim().replace(',', '.')).setScale(2, RoundingMode.UNNECESSARY)
@@ -60,7 +62,8 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
 ) {
     val cost: Long get() = services.sumOf { it.priceMinor }
     val minutes: Long get() = Duration.between(instant(start), instant(end)).toMinutes()
-    val active: Boolean get() = status != "cancelled"
+    /** Occupies time on the timeline: not cancelled and not a no-show. */
+    val active: Boolean get() = status != "cancelled" && status != "no_show"
 }
 @Serializable data class BookingPage(val slug: String, val enabled: Boolean = false, val autoConfirm: Boolean = false, val clientsOnly: Boolean = false)
 @Serializable data class CustomService(val id: String, val name: String)

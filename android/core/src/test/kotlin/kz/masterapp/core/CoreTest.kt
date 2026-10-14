@@ -30,7 +30,8 @@ class CoreTest {
         assertEquals(199050L, parsePrice("1990,50"))
         assertEquals(0L, parsePrice("0"))
         assertNull(parsePrice("1.999")); assertNull(parsePrice("-1")); assertNull(parsePrice("10000000.01"))
-        assertEquals("1990.5 ₸", money(199050))
+        assertEquals("1 990.5 ₸", money(199050))
+        assertEquals("12 000 ₸", money(1200000))
     }
     @Test fun datesAlwaysUseAlmatyAndIncludeSeconds() {
         val previous = TimeZone.getDefault()

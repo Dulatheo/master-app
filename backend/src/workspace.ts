@@ -243,6 +243,21 @@ export class WorkspaceService {
     });
     return { ok: true };
   }
+  /** Brings back a cancelled booking that has not started yet, if its time is still free. */
+  async restore(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const event = (await client.query("SELECT status,starts_at FROM calendar_events WHERE master_id=$1 AND id=$2 AND kind='booking'", [masterId, id])).rows[0];
+      if (!event) throw new NotFoundException('Запись не найдена.');
+      if (event.status === 'scheduled') return { ok: true };
+      if (event.status !== 'cancelled') throw new ConflictException('Восстановить можно только отменённую запись.');
+      if (new Date(event.starts_at).getTime() <= Date.now()) throw new ConflictException('Время записи уже прошло.');
+      // The no-overlap constraint rejects the update if the slot was taken meanwhile (409).
+      await client.query("UPDATE calendar_events SET status='scheduled' WHERE master_id=$1 AND id=$2", [masterId, id]);
+      return { ok: true };
+    });
+  }
   /** Marks a finished confirmed visit as a no-show, or restores it as completed. */
   async setAttendance(masterId: string, id: string, body: unknown) {
     z.string().uuid().parse(id);

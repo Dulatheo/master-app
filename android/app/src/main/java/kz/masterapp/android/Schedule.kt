@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,8 @@ import java.util.Locale
     val w = state.workspace!!
     val closed = day in w.closedDays
     val events = w.events.filter { it.active && dayOf(it.start).toString() == day }.sortedBy { it.start }
+    // The list also shows cancelled visits (dashed, struck through); the timeline keeps only occupied time.
+    val listEvents = w.events.filter { (it.active || it.kind == "booking") && dayOf(it.start).toString() == day }.sortedBy { it.start }
     BackHandler(state.timeline && !expanded) { expanded = true }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s("schedule.title"), leading = {
@@ -62,11 +65,11 @@ import java.util.Locale
             if (expanded) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxWidth().height(340.dp), compact = true)
             else WeekPager(day, { state.scheduleDay = it })
             Refreshable(state, Modifier.weight(1f)) {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Text(dateLabel(day, LocalLanguage.current), fontWeight = FontWeight.SemiBold) }
                     if (closed) item { Hint(s("schedule.dayClosedNotice")) }
-                    if (events.isEmpty()) item { CardBlock { Heading(s("schedule.noAppointmentsTitle")); Hint(s("schedule.noAppointmentsSubtitle")) } }
-                    items(events.size, key = { events[it].id }) { EventCard(events[it], state) }
+                    if (listEvents.isEmpty()) item { CardBlock { Heading(s("schedule.noAppointmentsTitle")); Hint(s("schedule.noAppointmentsSubtitle")) } }
+                    if (listEvents.isNotEmpty()) item { AppointmentList(state, listEvents) }
                     item { TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) } }
                 }
             }
@@ -108,7 +111,11 @@ import java.util.Locale
         }
     }, confirmButton = { TextButton({ freeAt = null }) { Text(s("registration.cancel")) } }) }
     breakAt?.let { start -> BreakDialog(state, day, start) { breakAt = null } }
-    detail?.let { id -> w.events.find { it.id == id }?.let { event -> AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } }) } }
+    detail?.let { id -> w.events.find { it.id == id }?.let { event ->
+        // Bookings open the same details sheet as the list; breaks keep the short dialog.
+        if (event.kind == "booking") AppointmentSheet(state, event) { detail = null }
+        else AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } })
+    } }
 }
 @Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit) {
     val h = w.master.profile.hours
@@ -153,10 +160,18 @@ import java.util.Locale
             val duration = Duration.between(maxOf(workStart, instant(event.start)), minOf(workEnd, instant(event.end))).toMinutes()
             Surface(Modifier.offset(x = 55.dp + usable * lane.index / lane.count, y = (top * pxPerMinute).dp)
                 .width(usable / lane.count - 3.dp).height((duration * pxPerMinute).dp).clickable { onEvent(event) },
-                color = if (event.kind == "break") Color(0xFFECEEEA) else serviceTint(event.services.firstOrNull()).copy(alpha = 0.12f), shape = RoundedCornerShape(8.dp)) {
-                Column(Modifier.padding(5.dp)) {
-                    Text(if (event.kind == "break") s("schedule.breakLabel") else (if (event.status == "pending") s("bookingPage.pending") + " · " else "") + event.clientName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text("${timeOf(event.start)} · ${event.services.joinToString { it.name }}", fontSize = 10.sp, maxLines = 2)
+                color = if (event.kind == "break") Color(0xFFECEEEA) else serviceTint(event.services.firstOrNull()).copy(alpha = 0.12f), shape = RoundedCornerShape(6.dp)) {
+                // Service stripe on the left, name over "10:15 – 10:45 · Service" (one line for 15-minute blocks), as on iOS.
+                val tint = if (event.kind == "break") Muted else serviceTint(event.services.firstOrNull())
+                val title = if (event.kind == "break") s("schedule.breakLabel") else (if (event.status == "pending") s("bookingPage.pending") + " · " else "") + event.clientName
+                val details = "${timeOf(event.start)} – ${timeOf(event.end)}" + if (event.kind == "break") "" else " · " + event.services.joinToString { it.name }
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(tint))
+                    if (duration * pxPerMinute >= 30) Column(Modifier.padding(start = 6.dp, end = 4.dp, top = 3.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(title, color = tint, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(details, color = tint, fontSize = 10.5.sp, lineHeight = 13.sp, maxLines = if (duration * pxPerMinute >= 52) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    } else Text(title + "  " + details, Modifier.align(Alignment.CenterVertically).padding(start = 6.dp, end = 4.dp), color = tint,
+                        fontSize = 10.5.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

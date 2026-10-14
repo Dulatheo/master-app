@@ -178,7 +178,7 @@ struct HomeView: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundColor(AppColor.ink)
 
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 ForEach(appState.todayAppointments) { appointment in
                     appointmentRow(appointment)
                 }
@@ -187,46 +187,10 @@ struct HomeView: View {
     }
 
     private func appointmentRow(_ appointment: TodayAppointment) -> some View {
-        Card(radius: Radius.cardSmall, padding: 11) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 12) {
-                    Text(appointment.time)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(AppColor.brand)
-                        .frame(width: 52, height: 52)
-                        .background(AppColor.brandTint)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(appointment.name)
-                            .font(AppFont.rowTitle)
-                            .foregroundColor(AppColor.ink)
-                        Text("\(appointment.service) · \(appointment.duration)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(AppColor.textSecondary)
-                    }
-
-                    Spacer()
-
-                    Text(appointment.price)
-                        .font(AppFont.rowTitle)
-                        .foregroundColor(AppColor.ink)
-                }
-
-                if let place = appointment.workplace { Text(place).font(AppFont.body).foregroundColor(AppColor.textSecondary) }
-                if let additionalInfo = appointment.additionalInfo {
-                    AppointmentAdditionalInfoView(text: additionalInfo)
-                }
-            }
-        }
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(ServicePalette.display(appointment.serviceColor))
-                .frame(width: 3)
-                .allowsHitTesting(false)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous))
-        .modifier(AppointmentRowMenu(appointmentID: appointment.id, clientName: appointment.name))
+        AppointmentRow(time: appointment.time, title: appointment.name,
+                       subtitle: "\(appointment.service) · \(appointment.duration)", price: appointment.price,
+                       color: appointment.serviceColor)
+            .modifier(AppointmentDetailOnTap(bookingID: appointment.id))
     }
 
     private var emptyState: some View {

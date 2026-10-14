@@ -112,7 +112,7 @@ struct ScheduleView: View {
         nonmutating set { appState.scheduleDate = newValue }
     }
 
-    private var entries: [ScheduleEntry] { appState.scheduleEntries(on: selectedDate) }
+    private var entries: [ScheduleEntry] { appState.scheduleEntries(on: selectedDate, includeInactive: true) }
 
     private static let expandAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
     private static let calendarRowHeight: CGFloat = 48
@@ -205,7 +205,7 @@ struct ScheduleView: View {
                         .padding(.vertical, Spacing.base)
                 }
                 if !entries.isEmpty {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         ForEach(entries) { entry in
                             entryRow(entry)
                         }
@@ -563,59 +563,17 @@ struct ScheduleView: View {
             Text("\(Self.weekdayFormatter.string(from: selectedDate)), \(Self.dayMonthFormatter.string(from: selectedDate))")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundColor(AppColor.ink)
-            Text(entries.isEmpty ? Strings.Schedule.noAppointmentsTitle : Strings.Schedule.appointmentsCount(entries.filter { !$0.isBreak }.count))
+            Text(entries.isEmpty ? Strings.Schedule.noAppointmentsTitle : Strings.Schedule.appointmentsCount(entries.filter { !$0.isBreak && !$0.isOff }.count))
                 .font(.system(size: 12.5))
                 .foregroundColor(AppColor.textSecondary)
         }
     }
 
     private func entryRow(_ entry: ScheduleEntry) -> some View {
-        Card(radius: Radius.cardSmall, padding: 11) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 12) {
-                    Text(entry.time)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.brand)
-                        .frame(width: 52, height: 52)
-                        .background(entry.isBreak ? AppColor.screenBackground : AppColor.brandTint)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.title)
-                            .font(AppFont.rowTitle)
-                            .foregroundColor(entry.isBreak ? AppColor.textSecondary : AppColor.ink)
-                        if !entry.subtitle.isEmpty {
-                            Text(entry.subtitle)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(AppColor.textSecondary)
-                        }
-                    }
-
-                    Spacer()
-
-                    if let price = entry.price {
-                        Text(price)
-                            .font(AppFont.rowTitle)
-                            .foregroundColor(AppColor.ink)
-                    }
-                }
-
-                if let place = entry.workplace { Text(place).font(AppFont.body).foregroundColor(AppColor.textSecondary) }
-                if let additionalInfo = entry.additionalInfo {
-                    AppointmentAdditionalInfoView(text: additionalInfo)
-                }
-            }
-        }
-        .overlay(alignment: .leading) {
-            if !entry.isBreak {
-                Rectangle()
-                    .fill(ServicePalette.display(entry.serviceColor))
-                    .frame(width: 3)
-                    .allowsHitTesting(false)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous))
-        .modifier(AppointmentRowMenu(appointmentID: entry.id, clientName: entry.title, isEnabled: !entry.isBreak))
+        AppointmentRow(time: entry.time, title: entry.title, subtitle: entry.subtitle,
+                       price: entry.isBreak ? Strings.Schedule.breakLabel.lowercased() : entry.price,
+                       color: entry.serviceColor, status: entry.status, isBreak: entry.isBreak)
+            .modifier(AppointmentDetailOnTap(bookingID: entry.id, isEnabled: !entry.isBreak))
     }
 
     private var emptyState: some View {

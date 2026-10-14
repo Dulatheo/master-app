@@ -55,6 +55,11 @@ class ScreenTest {
                     workspace = workspace.copy(master = workspace.master.copy(profileComplete = true, profile = saved))
                     MockResponse().setBody(wireJson.encodeToString(ProfileResult(saved, true)))
                 }
+                request.path?.matches(Regex("/v1/bookings/[^/]+/restore")) == true && request.method == "PUT" -> {
+                    val id = request.path!!.split('/')[3]
+                    workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(status = "scheduled") else it })
+                    MockResponse().setBody("""{"ok":true}""")
+                }
                 request.path?.matches(Regex("/v1/bookings/[^/]+/attendance")) == true && request.method == "PUT" -> {
                     val id = request.path!!.split('/')[3]
                     val noShow = request.body.readUtf8().contains("true")
@@ -137,19 +142,50 @@ class ScreenTest {
         launch(true)
         compose.runOnUiThread { state.tab = 4; state.history = true }
         compose.onNodeWithTag("history-row-${visit.id}").performClick()
-        compose.onNodeWithTag("history-detail").assertExists()
-        compose.onNodeWithText("Отметить «Не пришёл»").assertExists()
+        compose.onNodeWithTag("appointment-detail").assertExists()
         compose.onNodeWithText("Стрижка до плеч. Использовать средства для чувствительной кожи.", substring = true).assertExists()
-        compose.onNodeWithTag("history-mark-no-show").performClick()
-        compose.onNodeWithText("Приём будет отмечен как неявка", substring = true).assertExists()
+        compose.onNodeWithTag("appointment-mark-no-show").performClick()
+        compose.onNodeWithText("Запись будет отмечена как неявка", substring = true).assertExists()
         capture("21-history-no-show-confirm")
-        compose.onNodeWithTag("history-no-show-confirm").performClick()
+        compose.onNodeWithTag("appointment-confirm").performClick()
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == visit.id }.status == "no_show" }
-        compose.onNodeWithTag("history-restore").assertExists()
+        Assert.assertEquals("banner.noShowMarked", state.banner?.key)
+        compose.onNodeWithTag("appointment-detail").assertDoesNotExist() // Closes after the change.
         capture("21-history-no-show")
-        compose.onNodeWithTag("history-restore").performClick()
+        compose.onNodeWithTag("history-row-${visit.id}").performClick()
+        compose.onNodeWithTag("appointment-restore-done").performClick()
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == visit.id }.status == "scheduled" }
-        compose.onNodeWithTag("history-mark-no-show").assertExists()
+        Assert.assertEquals("banner.statusChanged", state.banner?.key)
+    }
+    @Test fun scheduleListShowsCancelledVisitsAndRestoresThem() {
+        val tomorrow = today().plusDays(1)
+        val cancelled = event.copy(id = newId(), start = startAt(tomorrow, 600), end = startAt(tomorrow, 660), status = "cancelled")
+        val upcoming = event.copy(id = newId(), start = startAt(tomorrow, 720), end = startAt(tomorrow, 780))
+        workspace = workspace.copy(events = workspace.events + cancelled + upcoming)
+        launch(true)
+        compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
+        compose.onNodeWithTag("event-${cancelled.id}").assertExists()
+        compose.onNodeWithText("Отменена").assertExists()
+        capture("22-schedule-cancelled")
+        compose.onNodeWithTag("event-${upcoming.id}").performScrollTo().performClick()
+        compose.onNodeWithText("Предстоит").assertExists()
+        compose.onNodeWithTag("appointment-cancel").performClick()
+        compose.onNodeWithText("Запись будет отменена", substring = true).assertExists()
+        compose.onNodeWithText("Назад").performClick()
+        compose.onNodeWithTag("appointment-cancel").assertExists()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("event-${cancelled.id}").performClick()
+        compose.onNodeWithTag("appointment-restore").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == cancelled.id }.status == "scheduled" }
+        Assert.assertEquals("banner.appointmentRestored", state.banner?.key)
+        // Timeline: only time-occupying visits, each with time range and service.
+        compose.runOnUiThread { state.chooseTimeline(true); state.scheduleDay = tomorrow.toString() }
+        compose.onNodeWithTag("month-$tomorrow").performScrollTo().performClick() // Months view → day timeline.
+        compose.onNodeWithTag("day-timeline").assertExists()
+        compose.onAllNodesWithText("10:00 – 11:00 · Женская стрижка").assertCountEquals(1) // Restored visit is active again.
+        compose.onNodeWithText("12:00 – 13:00 · Женская стрижка").assertExists()
+        capture("22-timeline-details")
     }
     @Test fun bannerKeysFollowListChanges() {
         val a = Service(id = "a"); val b = Service(id = "b")

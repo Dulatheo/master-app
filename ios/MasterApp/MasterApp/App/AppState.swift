@@ -228,16 +228,19 @@ final class AppState: ObservableObject {
 
     var todayAppointments: [TodayAppointment] {
         guard usesBackend || !isDayClosed(Date()) else { return [] }
-        let created = activeBookings.filter { !$0.isPending && BookingCalendar.calendar.isDateInToday($0.start) }.map { booking in
+        // No-shows earn nothing, so they leave today's list and its totals.
+        let created = activeBookings.filter { !$0.isPending && !noShowAppointmentIDs.contains($0.id) && BookingCalendar.calendar.isDateInToday($0.start) }.map { booking in
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
-                             duration: Strings.Common.minutesShort(booking.minutes), price: BookingCalendar.money(booking.price),
+                             duration: Strings.Common.duration(booking.minutes), price: BookingCalendar.money(booking.price),
                              additionalInfo: booking.note.isEmpty ? nil : booking.note, workplace: booking.workplace?.label, serviceColor: booking.services.first?.resolvedColor ?? ServicePalette.colors[0])
         }
         return (activeMockAppointments + created).sorted { $0.time < $1.time }
     }
 
-    func scheduleEntries(on date: Date) -> [ScheduleEntry] {
+    /// `includeInactive` adds cancelled and missed visits (the list shows them
+    /// struck through); the timeline keeps only bookings that occupy time.
+    func scheduleEntries(on date: Date, includeInactive: Bool = false) -> [ScheduleEntry] {
         guard usesBackend || !isDayClosed(date) else { return [] }
         var entries: [ScheduleEntry] = []
         if BookingCalendar.calendar.isDateInToday(date) {
@@ -248,14 +251,18 @@ final class AppState: ObservableObject {
                               durationMinutes: BookingCalendar.durationMinutes($0.duration))
             } + (usesBackend ? [] : ScheduleMocks.todayEntries.filter(\.isBreak))
         }
-        entries += activeBookings.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
+        let visible = includeInactive ? bookings : activeBookings.filter { !noShowAppointmentIDs.contains($0.id) }
+        entries += visible.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
-                          subtitle: ($0.isPending ? L("bookingPage.pending") + " · " : "") + "\($0.serviceNames) · \(Strings.Common.minutesShort($0.minutes))", price: BookingCalendar.money($0.price),
-                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes, workplace: $0.workplace?.label, serviceColor: $0.services.first?.resolvedColor ?? ServicePalette.colors[0])
+                          subtitle: "\($0.serviceNames) · \(Strings.Common.duration($0.minutes))", price: BookingCalendar.money($0.price),
+                          isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes, workplace: $0.workplace?.label, serviceColor: $0.services.first?.resolvedColor ?? ServicePalette.colors[0],
+                          status: appointmentStatus($0),
+                          details: "\(BookingCalendar.time($0.start)) – \(BookingCalendar.time($0.end)) · \($0.serviceNames)")
         }
         entries += addedBreaks.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: Strings.Schedule.breakLabel,
-                          subtitle: Strings.Common.minutesShort($0.minutes), price: nil, isBreak: true, additionalInfo: nil, durationMinutes: $0.minutes)
+                          subtitle: Strings.Common.duration($0.minutes), price: nil, isBreak: true, additionalInfo: nil, durationMinutes: $0.minutes,
+                          details: "\(BookingCalendar.time($0.start)) – \(BookingCalendar.time($0.start.addingTimeInterval(Double($0.minutes) * 60)))")
         }
         return entries.sorted { $0.time < $1.time }
     }
@@ -605,6 +612,17 @@ final class AppState: ObservableObject {
         return await perform {
             let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/attendance", method: "PUT", body: ["noShow": noShow])
             if noShow { self.noShowAppointmentIDs.insert(id) } else { self.noShowAppointmentIDs.remove(id) }
+            await self.reloadAfterSave()
+        }
+    }
+
+    /// Brings back a cancelled booking that has not started, if its time is still free.
+    @discardableResult
+    func restoreAppointment(id: UUID) async -> Bool {
+        guard let backend else { cancelledAppointmentIDs.remove(id); return true }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/restore", method: "PUT", body: [String: String]())
+            self.cancelledAppointmentIDs.remove(id)
             await self.reloadAfterSave()
         }
     }
