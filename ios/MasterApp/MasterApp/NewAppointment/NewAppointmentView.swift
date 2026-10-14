@@ -21,6 +21,8 @@ struct NewAppointmentView: View {
     @State private var activeSheet: SheetKind?
     @State private var confirmDiscard = false
     @State private var errorMessage: String?
+    @State private var isAddingService = false
+    @State private var servicesBeforeAdd: [MockService] = []
     @State private var search = ""
     @State private var showNewClient = false
     @State private var newClientName = ""
@@ -466,32 +468,89 @@ struct NewAppointmentView: View {
     }
 
     private var servicePicker: some View {
-        List(appState.bookingServices) { service in
-            let isSelected = services.contains { $0.id == service.id }
-            Button {
-                if isSelected {
-                    services.removeAll { $0.id == service.id }
-                } else {
-                    services.append(BookingService(id: service.id, name: service.name,
-                                                   minutes: max(5, BookingCalendar.durationMinutes(service.duration)),
-                                                   price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor))
-                }
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(service.name).foregroundColor(AppColor.ink)
-                        Text("\(service.duration) · \(service.price)").font(.caption).foregroundColor(AppColor.textSecondary)
+        Group {
+            if appState.bookingServices.isEmpty {
+                // Same empty state as "My services" in More.
+                ScrollView {
+                    VStack(spacing: 5) {
+                        Text(Strings.Registration.noServicesTitle)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(AppColor.textSecondary)
+                        Text(Strings.Registration.noServicesSubtitle)
+                            .font(.system(size: 12.5))
+                            .foregroundColor(AppColor.textMuted)
+                            .multilineTextAlignment(.center)
                     }
-                    Spacer()
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                }.padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 26)
+                    .padding(.horizontal, 20)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous)
+                            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                            .foregroundColor(AppColor.dashedBorder)
+                    )
+                    .padding(Spacing.lg)
+                }
+            } else {
+                List(appState.bookingServices) { service in
+                    let isSelected = services.contains { $0.id == service.id }
+                    Button { toggle(service) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(service.name).foregroundColor(AppColor.ink)
+                                Text("\(service.duration) · \(service.price)").font(.caption).foregroundColor(AppColor.textSecondary)
+                            }
+                            Spacer()
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        }.padding(.vertical, 6)
+                    }
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .listRowBackground(AppColor.cardBackground)
+                }
+                .scrollContentBackground(.hidden)
             }
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .listRowBackground(AppColor.cardBackground)
         }
-        .scrollContentBackground(.hidden)
         .background(AppColor.screenBackground)
+        .safeAreaInset(edge: .bottom) {
+            PrimaryButton(title: Strings.Registration.addService, style: appState.isBusy ? .disabled : .brand) {
+                servicesBeforeAdd = appState.registrationDraft.services
+                isAddingService = true
+            }
+            .padding(Spacing.lg)
+            .background(.bar)
+        }
+        // Same editor as "My services" in More; the new service is saved and selected.
+        .sheet(isPresented: $isAddingService, onDismiss: saveAddedService) {
+            AddServiceView().environmentObject(appState).appSheetStyle(showDragIndicator: false)
+        }
         .navigationTitle(Strings.NewAppointment.chooseServicesTitle)
+    }
+
+    private func toggle(_ service: MockService) {
+        if services.contains(where: { $0.id == service.id }) {
+            services.removeAll { $0.id == service.id }
+        } else {
+            services.append(BookingService(id: service.id, name: service.name,
+                                           minutes: max(5, BookingCalendar.durationMinutes(service.duration)),
+                                           price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor))
+        }
+    }
+
+    /// `AddServiceView` appends to the profile draft; persist it like More does.
+    private func saveAddedService() {
+        let before = servicesBeforeAdd
+        guard let added = appState.registrationDraft.services.first(where: { new in !before.contains { $0.id == new.id } }) else { return }
+        Task {
+            if await appState.saveProfile(appState.registrationDraft) {
+                SuccessBanner.show(L("banner.serviceAdded"))
+                if let saved = appState.bookingServices.first(where: { $0.id == added.id }), !services.contains(where: { $0.id == saved.id }) {
+                    toggle(saved)
+                }
+            } else {
+                appState.registrationDraft.services = before
+                errorMessage = appState.lastError ?? L("backend.requestFailed")
+            }
+        }
     }
 
     private func chooseNewClient() {

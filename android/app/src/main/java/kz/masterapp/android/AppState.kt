@@ -250,12 +250,14 @@ class AppState @JvmOverloads constructor(
     fun setNoShow(id: String, noShow: Boolean, onDone: () -> Unit = {}) = mutate({ it.attendance(id, noShow) }, onDone)
     /** Brings back a cancelled booking that has not started, if its time is still free. */
     fun restoreBooking(id: String, onDone: () -> Unit = {}) = mutate({ it.restore(id) }, onDone)
-    fun saveServices(services: List<Service>) = run { api ->
+    /** [onSaved] runs after the server accepted the list (e.g. to select a new service in a booking). */
+    fun saveServices(services: List<Service>, onSaved: () -> Unit = {}) = run { api ->
         val current = workspace?.master?.profile ?: return@run
         val result = api.profile(current.copy(services = services))
         workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile)) }
         editProfile = result.profile
         showBanner(listChangeKey(current.services, services, { it.id }, "service"))
+        onSaved()
     }
     fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null) {
         booking = BookingDraft(client = client, day = day, start = start); route = "booking"

@@ -38,6 +38,7 @@ import java.time.LocalDate
     var search by rememberSaveable { mutableStateOf("") }
     var options by rememberSaveable { mutableStateOf(false) }
     var adjusting by remember { mutableStateOf<Service?>(null) }
+    var addingService by remember { mutableStateOf(false) }
     var slots by remember { mutableStateOf<List<String>>(emptyList()) }
     var loadedFor by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var slotLoading by remember { mutableStateOf(false) }
@@ -166,7 +167,8 @@ import java.time.LocalDate
                         clients.forEach { client -> CardBlock(Modifier.fillMaxWidth().clickable { state.booking = state.booking.copy(client = client, isNew = false); picker = null }) { Heading(client.name); Hint(client.phone) } }
                     }
                 } else {
-                    if (state.workspace!!.master.profile.services.isEmpty()) Hint(s("newAppointment.noServicesHint"))
+                    // Empty list looks like "My services" in More; adding happens via the button below.
+                    if (state.workspace!!.master.profile.services.isEmpty()) EmptyServicesCard()
                     state.workspace!!.master.profile.services.forEach { service ->
                         val chosen = draft.services.find { it.id == service.id }
                         CardBlock {
@@ -179,6 +181,17 @@ import java.time.LocalDate
                 }
                 Spacer(Modifier.height(24.dp))
             }
+            if (picker == "services") Box(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+                Action(s("registration.addService"), !state.busy && state.workspace!!.master.profile.services.size < 100) { addingService = true }
+            }
+        }
+    }
+    // Same editor as "My services" in More; the new service is saved and selected for this booking.
+    if (addingService) ServiceDialog(Service(), { addingService = false }, state) { created ->
+        addingService = false
+        val services = state.workspace!!.master.profile.services + created
+        state.saveServices(services) {
+            if (state.booking.services.size < 20) state.booking = state.booking.copy(services = state.booking.services + created, start = null)
         }
     }
     adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> state.booking = state.booking.copy(services = state.booking.services.map { if (it.id == updated.id) updated else it }, start = null); adjusting = null } }

@@ -74,7 +74,7 @@ import kz.masterapp.core.*
     }
 }
 
-@Composable private fun EmptyServicesCard() {
+@Composable fun EmptyServicesCard() {
     val border = MaterialTheme.colorScheme.outlineVariant
     Column(Modifier.fillMaxWidth().testTag("services-empty").drawBehind {
         val stroke = 1.5.dp.toPx()
