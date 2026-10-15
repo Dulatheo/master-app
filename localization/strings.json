@@ -2016,5 +2016,12 @@
   "banner.requestConfirmed": {"ru": "Запись подтверждена", "en": "Booking confirmed", "kk": "Жазба расталды"},
   "banner.requestDeclined": {"ru": "Заявка отклонена", "en": "Request declined", "kk": "Өтінім қабылданбады"},
   "profile.phone": {"ru": "Номер телефона", "en": "Phone number", "kk": "Телефон нөмірі"},
-  "profile.phoneHint": {"ru": "Используется для входа в приложение", "en": "Used to sign in to the app", "kk": "Қолданбаға кіру үшін қолданылады"}
+  "profile.phoneHint": {"ru": "Используется для входа в приложение", "en": "Used to sign in to the app", "kk": "Қолданбаға кіру үшін қолданылады"},
+  "more.linkTitle": {"ru": "Клиенты записываются к вам сами", "en": "Clients book with you on their own", "kk": "Клиенттер сізге өздері жазылады"},
+  "more.linkSubtitle": {"ru": "По ссылке клиент выбирает услугу и свободное время. Вам не нужно переписываться.", "en": "With the link, a client picks a service and a free time. No back-and-forth messaging.", "kk": "Сілтеме арқылы клиент қызмет пен бос уақытты таңдайды. Хат алмасудың қажеті жоқ."},
+  "more.linkStep1": {"ru": "Скопируйте ссылку", "en": "Copy the link", "kk": "Сілтемені көшіріңіз"},
+  "more.linkStep2": {"ru": "Отправьте клиентам или добавьте в профиль Instagram", "en": "Send it to clients or add it to your Instagram profile", "kk": "Клиенттерге жіберіңіз немесе Instagram профиліне қосыңыз"},
+  "more.linkStep3": {"ru": "Новые заявки появятся на Главной", "en": "New requests will appear on Home", "kk": "Жаңа өтінімдер Басты бетте пайда болады"},
+  "more.historyMonth": {"ru": "%d за %@", "en": "%d in %@", "kk": "%d · %@"},
+  "banner.linkCopied": {"ru": "Ссылка скопирована", "en": "Link copied", "kk": "Сілтеме көшірілді"}
 }

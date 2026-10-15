@@ -228,6 +228,17 @@ class ScreenTest {
         compose.onNodeWithText("Используется для входа в приложение").assertExists()
         capture("24-profile-phone")
     }
+    @Test fun moreShowsLinkCardAndCopyBanner() {
+        launch(true)
+        compose.runOnUiThread { state.tab = 4 }
+        compose.onNodeWithTag("more-profile").assertExists()
+        compose.onNodeWithText("Клиенты записываются к вам сами").assertExists()
+        compose.onNodeWithText("История приёмов").assertExists()
+        capture("25-more")
+        compose.onNodeWithTag("more-copy").performClick()
+        Assert.assertEquals("banner.linkCopied", state.banner?.key)
+        compose.onNodeWithText("Ссылка скопирована").assertExists()
+    }
     @Test fun bannerKeysFollowListChanges() {
         val a = Service(id = "a"); val b = Service(id = "b")
         Assert.assertEquals("banner.serviceAdded", listChangeKey(listOf(a), listOf(a, b), { it.id }, "service"))
