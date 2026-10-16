@@ -37,7 +37,7 @@ import java.util.Locale
 
 @Composable fun ScheduleScreen(state: AppState) {
     val day = state.scheduleDay
-    var expanded by rememberSaveable(state.timeline) { mutableStateOf(state.timeline) }
+    var expanded by rememberSaveable(state.timeline) { mutableStateOf(false) }
     var close by remember { mutableStateOf(false) }
     var breakAt by remember { mutableStateOf<String?>(null) }
     var freeAt by remember { mutableStateOf<String?>(null) }

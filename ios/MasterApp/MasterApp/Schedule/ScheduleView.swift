@@ -95,6 +95,7 @@ struct ScheduleBreakSheet: View {
 struct ScheduleView: View {
     @EnvironmentObject private var appState: AppState
     @AppStorage("schedule.displayMode") private var displayMode = "list"
+    @State private var calendarSession = UUID()
     @State private var calendarExpansion: CGFloat = 0
     @State private var dragStartExpansion: CGFloat?
     @State private var isDraggingCalendar = false
@@ -143,6 +144,7 @@ struct ScheduleView: View {
 
                 if displayMode == "calendar" {
                     ScheduleCalendarView()
+                        .id(calendarSession)
                 } else {
                     scheduleContent
                 }
@@ -183,6 +185,11 @@ struct ScheduleView: View {
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        .onChange(of: appState.screen) { screen in
+            if screen == .schedule && displayMode == "calendar" {
+                calendarSession = UUID()
+            }
+        }
         .onAppear {
             if displayMode != "list" && displayMode != "calendar" { displayMode = "list" }
         }

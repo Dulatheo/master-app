@@ -43,7 +43,13 @@ struct MainTabShell: View {
     private var tabSelection: Binding<AppTab> {
         Binding(
             get: { AppTab.allCases.first { $0.screen == appState.screen } ?? .home },
-            set: { appState.go(to: $0.screen) }
+            set: { tab in
+                if tab == .schedule && appState.screen != .schedule,
+                   UserDefaults.standard.string(forKey: "schedule.displayMode") == "calendar" {
+                    appState.scheduleDate = Date()
+                }
+                appState.go(to: tab.screen)
+            }
         )
     }
 }
