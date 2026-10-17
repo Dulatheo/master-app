@@ -11,7 +11,6 @@ import UIKit
 struct MoreView: View {
     @EnvironmentObject private var appState: AppState
     @State private var showQRSheet = false
-    @State private var justCopied = false
     @State private var destination: SettingsDestination?
     @State private var confirmLogOut = false
     @State private var saveFailed = false
@@ -89,32 +88,19 @@ struct MoreView: View {
 
     private var settingsContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
                 profileCard
-                    .padding(.top, 14)
-
-                if appState.bookingPage?.enabled == true {
+                if appState.bookingPage?.enabled == true, appState.bookingURL != nil {
                     linkCard
-                        .padding(.top, 12)
                 }
-
-                historyGroup
-                    .padding(.top, 16)
-
                 settingsGroup1
-                    .padding(.top, 12)
-
                 settingsGroup2
-                    .padding(.top, 12)
-
                 settingsGroup3
-                    .padding(.top, 12)
-
                 logOutButton
-                    .padding(.top, 20)
+                    .padding(.top, 6)
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
             .padding(.bottom, Spacing.lg)
         }
         .sheet(isPresented: $showQRSheet) {
@@ -122,27 +108,41 @@ struct MoreView: View {
         }
     }
 
+    /// White rounded group of rows, as in the design (padding 2 × 18).
+    private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0, content: content)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
+    }
+
+    private static let rowDivider = Color(hex: 0xF1F5F3)
+
     // MARK: - Profile
 
     private var profileCard: some View {
         Button { destination = .profile } label: {
-        Card(radius: Radius.cardLarge) {
-            HStack(spacing: 14) {
+            HStack(spacing: 13) {
                 avatarView
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(displayName)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundColor(AppColor.ink)
+                        .lineLimit(1)
                     Text(roleLocation)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5))
                         .foregroundColor(AppColor.textSecondary)
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(AppColor.chevron)
             }
-        }
+            .padding(.vertical, 15)
+            .padding(.horizontal, 17)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -152,146 +152,190 @@ struct MoreView: View {
             if let photo = draft.photos.avatar {
                 ProfilePhotoView(photo: photo)
             } else {
-                ZStack {
-                    AppColor.brand
-                    Text(initials)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.white)
-                }
+                Text(initials)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(AppColor.brand)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(hex: 0xEEF6F3))
             }
         }
-        .frame(width: 50, height: 50)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(width: 52, height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: - Booking link
 
     private var linkCard: some View {
-        Card(radius: Radius.cardLarge, background: AppColor.brandTint) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(Strings.More.linkLabel)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(AppColor.ink)
-                if let url = appState.bookingURL {
-                    HStack(spacing: 8) {
-                        Button(justCopied ? Strings.More.copied : Strings.More.copy, action: copyLink)
-                        Button(Strings.More.showQR) { showQRSheet = true }
-                        ShareLink(item: url) { Text(Strings.More.share) }
-                    }
-                    .buttonStyle(AppButtonStyle(variant: .secondary))
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L("more.linkTitle"))
+                .font(.system(size: 16, weight: .bold))
+                .tracking(-0.16)
+                .foregroundColor(AppColor.ink)
+            Text(L("more.linkSubtitle"))
+                .font(.system(size: 13))
+                .lineSpacing(2.5)
+                .foregroundColor(Color(hex: 0x3F6B5C))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 7) {
+                step(1, L("more.linkStep1"))
+                step(2, L("more.linkStep2"))
+                step(3, L("more.linkStep3"))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 12)
+            HStack(spacing: 8) {
+                Text(bookingSlug.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: ""))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(AppColor.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: copyLink) {
+                    Text(Strings.More.copy)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.vertical, 9)
+                        .padding(.horizontal, 14)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(AppColor.brand))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 6)
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white))
+            .padding(.top, 13)
+            HStack(spacing: 8) {
+                if let url = appState.bookingURL {
+                    ShareLink(item: url) { linkPill(Strings.More.share, foreground: .white, background: AppColor.brand) }
+                        .buttonStyle(.plain)
+                }
+                Button { showQRSheet = true } label: { linkPill(Strings.More.showQR, foreground: AppColor.brandTintText, background: .white) }
+                    .buttonStyle(.plain)
+            }
+            .padding(.top, 8)
         }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.brandTint))
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            Text("\(number)")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(AppColor.brandTintText)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Color.white))
+            Text(text)
+                .font(.system(size: 13))
+                .foregroundColor(AppColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func linkPill(_ title: String, foreground: Color, background: Color) -> some View {
+        Text(title)
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundColor(foreground)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(background))
+            .contentShape(Capsule())
     }
 
     private func copyLink() {
         UIPasteboard.general.string = bookingSlug
-        justCopied = true
-        Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            await MainActor.run {
-                justCopied = false
-            }
-        }
+        SuccessBanner.show(L("banner.linkCopied"))
     }
 
     // MARK: - Settings groups
 
-    private var historyGroup: some View {
-        let completed = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
-                                                   noShow: appState.noShowAppointmentIDs, period: .month)
-            .filter(\.isDone).count
-        return Card {
-            NavigationLink {
-                HistoryView()
-            } label: {
-                HStack {
-                    Text(L("history.title"))
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundColor(AppColor.ink)
-                    Spacer()
-                    if completed > 0 {
-                        Text("\(completed)")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(AppColor.textSecondary)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(AppColor.chevron)
-                }
-                .padding(.vertical, 13)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
+    /// "24 за октябрь": completed visits in the current calendar month.
+    private var historyValue: String? {
+        let calendar = BookingCalendar.calendar
+        let now = Date()
+        let count = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
+                                               noShow: appState.noShowAppointmentIDs, period: .all)
+            .filter { $0.isDone && calendar.isDate($0.booking.start, equalTo: now, toGranularity: .month) }.count
+        guard count > 0 else { return nil }
+        let language = LocalizationManager.shared.currentLanguage
+        let locale = language == .system ? Locale.current : Locale(identifier: language.rawValue)
+        let month = now.formatted(BookingCalendar.formatStyle.locale(locale).month(.wide)).lowercased(with: locale)
+        return String(format: L("more.historyMonth"), count, month)
     }
 
     private var settingsGroup1: some View {
-        Card {
-            VStack(spacing: 0) {
-                settingsRow(.services, value: "\(draft.services.count)")
-                CardRowDivider()
-                settingsRow(.workplace, value: workplaceValue)
-                CardRowDivider()
-                settingsRow(.hours, value: workScheduleValue)
-                CardRowDivider()
-                settingsRow(.notifications)
-                CardRowDivider()
-                settingsRow(.bookingSettings)
-                CardRowDivider()
-                settingsRow(.bookingPage)
-            }
+        group {
+            NavigationLink { HistoryView() } label: { rowLabel(L("history.title"), value: historyValue) }
+                .buttonStyle(.plain)
+            rowDivider
+            settingsRow(.services, value: "\(draft.services.count)")
+            rowDivider
+            settingsRow(.workplace, value: workplaceValue)
+            rowDivider
+            settingsRow(.hours, value: workScheduleValue)
+            rowDivider
+            settingsRow(.notifications)
+            rowDivider
+            settingsRow(.bookingSettings)
+            rowDivider
+            settingsRow(.bookingPage)
         }
     }
 
     private var settingsGroup2: some View {
-        Card {
-            settingsRow(.language, value: Strings.More.languageValue)
-        }
+        group { settingsRow(.language, value: Strings.More.languageValue) }
     }
 
     private var settingsGroup3: some View {
-        Card {
-            VStack(spacing: 0) {
-                settingsRow(.support)
-                CardRowDivider()
-                settingsRow(.about, value: Strings.More.appVersion)
-            }
+        group {
+            settingsRow(.support)
+            rowDivider
+            settingsRow(.about, value: Strings.More.appVersion)
         }
     }
 
+    private var rowDivider: some View { Rectangle().fill(Self.rowDivider).frame(height: 1) }
+
     private func settingsRow(_ target: SettingsDestination, value: String? = nil) -> some View {
-        Button { destination = target } label: {
-        HStack {
-            Text(target.title)
+        Button { destination = target } label: { rowLabel(target.title, value: value) }
+            .buttonStyle(.plain)
+    }
+
+    private func rowLabel(_ title: String, value: String?) -> some View {
+        HStack(spacing: 9) {
+            Text(title)
                 .font(.system(size: 14.5, weight: .medium))
                 .foregroundColor(AppColor.ink)
-            Spacer()
+            Spacer(minLength: 8)
             if let value {
                 Text(value)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(AppColor.textSecondary)
+                    .font(.system(size: 13))
+                    .foregroundColor(AppColor.textMuted)
+                    .lineLimit(1)
             }
             Image(systemName: "chevron.right")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(AppColor.chevron)
         }
-        .padding(.vertical, 13)
-        .frame(minHeight: 44)
+        .padding(.vertical, 14)
         .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Log out
 
     private var logOutButton: some View {
-        Button(Strings.More.logOut) {
-            confirmLogOut = true
+        Button { confirmLogOut = true } label: {
+            Text(Strings.More.logOut)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundColor(AppColor.destructive)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(AppButtonStyle(variant: .destructive))
+        .buttonStyle(.plain)
     }
 
 }

@@ -50,8 +50,8 @@ struct ScheduleCalendarView: View {
     @State private var referenceMonth = ScheduleCalendarLayout.calendar.dateInterval(of: .month, for: Date())!.start
     @State private var lowerMonth = -120
     @State private var upperMonth = 120
-    @State private var showTimeline = false
-    @State private var progress: CGFloat = 0
+    @State private var showTimeline = true
+    @State private var progress: CGFloat = 1
     @State private var isTransitioning = false
     @State private var animationRunning = false
     @State private var pendingCollapse = false

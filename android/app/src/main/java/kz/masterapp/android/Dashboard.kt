@@ -23,6 +23,25 @@ import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
 
+@Composable private fun visitDuration(minutes: Long): String {
+    val language = LocalLanguage.current
+    @Composable fun unit(value: Long, prefix: String): String {
+        val suffix = if (language == "en") {
+            if (value == 1L) "One" else "Many"
+        } else when {
+            value % 100 in 11L..14L -> "Many"
+            value % 10 == 1L -> "One"
+            value % 10 in 2L..4L -> "Few"
+            else -> "Many"
+        }
+        return "$value " + s(prefix + suffix)
+    }
+    val parts = mutableListOf<String>()
+    if (minutes >= 60) parts.add(unit(minutes / 60, "home.durationHour"))
+    if (minutes % 60 > 0 || parts.isEmpty()) parts.add(unit(minutes % 60, "home.durationMinute"))
+    return parts.joinToString(" ")
+}
+
 @Composable fun HomeScreen(state: AppState) {
     val w = state.workspace!!
     val visits = w.events.filter { it.kind == "booking" && it.status == "scheduled" && dayOf(it.start) == today() }.sortedBy { it.start }
@@ -44,8 +63,8 @@ import java.time.Instant
                         }
                         CardBlock(Modifier.weight(1f).fillMaxHeight()) {
                             Text(s("home.untilVisitStat").uppercase(), color = Muted, fontSize = 11.sp, maxLines = 2)
-                            Text(next?.let { Duration.between(Instant.now(), instant(it.start)).toMinutes().toString() } ?: "—", color = Green, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                            Hint(s("home.minutes"))
+                            Text(next?.let { val minutes = Duration.between(Instant.now(), instant(it.start)).toMinutes().coerceAtLeast(0)
+                                visitDuration(minutes) } ?: "—", color = Green, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

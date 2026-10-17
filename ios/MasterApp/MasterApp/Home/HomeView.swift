@@ -19,6 +19,21 @@ struct HomeView: View {
         }.filter { $0 > now }.min().map { Int(ceil($0.timeIntervalSince(now) / 60)) }
     }
 
+    private func visitDuration(_ minutes: Int) -> String {
+        func unit(_ value: Int, _ prefix: String) -> String {
+            let suffix = value % 100 >= 11 && value % 100 <= 14 ? "Many"
+                : value % 10 == 1 ? "One" : (2...4).contains(value % 10) ? "Few" : "Many"
+            // English uses the singular only for exactly one.
+            let language = LocalizationManager.shared.currentLanguage
+            let code = language == .system ? Locale.current.languageCode : language.rawValue
+            return "\(value) " + L(prefix + (code == "en" ? (value == 1 ? "One" : "Many") : suffix))
+        }
+        var parts: [String] = []
+        if minutes >= 60 { parts.append(unit(minutes / 60, "home.durationHour")) }
+        if minutes % 60 > 0 || parts.isEmpty { parts.append(unit(minutes % 60, "home.durationMinute")) }
+        return parts.joined(separator: " ")
+    }
+
     var body: some View {
         NavigationStack {
             dashboard
@@ -101,7 +116,7 @@ struct HomeView: View {
     }
 
     private var statsRow: some View {
-        HStack(spacing: 12) {
+        HomeStatsLayout(spacing: 12) {
             Card(radius: Radius.cardLarge, background: AppColor.brand) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(Strings.Home.clientsStat.uppercased())
@@ -115,7 +130,7 @@ struct HomeView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white.opacity(0.8))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
 
             Card(radius: Radius.cardLarge) {
@@ -124,14 +139,13 @@ struct HomeView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(0.6)
                         .foregroundColor(AppColor.textSecondary)
-                    Text(minutesUntilNext.map(String.init) ?? "—")
-                        .font(.system(size: 32, weight: .bold))
+                    Text(minutesUntilNext.map(visitDuration) ?? "—")
+                        .font(.system(size: 24, weight: .bold))
                         .foregroundColor(AppColor.brand)
-                    Text(Strings.Home.minutes)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(AppColor.textSecondary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
     }
@@ -259,5 +273,34 @@ struct BookingRequestCard: View {
         .alert(L("backend.errorTitle"), isPresented: $failed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+    }
+}
+
+/// Measure both cards at half the available width, then use the taller height.
+private struct HomeStatsLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let gaps = spacing * CGFloat(subviews.count - 1)
+        let idealWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let width = proposal.width ?? (idealWidth * CGFloat(subviews.count) + gaps)
+        let cardWidth = max(0, (width - gaps) / CGFloat(subviews.count))
+        let height = subviews.map {
+            $0.sizeThatFits(ProposedViewSize(width: cardWidth, height: nil)).height
+        }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let width = max(0, (bounds.width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count))
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX + CGFloat(index) * (width + spacing), y: bounds.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: width, height: bounds.height)
+            )
+        }
     }
 }
