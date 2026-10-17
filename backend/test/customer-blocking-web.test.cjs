@@ -5,10 +5,10 @@ const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 
 function browser(known) {
-  const elements = new Map(), requests = [];
+  const elements = new Map(), requests = [], stored = new Map();
   function element() {
     return { hidden: false, value: '', textContent: '', children: [], classList: { toggle() {} },
-      addEventListener() {}, setAttribute() {}, focus() {},
+      addEventListener(name, handler) { this[name] = handler; }, setAttribute() {}, focus() {},
       append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children = items; } };
   }
   const get = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
@@ -17,10 +17,13 @@ function browser(known) {
     document: { getElementById: get, createElement: element, querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, hidden: false },
     window: { addEventListener() {}, scrollTo() {} }, location: { pathname: '/book/test', hash: '' },
     history: { pushState() {}, replaceState() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
     MasterPhoneInput: { attach() {}, format: value => value }, crypto: webcrypto, URLSearchParams, Intl, Date,
     setInterval: () => 1, clearInterval() {},
-    fetch: async path => {
+    fetch: async (path, options) => {
       requests.push(path);
+      if (path.endsWith('/session') && options?.method === 'DELETE') return { ok: true, json: async () => ({ ok: true }) };
+      if (path.endsWith('/request-code')) return { ok: true, json: async () => ({ challengeId: 'test', retryAfterSeconds: 60 }) };
       if (path.endsWith('/session')) return { ok: known, status: known ? 200 : 401, json: async () => ({ phone: '+77000000002' }) };
       if (path.includes('/public/masters/')) return blocked
         ? { ok: false, status: 403, json: async () => ({ message: 'Доступ к странице мастера ограничен.' }) }
@@ -67,4 +70,41 @@ test('booking shows the schedule address and recent-change warning through confi
   assert.match(text(b.get('code-booking-summary')), /Адрес Б/);
   vm.runInContext('changedStarts=[]; renderContact()', b.context);
   assert.doesNotMatch(text(b.get('contact-summary')), /Изменился адрес приёма/);
+});
+
+test('saved name and verified phone render compactly; another number requires a new code', async () => {
+  const b = browser(false);
+  await new Promise(setImmediate);
+  vm.runInContext(`
+    session={phone:'+77000000002',csrfToken:'token'};
+    $('first-name').value='Алия'; $('phone').value=session.phone;
+    saveContact(); $('first-name').value=''; restoreContact(); renderContactIdentity();
+  `, b.context);
+  assert.equal(b.get('saved-name').textContent, 'Алия');
+  assert.equal(b.get('saved-phone').textContent, '+77000000002');
+  assert.equal(b.get('saved-contact').hidden, false);
+  assert.equal(b.get('name-fields').hidden, true);
+  assert.equal(b.get('phone-fields').hidden, true);
+  assert.equal(b.get('contact-next').textContent, 'Записаться');
+  await b.get('change-phone').onclick();
+  assert.equal(vm.runInContext('session', b.context), null);
+  assert.equal(b.get('saved-contact').hidden, true);
+  assert.equal(b.get('name-fields').hidden, false);
+  assert.equal(b.get('phone-fields').hidden, false);
+  assert.equal(b.get('contact-next').textContent, 'Далее');
+  // Even entering the old phone again must not reuse its former session.
+  b.get('first-name').value = 'Алия'; b.get('phone').value = '+77000000002';
+  await b.get('contact-form').submit({ preventDefault() {} });
+  assert.ok(b.requests.includes('/v1/customer/auth/request-code'));
+  assert.equal(b.get('code-form').hidden, false);
+});
+
+test('saved contact is not restored for another authenticated phone', async () => {
+  const b = browser(false);
+  await new Promise(setImmediate);
+  vm.runInContext(`
+    session={phone:'+77000000002'}; $('phone').value=session.phone; $('first-name').value='Алия'; saveContact();
+    session={phone:'+77000000003'}; $('first-name').value=''; restoreContact();
+  `, b.context);
+  assert.equal(b.get('first-name').value, '');
 });

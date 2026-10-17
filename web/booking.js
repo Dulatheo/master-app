@@ -55,7 +55,7 @@ function totals() {
 function persist() {
   if (accessBlocked) return;
   try { sessionStorage.setItem(storageKey, JSON.stringify({ selected: [...selected], selectedDay, selectedStart, challenge, pending, resumeId,
-    firstName: $('first-name').value, lastName: $('last-name').value, phone: $('phone').value, note: $('note').value })); } catch { /* Booking still works without browser storage. */ }
+    firstName: $('first-name').value, phone: $('phone').value, note: $('note').value })); } catch { /* Booking still works without browser storage. */ }
 }
 function restore() {
   try {
@@ -63,7 +63,7 @@ function restore() {
     for (const id of (Array.isArray(saved.selected) ? saved.selected : []).slice(0,20)) if (profile?.services.some(s => s.id === id)) selected.add(id);
     if (typeof saved.selectedDay === 'string' && saved.selectedDay >= profile?.minDay && saved.selectedDay <= profile?.maxDay) selectedDay = saved.selectedDay;
     if (selectedDay && typeof saved.selectedStart === 'string' && Number.isFinite(Date.parse(saved.selectedStart))) selectedStart = saved.selectedStart;
-    for (const [field,key,max] of [['first-name','firstName',100],['last-name','lastName',99],['phone','phone',32],['note','note',4000]]) if (typeof saved[key] === 'string') $(field).value = saved[key].slice(0,max);
+    for (const [field,key,max] of [['first-name','firstName',100],['phone','phone',32],['note','note',4000]]) if (typeof saved[key] === 'string') $(field).value = saved[key].slice(0,max);
     $('phone').value = MasterPhoneInput.format($('phone').value);
     if (saved.challenge?.challengeId && new Date(saved.challenge.expiresAt) > new Date()) challenge = saved.challenge;
     if (typeof saved.resumeId === 'string' && /^[a-f0-9-]{36}$/i.test(saved.resumeId)) resumeId=saved.resumeId;
@@ -148,14 +148,56 @@ function renderContact() {
   $('contact-summary').hidden=!!resumeId;
   $('contact-summary').replaceChildren(node('strong', services.map(s=>s.name).join(' + ')),node('p',selectedStart?dateText(selectedStart,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):''),node('span',`${minutes} мин · ${money(price)}`));
   $('name-fields').hidden=!!resumeId;$('note-field').hidden=!!resumeId;
-  $('first-name').required=!resumeId;$('last-name').required=!resumeId;
+  $('first-name').required=!resumeId;
   if(!$('phone').value&&session)$('phone').value=MasterPhoneInput.format(session.phone);
-  renderPhoneHint();
+  renderContactIdentity();
   const place = slotLocations[selectedStart];
   if (place) $('contact-summary').append(node('p', 'Место приёма: ' + fullAddress(place)));
   if (changedStarts.includes(selectedStart)) $('contact-summary').append(node('p','Изменился адрес приёма. На выбранную дату мастер принимает по адресу: ' + fullAddress(place) + '. Проверьте адрес перед визитом.','address-warning'));
   $('approval-hint').textContent=resumeId?'':profile?.autoConfirm?'После подтверждения телефона запись будет оформлена автоматически.':'После подтверждения телефона заявка поступит мастеру. Здесь вы сможете увидеть его решение.';
 }
+const contactStorageKey = 'masterapp.customer.contact';
+function saveContact() {
+  if (!session || session.phone !== normalizedPhone() || !$('first-name').value.trim()) return;
+  try { localStorage.setItem(contactStorageKey, JSON.stringify({ phone: session.phone, name: $('first-name').value.trim() })); } catch {}
+}
+function restoreContact() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(contactStorageKey) || '{}');
+    if (session && saved.phone === session.phone && typeof saved.name === 'string' && saved.name.trim()) {
+      $('first-name').value = saved.name.slice(0, 100);
+      $('phone').value = MasterPhoneInput.format(session.phone);
+    }
+  } catch {}
+}
+function renderContactIdentity() {
+  const verified = session?.phone === normalizedPhone();
+  const compact = verified && (!!resumeId || !!$('first-name').value.trim());
+  $('saved-contact').hidden = !compact;
+  $('saved-name').textContent = resumeId ? '' : $('first-name').value.trim();
+  $('saved-phone').textContent = $('phone').value;
+  $('phone-fields').hidden = compact;
+  $('name-fields').hidden = compact || !!resumeId;
+  $('first-name').required = !compact && !resumeId;
+  $('phone').required = !compact;
+  $('contact-next').textContent = verified ? (resumeId ? 'Открыть запись' : 'Записаться') : 'Далее';
+  renderPhoneHint();
+}
+$('change-phone').onclick = async () => {
+  if (busy) return;
+  lock(true);
+  try {
+    if (session) {
+      try { await api('/v1/customer/session', { method: 'DELETE' }); }
+      catch (error) { if (error.status !== 401) throw error; }
+    }
+    session = null; challenge = null; pending = null;
+    try { localStorage.removeItem(contactStorageKey); } catch {}
+    $('phone').value = ''; $('first-name').value = '';
+    persist(); renderContactIdentity(); $('first-name').focus();
+  } catch (error) { notify(error.message, true); }
+  finally { lock(false); }
+};
 function renderPhoneHint(){ const verified=session?.phone===normalizedPhone();$('phone-hint').textContent=verified?'Номер уже подтверждён в этом браузере. Повторный код не нужен.':'Отправим код для подтверждения номера. Для теста: +77000000002.'; }
 async function ensureClientAccess(phone) {
   if (!/^\+[1-9]\d{6,14}$/.test(phone)) throw new Error('Введите номер в международном формате, например +77000000002.');
@@ -182,14 +224,15 @@ function renderCode(){
 }
 function updateResend(){const seconds=Math.max(0,Math.ceil(((challenge?.retryAt||0)-Date.now())/1000));$('resend').disabled=busy||seconds>0;$('resend').textContent=seconds?`Новый код через ${seconds} с`:'Получить новый код';}
 setInterval(()=>{if(step==='code')updateResend();},1000);
-function lock(value){busy=value;for(const id of ['contact-next','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','last-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
+function lock(value){busy=value;for(const id of ['contact-next','change-phone','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
 async function submitBooking() {
+  saveContact();
   if (!resumeId) await ensureClientAccess(session?.phone || normalizedPhone());
   await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
   const {services,minutes,price}=totals();
   if(!selectedStart||!services.length)throw new Error('Выберите услугу и время записи.');
-  const body={...(profile.workplaces ? {expectedWorkplace:slotLocations[selectedStart] || null} : {}),serviceIds:services.map(s=>s.id),start:selectedStart,name:`${$('first-name').value.trim()} ${$('last-name').value.trim()}`.trim(),note:$('note').value.trim(),expectedTotalMinor:price,expectedMinutes:minutes};
+  const body={...(profile.workplaces ? {expectedWorkplace:slotLocations[selectedStart] || null} : {}),serviceIds:services.map(s=>s.id),start:selectedStart,name:$('first-name').value.trim(),note:$('note').value.trim(),expectedTotalMinor:price,expectedMinutes:minutes};
   const signature=JSON.stringify({phone:session.phone,...body});
   if(!pending||pending.signature!==signature)pending={requestId:requestID(),signature};persist();
   const created=await api(`/v1/customer/masters/${encodeURIComponent(slug)}/bookings`,{method:'POST',body:JSON.stringify({...body,requestId:pending.requestId})});
@@ -232,7 +275,7 @@ async function recover(error){
 }
 $('contact-form').addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;
-  if(!resumeId&&(!$('first-name').value.trim()||!$('last-name').value.trim())){notify('Укажите имя и фамилию.',true);return;}
+  if(!resumeId&&!$('first-name').value.trim()){notify('Укажите имя.',true);return;}
   lock(true);$('notice').hidden=true;
   const alreadyVerified=session?.phone===normalizedPhone();
   try{persist();if(!resumeId)await ensureClientAccess(normalizedPhone());if(alreadyVerified){await submitBooking();}else{await requestCode();lock(false);show('code');$('code').focus();}}
@@ -256,8 +299,8 @@ $('code-form').addEventListener('submit',async e=>{
 });
 $('retry-save').onclick=async()=>{if(busy)return;lock(true);try{await submitBooking();}catch(error){lock(false);await recover(error);}finally{lock(false);}};
 $('resend').onclick=async()=>{if(busy)return;lock(true);try{await requestCode();notify('Новый тестовый код появился в консоли сервера.');renderCode();}catch(error){notify(error.message,true);}finally{lock(false);}};
-$('phone').addEventListener('input',()=>{renderPhoneHint();persist();});
-for(const id of ['first-name','last-name','note'])$(id).addEventListener('input',persist);
+$('phone').addEventListener('input',()=>{renderContactIdentity();persist();});
+for(const id of ['first-name','note'])$(id).addEventListener('input',persist);
 $('time-next').onclick=()=>{if(selectedStart){resumeId=null;show('contact');}};
 $('services-next').onclick=()=>show('date');
 for(const el of document.querySelectorAll('.change-services'))el.onclick=()=>show('services');
@@ -293,7 +336,7 @@ async function initialize(){
   if(accessBlocked)return;
   if(profileResult.status==='fulfilled'){profile=profileResult.value;renderProfile();}else{$('master-name').textContent='Tolyq';$('services').textContent=profileResult.reason.message;$('master-link').disabled=true;}
   if(sessionResult.status==='fulfilled')session=sessionResult.value;
-  restore();if(profile){renderServices();renderSummaries();}await route();
+  restore();if(!challenge)restoreContact();if(profile){renderServices();renderSummaries();}await route();
 }
 initialize();
 
