@@ -12,6 +12,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.*
 import kz.masterapp.core.*
 import okhttp3.mockwebserver.*
 import org.junit.*
@@ -54,6 +55,15 @@ class ScreenTest {
                     val saved = wireJson.decodeFromString<Profile>(request.body.readUtf8())
                     workspace = workspace.copy(master = workspace.master.copy(profileComplete = true, profile = saved))
                     MockResponse().setBody(wireJson.encodeToString(ProfileResult(saved, true)))
+                }
+                request.path == "/v1/bookings" && request.method == "POST" -> {
+                    val body = wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject
+                    val start = body["starts"]!!.jsonArray[0].jsonPrimitive.content
+                    val booked = wireJson.decodeFromJsonElement<List<Service>>(body["services"]!!)
+                    val id = newId()
+                    workspace = workspace.copy(events = workspace.events + event.copy(id = id, start = start,
+                        end = java.time.OffsetDateTime.parse(start).plusMinutes(booked.sumOf { it.minutes }.toLong()).toString(), services = booked))
+                    MockResponse().setResponseCode(201).setBody(wireJson.encodeToString(BookingResult(listOf(id))))
                 }
                 request.path?.matches(Regex("/v1/bookings/[^/]+/(cancel|confirm)")) == true && request.method == "PUT" -> {
                     val id = request.path!!.split('/')[3]
@@ -187,7 +197,6 @@ class ScreenTest {
         Assert.assertEquals("banner.appointmentRestored", state.banner?.key)
         // Timeline: only time-occupying visits, each with time range and service.
         compose.runOnUiThread { state.chooseTimeline(true); state.scheduleDay = tomorrow.toString() }
-        compose.onNodeWithTag("month-$tomorrow").performScrollTo().performClick() // Months view → day timeline.
         compose.onNodeWithTag("day-timeline").assertExists()
         compose.onAllNodesWithText("10:00 – 11:00 · Женская стрижка").assertCountEquals(1) // Restored visit is active again.
         compose.onNodeWithText("12:00 – 13:00 · Женская стрижка").assertExists()
@@ -238,6 +247,30 @@ class ScreenTest {
         compose.onNodeWithTag("more-copy").performClick()
         Assert.assertEquals("banner.linkCopied", state.banner?.key)
         compose.onNodeWithText("Ссылка скопирована").assertExists()
+    }
+    @Test fun timelineQuickCreateBooksWithGhostAndToast() {
+        val tomorrow = today().plusDays(1)
+        workspace = workspace.copy(events = emptyList())
+        launch(true)
+        compose.runOnUiThread { state.chooseTimeline(true); state.tab = 1; state.scheduleDay = tomorrow.toString() }
+        compose.onNodeWithTag("day-timeline").assertExists()
+        compose.runOnUiThread { state.openTimelineDraft(tomorrow.toString(), 600) }
+        compose.onNodeWithTag("timeline-sheet").assertExists()
+        compose.onNodeWithTag("timeline-ghost").assertExists()
+        compose.onNodeWithText("Новая запись или перерыв").assertExists()
+        compose.onNodeWithText("Записать клиента").assertIsNotEnabled()
+        compose.onNodeWithTag("timeline-client").performClick()
+        compose.onNodeWithText(client.name).performClick()
+        compose.onNodeWithText("Новая запись").assertExists()
+        compose.onNodeWithText("Добавить перерыв").assertDoesNotExist()
+        compose.onNodeWithTag("timeline-service-${service.id}").performClick()
+        compose.onNodeWithText("Создать запись").assertIsEnabled()
+        capture("26-timeline-sheet")
+        compose.onNodeWithTag("timeline-create").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.timelineDraft == null }
+        Assert.assertEquals("banner.appointmentAdded", state.banner?.key)
+        Assert.assertTrue(state.banner!!.dark)
+        Assert.assertNotNull(state.timelineHighlight)
     }
     @Test fun bannerKeysFollowListChanges() {
         val a = Service(id = "a"); val b = Service(id = "b")
@@ -607,9 +640,8 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Свернуть календарь").performClick()
         compose.onNodeWithTag("week-pager").assertExists()
         capture("03-schedule-list")
+        // "Календарь" opens straight on the selected day's week and timeline.
         compose.onNodeWithText("Календарь").performClick()
-        capture("03-schedule-months")
-        compose.onNodeWithTag("month-${state.scheduleDay}").performScrollTo().performClick()
         compose.onNodeWithTag("week-pager").assertExists()
         compose.onNodeWithTag("day-timeline").assertExists()
         compose.onNodeWithText("09:00").assertExists()
@@ -617,6 +649,7 @@ class ScreenTest {
         capture("03-schedule-timeline")
         compose.onNodeWithContentDescription("Месяцы").performClick()
         compose.onNodeWithTag("months-calendar").assertExists()
+        capture("03-schedule-months")
     }
     @Test fun bookingIsSingleFormAndInvalidatesTimeWhenDurationChanges() {
         launch(true)

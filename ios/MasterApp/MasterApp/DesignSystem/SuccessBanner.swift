@@ -15,17 +15,21 @@ final class SuccessBanner: ObservableObject {
     struct Item: Identifiable, Equatable {
         let id = UUID()
         let text: String
+        /// Second line, e.g. "Дана · Стрижка · чт 16 окт, 10:00 – 11:30".
+        var subtitle: String? = nil
+        /// Dark toast (#14181c) used after creating from the timeline.
+        var dark = false
     }
 
     @Published fileprivate(set) var current: Item?
     private var window: UIWindow?
 
-    static func show(_ text: String) { shared.show(text) }
+    static func show(_ text: String, subtitle: String? = nil, dark: Bool = false) { shared.show(text, subtitle: subtitle, dark: dark) }
 
-    func show(_ text: String) {
+    func show(_ text: String, subtitle: String? = nil, dark: Bool = false) {
         installWindowIfNeeded()
         // A new banner replaces the visible one (new id = fresh entrance).
-        current = Item(text: text)
+        current = Item(text: text, subtitle: subtitle, dark: dark)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         UIAccessibility.post(notification: .announcement, argument: text)
     }
@@ -102,21 +106,29 @@ private struct SuccessBannerView: View {
                     .stroke(Color.white, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                     .frame(width: 16, height: 16)
             }
-            .frame(width: 30, height: 30)
+            .frame(width: item.dark ? 26 : 30, height: item.dark ? 26 : 30)
             .scaleEffect(iconScale)
 
-            Text(item.text)
-                .font(.system(size: 14, weight: .semibold))
-                .lineSpacing(2)
-                .foregroundColor(AppColor.ink)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.text)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineSpacing(2)
+                    .foregroundColor(item.dark ? .white : AppColor.ink)
+                    .lineLimit(2)
+                if let subtitle = item.subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundColor(item.dark ? Color(hex: 0xB9C2C9) : AppColor.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 12)
-        .padding(.leading, 12)
-        .padding(.trailing, 16)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppColor.ink.opacity(0.04), lineWidth: 1))
+        .padding(.leading, item.dark ? 14 : 12)
+        .padding(.trailing, item.dark ? 14 : 16)
+        .background(item.dark ? AppColor.ink : Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppColor.ink.opacity(item.dark ? 0 : 0.04), lineWidth: 1))
         .shadow(color: AppColor.ink.opacity(0.16), radius: 18, y: 14)
         .background(GeometryReader { proxy in Color.clear.onAppear { height = proxy.size.height } })
         .offset(y: isIn && !isLeaving ? dragOffset : -(height + 64))
@@ -143,7 +155,7 @@ private struct SuccessBannerView: View {
             withAnimation(Self.enter) { isIn = true }
             withAnimation(.timingCurve(0.3, 1.5, 0.5, 1, duration: 0.35).delay(0.22)) { iconScale = 1 }
             withAnimation(.timingCurve(0.6, 0, 0.3, 1, duration: 0.42).delay(0.42)) { checkProgress = 1 }
-            scheduleLeave(after: Self.visibleFor)
+            scheduleLeave(after: item.dark ? 2.2 : Self.visibleFor)
         }
         .onDisappear { leaveTask?.cancel() }
     }

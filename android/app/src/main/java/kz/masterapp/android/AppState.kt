@@ -85,8 +85,16 @@ class AppState @JvmOverloads constructor(
     var notice by mutableStateOf<String?>(null)
     /** Success banner at the top of the screen; see SuccessBanner.kt. */
     var banner by mutableStateOf<Banner?>(null)
-    fun showBanner(key: String) {
-        banner = Banner(System.nanoTime(), key)
+    /** Quick-create sheet over the calendar timeline (TimelineCreate.kt). */
+    var timelineDraft by mutableStateOf<TimelineDraft?>(null)
+    /** A just-created timeline block glows for a moment. */
+    var timelineHighlight by mutableStateOf<String?>(null)
+    fun highlightTimeline(id: String) {
+        timelineHighlight = id
+        viewModelScope.launch { kotlinx.coroutines.delay(2600); if (timelineHighlight == id) timelineHighlight = null }
+    }
+    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false) {
+        banner = Banner(System.nanoTime(), key, subtitle, dark)
         successHaptic(getApplication())
     }
     var challenge by mutableStateOf<Challenge?>(null); private set

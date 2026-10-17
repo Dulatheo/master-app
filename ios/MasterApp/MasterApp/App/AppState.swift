@@ -127,6 +127,12 @@ final class AppState: ObservableObject {
     /// every place "+ New appointment" can be tapped from (Home, Schedule,
     /// the Clients list, and a Client's own detail screen).
     @Published var isNewAppointmentPresented = false
+    /// Quick-create sheet over the calendar timeline (see TimelineCreate.swift).
+    @Published var timelineDraft: TimelineDraft?
+    /// A just-created timeline block glows for a moment.
+    @Published var timelineHighlight: UUID?
+    /// "+" in the Schedule header (calendar mode): open the sheet on the next free hour.
+    @Published var timelineQuickCreate = false
     @Published var newAppointmentClient: Client?
     @Published var newAppointmentDate = Date()
     @Published var newAppointmentStart: Date?

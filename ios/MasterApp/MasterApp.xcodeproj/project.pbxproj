@@ -20,11 +20,13 @@
 		11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD50A4855A214265845A109 /* TabBarView.swift */; };
 		153FD15901AFDA3560C2F2DF /* ClientMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56427EFF7DF0A24D946004FC /* ClientMocks.swift */; };
 		15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7436431232015D2024A1E6B /* ScheduleView.swift */; };
+		0C8E61167C80A3F0D83CD262 /* TimelineCreate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A99EB1149B74F2493056A64 /* TimelineCreate.swift */; };
 		1676D3830D1C94EA0EE09715 /* PrimaryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D84D3095F524548CE11E2D6C /* PrimaryButton.swift */; };
 		23E7CEC100491929E817A4CA /* SheetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E5FE62D2CAC3CFD59AD693 /* SheetPresentation.swift */; };
 		2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA2CE5D1E541A9D8C8AFA71 /* AddServiceView.swift */; };
 		290547C779868D3DC928CD48 /* MediaPickerButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = E817A461EE990DCDBEE43E9D /* MediaPickerButton.swift */; };
 		298166DFD6F4900DFF736F61 /* NewAppointmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F5094A3B970A75175012F7 /* NewAppointmentView.swift */; };
+		3573C5E914293710746D2807 /* ClientPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89B6501797E81085009E1190 /* ClientPickerView.swift */; };
 		2C6B553E56AAB1AB7966B952 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 106D49302F1D944B45142836 /* Assets.xcassets */; };
 		36A06A27C65FFA9B51DABF61 /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA81C5002160EAB5BD721E99 /* MoreView.swift */; };
 		5E7A1C3D9F2B4A6E8C0D1F21 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7A1C3D9F2B4A6E8C0D1F22 /* HistoryView.swift */; };
@@ -122,6 +124,7 @@
 		8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasterAppApp.swift; sourceTree = "<group>"; };
 		8C96932CF84FF0DE6A458D05 /* BookingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingModels.swift; sourceTree = "<group>"; };
 		93F5094A3B970A75175012F7 /* NewAppointmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentView.swift; sourceTree = "<group>"; };
+		89B6501797E81085009E1190 /* ClientPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientPickerView.swift; sourceTree = "<group>"; };
 		97885580845D9A0178862076 /* FlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLayout.swift; sourceTree = "<group>"; };
 		AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bundle+Language.swift"; sourceTree = "<group>"; };
 		B26E19CC69B0906F258D0055 /* FormFieldRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormFieldRow.swift; sourceTree = "<group>"; };
@@ -133,6 +136,7 @@
 		BE0100000000000000000004 /* BackendModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendModels.swift; sourceTree = "<group>"; };
 		BE0200000000000000000002 /* ProfilePhotoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePhotoView.swift; sourceTree = "<group>"; };
 		C7436431232015D2024A1E6B /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
+		2A99EB1149B74F2493056A64 /* TimelineCreate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineCreate.swift; sourceTree = "<group>"; };
 		C8D66EA3A0B1C9963C3354BD /* AboutYouStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutYouStepView.swift; sourceTree = "<group>"; };
 		CA1E00000000000000000012 /* ScheduleCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCalendarView.swift; sourceTree = "<group>"; };
 		CA1E00000000000000000014 /* ScheduleCalendarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleCalendarLayout.swift; sourceTree = "<group>"; };
@@ -348,6 +352,7 @@
 				CA1E00000000000000000012 /* ScheduleCalendarView.swift */,
 				CA1E00000000000000000014 /* ScheduleCalendarLayout.swift */,
 				C7436431232015D2024A1E6B /* ScheduleView.swift */,
+				2A99EB1149B74F2493056A64 /* TimelineCreate.swift */,
 			);
 			path = Schedule;
 			sourceTree = "<group>";
@@ -357,6 +362,7 @@
 			children = (
 				8C96932CF84FF0DE6A458D05 /* BookingModels.swift */,
 				93F5094A3B970A75175012F7 /* NewAppointmentView.swift */,
+				89B6501797E81085009E1190 /* ClientPickerView.swift */,
 			);
 			path = NewAppointment;
 			sourceTree = "<group>";
@@ -499,6 +505,7 @@
 				5E7A1C3D9F2B4A6E8C0D1F21 /* HistoryView.swift in Sources */,
 				40E251A412D74F4D0962FD11 /* BookingModels.swift in Sources */,
 				298166DFD6F4900DFF736F61 /* NewAppointmentView.swift in Sources */,
+				3573C5E914293710746D2807 /* ClientPickerView.swift in Sources */,
 				D8F2E96DB564354E965EE334 /* NotificationsView.swift in Sources */,
 				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
@@ -512,6 +519,7 @@
 				9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */,
 				D49416F7F0FAAA046535A5EE /* Strings.swift in Sources */,
 				15AF8F2869678985289F36A0 /* ScheduleView.swift in Sources */,
+				0C8E61167C80A3F0D83CD262 /* TimelineCreate.swift in Sources */,
 				CA1E00000000000000000011 /* ScheduleCalendarView.swift in Sources */,
 				CA1E00000000000000000021 /* CancelAppointmentButton.swift in Sources */,
 				CA1E00000000000000000013 /* ScheduleCalendarLayout.swift in Sources */,

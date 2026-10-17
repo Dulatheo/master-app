@@ -2029,5 +2029,20 @@
   "more.linkStep2": {"ru": "Отправьте клиентам или добавьте в профиль Instagram", "en": "Send it to clients or add it to your Instagram profile", "kk": "Клиенттерге жіберіңіз немесе Instagram профиліне қосыңыз"},
   "more.linkStep3": {"ru": "Новые заявки появятся на Главной", "en": "New requests will appear on Home", "kk": "Жаңа өтінімдер Басты бетте пайда болады"},
   "more.historyMonth": {"ru": "%d за %@", "en": "%d in %@", "kk": "%d · %@"},
-  "banner.linkCopied": {"ru": "Ссылка скопирована", "en": "Link copied", "kk": "Сілтеме көшірілді"}
+  "banner.linkCopied": {"ru": "Ссылка скопирована", "en": "Link copied", "kk": "Сілтеме көшірілді"},
+  "timeline.newTitle": {"ru": "Новая запись или перерыв", "en": "New booking or break", "kk": "Жаңа жазба немесе үзіліс"},
+  "timeline.newAppointmentTitle": {"ru": "Новая запись", "en": "New booking", "kk": "Жаңа жазба"},
+  "timeline.time": {"ru": "Время", "en": "Time", "kk": "Уақыт"},
+  "timeline.start": {"ru": "Начало", "en": "Start", "kk": "Басталуы"},
+  "timeline.duration": {"ru": "Длительность", "en": "Duration", "kk": "Ұзақтығы"},
+  "timeline.client": {"ru": "Клиент", "en": "Client", "kk": "Клиент"},
+  "timeline.clientHint": {"ru": "Выберите клиента из списка", "en": "Choose a client from the list", "kk": "Тізімнен клиентті таңдаңыз"},
+  "timeline.chooseService": {"ru": "Выберите услугу", "en": "Choose a service", "kk": "Қызметті таңдаңыз"},
+  "timeline.conflict": {"ru": "Время пересекается: %@. Измените время.", "en": "Time overlaps: %@. Change the time.", "kk": "Уақыт қабаттасады: %@. Уақытты өзгертіңіз."},
+  "timeline.conflictBreak": {"ru": "перерыв", "en": "break", "kk": "үзіліс"},
+  "timeline.addBreak": {"ru": "Добавить перерыв", "en": "Add break", "kk": "Үзіліс қосу"},
+  "timeline.bookClient": {"ru": "Записать клиента", "en": "Book a client", "kk": "Клиентті жазу"},
+  "timeline.create": {"ru": "Создать запись", "en": "Create booking", "kk": "Жазба құру"},
+  "timeline.newBadge": {"ru": "Новая", "en": "New", "kk": "Жаңа"},
+  "banner.breakAdded": {"ru": "Перерыв добавлен", "en": "Break added", "kk": "Үзіліс қосылды"}
 }

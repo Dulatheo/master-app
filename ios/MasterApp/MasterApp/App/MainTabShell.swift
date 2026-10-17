@@ -29,6 +29,8 @@ struct MainTabShell: View {
         }
         .background(AppColor.screenBackground.ignoresSafeArea())
         .preferredColorScheme(.light)
+        // Over the tab bar too: the timeline's quick-create sheet and its dim.
+        .overlay { TimelineCreateOverlay() }
         .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
             // Confirm once the form is gone, so the banner lands on the schedule.
             if let notice = appState.appointmentNotice {
