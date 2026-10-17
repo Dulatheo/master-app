@@ -170,6 +170,10 @@ final class BackendClient {
     private var encoder: JSONEncoder { let result = JSONEncoder(); result.outputFormatting = .sortedKeys; return result }
     private func request<T: Decodable>(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> T {
         let data = try await requestData(path, method: method, data: data, authenticated: authenticated)
+        // Off the main actor: the workspace is large, and decoding it on launch blocked the UI.
+        return try await Task.detached(priority: .userInitiated) { try Self.decode(T.self, from: data) }.value
+    }
+    nonisolated private static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let string = try decoder.singleValueContainer().decode(String.self)

@@ -97,7 +97,11 @@ struct RootView: View {
                 .transition(.opacity)
             }
         }
-        .task { await appState.restoreSession() }
+        .task {
+            // City list for the profile/address screens is parsed off the main thread ahead of use.
+            Task.detached(priority: .utility) { _ = KZLocations.cities }
+            await appState.restoreSession()
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active { Task { await appState.refreshWorkspace() } }
         }
