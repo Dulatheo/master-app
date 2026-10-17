@@ -4643,19 +4643,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send clients your link or QR code -- they'll book themselves"
+            "value" : "Send clients your link or QR code so they can book themselves. Or create an appointment yourself using “Add client”."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиенттерге сілтеме немесе QR-код жіберіңіз -- олар өздері жазылады"
+            "value" : "Клиенттерге сілтеме немесе QR-код жіберіңіз — олар өздері жазылады. Немесе «Клиентті жазу» батырмасы арқылы өзіңіз жазып қойыңыз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отправьте клиентам ссылку или QR-код -- они запишутся сами"
+            "value" : "Отправьте клиентам ссылку или QR-код — они запишутся сами. Или создайте запись самостоятельно с помощью кнопки «Записать клиента»."
           }
         }
       }
