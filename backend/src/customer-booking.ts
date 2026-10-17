@@ -16,7 +16,8 @@ const idsSchema = z.array(z.string().uuid().transform(id => id.toLowerCase())).m
 const bookingInput = z.object({
   expectedWorkplace: workplaceSchema.nullable().optional(),
   requestId: z.string().uuid(), serviceIds: idsSchema, start: z.string().datetime({ offset: true }),
-  name: z.string().trim().min(1).max(200), note: z.string().trim().max(4000),
+  // Public booking collects only the given name, never a separate surname.
+  name: z.string().trim().min(1).max(100), note: z.string().trim().max(4000),
   expectedTotalMinor: z.number().int().min(0).max(20_000_000_000), expectedMinutes: z.number().int().min(5).max(720),
 }).strict();
 
