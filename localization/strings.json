@@ -517,6 +517,12 @@
     "ru": "Привет",
     "kk": "Сәлем"
   },
+  "home.durationHourOne": {"ru": "час", "en": "hour", "kk": "сағат"},
+  "home.durationHourFew": {"ru": "часа", "en": "hours", "kk": "сағат"},
+  "home.durationHourMany": {"ru": "часов", "en": "hours", "kk": "сағат"},
+  "home.durationMinuteOne": {"ru": "минута", "en": "minute", "kk": "минут"},
+  "home.durationMinuteFew": {"ru": "минуты", "en": "minutes", "kk": "минут"},
+  "home.durationMinuteMany": {"ru": "минут", "en": "minutes", "kk": "минут"},
   "home.minutes": {
     "en": "minutes",
     "ru": "минут",
