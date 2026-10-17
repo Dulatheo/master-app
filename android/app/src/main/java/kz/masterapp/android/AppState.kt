@@ -60,7 +60,7 @@ class SecureSessions(context: Context) : SessionStore {
 class AppState @JvmOverloads constructor(
     app: Application,
     private val storage: SessionStore = SecureSessions(app),
-    endpoint: String = apiEndpoint(BuildConfig.API_URL, BuildConfig.DEBUG, isAndroidEmulator()),
+    endpoint: String = BuildConfig.API_URL,
 ) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     val server = endpoint

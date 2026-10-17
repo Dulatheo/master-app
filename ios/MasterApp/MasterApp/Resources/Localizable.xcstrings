@@ -2429,29 +2429,6 @@
         }
       }
     },
-    "bookingPage.localOnly" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For now, this link works only on the Mac running the server. Clients can access it after the server is deployed."
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Әзірге сілтеме сервер іске қосылған Mac-та ғана жұмыс істейді. Сервер орналастырылғаннан кейін клиенттерге қолжетімді болады."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пока ссылка работает только на этом Mac, где запущен сервер. После размещения сервера она станет доступна клиентам."
-          }
-        }
-      }
-    },
     "bookingPage.pastRequest" : {
       "extractionState" : "manual",
       "localizations" : {

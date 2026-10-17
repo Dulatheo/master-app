@@ -49,7 +49,8 @@ struct BookingHours {
 
     func range(on day: Date, calendar: Calendar = BookingCalendar.calendar) -> Range<Int>? {
         if let intervals {
-            let overrides = intervals.filter { $0.date == BackendDate.day(day) }
+            let key = BackendDate.day(day)
+            let overrides = intervals.filter { $0.date == key }
             let weekday = (calendar.component(.weekday, from: day) + 5) % 7
             let active = overrides.isEmpty ? intervals.filter { $0.date == nil && $0.weekday == weekday } : overrides
             guard let start = active.map(\.start).min(), let end = active.map(\.end).max() else { return nil }

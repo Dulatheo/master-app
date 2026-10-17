@@ -19,11 +19,9 @@ class CoreTest {
     }
 
     @Test fun serverPolicyRejectsPublicCleartextAndCredentials() {
-        assertNotNull(validApiUrl("http://10.0.2.2:3000/v1/", true))
-        assertNotNull(validApiUrl("http://MacBook-Pro-Dulat.local:3000/v1", true))
-        assertNotNull(validApiUrl("http://172.31.0.1:3000/v1", true))
-        for (url in listOf("http://example.com/v1", "http://172.32.0.1/v1", "http://mac.local.evil/v1", "https://user:secret@example.com/v1", "https://example.com/v1?token=x", "https://example.com/v1#x", "https://example.com")) assertNull(validApiUrl(url, true), url)
-        assertNull(validApiUrl("http://192.168.1.5/v1", false))
+        for (url in listOf("http://10.0.2.2:3000/v1", "http://MacBook-Pro-Dulat.local:3000/v1", "http://192.168.1.5:3000/v1",
+            "http://example.com/v1", "http://172.32.0.1/v1", "http://mac.local.evil/v1", "https://user:secret@example.com/v1", "https://example.com/v1?token=x", "https://example.com/v1#x", "https://example.com")) assertNull(validApiUrl(url, true), url)
+        assertNull(validApiUrl("http://127.0.0.1:3000/v1", false))
         assertNotNull(validApiUrl("https://api.example.kz/v1", false))
     }
     @Test fun pricePreservesTiynAndRejectsRoundingOrOverflow() {

@@ -9,16 +9,5 @@
     </dict>
     <key>MasterAppAPIURL</key>
     <string>https://masterapp-staging.onrender.com/v1</string>
-    <key>NSLocalNetworkUsageDescription</key>
-    <string>Подключение к серверу MasterApp на вашем Mac для проверки приложения по Wi-Fi.</string>
-    <key>NSAppTransportSecurity</key>
-    <dict>
-        <key>NSAllowsLocalNetworking</key><true/>
-        <key>NSExceptionDomains</key>
-        <dict>
-            <key>localhost</key>
-            <dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
-        </dict>
-    </dict>
 </dict>
 </plist>

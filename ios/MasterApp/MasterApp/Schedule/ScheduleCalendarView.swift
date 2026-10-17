@@ -78,14 +78,19 @@ struct ScheduleCalendarView: View {
                 let transition = ScheduleCalendarLayout.Transition(
                     sourceRowBottom: sourceRowBottom, viewportHeight: geometry.size.height, progress: progress)
                 ZStack(alignment: .top) {
-                    monthOverview(proxy: proxy)
-                        // Measure before applying the visual offset: reverse transitions
-                        // must use the original scroll position, not translated coordinates.
-                        .coordinateSpace(name: "scheduleMonthSurface")
-                        .offset(y: reduceMotion ? 0 : transition.monthOffset)
-                        .opacity(reduceMotion ? 1 - progress : 1 - max(0, (progress - 0.75) / 0.25))
-                        .allowsHitTesting(!showTimeline && !isTransitioning)
-                        .accessibilityHidden(showTimeline)
+                    // The month list is a long lazy stack that scrolls to the selected month
+                    // on appear; building it behind the timeline made opening the tab hang.
+                    // It exists only while visible or while folding to/from the week.
+                    if !showTimeline || isTransitioning || pendingCollapse {
+                        monthOverview(proxy: proxy)
+                            // Measure before applying the visual offset: reverse transitions
+                            // must use the original scroll position, not translated coordinates.
+                            .coordinateSpace(name: "scheduleMonthSurface")
+                            .offset(y: reduceMotion ? 0 : transition.monthOffset)
+                            .opacity(reduceMotion ? 1 - progress : 1 - max(0, (progress - 0.75) / 0.25))
+                            .allowsHitTesting(!showTimeline && !isTransitioning)
+                            .accessibilityHidden(showTimeline)
+                    }
 
                     if showTimeline {
                         ScheduleDayTimelineView(
@@ -229,6 +234,8 @@ struct ScheduleCalendarView: View {
         withAnimation(.easeInOut(duration: duration)) { progress = target }
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
             if target == 0 { showTimeline = false }
+            // The month list is removed once the timeline is shown; its frames go stale.
+            if target == 1 { monthFrames = [:]; monthRowFrames = [:] }
             isTransitioning = false
             animationRunning = false
         }
@@ -397,17 +404,38 @@ private struct ScheduleDayTimelineView: View {
         guard firstMinute < lastMinute else { return [] }
         return [firstMinute] + Array(stride(from: (firstMinute / 60 + 1) * 60, to: lastMinute, by: 60)) + [lastMinute]
     }
-    private var placements: [ScheduleCalendarLayout.Placement] {
-        ScheduleCalendarLayout.placements(
+    private var placements: [ScheduleCalendarLayout.Placement] { day.placements }
+
+    /// Everything the timeline draws for the selected day, computed once per render:
+    /// the per-slot ForEach closures would otherwise rebuild entries and hours hundreds of times.
+    private struct Day {
+        var entries: [UUID: ScheduleEntry] = [:]
+        var first = 0, last = 0
+        var breaks: [Range<Int>] = []
+        var markers: [Int] = []
+        var placements: [ScheduleCalendarLayout.Placement] = []
+        var slots: [Int] { Array(stride(from: first, to: last, by: 15)) }
+    }
+
+    private var day: Day {
+        guard let range = workingRange else { return Day() }
+        let entries = self.entries
+        var day = Day(entries: Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                      first: range.lowerBound, last: range.upperBound)
+        day.breaks = regularBreaks.filter { $0.upperBound > day.first && $0.lowerBound < day.last }
+        day.markers = day.first < day.last
+            ? [day.first] + Array(stride(from: (day.first / 60 + 1) * 60, to: day.last, by: 60)) + [day.last] : []
+        day.placements = ScheduleCalendarLayout.placements(
             entries.compactMap { entry in
                 let parts = entry.time.split(separator: ":").compactMap { Int($0) }
-                guard parts.count == 2, workingRange != nil else { return nil }
+                guard parts.count == 2 else { return nil }
                 let originalStart = parts[0] * 60 + parts[1]
-                let start = max(firstMinute, originalStart)
-                let end = min(lastMinute, originalStart + entry.durationMinutes)
+                let start = max(day.first, originalStart)
+                let end = min(day.last, originalStart + entry.durationMinutes)
                 guard end > start else { return nil }
                 return .init(id: entry.id, start: start, duration: end - start)
             })
+        return day
     }
 
     var body: some View {
@@ -437,7 +465,7 @@ private struct ScheduleDayTimelineView: View {
                                             .font(.caption).foregroundColor(AppColor.textSecondary).padding(.horizontal)
                                     }
                                 }
-                                if workingRange != nil { timeline }
+                                if workingRange != nil { timeline(day) }
                             }
                             // While the create sheet is open, room below the last hour lets a
                             // late ghost scroll up above the sheet; gone once it closes.
@@ -644,23 +672,23 @@ private struct ScheduleDayTimelineView: View {
         }
     }
 
-    private var timeline: some View {
+    private func timeline(_ day: Day) -> some View {
         GeometryReader { geometry in
             let contentWidth = max(1, geometry.size.width - 62)
             ZStack(alignment: .topLeading) {
                 // Laid-out (not offset) 15-minute anchors at each hour label's top, so `scrollTo` lands on real positions.
                 VStack(spacing: 0) {
-                    ForEach(Array(stride(from: firstMinute, to: lastMinute, by: 15)), id: \.self) { minute in
-                        Color.clear.frame(height: CGFloat(min(15, lastMinute - minute)) / 60 * hourHeight).id(Self.anchorID(minute))
+                    ForEach(day.slots, id: \.self) { minute in
+                        Color.clear.frame(height: CGFloat(min(15, day.last - minute)) / 60 * hourHeight).id(Self.anchorID(minute))
                     }
                 }
                 .allowsHitTesting(false)
                 // Capture the actual finger position in the timeline's coordinate
                 // space. Event buttons remain above this layer and open details.
-                ForEach(Array(stride(from: firstMinute, to: lastMinute, by: 15)), id: \.self) { minute in
+                ForEach(day.slots, id: \.self) { minute in
                     if let start = BookingCalendar.date(on: date, minute: minute) {
-                        let slotTop = 8 + CGFloat(minute - firstMinute) / 60 * hourHeight
-                        let slotHeight = CGFloat(min(15, lastMinute - minute)) / 60 * hourHeight
+                        let slotTop = 8 + CGFloat(minute - day.first) / 60 * hourHeight
+                        let slotHeight = CGFloat(min(15, day.last - minute)) / 60 * hourHeight
                         Color.clear
                             .frame(width: contentWidth, height: slotHeight)
                             .contentShape(Rectangle())
@@ -677,8 +705,8 @@ private struct ScheduleDayTimelineView: View {
                     }
                 }
                 // Regular breaks as grey bands behind the hour lines.
-                ForEach(regularBreaks.filter { $0.upperBound > firstMinute && $0.lowerBound < lastMinute }, id: \.lowerBound) { gap in
-                    let start = max(gap.lowerBound, firstMinute), end = min(gap.upperBound, lastMinute)
+                ForEach(day.breaks, id: \.lowerBound) { gap in
+                    let start = max(gap.lowerBound, day.first), end = min(gap.upperBound, day.last)
                     Text(Strings.Schedule.breakLabel)
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(AppColor.textSecondary)
@@ -686,10 +714,10 @@ private struct ScheduleDayTimelineView: View {
                         .padding(.top, 4)
                         .frame(width: contentWidth, height: CGFloat(end - start) / 60 * hourHeight, alignment: .topLeading)
                         .background(Self.breakFill)
-                        .offset(x: 56, y: 8 + CGFloat(start - firstMinute) / 60 * hourHeight)
+                        .offset(x: 56, y: 8 + CGFloat(start - day.first) / 60 * hourHeight)
                         .allowsHitTesting(false)
                 }
-                ForEach(timeMarkers, id: \.self) { minute in
+                ForEach(day.markers, id: \.self) { minute in
                     HStack(spacing: 8) {
                         Text(String(format: "%02d:%02d", minute / 60, minute % 60)).font(
                             .system(size: 11, weight: .medium)
@@ -698,11 +726,11 @@ private struct ScheduleDayTimelineView: View {
                         Rectangle().fill(AppColor.textMuted.opacity(0.25)).frame(height: 1)
                     }
                     .frame(height: 16)
-                    .offset(y: CGFloat(minute - firstMinute) / 60 * hourHeight)
+                    .offset(y: CGFloat(minute - day.first) / 60 * hourHeight)
                     .allowsHitTesting(false)
                 }
-                ForEach(placements) { position in
-                    if let entry = entries.first(where: { $0.id == position.id }) {
+                ForEach(day.placements) { position in
+                    if let entry = day.entries[position.id] {
                         let width = contentWidth / CGFloat(position.columns)
                         let height = CGFloat(position.item.end - position.item.start) / 60 * hourHeight
                         Button {
@@ -748,14 +776,14 @@ private struct ScheduleDayTimelineView: View {
                         .modifier(NewBlockGlow(active: appState.timelineHighlight == entry.id))
                         .offset(
                             x: 56 + CGFloat(position.column) * width,
-                            y: 8 + CGFloat(position.item.start - firstMinute) / 60 * hourHeight
+                            y: 8 + CGFloat(position.item.start - day.first) / 60 * hourHeight
                         )
                         .accessibilityLabel(
                             "\(entry.time), \(entry.title), \(Strings.Common.minutesShort(entry.durationMinutes))")
                     }
                 }
-                if let ghost, ghost.start < lastMinute {
-                    let start = max(ghost.start, firstMinute), end = min(ghost.end, lastMinute)
+                if let ghost, ghost.start < day.last {
+                    let start = max(ghost.start, day.first), end = min(ghost.end, day.last)
                     Text("\(TimelineFormat.time(ghost.start)) – \(TimelineFormat.time(ghost.end))")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(AppColor.brandTintText)
@@ -764,7 +792,7 @@ private struct ScheduleDayTimelineView: View {
                         .frame(width: max(1, contentWidth - 2), height: max(14, CGFloat(end - start) / 60 * hourHeight - 2), alignment: .topLeading)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(AppColor.brand.opacity(0.08)))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AppColor.brand, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-                        .offset(x: 58, y: 8 + CGFloat(start - firstMinute) / 60 * hourHeight + 1)
+                        .offset(x: 58, y: 8 + CGFloat(start - day.first) / 60 * hourHeight + 1)
                         .allowsHitTesting(false)
                         .animation(.easeInOut(duration: 0.25), value: ghost)
                         .transition(.opacity)
@@ -774,12 +802,12 @@ private struct ScheduleDayTimelineView: View {
                         let minute =
                             calendar.component(.hour, from: context.date) * 60
                             + calendar.component(.minute, from: context.date)
-                        if minute >= firstMinute && minute < lastMinute {
+                        if minute >= day.first && minute < day.last {
                             HStack(spacing: 0) {
                                 Circle().fill(AppColor.brand).frame(width: 6, height: 6)
                                 Rectangle().fill(AppColor.brand).frame(height: 1)
                             }
-                            .offset(x: 52, y: 8 + CGFloat(minute - firstMinute) / 60 * hourHeight)
+                            .offset(x: 52, y: 8 + CGFloat(minute - day.first) / 60 * hourHeight)
                             .frame(width: contentWidth)
                             .allowsHitTesting(false)
                         }
@@ -787,7 +815,7 @@ private struct ScheduleDayTimelineView: View {
                 }
             }
         }
-        .frame(height: CGFloat(lastMinute - firstMinute) / 60 * hourHeight + 24)
+        .frame(height: CGFloat(day.last - day.first) / 60 * hourHeight + 24)
         .padding(.horizontal, 8)
     }
 
