@@ -641,13 +641,7 @@ private struct BookingPageControl: View {
     @ObservedObject var state: AppState
     @State private var saveFailed = false
 
-    private var onlineHint: String {
-        var text = L("bookingPage.publicInfo")
-        if let url = state.bookingURL, ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") {
-            text += "\n\n" + L("bookingPage.localOnly")
-        }
-        return text
-    }
+    private var onlineHint: String { L("bookingPage.publicInfo") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

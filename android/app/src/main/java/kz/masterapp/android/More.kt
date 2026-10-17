@@ -193,8 +193,7 @@ private val RowValue = Color(0xFF9AA2AA)
 @Composable private fun BookingSettingsScreen(state: AppState) {
     val page = state.workspace?.bookingPage
     var publish by remember { mutableStateOf(false) }
-    val host = page?.let { state.api?.bookingUrl(it) }?.let { Uri.parse(it).host }
-    val onlineHint = s("bookingPage.publicInfo") + if (host in setOf("localhost", "127.0.0.1", "::1")) "\n\n" + s("bookingPage.localOnly") else ""
+    val onlineHint = s("bookingPage.publicInfo")
     BackHandler { state.bookingSettings = false }
     Column(Modifier.fillMaxSize()) {
         PageTop(s("more.bookingSettings"), onBack = { state.bookingSettings = false })

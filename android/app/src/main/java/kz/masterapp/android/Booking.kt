@@ -35,7 +35,6 @@ import java.time.LocalDate
     val draft = state.booking
     var discard by remember { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
-    var search by rememberSaveable { mutableStateOf("") }
     var options by rememberSaveable { mutableStateOf(false) }
     var adjusting by remember { mutableStateOf<Service?>(null) }
     var addingService by remember { mutableStateOf(false) }
@@ -155,16 +154,9 @@ import java.time.LocalDate
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (picker == "client") {
-                    Toggle(s("newAppointment.newClientDisclosure"), draft.isNew) { state.booking = draft.copy(isNew = it) }
-                    if (draft.isNew) {
-                        ClientFields(draft.newClient) { state.booking = state.booking.copy(newClient = it) }
-                        val duplicate = state.workspace!!.clients.find { it.phone == normalizePhone(draft.newClient.phone) }
-                        if (duplicate != null) TextButton({ state.booking = draft.copy(isNew = false, client = duplicate); picker = null }) { Text(s("newAppointment.useDuplicateClient", duplicate.name)) }
-                    } else {
-                        Field(s("newAppointment.searchPrompt"), search, { search = it })
-                        val clients = state.workspace!!.clients.filter { it.name.contains(search, true) || it.phone.contains(search.filterNot(Char::isWhitespace)) }
-                        if (clients.isEmpty()) Hint(s("newAppointment.noClientsFoundHint"))
-                        clients.forEach { client -> CardBlock(Modifier.fillMaxWidth().clickable { state.booking = state.booking.copy(client = client, isNew = false); picker = null }) { Heading(client.name); Hint(client.phone) } }
+                    ClientPickerContent(state) { client, isNew ->
+                        state.booking = if (isNew) state.booking.copy(isNew = true, newClient = client) else state.booking.copy(client = client, isNew = false)
+                        picker = null
                     }
                 } else {
                     // Empty list looks like "My services" in More; adding happens via the button below.
@@ -213,4 +205,31 @@ import java.time.LocalDate
         showingContacts = false
     }
     Field(s("addClient.note"), client.note, { onChange(client.copy(note = it)) }, multiline = true)
+}
+
+/**
+ * "Choose a client": search over existing clients or a new client (name + phone).
+ * Shared by New Appointment and the timeline's quick-create sheet; [onPick] gets
+ * the client and whether it is new (not saved yet).
+ */
+@Composable fun ClientPickerContent(state: AppState, onPick: (Client, Boolean) -> Unit) {
+    var isNew by remember { mutableStateOf(false) }
+    var newClient by remember { mutableStateOf(Client()) }
+    var search by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Toggle(s("newAppointment.newClientDisclosure"), isNew) { isNew = it }
+        if (isNew) {
+            ClientFields(newClient) { newClient = it }
+            val duplicate = state.workspace!!.clients.find { it.phone == normalizePhone(newClient.phone) }
+            if (duplicate != null) TextButton({ onPick(duplicate, false) }) { Text(s("newAppointment.useDuplicateClient", duplicate.name)) }
+            else Action(s("newAppointment.chooseNewClientButton"), newClient.name.isNotBlank() && normalizePhone(newClient.phone) != null) {
+                onPick(newClient.copy(phone = normalizePhone(newClient.phone).orEmpty(), name = newClient.name.trim()), true)
+            }
+        } else {
+            Field(s("newAppointment.searchPrompt"), search, { search = it })
+            val clients = state.workspace!!.clients.filter { it.name.contains(search, true) || it.phone.contains(search.filterNot(Char::isWhitespace)) }
+            if (clients.isEmpty()) Hint(s("newAppointment.noClientsFoundHint"))
+            clients.forEach { client -> CardBlock(Modifier.fillMaxWidth().clickable { onPick(client, false) }) { Heading(client.name); Hint(client.phone) } }
+        }
+    }
 }

@@ -47,14 +47,20 @@ enum AppTab: Int, CaseIterable, Identifiable {
 /// Native tabs adopt Liquid Glass on iOS 26 and the system appearance on
 /// earlier versions. Keep stable tab identities so each navigation stack
 /// and scroll position survives switching sections.
+///
+/// A tab's content is built on its first visit and then kept: building all five
+/// sections at once on launch blocked the main thread.
 struct TabBarView<Content: View>: View {
     @Binding var selection: AppTab
     @ViewBuilder var content: (AppTab) -> Content
+    @State private var visited: Set<AppTab> = []
 
     var body: some View {
         TabView(selection: $selection) {
             ForEach(AppTab.allCases) { tab in
-                content(tab)
+                Group {
+                    if tab == selection || visited.contains(tab) { content(tab) } else { Color.clear }
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(AppColor.screenBackground.ignoresSafeArea())
                     .tabItem {
@@ -64,5 +70,7 @@ struct TabBarView<Content: View>: View {
             }
         }
         .tint(AppColor.brand)
+        .onAppear { visited.insert(selection) }
+        .onChange(of: selection) { tab in visited.insert(tab) }
     }
 }

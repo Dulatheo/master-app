@@ -1,18 +1,8 @@
 {
-  "android.server": {
-    "ru": "Адрес сервера",
-    "en": "Server address",
-    "kk": "Сервер мекенжайы"
-  },
   "android.serverInvalid": {
-    "ru": "Укажите HTTPS-адрес с /v1. В Debug можно использовать HTTP и локальный адрес Mac, например http://MacBook-Pro-Dulat.local:3000/v1.",
-    "en": "Enter an HTTPS address ending in /v1. Debug also accepts HTTP on a local host, e.g. http://MacBook-Pro-Dulat.local:3000/v1.",
-    "kk": "/v1 арқылы аяқталатын HTTPS мекенжайын көрсетіңіз. Debug режимінде Mac жергілікті HTTP мекенжайын пайдалануға болады."
-  },
-  "android.serverHint": {
-    "ru": "На телефоне: адрес Mac в той же Wi-Fi сети. На эмуляторе: http://10.0.2.2:3000/v1. Запустите сервер командой npm run start:lan.",
-    "en": "On a phone: your Mac address on the same Wi-Fi. On an emulator: http://10.0.2.2:3000/v1. Start the server using npm run start:lan.",
-    "kk": "Телефонда: бір Wi-Fi желісіндегі Mac мекенжайы. Эмуляторда: http://10.0.2.2:3000/v1. Серверді npm run start:lan арқылы іске қосыңыз."
+    "ru": "Адрес сервера в сборке должен быть HTTPS-адресом с /v1.",
+    "en": "The build's server address must be an HTTPS address ending in /v1.",
+    "kk": "Жинақтағы сервер мекенжайы /v1 арқылы аяқталатын HTTPS мекенжайы болуы керек."
   },
   "android.saved": {
     "ru": "Сохранено",
@@ -63,16 +53,6 @@
     "ru": "Заявки и отмены с сервера. Для новых событий обновите список; push пока не подключён.",
     "en": "Requests and cancellations from the server. Refresh for new events; push is not connected yet.",
     "kk": "Сервердегі өтінімдер мен бас тартулар. Жаңа оқиғалар үшін жаңартыңыз; push әзірге қосылмаған."
-  },
-  "android.linkLocal": {
-    "ru": "Локальная ссылка работает в вашей сети, пока запущен сервер на Mac. Для внешних клиентов нужен опубликованный сервер.",
-    "en": "This local link works on your network while the Mac server is running. External clients need a deployed server.",
-    "kk": "Жергілікті сілтеме Mac сервері қосылғанда өз желіңізде жұмыс істейді. Сыртқы клиенттерге жарияланған сервер қажет."
-  },
-  "android.linkEmulator": {
-    "ru": "Адрес 10.0.2.2 доступен только эмулятору. Чтобы поделиться ссылкой с телефоном, войдите через локальный адрес Mac.",
-    "en": "10.0.2.2 is reachable only from the emulator. To share with a phone, sign in using the Mac’s local address.",
-    "kk": "10.0.2.2 тек эмуляторда қолжетімді. Телефонға сілтеме жіберу үшін Mac жергілікті мекенжайы арқылы кіріңіз."
   },
   "android.step": {
     "ru": "Шаг %d из %d",

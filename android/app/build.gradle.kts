@@ -14,6 +14,7 @@ val localConfig = Properties().apply {
 val debugApiUrl = providers.gradleProperty("MASTERAPP_DEBUG_API_URL")
     .orElse(localConfig.getProperty("MASTERAPP_DEBUG_API_URL", "https://masterapp-staging.onrender.com/v1")).get()
 require(!debugApiUrl.contains('"') && !debugApiUrl.contains('\n') && !debugApiUrl.contains('\\'))
+require(debugApiUrl.startsWith("https://")) { "MASTERAPP_DEBUG_API_URL must be an HTTPS URL ending in /v1." }
 val publicApiUrl = providers.gradleProperty("MASTERAPP_API_URL").orElse("").get()
 val parsedApiUrl = runCatching { URI(publicApiUrl) }.getOrNull()
 require(publicApiUrl.isEmpty() || (parsedApiUrl != null && parsedApiUrl.scheme == "https" &&

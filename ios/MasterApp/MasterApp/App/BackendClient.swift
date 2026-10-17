@@ -87,11 +87,7 @@ enum BackendConfiguration {
     static var url: URL? {
         if let configured = ProcessInfo.processInfo.environment["MASTERAPP_API_URL"] ?? Bundle.main.object(forInfoDictionaryKey: "MasterAppAPIURL") as? String,
            !configured.isEmpty { return URL(string: configured) }
-        #if DEBUG && targetEnvironment(simulator)
-        return URL(string: "http://localhost:3000/v1")
-        #else
         return nil
-        #endif
     }
 }
 
@@ -174,6 +170,10 @@ final class BackendClient {
     private var encoder: JSONEncoder { let result = JSONEncoder(); result.outputFormatting = .sortedKeys; return result }
     private func request<T: Decodable>(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> T {
         let data = try await requestData(path, method: method, data: data, authenticated: authenticated)
+        // Off the main actor: the workspace is large, and decoding it on launch blocked the UI.
+        return try await Task.detached(priority: .userInitiated) { try Self.decode(T.self, from: data) }.value
+    }
+    nonisolated private static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let string = try decoder.singleValueContainer().decode(String.self)
@@ -184,7 +184,7 @@ final class BackendClient {
         catch { throw BackendError.invalidResponse }
     }
     private func requestData(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> Data {
-        guard let baseURL, baseURL.scheme == "https" || localURLAllowed(baseURL) else { throw BackendError.configuration }
+        guard let baseURL, baseURL.scheme == "https" || loopbackTestURL(baseURL) else { throw BackendError.configuration }
         let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         var url = URLComponents(url: baseURL.appendingPathComponent(String(parts[0])), resolvingAgainstBaseURL: false)!
         if parts.count > 1 { url.percentEncodedQuery = String(parts[1]) }
@@ -223,16 +223,11 @@ final class BackendClient {
         }
         return result.0
     }
-    private func localURLAllowed(_ url: URL) -> Bool {
+    /// Plain HTTP is accepted only for the loopback servers of the debug test
+    /// harnesses; App Transport Security blocks it inside the app.
+    private func loopbackTestURL(_ url: URL) -> Bool {
         #if DEBUG
-        guard url.scheme == "http", let host = url.host?.lowercased() else { return false }
-        if ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) || host.hasSuffix(".local") { return true }
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
-              parts.compactMap({ Int($0) }).count == 4 else { return false }
-        let bytes = parts.compactMap { Int($0) }
-        guard bytes.allSatisfy({ (0...255).contains($0) }) else { return false }
-        return bytes[0] == 10 || (bytes[0] == 172 && (16...31).contains(bytes[1])) || (bytes[0] == 192 && bytes[1] == 168)
+        return url.scheme == "http" && ["127.0.0.1", "localhost"].contains(url.host?.lowercased() ?? "")
         #else
         return false
         #endif

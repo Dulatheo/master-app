@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
                         else -> MainShell(state)
                     }
                 }
+                // Above the tab bar: the timeline's quick-create sheet and its dim.
+                TimelineCreateOverlay(state)
                 if (state.showBookingQr) BookingQr(state)
                 AddressChangeReview(state)
                 if (state.error != null) {

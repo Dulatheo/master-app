@@ -23,10 +23,6 @@ struct NewAppointmentView: View {
     @State private var errorMessage: String?
     @State private var isAddingService = false
     @State private var servicesBeforeAdd: [MockService] = []
-    @State private var search = ""
-    @State private var showNewClient = false
-    @State private var newClientName = ""
-    @State private var newClientPhone = ""
     @State private var isCreating = false
 
     private enum SheetKind: Identifiable {
@@ -51,7 +47,6 @@ struct NewAppointmentView: View {
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
             || selectedStart != initialStart || !note.isEmpty || !remindClient || repeatEveryFourWeeks
-            || !newClientName.isEmpty || !newClientPhone.isEmpty
     }
     private var occurrenceStarts: [Date] {
         guard let selectedStart else { return [] }
@@ -144,7 +139,10 @@ struct NewAppointmentView: View {
                 NavigationStack {
                     Group {
                         if sheet == .client {
-                            clientPicker
+                            ClientPickerView(selectedID: selectedClient?.id) { client in
+                                selectedClient = client
+                                activeSheet = nil
+                            }
                         } else {
                             servicePicker
                         }
@@ -393,80 +391,6 @@ struct NewAppointmentView: View {
         .background(Color.white)
     }
 
-    private var orderedClients: [Client] {
-        let phones = appState.bookings.reversed().map(\.clientPhone)
-        let all = appState.clients.sorted {
-            (phones.firstIndex(of: $0.phone) ?? Int.max) < (phones.firstIndex(of: $1.phone) ?? Int.max)
-        }
-        return all.filter { $0.matches(search: search) }
-    }
-
-    private var clientPicker: some View {
-        List {
-            Section {
-                DisclosureGroup(Strings.NewAppointment.newClientDisclosure, isExpanded: $showNewClient) {
-                    HStack {
-                        TextField(Strings.NewAppointment.newClientPhonePlaceholder, text: $newClientPhone).keyboardType(.phonePad).textContentType(.telephoneNumber)
-                            .onChange(of: newClientPhone) { value in
-                                let formatted = ContactPhoneFormat.format(value)
-                                if newClientPhone != formatted { newClientPhone = formatted }
-                            }
-                        ContactImportButton { name, phone in
-                            newClientName = name
-                            newClientPhone = ContactPhoneFormat.format(phone)
-                        }
-                    }
-                    TextField(Strings.NewAppointment.newClientNamePlaceholder, text: $newClientName).textContentType(.name)
-                    if let duplicate = duplicateClient {
-                        Button(Strings.NewAppointment.useDuplicateClient(name: duplicate.name)) {
-                            selectedClient = duplicate
-                            activeSheet = nil
-                        }
-                    } else {
-                        Button(Strings.NewAppointment.chooseNewClientButton) { chooseNewClient() }
-                            .disabled(newClientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                      || !(7...15).contains(newClientPhone.filter(\.isNumber).count))
-                    }
-                }
-            }
-            .listRowBackground(AppColor.cardBackground)
-            Section(search.isEmpty && !appState.bookings.isEmpty ? Strings.NewAppointment.recentlyBookedSection : Strings.Clients.title) {
-                if orderedClients.isEmpty {
-                    Text(Strings.NewAppointment.noClientsFoundHint).foregroundColor(AppColor.textSecondary)
-                }
-                ForEach(orderedClients) { client in
-                    Button {
-                        selectedClient = client
-                        activeSheet = nil
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(client.name).foregroundColor(AppColor.ink)
-                                Text(client.phone).font(.caption).foregroundColor(AppColor.textSecondary)
-                            }
-                            Spacer()
-                            if selectedClient?.id == client.id { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            }
-            .listRowBackground(AppColor.cardBackground)
-        }
-        .scrollContentBackground(.hidden)
-        .background(AppColor.screenBackground)
-        .searchable(text: $search, prompt: Strings.NewAppointment.searchPrompt)
-        .navigationTitle(Strings.NewAppointment.chooseClientTitle)
-    }
-
-    private var duplicateClient: Client? {
-        let digits = newClientPhone.filter(\.isNumber)
-        guard !digits.isEmpty else { return nil }
-        if appState.usesBackend {
-            return appState.clients.first { BackendContact.normalizedPhone($0.phone) == BackendContact.normalizedPhone(newClientPhone) }
-        }
-        return appState.clients.first { $0.phone.filter(\.isNumber) == digits }
-    }
-
     private var servicePicker: some View {
         Group {
             if appState.bookingServices.isEmpty {
@@ -551,15 +475,6 @@ struct NewAppointmentView: View {
                 errorMessage = appState.lastError ?? L("backend.requestFailed")
             }
         }
-    }
-
-    private func chooseNewClient() {
-        let name = newClientName.trimmingCharacters(in: .whitespacesAndNewlines)
-        selectedClient = Client(name: name, phone: newClientPhone.trimmingCharacters(in: .whitespacesAndNewlines),
-                                initials: name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
-                                segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits, totalSpent: "0 ₸", averageCheck: "—",
-                                upcomingVisit: nil, note: nil, visitHistory: [])
-        activeSheet = nil
     }
 
     private func timeRange(_ start: Date) -> String {

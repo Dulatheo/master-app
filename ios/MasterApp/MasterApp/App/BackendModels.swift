@@ -18,26 +18,29 @@ struct ProfilePhotos: Codable, Equatable {
 }
 
 enum BackendDate {
-    static func string(_ date: Date) -> String {
+    // Formatters are costly to create (ICU loads locale data), and `day` runs in
+    // view bodies, so they are built once. Formatting/parsing is thread-safe.
+    private static let fractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
-    }
-    static func parse(_ string: String) -> Date? {
+        return formatter
+    }()
+    private static let whole: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: string) { return date }
         formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: string)
-    }
-    static func day(_ date: Date) -> String {
+        return formatter
+    }()
+    private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = BookingCalendar.calendar
         formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
-    }
+        return formatter
+    }()
+    static func string(_ date: Date) -> String { fractional.string(from: date) }
+    static func parse(_ string: String) -> Date? { fractional.date(from: string) ?? whole.date(from: string) }
+    static func day(_ date: Date) -> String { dayFormatter.string(from: date) }
     static func parseDay(_ day: String) -> Date? { parse(day + "T00:00:00+05:00") }
 }
 

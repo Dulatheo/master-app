@@ -157,7 +157,7 @@ struct ScheduleView: View {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             if displayMode == "calendar" {
-                                appState.openNewAppointment(date: selectedDate)
+                                appState.timelineQuickCreate = true
                             } else {
                                 setMonthMode(!isMonthMode)
                             }

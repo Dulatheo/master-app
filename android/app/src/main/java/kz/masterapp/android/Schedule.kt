@@ -2,6 +2,11 @@
 package kz.masterapp.android
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -13,6 +18,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +46,6 @@ import java.util.Locale
     var expanded by rememberSaveable(state.timeline) { mutableStateOf(false) }
     var close by remember { mutableStateOf(false) }
     var breakAt by remember { mutableStateOf<String?>(null) }
-    var freeAt by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<String?>(null) }
     val w = state.workspace!!
     val closed = day in w.closedDays
@@ -52,7 +57,11 @@ import java.util.Locale
         ScreenHeader(s("schedule.title"), leading = {
             if (state.timeline && !expanded) ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("android.months")) { expanded = true }
         }, trailing = {
-            if (state.timeline) ToolbarAction(Icons.Rounded.Add, s("schedule.addAppointment"), !state.busy) { state.openBooking(day = day) }
+            if (state.timeline) ToolbarAction(Icons.Rounded.Add, s("schedule.addAppointment"), !state.busy && !closed) {
+                // The next free hour from 12:00 on the selected day (opens the day first).
+                expanded = false
+                state.firstFreeTimelineStart(day)?.let { state.openTimelineDraft(day, it) }
+            }
             else ToolbarAction(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.CalendarMonth, s(if (expanded) "android.collapseCalendar" else "android.expandCalendar")) { expanded = !expanded }
         })
         SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
@@ -85,10 +94,25 @@ import java.util.Locale
                     if (months) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxSize())
                     else Column(Modifier.fillMaxSize()) {
                         Surface(color = Color.White) { WeekPager(day, { state.scheduleDay = it }) }
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 64.dp).testTag("day-timeline"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        val timelineScroll = rememberScrollState()
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        var timelineTop by remember { mutableIntStateOf(0) }
+                        // Keep the ghost above the sheet, and bring a new block into view.
+                        val focusMinute = state.timelineDraft?.takeIf { it.day == day }?.start
+                            ?: state.timelineHighlight?.let { id -> w.events.find { it.id == id } }?.let { java.time.ZonedDateTime.ofInstant(instant(it.start), masterZone).let { z -> z.hour * 60 + z.minute } }
+                        LaunchedEffect(focusMinute, state.timelineDraft?.open) {
+                            val minute = focusMinute ?: return@LaunchedEffect
+                            val open = timelineOpenMinute(w, day) ?: return@LaunchedEffect
+                            val y = timelineTop + with(density) { ((minute - open - 15).coerceAtLeast(0) * 1.3f).dp.toPx() }.toInt()
+                            timelineScroll.animateScrollTo(y)
+                        }
+                        Column(Modifier.fillMaxSize().verticalScroll(timelineScroll).padding(horizontal = 20.dp).padding(bottom = 64.dp).testTag("day-timeline"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Text(dateLabel(day, LocalLanguage.current), Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
                             if (closed) Hint(s("schedule.dayClosedNotice"))
-                            DayTimeline(day, w, { freeAt = it }, { detail = it.id })
+                            Box(Modifier.onGloballyPositioned { timelineTop = it.positionInParent().y.toInt() }) {
+                                DayTimeline(day, w, { start -> state.openTimelineDraft(day, minuteOfDay(start)) }, { detail = it.id },
+                                    ghost = state.timelineDraft?.takeIf { it.day == day }, highlight = state.timelineHighlight)
+                            }
                             val h = w.master.profile.hours
                             val date = LocalDate.parse(day); val weekday = date.dayOfWeek.value - 1
                             val spans = w.master.profile.intervalsOn(date)
@@ -104,12 +128,6 @@ import java.util.Locale
         }
     }
     if (close) Confirm(s("schedule.closeDayConfirmTitle"), s("android.closeDay"), s("schedule.closeDayButton"), { close = false }) { close = false; state.mutate({ it.closeDay(day, true) }) }
-    freeAt?.let { start -> AlertDialog(onDismissRequest = { freeAt = null }, title = { Text(timeOf(start)) }, text = {
-        Column {
-            TextButton({ freeAt = null; state.openBooking(day = day, start = start) }) { Text(s("schedule.addAppointment")) }
-            TextButton({ freeAt = null; breakAt = start }) { Text(s("schedule.addBreak")) }
-        }
-    }, confirmButton = { TextButton({ freeAt = null }) { Text(s("registration.cancel")) } }) }
     breakAt?.let { start -> BreakDialog(state, day, start) { breakAt = null } }
     detail?.let { id -> w.events.find { it.id == id }?.let { event ->
         // Bookings open the same details sheet as the list; breaks keep the short dialog.
@@ -120,7 +138,14 @@ import java.util.Locale
 /** Grey for breaks, as on iOS. */
 private val BreakFill = Color(0xFFECEEEA)
 private val BreakStripe = Color(0xFFB9C0C5)
-@Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit) {
+fun minuteOfDay(value: String): Int = java.time.ZonedDateTime.ofInstant(instant(value), masterZone).let { it.hour * 60 + it.minute }
+/** First minute shown on the day's timeline. */
+fun timelineOpenMinute(w: Workspace, day: String): Int? {
+    val date = LocalDate.parse(day)
+    return w.master.profile.intervalsOn(date).minOfOrNull { it.start } ?: w.master.profile.hours.startOn(date.dayOfWeek.value - 1)
+}
+@Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit,
+    ghost: TimelineDraft? = null, highlight: String? = null) {
     val h = w.master.profile.hours
     val date = LocalDate.parse(day)
     val spans = w.master.profile.intervalsOn(date)
@@ -159,18 +184,39 @@ private val BreakStripe = Color(0xFFB9C0C5)
             val top = Duration.between(workStart, now).toMinutes()
             HorizontalDivider(Modifier.offset(x = 55.dp, y = (top * pxPerMinute).dp).width(usable), color = Green)
         }
+        // Dashed "ghost" of the block being created; glides with time and duration changes.
+        if (ghost != null && ghost.start < close) {
+            val gTop by androidx.compose.animation.core.animateFloatAsState(((maxOf(ghost.start, open) - open) * pxPerMinute), tween(250), label = "ghost-top")
+            val gHeight by androidx.compose.animation.core.animateFloatAsState(((minOf(ghost.end, close) - maxOf(ghost.start, open)) * pxPerMinute), tween(250), label = "ghost-h")
+            Box(Modifier.offset(x = 57.dp, y = (gTop + 1).dp).width(usable - 2.dp).height((gHeight - 2).coerceAtLeast(12f).dp)
+                .clip(RoundedCornerShape(10.dp)).background(Green.copy(alpha = .08f)).dashedBorder(Green, 10.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp).testTag("timeline-ghost")) {
+                Text("${minuteLabel(ghost.start)} – ${minuteLabel(ghost.end)}", color = Color(0xFF0B7A58), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
         lanes.forEach { lane ->
             val event = lane.event
             val top = Duration.between(workStart, maxOf(workStart, instant(event.start))).toMinutes()
             val duration = Duration.between(maxOf(workStart, instant(event.start)), minOf(workEnd, instant(event.end))).toMinutes()
+            val glow by androidx.compose.animation.core.animateFloatAsState(if (event.id == highlight) 1f else 0f,
+                androidx.compose.animation.core.tween(if (event.id == highlight) 450 else 700), label = "glow")
             Surface(Modifier.offset(x = 55.dp + usable * lane.index / lane.count, y = (top * pxPerMinute).dp)
-                .width(usable / lane.count - 3.dp).height((duration * pxPerMinute).dp).clickable { onEvent(event) },
+                .width(usable / lane.count - 3.dp).height((duration * pxPerMinute).dp)
+                // About 2.6 s after creation: a green ring and glow, slightly enlarged.
+                .graphicsLayer { scaleX = 1f + .015f * glow; scaleY = 1f + .015f * glow }
+                .shadow((14 * glow).dp, RoundedCornerShape(6.dp), ambientColor = Green.copy(alpha = .28f * glow), spotColor = Green.copy(alpha = .28f * glow))
+                .border((3 * glow).dp, Green.copy(alpha = .45f * glow), RoundedCornerShape(6.dp))
+                .clickable { onEvent(event) },
                 color = if (event.kind == "break") BreakFill else serviceTint(event.services.firstOrNull()).copy(alpha = 0.12f), shape = RoundedCornerShape(6.dp)) {
                 // Service stripe on the left, name over "10:15 – 10:45 · Service" (one line for 15-minute blocks), as on iOS.
                 val tint = if (event.kind == "break") Muted else serviceTint(event.services.firstOrNull())
                 val stripe = if (event.kind == "break") BreakStripe else tint
                 val title = if (event.kind == "break") s("schedule.breakLabel") else (if (event.status == "pending") s("bookingPage.pending") + " · " else "") + event.clientName
                 val details = "${timeOf(event.start)} – ${timeOf(event.end)}" + if (event.kind == "break") "" else " · " + event.services.joinToString { it.name }
+                Box(Modifier.fillMaxSize()) {
+                if (glow > 0f) Text(s("timeline.newBadge"), Modifier.align(Alignment.TopEnd).padding(5.dp).graphicsLayer { alpha = glow }
+                    .clip(RoundedCornerShape(50)).background(Green).padding(horizontal = 8.dp, vertical = 2.dp),
+                    color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.width(3.dp).fillMaxHeight().background(stripe))
                     if (duration * pxPerMinute >= 30) Column(Modifier.padding(start = 6.dp, end = 4.dp, top = 3.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -178,6 +224,7 @@ private val BreakStripe = Color(0xFFB9C0C5)
                         Text(details, color = tint, fontSize = 10.5.sp, lineHeight = 13.sp, maxLines = if (duration * pxPerMinute >= 52) 2 else 1, overflow = TextOverflow.Ellipsis)
                     } else Text(title + "  " + details, Modifier.align(Alignment.CenterVertically).padding(start = 6.dp, end = 4.dp), color = tint,
                         fontSize = 10.5.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 }
             }
         }

@@ -51,7 +51,8 @@ import kotlinx.coroutines.launch
 // check pops and draws, it leaves after ~2.5 s or when swiped up.
 
 /** One shown banner; a new id replays the entrance even for the same text. */
-data class Banner(val id: Long, val key: String)
+/** [subtitle] is a ready string; [dark] is the #14181c toast used after creating from the timeline. */
+data class Banner(val id: Long, val key: String, val subtitle: String? = null, val dark: Boolean = false)
 
 private val EnterEasing = CubicBezierEasing(.2f, 1.25f, .35f, 1f)
 private val ExitEasing = CubicBezierEasing(.55f, 0f, .75f, -.25f)
@@ -99,12 +100,12 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Popup(alignment = Alignment.TopCenter, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
         key(banner.id) {
-            SuccessBanner(s(banner.key), top) { if (state.banner?.id == banner.id) state.banner = null }
+            SuccessBanner(s(banner.key), top, banner.subtitle, banner.dark) { if (state.banner?.id == banner.id) state.banner = null }
         }
     }
 }
 
-@Composable internal fun SuccessBanner(text: String, topInset: Dp, onDone: () -> Unit) {
+@Composable internal fun SuccessBanner(text: String, topInset: Dp, subtitle: String? = null, dark: Boolean = false, onDone: () -> Unit) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val shown = remember { Animatable(0f) }
@@ -114,7 +115,7 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
     var height by remember { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    var stayUntil by remember { mutableLongStateOf(VisibleMs) }
+    var stayUntil by remember { mutableLongStateOf(if (dark) 2200L else VisibleMs) }
     var armed by remember { mutableIntStateOf(0) }
     val leave: () -> Unit = {
         if (!leaving) {
@@ -144,13 +145,13 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
                 else { scope.launch { drag.animateTo(0f, tween(550, easing = EnterEasing)) }; stayUntil = 1200; armed++ }
             })
             .shadow(18.dp, shape, ambientColor = Ink.copy(alpha = .16f), spotColor = Ink.copy(alpha = .22f))
-            .background(Color.White, shape)
-            .border(1.dp, Ink.copy(alpha = .04f), shape)
-            .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+            .background(if (dark) Ink else Color.White, shape)
+            .border(1.dp, Ink.copy(alpha = if (dark) 0f else .04f), shape)
+            .padding(start = if (dark) 14.dp else 12.dp, end = if (dark) 14.dp else 16.dp, top = 12.dp, bottom = 12.dp)
             .testTag("success-banner").semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(30.dp).graphicsLayer { scaleX = icon.value; scaleY = icon.value }.background(Green, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (dark) 26.dp else 30.dp).graphicsLayer { scaleX = icon.value; scaleY = icon.value }.background(Green, CircleShape), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(16.dp)) {
                 val u = size.width / 16f
                 val path = Path().apply { moveTo(3.5f * u, 8.4f * u); lineTo(6.5f * u, 11.4f * u); lineTo(12.5f * u, 4.8f * u) }
@@ -160,6 +161,9 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
                 drawPath(drawn, Color.White, style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
-        Text(text, Modifier.weight(1f), color = Ink, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(text, color = if (dark) Color.White else Ink, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = if (dark) Color(0xFFB9C2C9) else Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }

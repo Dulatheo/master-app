@@ -29,12 +29,10 @@ fun validApiUrl(raw: String, debug: Boolean): String? {
     val url = raw.trim().toHttpUrlOrNull() ?: return null
     if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null) return null
     if (url.encodedPath.trimEnd('/') != "/v1") return null
-    val host = url.host
-    val octets = host.split('.').mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..255 } }
-    val localV4 = octets.size == 4 && (octets[0] == 10 || octets[0] == 127 ||
-        (octets[0] == 192 && octets[1] == 168) || (octets[0] == 172 && octets[1] in 16..31) || (octets[0] == 169 && octets[1] == 254))
-    val local = host == "localhost" || host.endsWith(".local") || host == "::1" || localV4
-    if (!url.isHttps && !(debug && local)) return null
+    // Plain HTTP is accepted only for the loopback mock servers of debug unit tests;
+    // the app's network security config forbids cleartext traffic on devices.
+    val loopback = url.host == "localhost" || url.host == "127.0.0.1"
+    if (!url.isHttps && !(debug && loopback)) return null
     return url.toString().trimEnd('/')
 }
 
