@@ -150,8 +150,22 @@ struct NewAppointmentView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarColorScheme(.light, for: .navigationBar)
                     .toolbar {
+                        if sheet != .client {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(Strings.Registration.cancel) { activeSheet = nil }
+                            }
+                        }
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(Strings.NewAppointment.done) { activeSheet = nil }
+                            if sheet == .client {
+                                Button(Strings.NewAppointment.done) { activeSheet = nil }
+                            } else {
+                                Button {
+                                    servicesBeforeAdd = appState.registrationDraft.services
+                                    isAddingService = true
+                                } label: { Image(systemName: "plus") }
+                                .accessibilityLabel(Strings.Registration.addService)
+                                .disabled(appState.isBusy)
+                            }
                         }
                     }
                 }
@@ -418,7 +432,7 @@ struct NewAppointmentView: View {
             } else {
                 List(appState.bookingServices) { service in
                     let isSelected = services.contains { $0.id == service.id }
-                    Button { toggle(service) } label: {
+                    Button { selectService(service) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(service.name).foregroundColor(AppColor.ink)
@@ -435,14 +449,6 @@ struct NewAppointmentView: View {
             }
         }
         .background(AppColor.screenBackground)
-        .safeAreaInset(edge: .bottom) {
-            PrimaryButton(title: Strings.Registration.addService, style: appState.isBusy ? .disabled : .brand) {
-                servicesBeforeAdd = appState.registrationDraft.services
-                isAddingService = true
-            }
-            .padding(Spacing.lg)
-            .background(.bar)
-        }
         // Same editor as "My services" in More; the new service is saved and selected.
         .sheet(isPresented: $isAddingService, onDismiss: saveAddedService) {
             AddServiceView().environmentObject(appState).appSheetStyle(showDragIndicator: false)
@@ -450,14 +456,13 @@ struct NewAppointmentView: View {
         .navigationTitle(Strings.NewAppointment.chooseServicesTitle)
     }
 
-    private func toggle(_ service: MockService) {
-        if services.contains(where: { $0.id == service.id }) {
-            services.removeAll { $0.id == service.id }
-        } else {
+    private func selectService(_ service: MockService) {
+        if !services.contains(where: { $0.id == service.id }) {
             services.append(BookingService(id: service.id, name: service.name,
                                            minutes: max(5, BookingCalendar.durationMinutes(service.duration)),
                                            price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor))
         }
+        activeSheet = nil
     }
 
     /// `AddServiceView` appends to the profile draft; persist it like More does.
@@ -468,7 +473,7 @@ struct NewAppointmentView: View {
             if await appState.saveProfile(appState.registrationDraft) {
                 SuccessBanner.show(L("banner.serviceAdded"))
                 if let saved = appState.bookingServices.first(where: { $0.id == added.id }), !services.contains(where: { $0.id == saved.id }) {
-                    toggle(saved)
+                    selectService(saved)
                 }
             } else {
                 appState.registrationDraft.services = before

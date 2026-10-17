@@ -149,8 +149,15 @@ import java.time.LocalDate
     if (picker != null) ModalBottomSheet(onDismissRequest = { picker = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Soft) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.88f).imePadding().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (picker == "services") {
+                    TextButton({ picker = null }) { Text(s("registration.cancel")) }
+                }
                 Text(s(when (picker) { "client" -> "newAppointment.chooseClientTitle"; "services" -> "newAppointment.chooseServicesTitle"; else -> "newAppointment.date" }), Modifier.weight(1f))
-                TextButton({ picker = null }) { Text(s("registration.done")) }
+                if (picker == "services") {
+                    IconButton({ addingService = true }, enabled = !state.busy && state.workspace!!.master.profile.services.size < 100) {
+                        Icon(Icons.Rounded.Add, s("registration.addService"))
+                    }
+                } else TextButton({ picker = null }) { Text(s("registration.done")) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (picker == "client") {
@@ -159,22 +166,23 @@ import java.time.LocalDate
                         picker = null
                     }
                 } else {
-                    // Empty list looks like "My services" in More; adding happens via the button below.
+                    // Choose one service and return to the appointment form.
                     if (state.workspace!!.master.profile.services.isEmpty()) EmptyServicesCard()
                     state.workspace!!.master.profile.services.forEach { service ->
                         val chosen = draft.services.find { it.id == service.id }
-                        CardBlock {
+                        val selectService = {
+                            if (chosen == null) state.booking = state.booking.copy(services = state.booking.services + service, start = null)
+                            picker = null
+                        }
+                        CardBlock(Modifier.clickable(enabled = chosen != null || draft.services.size < 20, onClick = selectService)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(chosen != null, { checked -> state.booking = state.booking.copy(services = if (checked) state.booking.services + service else state.booking.services.filterNot { it.id == service.id }, start = null) }, enabled = chosen != null || draft.services.size < 20)
+                                RadioButton(chosen != null, onClick = selectService, enabled = chosen != null || draft.services.size < 20)
                                 Column { Heading(service.name); Hint("${(chosen ?: service).minutes} ${s("home.minutes")} · ${money((chosen ?: service).priceMinor)}") }
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
-            }
-            if (picker == "services") Box(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-                Action(s("registration.addService"), !state.busy && state.workspace!!.master.profile.services.size < 100) { addingService = true }
             }
         }
     }
@@ -183,7 +191,10 @@ import java.time.LocalDate
         addingService = false
         val services = state.workspace!!.master.profile.services + created
         state.saveServices(services) {
-            if (state.booking.services.size < 20) state.booking = state.booking.copy(services = state.booking.services + created, start = null)
+            if (state.booking.services.size < 20) {
+                state.booking = state.booking.copy(services = state.booking.services + created, start = null)
+                picker = null
+            }
         }
     }
     adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> state.booking = state.booking.copy(services = state.booking.services.map { if (it.id == updated.id) updated else it }, start = null); adjusting = null } }

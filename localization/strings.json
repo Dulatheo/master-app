@@ -502,9 +502,9 @@
     "kk": "Бас тарту"
   },
   "home.emptySubtitle": {
-    "en": "Send clients your link or QR code -- they'll book themselves",
-    "ru": "Отправьте клиентам ссылку или QR-код -- они запишутся сами",
-    "kk": "Клиенттерге сілтеме немесе QR-код жіберіңіз -- олар өздері жазылады"
+    "en": "Send clients your link or QR code so they can book themselves. Or create an appointment yourself using “Add client”.",
+    "ru": "Отправьте клиентам ссылку или QR-код — они запишутся сами. Или создайте запись самостоятельно с помощью кнопки «Записать клиента».",
+    "kk": "Клиенттерге сілтеме немесе QR-код жіберіңіз — олар өздері жазылады. Немесе «Клиентті жазу» батырмасы арқылы өзіңіз жазып қойыңыз."
   },
   "home.emptyTitle": {
     "en": "No appointments today",
