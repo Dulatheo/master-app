@@ -236,6 +236,8 @@ enum Strings {
         static var appointmentDetails: String { L("schedule.appointmentDetails") }
         static var previousWeek: String { L("schedule.previousWeek") }
         static var nextWeek: String { L("schedule.nextWeek") }
+        static var previousDay: String { L("schedule.previousDay") }
+        static var nextDay: String { L("schedule.nextDay") }
         static var previousMonths: String { L("schedule.previousMonths") }
         static var nextMonths: String { L("schedule.nextMonths") }
         static var title: String { L("schedule.title") }

@@ -1,7 +1,29 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "banner.view": {"extractionState": "manual", "localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Просмотреть"}}, "en": {"stringUnit": {"state": "translated", "value": "View"}}, "kk": {"stringUnit": {"state": "translated", "value": "Қарау"}}}},
+    "banner.view" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қарау"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотреть"
+          }
+        }
+      }
+    },
     "%@" : {
 
     },
@@ -373,6 +395,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Когда"
+          }
+        }
+      }
+    },
+    "schedule.nextDay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next day"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келесі күн"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующий день"
+          }
+        }
+      }
+    },
+    "schedule.previousDay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous day"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Алдыңғы күн"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущий день"
           }
         }
       }

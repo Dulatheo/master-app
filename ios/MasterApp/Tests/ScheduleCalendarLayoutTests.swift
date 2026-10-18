@@ -68,6 +68,11 @@ struct ScheduleCalendarLayoutTests {
                 if progress == 1 { assert(transition.rowBottom == 76 && transition.revealedHeight == 624) }
             }
         }
+        assert(ScheduleCalendarLayout.dayPageDirection(translation: -100, velocity: 0, width: 300) == 1)
+        assert(ScheduleCalendarLayout.dayPageDirection(translation: 100, velocity: 0, width: 300) == -1)
+        assert(ScheduleCalendarLayout.dayPageDirection(translation: -10, velocity: 0, width: 300) == 0)
+        assert(ScheduleCalendarLayout.dayPageDirection(translation: -10, velocity: -2000, width: 300) == 1)
+        assert(ScheduleCalendarLayout.dayPageDirection(translation: 0, velocity: 0, width: 0) == 0)
         print("Schedule calendar: grids, overlaps, working hours, slot times and transitions passed")
     }
 }

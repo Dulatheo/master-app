@@ -19,11 +19,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -41,7 +46,9 @@ import androidx.compose.ui.unit.sp
 import kz.masterapp.core.*
 import java.time.*
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable fun ScheduleScreen(state: AppState) {
     val day = state.scheduleDay
@@ -50,7 +57,6 @@ import java.util.Locale
     var detail by remember { mutableStateOf<String?>(null) }
     val w = state.workspace!!
     val closed = day in w.closedDays
-    val events = w.events.filter { it.active && dayOf(it.start).toString() == day }.sortedBy { it.start }
     BackHandler(!expanded) { expanded = true }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s("schedule.title"), leading = {
@@ -71,33 +77,7 @@ import java.util.Locale
                     if (months) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxSize())
                     else Column(Modifier.fillMaxSize()) {
                         Surface(color = Color.White) { WeekPager(day, { state.scheduleDay = it }) }
-                        val timelineScroll = rememberScrollState()
-                        val density = androidx.compose.ui.platform.LocalDensity.current
-                        var timelineTop by remember { mutableIntStateOf(0) }
-                        // Keep the ghost above the sheet, and bring a new block into view.
-                        val focusMinute = state.timelineDraft?.takeIf { it.day == day }?.start
-                            ?: state.timelineHighlight?.let { id -> w.events.find { it.id == id } }?.let { java.time.ZonedDateTime.ofInstant(instant(it.start), masterZone).let { z -> z.hour * 60 + z.minute } }
-                        LaunchedEffect(focusMinute, state.timelineDraft?.open) {
-                            val minute = focusMinute ?: return@LaunchedEffect
-                            val open = timelineOpenMinute(w, day) ?: return@LaunchedEffect
-                            val y = timelineTop + with(density) { ((minute - open - 15).coerceAtLeast(0) * 1.3f).dp.toPx() }.toInt()
-                            timelineScroll.animateScrollTo(y)
-                        }
-                        Column(Modifier.fillMaxSize().verticalScroll(timelineScroll).padding(horizontal = 20.dp).padding(bottom = 64.dp).testTag("day-timeline"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text(dateLabel(day, LocalLanguage.current), Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
-                            if (closed) Hint(s("schedule.dayClosedNotice"))
-                            Box(Modifier.onGloballyPositioned { timelineTop = it.positionInParent().y.toInt() }) {
-                                DayTimeline(day, w, { start -> state.openTimelineDraft(day, minuteOfDay(start)) }, { detail = it.id },
-                                    ghost = state.timelineDraft?.takeIf { it.day == day }, highlight = state.timelineHighlight)
-                            }
-                            val h = w.master.profile.hours
-                            val date = LocalDate.parse(day); val weekday = date.dayOfWeek.value - 1
-                            val spans = w.master.profile.intervalsOn(date)
-                            val open = if (w.master.profile.workIntervals != null) spans.minOfOrNull { it.start } else h.startOn(weekday)
-                            val closing = if (w.master.profile.workIntervals != null) spans.maxOfOrNull { it.end } else h.endOn(weekday)
-                            events.filter { open == null || closing == null || instant(it.start) < instant(startAt(date, open)) || instant(it.end) > instant(startAt(date, closing)) }.forEach { EventCard(it, state) }
-                            TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) }
-                        }
+                        TimelineDayPager(state, w, onEvent = { detail = it }) { close = true }
                     }
                 }
                 CompactAction(s("calendarPicker.today"), Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 8.dp).width(180.dp).testTag("schedule-today"), filled = true) { state.scheduleDay = today().toString(); expanded = false }
@@ -110,6 +90,89 @@ import java.util.Locale
         else AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } })
     } }
 }
+/** Horizontal day paging. A sideways drag opens the previous or next day; the hours still scroll vertically. */
+@Composable private fun TimelineDayPager(state: AppState, w: Workspace, onEvent: (String) -> Unit, onClose: () -> Unit) {
+    val day = state.scheduleDay
+    val anchor = remember { today() }
+    val center = 2600
+    fun pageFor(value: String) = (center + ChronoUnit.DAYS.between(anchor, LocalDate.parse(value)).toInt()).coerceIn(0, 5200)
+    val pager = rememberPagerState(initialPage = pageFor(day)) { 5201 }
+    val current by rememberUpdatedState(day)
+    val previousDay = s("schedule.previousDay")
+    val nextDay = s("schedule.nextDay")
+    LaunchedEffect(day) {
+        val page = pageFor(day)
+        if (!pager.isScrollInProgress && pager.currentPage != page) pager.scrollToPage(page)
+    }
+    LaunchedEffect(pager) {
+        var moved = false
+        snapshotFlow { pager.isScrollInProgress }.distinctUntilChanged().collect { scrolling ->
+            if (scrolling) moved = true
+            else if (moved) {
+                val next = anchor.plusDays((pager.settledPage - center).toLong()).toString()
+                if (next != current) state.scheduleDay = next
+                moved = false
+            }
+        }
+    }
+    HorizontalPager(
+        pager,
+        Modifier.fillMaxSize().testTag("timeline-day-pager").semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(previousDay) {
+                    state.scheduleDay = LocalDate.parse(state.scheduleDay).minusDays(1).toString(); true
+                },
+                CustomAccessibilityAction(nextDay) {
+                    state.scheduleDay = LocalDate.parse(state.scheduleDay).plusDays(1).toString(); true
+                },
+            )
+        },
+        beyondViewportPageCount = 1,
+        userScrollEnabled = state.timelineDraft == null,
+    ) { page ->
+        val pageDay = anchor.plusDays((page - center).toLong()).toString()
+        TimelineDayColumn(state, w, pageDay, pageDay == day, onEvent, onClose)
+    }
+}
+
+@Composable private fun TimelineDayColumn(state: AppState, w: Workspace, day: String, selected: Boolean, onEvent: (String) -> Unit, onClose: () -> Unit) {
+    val closed = day in w.closedDays
+    val events = w.events.filter { it.active && dayOf(it.start).toString() == day }.sortedBy { it.start }
+    val timelineScroll = rememberScrollState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var timelineTop by remember { mutableIntStateOf(0) }
+    val focusMinute = state.timelineDraft?.takeIf { it.day == day }?.start
+        ?: state.timelineHighlight?.let { id -> w.events.find { it.id == id } }?.let { java.time.ZonedDateTime.ofInstant(instant(it.start), masterZone).let { z -> z.hour * 60 + z.minute } }
+    LaunchedEffect(selected, focusMinute, state.timelineDraft?.open) {
+        if (!selected) return@LaunchedEffect
+        val minute = focusMinute ?: return@LaunchedEffect
+        val open = timelineOpenMinute(w, day) ?: return@LaunchedEffect
+        val y = timelineTop + with(density) { ((minute - open - 15).coerceAtLeast(0) * 1.3f).dp.toPx() }.toInt()
+        timelineScroll.animateScrollTo(y)
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(timelineScroll).padding(horizontal = 20.dp).padding(bottom = 64.dp)
+            .then(if (selected) Modifier.testTag("day-timeline") else Modifier),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(dateLabel(day, LocalLanguage.current), Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
+        if (closed) Hint(s("schedule.dayClosedNotice"))
+        Box(Modifier.onGloballyPositioned { timelineTop = it.positionInParent().y.toInt() }) {
+            DayTimeline(day, w, { start -> state.openTimelineDraft(day, minuteOfDay(start)) }, { onEvent(it.id) },
+                ghost = state.timelineDraft?.takeIf { it.day == day }, highlight = state.timelineHighlight)
+        }
+        val h = w.master.profile.hours
+        val date = LocalDate.parse(day); val weekday = date.dayOfWeek.value - 1
+        val spans = w.master.profile.intervalsOn(date)
+        val open = if (w.master.profile.workIntervals != null) spans.minOfOrNull { it.start } else h.startOn(weekday)
+        val closing = if (w.master.profile.workIntervals != null) spans.maxOfOrNull { it.end } else h.endOn(weekday)
+        events.filter { open == null || closing == null || instant(it.start) < instant(startAt(date, open)) || instant(it.end) > instant(startAt(date, closing)) }.forEach { EventCard(it, state) }
+        TextButton({
+            if (closed) state.mutate({ it.closeDay(day, false) }) else if (selected) onClose()
+        }, enabled = !state.busy && (closed || selected)) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) }
+    }
+}
+
 /** Grey for breaks, as on iOS. */
 private val BreakFill = Color(0xFFECEEEA)
 private val BreakStripe = Color(0xFFB9C0C5)
