@@ -1,232 +1,50 @@
 import SwiftUI
 
-/// Main dashboard: today's stats, the newest booking request, and the
-/// rest of today's appointments -- or an empty state pointing new
-/// masters at their booking link.
+/// Main screen (design "Главная"): no top bar, so the calendar starts right
+/// under the status bar. Below it: booking requests, the selected day's title
+/// with its count and total, and that day's appointments -- the only scrolling
+/// part. Finished visits turn grey; the list opens on the visit in progress or
+/// the next one.
 struct HomeView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var date = BookingCalendar.calendar.startOfDay(for: Date())
 
-    private var hasAppointmentsToday: Bool { !appState.todayAppointments.isEmpty }
-    private var todayRevenue: Int {
-        appState.todayAppointments.reduce(0) { $0 + (Int($1.price.filter(\.isNumber)) ?? 0) }
-    }
-    private var minutesUntilNext: Int? {
-        let now = Date()
-        return appState.todayAppointments.compactMap { appointment -> Date? in
-            let parts = appointment.time.split(separator: ":").compactMap { Int($0) }
-            guard parts.count == 2 else { return nil }
-            return BookingCalendar.date(on: now, minute: parts[0] * 60 + parts[1])
-        }.filter { $0 > now }.min().map { Int(ceil($0.timeIntervalSince(now) / 60)) }
-    }
-
-    private func visitDuration(_ minutes: Int) -> String {
-        func unit(_ value: Int, _ prefix: String) -> String {
-            let suffix = value % 100 >= 11 && value % 100 <= 14 ? "Many"
-                : value % 10 == 1 ? "One" : (2...4).contains(value % 10) ? "Few" : "Many"
-            // English uses the singular only for exactly one.
-            let language = LocalizationManager.shared.currentLanguage
-            let code = language == .system ? Locale.current.languageCode : language.rawValue
-            return "\(value) " + L(prefix + (code == "en" ? (value == 1 ? "One" : "Many") : suffix))
-        }
-        var parts: [String] = []
-        if minutes >= 60 { parts.append(unit(minutes / 60, "home.durationHour")) }
-        if minutes % 60 > 0 || parts.isEmpty { parts.append(unit(minutes % 60, "home.durationMinute")) }
-        return parts.joined(separator: " ")
+    /// Days with an appointment, for the calendar's dots.
+    private var markedDays: Set<Date> {
+        let calendar = BookingCalendar.calendar
+        return Set(appState.bookings.filter { !$0.isPending && appState.appointmentStatus($0).isOff == false }
+            .map { calendar.startOfDay(for: $0.start) })
     }
 
     var body: some View {
-        NavigationStack {
-            dashboard
-                .background(AppColor.screenBackground.ignoresSafeArea())
-                .navigationTitle(Strings.TabBar.home)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarColorScheme(.light, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            appState.go(to: .more)
-                        } label: {
-                            Image(systemName: "person.crop.circle")
-                        }
-                        .accessibilityLabel(Strings.TabBar.more)
-                    }
-                }
-        }
-        .tint(AppColor.brand)
-        .preferredColorScheme(.light)
-    }
+        VStack(spacing: 0) {
+            HomeCalendar(selectedDate: $date, markedDays: markedDays)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 14)
 
-    private var dashboard: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-
-                if hasAppointmentsToday {
-                    statsRow
-                        .padding(.top, 14)
-                }
-
-                if appState.usesBackend {
-                    if !appState.pendingBookings.isEmpty {
-                        PendingRequestsSection(requests: appState.pendingBookings)
-                            .padding(.horizontal, -Spacing.lg) // Cards scroll edge to edge.
-                            .padding(.top, 16)
-                    }
-                } else if appState.hasPendingRequest {
-                    newRequestCard.padding(.top, 16)
-                }
-
-                if hasAppointmentsToday {
-                    todaySection
-                        .padding(.top, 16)
-                } else {
-                    emptyState
-                        .padding(.top, 16)
-                }
+            if appState.usesBackend && !appState.pendingBookings.isEmpty {
+                PendingRequestsSection(requests: appState.pendingBookings)
+                    .padding(.bottom, 6)
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
-            .padding(.bottom, Spacing.lg)
+
+            HomeDayList(date: date)
         }
+        .background(AppColor.screenBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             PrimaryButton(title: Strings.Home.addClient, style: .dark) {
-                appState.openNewAppointment()
+                appState.openNewAppointment(date: date)
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
-            .padding(.bottom, Spacing.sm)
-            .background(.bar)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .background(AppColor.screenBackground)
         }
-        .refreshable { await appState.refreshWorkspace() }
-    }
-
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(Date().formatted(BookingCalendar.formatStyle.weekday(.abbreviated).month(.abbreviated).day()).uppercased())
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundColor(AppColor.textSecondary)
-                Text("\(Strings.Home.greeting), \(appState.usesBackend ? appState.registrationDraft.firstName : HomeMocks.masterFirstName)")
-                    .font(.system(size: 27, weight: .bold))
-                    .foregroundColor(AppColor.ink)
-            }
-            Spacer()
+        .preferredColorScheme(.light)
+        .tint(AppColor.brand)
+        .onChange(of: appState.screen) { screen in
+            // Coming back to Home starts from today.
+            if screen == .home { date = BookingCalendar.calendar.startOfDay(for: Date()) }
         }
-    }
-
-    private var statsRow: some View {
-        HomeStatsLayout(spacing: 12) {
-            Card(radius: Radius.cardLarge, background: AppColor.brand) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Strings.Home.clientsStat.uppercased())
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundColor(.white.opacity(0.75))
-                    Text("\(appState.todayAppointments.count)")
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundColor(.white)
-                    Text(BookingCalendar.money(todayRevenue))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white.opacity(0.8))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-
-            Card(radius: Radius.cardLarge) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Strings.Home.untilVisitStat.uppercased())
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundColor(AppColor.textSecondary)
-                    Text(minutesUntilNext.map(visitDuration) ?? "—")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(AppColor.brand)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.6)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        }
-    }
-
-    private var newRequestCard: some View {
-        Card(radius: Radius.cardLarge, background: AppColor.brandTint) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(Strings.Home.newRequest.uppercased())
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundColor(AppColor.brand)
-                    Spacer()
-                    Text(HomeMocks.newRequestDateTime)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(AppColor.textSecondary)
-                }
-
-                Text(HomeMocks.newRequestClientName)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(AppColor.ink)
-                    .padding(.top, 9)
-
-                Text(HomeMocks.newRequestService)
-                    .font(.system(size: 13))
-                    .foregroundColor(AppColor.textSecondary)
-                    .padding(.top, 2)
-
-                HStack(spacing: 8) {
-                    PrimaryButton(title: Strings.Home.confirm, style: .brand) {
-                        appState.hasPendingRequest = false
-                        appState.go(to: .schedule)
-                    }
-                    SecondaryButton(title: Strings.Home.decline) {
-                        appState.hasPendingRequest = false
-                    }
-                }
-                .padding(.top, 14)
-            }
-        }
-    }
-
-    private var todaySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(Strings.Home.todayAppointments)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(AppColor.ink)
-
-            VStack(spacing: 6) {
-                ForEach(appState.todayAppointments) { appointment in
-                    appointmentRow(appointment)
-                }
-            }
-        }
-    }
-
-    private func appointmentRow(_ appointment: TodayAppointment) -> some View {
-        AppointmentRow(time: appointment.time, title: appointment.name,
-                       subtitle: "\(appointment.service) · \(appointment.duration)", price: appointment.price,
-                       color: appointment.serviceColor)
-            .modifier(AppointmentDetailOnTap(bookingID: appointment.id))
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 14) {
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .fill(AppColor.placeholderStripeLighter)
-                .frame(height: 140)
-
-            Text(Strings.Home.emptyTitle)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(AppColor.ink)
-            Text(Strings.Home.emptySubtitle)
-                .font(.system(size: 13))
-                .foregroundColor(AppColor.textSecondary)
-                .multilineTextAlignment(.center)
-
-            BookingShareButtons()
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 20)
     }
 }
 
@@ -234,73 +52,272 @@ struct HomeView: View {
     HomeView().environmentObject(AppState())
 }
 
-/// Shared by Home and Notifications; both actions update the same server record.
-struct BookingRequestCard: View {
+/// The selected day's title, count and total over its appointment list.
+private struct HomeDayList: View {
     @EnvironmentObject private var appState: AppState
-    let booking: Booking
-    @State private var confirmCancellation = false
-    @State private var failed = false
+    let date: Date
+
     var body: some View {
-        Card(radius: Radius.cardLarge, background: AppColor.brandTint) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(L("bookingPage.pending")).font(.caption.bold()).foregroundColor(AppColor.brand)
-                Text(booking.clientName).font(AppFont.cardTitle)
-                Text(BookingCalendar.display(booking.start, date: .abbreviated, time: .shortened)).font(AppFont.rowTitle)
-                Text(booking.serviceNames).font(AppFont.body)
-                if let place = booking.workplace { Text(place.label).font(AppFont.body).foregroundColor(AppColor.textSecondary) }
-                Text("\(Strings.Common.minutesShort(booking.minutes)) · \(BookingCalendar.money(booking.price))")
-                    .font(.caption).foregroundColor(AppColor.textSecondary)
-                Text(booking.clientPhone).font(.caption).textSelection(.enabled)
-                if !booking.note.isEmpty { AppointmentAdditionalInfoView(text: booking.note) }
-                HStack(spacing: 8) {
-                    PrimaryButton(title: Strings.Home.confirm, style: .brand) {
-                        Task { failed = !(await appState.confirmBookingRequest(id: booking.id)) }
-                    }.disabled(appState.isBusy || booking.start <= Date())
-                    SecondaryButton(title: L("bookingPage.cancelRequest")) { confirmCancellation = true }
-                        .disabled(appState.isBusy)
-                }
-                if booking.start <= Date() {
-                    Text(L("bookingPage.pastRequest")).font(.caption).foregroundColor(AppColor.textSecondary)
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .alert(L("bookingPage.cancelQuestion"), isPresented: $confirmCancellation) {
-            Button(L("bookingPage.cancelRequest"), role: .destructive) {
-                Task { failed = !(await appState.cancelSavedAppointment(id: booking.id)) }
+        // Statuses follow the clock; a minute is fine-grained enough.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let items = HomeItem.items(appState.scheduleEntries(on: date), on: date, now: context.date)
+            VStack(spacing: 0) {
+                header(items)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                HomeItemList(date: date, items: items, closed: appState.isDayClosed(date))
             }
-            Button(Strings.Registration.cancel, role: .cancel) {}
         }
-        .alert(L("backend.errorTitle"), isPresented: $failed) {
-            Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+    }
+
+    private func header(_ items: [HomeItem]) -> some View {
+        let paid = items.filter { !$0.entry.isBreak }
+        let total = paid.reduce(0) { $0 + (Int($1.entry.price?.filter(\.isNumber) ?? "") ?? 0) }
+        return HStack(alignment: .firstTextBaseline) {
+            Text(Self.title(date))
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(AppColor.ink)
+            Spacer(minLength: 8)
+            if !paid.isEmpty {
+                Text("\(Self.count(paid.count)) · \(BookingCalendar.money(total))")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(AppColor.textSecondary)
+            }
+        }
+    }
+
+    private static var locale: Locale {
+        let language = LocalizationManager.shared.currentLanguage
+        return language == .system ? .current : Locale(identifier: language.rawValue)
+    }
+
+    /// "Сегодня, 3 сентября" / "Пятница, 5 сентября".
+    static func title(_ date: Date) -> String {
+        let style = BookingCalendar.formatStyle.locale(locale)
+        let day = date.formatted(style.day().month(.wide))
+        if BookingCalendar.calendar.isDateInToday(date) { return String(format: L("home.todayTitle"), day) }
+        return date.formatted(style.weekday(.wide)).capitalized(with: locale) + ", " + day
+    }
+
+    /// "1 запись", "3 записи", "5 записей".
+    static func count(_ value: Int) -> String {
+        let language = LocalizationManager.shared.currentLanguage
+        let code = language == .system ? Locale.current.languageCode : language.rawValue
+        let form: String
+        if code == "en" { form = value == 1 ? "One" : "Many" }
+        else if (11...14).contains(value % 100) { form = "Many" }
+        else if value % 10 == 1 { form = "One" }
+        else if (2...4).contains(value % 10) { form = "Few" }
+        else { form = "Many" }
+        return String(format: L("home.appointments" + form), value)
     }
 }
 
-/// Measure both cards at half the available width, then use the taller height.
-private struct HomeStatsLayout: Layout {
-    var spacing: CGFloat
+/// One row of the day list with its place in time.
+private struct HomeItem: Identifiable {
+    enum Phase: Equatable { case done, now, next }
+    let entry: ScheduleEntry
+    let phase: Phase
+    /// 0...1 through the visit, for the progress bar of the current one.
+    let progress: Double
+    var id: UUID { entry.id }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard !subviews.isEmpty else { return .zero }
-        let gaps = spacing * CGFloat(subviews.count - 1)
-        let idealWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
-        let width = proposal.width ?? (idealWidth * CGFloat(subviews.count) + gaps)
-        let cardWidth = max(0, (width - gaps) / CGFloat(subviews.count))
-        let height = subviews.map {
-            $0.sizeThatFits(ProposedViewSize(width: cardWidth, height: nil)).height
-        }.max() ?? 0
-        return CGSize(width: width, height: height)
+    /// Past days are all done, future days all upcoming; today follows the clock.
+    static func items(_ entries: [ScheduleEntry], on date: Date, now: Date) -> [HomeItem] {
+        let calendar = BookingCalendar.calendar
+        let day = calendar.startOfDay(for: date), today = calendar.startOfDay(for: now)
+        let minute = BookingCalendar.minuteOfDay(now)
+        return entries.map { entry in
+            let parts = entry.time.split(separator: ":").compactMap { Int($0) }
+            let start = parts.count == 2 ? parts[0] * 60 + parts[1] : 0
+            let end = start + entry.durationMinutes
+            let phase: Phase = day < today ? .done : day > today ? .next
+                : end <= minute ? .done : start <= minute ? .now : .next
+            let progress = phase == .now && end > start ? Double(minute - start) / Double(end - start) : 0
+            return HomeItem(entry: entry, phase: phase, progress: progress)
+        }
+    }
+}
+
+/// The scrolling list. Today opens on the visit in progress, or the next one
+/// (the last visit once all are over), and follows smoothly as visits finish;
+/// other days open at the top.
+private struct HomeItemList: View {
+    @EnvironmentObject private var appState: AppState
+    let date: Date
+    let items: [HomeItem]
+    let closed: Bool
+    @State private var viewport: CGFloat = 1
+
+    private static let fade = Color(hex: 0xF2F6F4)
+    private static let topInset: CGFloat = 14
+
+    private var focus: UUID? {
+        guard BookingCalendar.calendar.isDateInToday(date) else { return nil }
+        return items.first(where: { $0.phase != .done })?.id ?? items.last?.id
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard !subviews.isEmpty else { return }
-        let width = max(0, (bounds.width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count))
-        for (index, subview) in subviews.enumerated() {
-            subview.place(
-                at: CGPoint(x: bounds.minX + CGFloat(index) * (width + spacing), y: bounds.minY),
-                anchor: .topLeading,
-                proposal: ProposedViewSize(width: width, height: bounds.height)
-            )
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 6) {
+                    Color.clear.frame(height: 0).id(Self.top)
+                    if items.isEmpty {
+                        emptyCard
+                    }
+                    ForEach(items) { item in
+                        HomeItemRow(item: item).id(item.id)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, Self.topInset)
+                .padding(.bottom, 12)
+            }
+            .background(GeometryReader { geometry in
+                Color.clear
+                    .onAppear { viewport = max(1, geometry.size.height) }
+                    .onChange(of: geometry.size.height) { viewport = max(1, $0) }
+            })
+            // Pull to reload bookings and requests from the server.
+            .refreshable { await appState.refreshWorkspace() }
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [Self.fade, Self.fade.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 28)
+                    .allowsHitTesting(false)
+            }
+            .onAppear { reveal(proxy, to: focus, height: viewport, animated: false) }
+            .onChange(of: focus) { reveal(proxy, to: $0, height: viewport, animated: true) }
+            // The first pass runs before the list is measured; place it again once it is.
+            .onChange(of: viewport) { reveal(proxy, to: focus, height: $0, animated: false) }
+        }
+        // A new list for each day, so it opens in place with that day's rows.
+        .id(date)
+    }
+
+    private static let top = "home-list-top"
+
+    /// The focused row sits `topInset` below the top edge, like the list's padding.
+    private func reveal(_ proxy: ScrollViewProxy, to target: UUID?, height: CGFloat, animated: Bool) {
+        // After the rows are laid out; scrolling sooner has no effect.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            let move = {
+                if let target, height > 1 { proxy.scrollTo(target, anchor: UnitPoint(x: 0.5, y: Self.topInset / height)) }
+                else if let target { proxy.scrollTo(target, anchor: .top) }
+                else { proxy.scrollTo(Self.top, anchor: .top) }
+            }
+            if animated { withAnimation(.easeInOut(duration: 0.5)) { move() } } else { move() }
+        }
+    }
+
+    private var emptyCard: some View {
+        VStack(spacing: 6) {
+            Text(closed ? Strings.Schedule.dayClosedNotice : L("home.dayEmptyTitle"))
+                .font(.system(size: 14.5, weight: .bold))
+                .foregroundColor(AppColor.ink)
+                .multilineTextAlignment(.center)
+            if !closed {
+                Text(L("home.dayEmptySubtitle"))
+                    .font(.system(size: 12.5))
+                    .lineSpacing(3)
+                    .foregroundColor(AppColor.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+        .padding(.horizontal, 20)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
+    }
+}
+
+/// A visit of the day: grey once finished, outlined with a progress bar while
+/// it runs. Breaks have a dashed border and no price.
+private struct HomeItemRow: View {
+    let item: HomeItem
+
+    private static let doneFill = Color(hex: 0xE6EBE9)
+    private static let doneTimeFill = Color(hex: 0xDAE1DE)
+    private static let doneTime = Color(hex: 0x9AA2AA)
+    private static let doneName = Color(hex: 0x8A939B)
+    private static let doneSub = Color(hex: 0xA3ABB2)
+    private static let doneTag = Color(hex: 0x7B848D)
+    private static let greyBar = Color(hex: 0xC3CBC7)
+    private static let breakFill = Color(hex: 0xF7F9F8)
+    private static let breakBorder = Color(hex: 0xD5DDD9)
+    private static let timeFill = Color(hex: 0xF2F6F4)
+    private static let nowTag = Color(hex: 0x0B7A58)
+    private static let nowTagFill = Color(hex: 0xE3F3EC)
+
+    private var entry: ScheduleEntry { item.entry }
+    private var done: Bool { item.phase == .done }
+    private var now: Bool { item.phase == .now }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(done || entry.isBreak ? Self.greyBar : ServicePalette.display(entry.serviceColor))
+                .frame(width: 4)
+                .padding(.vertical, 2)
+            Text(entry.time)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(done ? Self.doneTime : (now ? .white : AppColor.ink))
+                .frame(width: 50, height: 42)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(done ? Self.doneTimeFill : (now ? AppColor.brand : Self.timeFill)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(done ? Self.doneName : AppColor.ink)
+                Text(entry.subtitle)
+                    .font(.system(size: 12))
+                    .foregroundColor(done ? Self.doneSub : AppColor.textSecondary)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 3) {
+                if !entry.isBreak, let price = entry.price {
+                    Text(price)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(done ? Self.doneSub : AppColor.textSecondary)
+                }
+                if (done && !entry.isBreak) || now {
+                    Text(done ? L("appointment.statusDone") : L("home.inProgress"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(done ? Self.doneTag : Self.nowTag)
+                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .background(Capsule().fill(done ? Self.doneTimeFill : Self.nowTagFill))
+                }
+            }
+            .fixedSize()
+        }
+        .padding(.vertical, 7)
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(done ? Self.doneFill : (entry.isBreak ? Self.breakFill : AppColor.cardBackground)))
+        .overlay(alignment: .bottomLeading) {
+            if now && !entry.isBreak {
+                GeometryReader { geometry in
+                    Rectangle().fill(AppColor.brand)
+                        .frame(width: geometry.size.width * item.progress, height: 3)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(border)
+        .animation(.easeInOut(duration: 0.6), value: item.phase)
+        .modifier(AppointmentDetailOnTap(bookingID: entry.id, isEnabled: !entry.isBreak))
+    }
+
+    @ViewBuilder private var border: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        if entry.isBreak && !done {
+            shape.strokeBorder(Self.breakBorder, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+        } else if now {
+            shape.strokeBorder(AppColor.brand, lineWidth: 1.5)
         }
     }
 }

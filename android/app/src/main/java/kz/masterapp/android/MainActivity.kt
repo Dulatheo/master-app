@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.testTag("navigation-$index"),
                     selected = state.tab == index,
                     onClick = {
-                        if (index == 1 && state.tab != 1 && state.timeline) {
+                        if (index == 1 && state.tab != 1) {
                             state.scheduleDay = kz.masterapp.core.today().toString()
                         }
                         if (index != 4) { state.bookingSettings = false; state.history = false }

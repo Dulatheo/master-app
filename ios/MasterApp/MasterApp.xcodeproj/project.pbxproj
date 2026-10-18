@@ -82,6 +82,8 @@
 		F1EBD1B644BEE6F964C97522 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */; };
 		2FBC37AC6A0F8C3168A1CAC2 /* RegistrationDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */; };
 		163E12B6C4443466DEA85AC8 /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5749746A07F3E48E0EE97793 /* SplashView.swift */; };
+		2DFD859731AF4F8E9CDAB2FD /* HomeCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD91794533DF4B3F9F628D56 /* HomeCalendar.swift */; };
+		E8BAD7F11B4D4DB39F20272E /* BookingRequestCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A4C7E35E8348C1B4696E9A /* BookingRequestCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -162,6 +164,8 @@
 		FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationDoneView.swift; sourceTree = "<group>"; };
 		5749746A07F3E48E0EE97793 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
+		BD91794533DF4B3F9F628D56 /* HomeCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCalendar.swift; sourceTree = "<group>"; };
+		B3A4C7E35E8348C1B4696E9A /* BookingRequestCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingRequestCard.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -252,6 +256,7 @@
 			isa = PBXGroup;
 			children = (
 				0C2AC91274A44636E7D25499 /* NotificationsView.swift */,
+				B3A4C7E35E8348C1B4696E9A /* BookingRequestCard.swift */,
 			);
 			path = Notifications;
 			sourceTree = "<group>";
@@ -341,6 +346,7 @@
 			isa = PBXGroup;
 			children = (
 				3B8C0895F5645252A5E3A29A /* HomeView.swift */,
+				BD91794533DF4B3F9F628D56 /* HomeCalendar.swift */,
 				CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */,
 			);
 			path = Home;
@@ -494,6 +500,7 @@
 				11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */,
 				D565EA2D228282589BE14018 /* TimeRangeSheet.swift in Sources */,
 				EC082E8CED472111DF7000BD /* HomeView.swift in Sources */,
+				2DFD859731AF4F8E9CDAB2FD /* HomeCalendar.swift in Sources */,
 				FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */,
 				153FD15901AFDA3560C2F2DF /* ClientMocks.swift in Sources */,
 				7E26C7C468CE3C7A2E360718 /* HomeMocks.swift in Sources */,
@@ -507,6 +514,7 @@
 				298166DFD6F4900DFF736F61 /* NewAppointmentView.swift in Sources */,
 				3573C5E914293710746D2807 /* ClientPickerView.swift in Sources */,
 				D8F2E96DB564354E965EE334 /* NotificationsView.swift in Sources */,
+				E8BAD7F11B4D4DB39F20272E /* BookingRequestCard.swift in Sources */,
 				7D13F67AD70AE68585839325 /* AboutYouStepView.swift in Sources */,
 				2856AF6B51B7B9CFA8C8D2B4 /* AddServiceView.swift in Sources */,
 				00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */,

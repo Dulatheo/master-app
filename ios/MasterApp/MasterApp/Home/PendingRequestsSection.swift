@@ -4,8 +4,10 @@ import SwiftUI
 /// request cards that page horizontally. Confirm / Decline act at once and show
 /// the top success banner. Laid out edge to edge; the caller removes its padding.
 struct PendingRequestsSection: View {
+    @EnvironmentObject private var appState: AppState
     let requests: [Booking]
     @State private var page = 0
+    @State private var opened: Booking?
     @State private var viewport: CGFloat = UIScreen.main.bounds.width
     @State private var stripHeight: CGFloat = 0
     /// Springs back even when Home's vertical scroll takes the touch over
@@ -44,6 +46,12 @@ struct PendingRequestsSection: View {
                     .padding(.horizontal, 6)
                     .frame(minWidth: 20, minHeight: 20)
                     .background(Capsule().fill(Color(hex: 0xF0A23B)))
+                Spacer(minLength: 8)
+                if requests.count > 1 {
+                    Text(L("home.swipeHint"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(AppColor.textSecondary)
+                }
             }
             .padding(.horizontal, Self.inset)
 
@@ -60,7 +68,7 @@ struct PendingRequestsSection: View {
                 .overlay(alignment: .topLeading) {
                     HStack(alignment: .top, spacing: Self.gap) {
                         ForEach(requests) { booking in
-                            PendingRequestCard(booking: booking)
+                            PendingRequestCard(booking: booking) { opened = booking }
                                 .frame(width: cardWidth)
                                 .frame(maxHeight: .infinity)
                         }
@@ -79,6 +87,9 @@ struct PendingRequestsSection: View {
                 .simultaneousGesture(paging)
         }
         .onChange(of: requests.count) { count in withAnimation(Self.settle) { page = min(page, max(0, count - 1)) } }
+        .sheet(item: $opened) { booking in
+            PendingRequestSheet(booking: booking).environmentObject(appState)
+        }
     }
 
     /// Page-by-page swiping; vertical drags keep scrolling Home.
@@ -105,76 +116,45 @@ struct PendingRequestsSection: View {
 private struct PendingRequestCard: View {
     @EnvironmentObject private var appState: AppState
     let booking: Booking
+    let open: () -> Void
     @State private var failed = false
-    @Environment(\.openURL) private var openURL
 
-    private static let label = Color(hex: 0x5B646D)
+    static let label = Color(hex: 0x5B646D)
+    static let faint = Color(hex: 0x9AA2AA)
 
     private var color: Color { ServicePalette.display(booking.services.first?.resolvedColor ?? ServicePalette.colors[0]) }
     private var isPast: Bool { booking.start <= Date() }
-    /// Older servers send only the combined note; it still holds the client's text.
-    private var clientNote: String { booking.customerNote.isEmpty ? booking.note : booking.customerNote }
 
+    /// Name and "5 мин назад", the service, then when and how long. The phone and
+    /// the client's note are in the sheet a tap opens.
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Circle().fill(color).frame(width: 8, height: 8)
-                    Text(booking.serviceNames).lineLimit(1)
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(booking.clientName)
+                        .font(.system(size: 15.5, weight: .bold))
+                        .foregroundColor(AppColor.ink)
+                    HStack(spacing: 6) {
+                        Circle().fill(color).frame(width: 8, height: 8)
+                        Text(booking.serviceNames)
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Self.label)
+                    .padding(.top, 3)
+                    Text("\(Self.when(booking.start)) · \(Strings.Common.duration(booking.minutes))")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(AppColor.ink)
+                        .padding(.top, 2)
                 }
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundColor(AppColor.ink)
-                .padding(.vertical, 4)
-                .padding(.leading, 8)
-                .padding(.trailing, 10)
-                .background(Capsule().fill(color.opacity(0.14)))
-                Spacer(minLength: 0)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let ago = Self.ago(booking.createdAt) {
                     Text(ago)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(AppColor.textMuted)
+                        .foregroundColor(Self.faint)
                         .fixedSize()
+                        .padding(.top, 3)
                 }
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(booking.clientName)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(AppColor.ink)
-                    .lineLimit(1)
-                if let call = URL(string: "tel:+" + Client.phoneDigits(booking.clientPhone)), !booking.clientPhone.isEmpty {
-                    // Plain text + tap instead of `Link`: a Link is a separate control that
-                    // lags behind (and briefly drifts from) the card while the strip pages.
-                    Text(Self.phone(booking.clientPhone))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(AppColor.brand)
-                        .onTapGesture { openURL(call) }
-                        .accessibilityAddTraits(.isLink)
-                }
-            }
-
-            HStack(spacing: 8) {
-                Text("\(Self.when(booking.start)) · \(Strings.Common.duration(booking.minutes))")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Self.label)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Text(BookingCalendar.money(booking.price))
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(AppColor.ink)
-                    .fixedSize()
-            }
-
-            if !clientNote.isEmpty {
-                (Text(L("request.fromClient") + " ").fontWeight(.semibold).foregroundColor(AppColor.ink)
-                    + Text(clientNote).foregroundColor(Self.label))
-                    .font(.system(size: 12.5))
-                    .lineSpacing(2.5)
-                    .lineLimit(2)
-                    .padding(.vertical, 9)
-                    .padding(.horizontal, 11)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(AppColor.screenBackground))
             }
 
             HStack(spacing: 8) {
@@ -194,12 +174,14 @@ private struct PendingRequestCard: View {
                     .foregroundColor(AppColor.textMuted)
             }
         }
-        .padding(.top, 15)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 14)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color(hex: 0xF6DCB3), lineWidth: 1.5))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(AppColor.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(hex: 0xF6DCB3), lineWidth: 1.5))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture(perform: open)
+        .accessibilityAction(named: L("request.pendingStatus"), open)
         .alert(L("backend.errorTitle"), isPresented: $failed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
@@ -211,7 +193,7 @@ private struct PendingRequestCard: View {
                 .font(.system(size: 13, weight: weight))
                 .foregroundColor(foreground)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
+                .padding(.vertical, 10)
                 .background(Capsule().fill(background))
                 .contentShape(Capsule())
         }
@@ -247,5 +229,149 @@ private struct PendingRequestCard: View {
         if minutes < 60 { return String(format: L("request.agoMinutes"), minutes) }
         if minutes < 24 * 60 { return String(format: L("request.agoHours"), minutes / 60) }
         return String(format: L("request.agoDays"), minutes / (24 * 60))
+    }
+}
+
+/// Everything about a request (design: tap on a request card): phone to call,
+/// how long ago it came, service, time, price and the client's note, with the
+/// same Confirm / Decline. Closes after either action; the banner reports it.
+private struct PendingRequestSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    let booking: Booking
+    @State private var failed = false
+
+    private static let label = PendingRequestCard.label
+    private static let divider = Color(hex: 0xE6ECE9)
+    private static let pendingFill = Color(hex: 0xFDF1DE)
+    private static let pendingText = Color(hex: 0xA8691A)
+
+    private var isPast: Bool { booking.start <= Date() }
+    /// Older servers send only the combined note; it still holds the client's text.
+    private var clientNote: String { booking.customerNote.isEmpty ? booking.note : booking.customerNote }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(booking.clientName)
+                            .font(.system(size: 21, weight: .bold))
+                            .tracking(-0.2)
+                            .foregroundColor(AppColor.ink)
+                        if !booking.clientPhone.isEmpty, let call = URL(string: "tel:+" + Client.phoneDigits(booking.clientPhone)) {
+                            Button(PendingRequestCard.phone(booking.clientPhone)) { openURL(call) }
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundColor(AppColor.brand)
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Text(PendingRequestCard.ago(booking.createdAt).map { String(format: L("request.pendingAgo"), $0) } ?? L("request.pendingStatus"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Self.pendingText)
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 10)
+                        .background(Capsule().fill(Self.pendingFill))
+                        .fixedSize()
+                }
+
+                VStack(spacing: 0) {
+                    row(L("history.detailService")) {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(ServicePalette.display(booking.services.first?.resolvedColor ?? ServicePalette.colors[0]))
+                                .frame(width: 8, height: 8)
+                            Text(booking.serviceNames).multilineTextAlignment(.trailing)
+                        }
+                    }
+                    divider
+                    row(L("request.when")) { Text(PendingRequestCard.when(booking.start)) }
+                    divider
+                    row(L("request.duration")) { Text(Strings.Common.duration(booking.minutes)) }
+                    divider
+                    if let place = booking.workplace?.label {
+                        row(L("history.detailAddress")) { Text(place).multilineTextAlignment(.trailing) }
+                        divider
+                    }
+                    row(L("history.detailPrice")) { Text(BookingCalendar.money(booking.price)).fontWeight(.bold) }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(AppColor.screenBackground))
+                .padding(.top, 18)
+
+                if !clientNote.isEmpty {
+                    (Text(L("request.fromClient") + " ").fontWeight(.semibold).foregroundColor(AppColor.ink)
+                        + Text(clientNote).foregroundColor(Self.label))
+                        .font(.system(size: 13))
+                        .lineSpacing(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 11)
+                        .padding(.horizontal, 14)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(AppColor.screenBackground))
+                        .padding(.top, 12)
+                }
+
+                HStack(spacing: 8) {
+                    button(Strings.Home.confirm, weight: .bold, foreground: .white, background: AppColor.brand) {
+                        await appState.confirmBookingRequest(id: booking.id)
+                    }
+                    .disabled(appState.isBusy || isPast)
+                    .opacity(isPast ? 0.5 : 1)
+                    button(Strings.Home.decline, weight: .semibold, foreground: Self.label, background: AppColor.screenBackground) {
+                        await appState.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))
+                    }
+                    .disabled(appState.isBusy)
+                }
+                .padding(.top, 18)
+                if isPast {
+                    Text(L("bookingPage.pastRequest"))
+                        .font(.system(size: 12))
+                        .foregroundColor(AppColor.textMuted)
+                        .padding(.top, 8)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 26)
+            .padding(.bottom, 24)
+        }
+        .background(Color.white.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
+        .alert(L("backend.errorTitle"), isPresented: $failed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+    }
+
+    private var divider: some View { Rectangle().fill(Self.divider).frame(height: 1) }
+
+    private func row<Value: View>(_ title: String, @ViewBuilder value: () -> Value) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title).foregroundColor(Self.label)
+            Spacer(minLength: 0)
+            value().fontWeight(.semibold).foregroundColor(AppColor.ink)
+        }
+        .font(.system(size: 13.5))
+        .padding(.vertical, 11)
+    }
+
+    private func button(_ title: String, weight: Font.Weight, foreground: Color, background: Color, action: @escaping () async -> Bool) -> some View {
+        Button {
+            Task {
+                if await action() { dismiss() } else { failed = true }
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 14.5, weight: weight))
+                .foregroundColor(foreground)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(Capsule().fill(background))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
