@@ -173,32 +173,35 @@ class ScreenTest {
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == visit.id }.status == "scheduled" }
         Assert.assertEquals("banner.statusChanged", state.banner?.key)
     }
-    @Test fun scheduleListShowsCancelledVisitsAndRestoresThem() {
+    /** Home's calendar opens a day; its visits open the details sheet. Cancelled visits stay off Home and the timeline. */
+    private fun openHomeDay(day: java.time.LocalDate) {
+        if (weekStart(day) != weekStart(today())) compose.onNodeWithContentDescription("Следующая неделя").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("home-day-$day").performClick()
+    }
+    @Test fun homeDayListOpensDetailsAndHidesCancelledVisits() {
         val tomorrow = today().plusDays(1)
         val cancelled = event.copy(id = newId(), start = startAt(tomorrow, 600), end = startAt(tomorrow, 660), status = "cancelled")
         val upcoming = event.copy(id = newId(), start = startAt(tomorrow, 720), end = startAt(tomorrow, 780))
         workspace = workspace.copy(events = workspace.events + cancelled + upcoming)
         launch(true)
-        compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
-        compose.onNodeWithTag("event-${cancelled.id}").assertExists()
-        compose.onNodeWithText("Отменена").assertExists()
-        capture("22-schedule-cancelled")
-        compose.onNodeWithTag("event-${upcoming.id}").performScrollTo().performClick()
+        openHomeDay(tomorrow)
+        compose.onNodeWithTag("home-row-${upcoming.id}").assertExists()
+        compose.onNodeWithTag("home-row-${cancelled.id}").assertDoesNotExist()
+        compose.onNodeWithText("1 запись · 8 000 ₸", substring = true).assertExists()
+        capture("22-home-day")
+        compose.onNodeWithTag("home-row-${upcoming.id}").performClick()
         compose.onNodeWithText("Предстоит").assertExists()
         compose.onNodeWithTag("appointment-cancel").performClick()
         compose.onNodeWithText("Запись будет отменена", substring = true).assertExists()
         compose.onNodeWithText("Назад").performClick()
         compose.onNodeWithTag("appointment-cancel").assertExists()
+        // Timeline: only time-occupying visits, each with time range and service.
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        compose.onNodeWithTag("event-${cancelled.id}").performClick()
-        compose.onNodeWithTag("appointment-restore").performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == cancelled.id }.status == "scheduled" }
-        Assert.assertEquals("banner.appointmentRestored", state.banner?.key)
-        // Timeline: only time-occupying visits, each with time range and service.
-        compose.runOnUiThread { state.chooseTimeline(true); state.scheduleDay = tomorrow.toString() }
+        compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
         compose.onNodeWithTag("day-timeline").assertExists()
-        compose.onAllNodesWithText("10:00 – 11:00 · Женская стрижка").assertCountEquals(1) // Restored visit is active again.
+        compose.onAllNodesWithText("10:00 – 11:00 · Женская стрижка").assertCountEquals(0)
         compose.onNodeWithText("12:00 – 13:00 · Женская стрижка").assertExists()
         capture("22-timeline-details")
     }
@@ -215,17 +218,26 @@ class ScreenTest {
         launch(true)
         compose.onNodeWithText("Ожидает подтверждения").assertExists()
         compose.onNodeWithText("3").assertExists()
-        compose.onNodeWithText("+7 701 482 15 60").assertExists()
+        compose.onNodeWithText("+7 701 482 15 60").assertDoesNotExist() // The card has no phone or note.
         compose.onAllNodesWithText("5 мин назад").onFirst().assertExists()
+        compose.onNodeWithText("листайте →").assertExists()
         capture("23-pending-requests")
-        compose.onNodeWithTag("request-${first.id}").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("request-${first.id}").performClick()
+        compose.onNodeWithTag("request-sheet").assertExists()
+        compose.onNodeWithText("+7 701 482 15 60").assertExists()
+        compose.onNodeWithText("Ожидает · 5 мин назад").assertExists()
+        compose.onNodeWithText("Хочу из тёмного в светло-русый", substring = true).assertExists()
+        capture("23-pending-request-sheet")
+        // Declining in the sheet closes it with the banner.
+        compose.onNodeWithTag("sheet-decline").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 2 }
+        compose.onNodeWithTag("request-sheet").assertDoesNotExist()
+        Assert.assertEquals("banner.requestDeclined", state.banner?.key)
+        compose.onNodeWithTag("request-${second.id}").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         capture("23-pending-requests-paged")
-        compose.onAllNodesWithTag("request-decline")[0].performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 2 }
-        Assert.assertEquals("banner.requestDeclined", state.banner?.key)
         compose.onNodeWithText("2").assertExists()
-        compose.onAllNodesWithTag("request-confirm")[0].performClick()
+        compose.onAllNodesWithTag("request-confirm").onLast().performClick() // The card paged into view.
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 1 }
         Assert.assertEquals("banner.requestConfirmed", state.banner?.key)
     }
@@ -252,7 +264,7 @@ class ScreenTest {
         val tomorrow = today().plusDays(1)
         workspace = workspace.copy(events = emptyList())
         launch(true)
-        compose.runOnUiThread { state.chooseTimeline(true); state.tab = 1; state.scheduleDay = tomorrow.toString() }
+        compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
         compose.onNodeWithTag("day-timeline").assertExists()
         compose.runOnUiThread { state.openTimelineDraft(tomorrow.toString(), 600) }
         compose.onNodeWithTag("timeline-sheet").assertExists()
@@ -270,6 +282,10 @@ class ScreenTest {
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.timelineDraft == null }
         Assert.assertEquals("banner.appointmentAdded", state.banner?.key)
         Assert.assertTrue(state.banner!!.dark)
+        // "Просмотреть" opens the day and highlights the new block.
+        compose.runOnUiThread { state.scheduleDay = today().toString() }
+        compose.onNodeWithText("Просмотреть").performClick()
+        Assert.assertEquals(tomorrow.toString(), state.scheduleDay)
         Assert.assertNotNull(state.timelineHighlight)
     }
     @Test fun bannerKeysFollowListChanges() {
@@ -598,7 +614,8 @@ class ScreenTest {
         launch(true)
         compose.onNodeWithText("Алина Сергеева").assertExists()
         capture("02-home")
-        compose.onNodeWithContentDescription("Профиль").performClick()
+        compose.onNodeWithContentDescription("Профиль").assertDoesNotExist() // Home has no top bar.
+        compose.onNodeWithTag("navigation-4").performClick()
         Assert.assertEquals(4, state.tab)
         capture("06-more")
         compose.onNodeWithText("Помощь и поддержка").performScrollTo()
@@ -631,17 +648,28 @@ class ScreenTest {
     }
     @Test fun calendarExpandsScrollsAndCollapsesIntoSelectedWeek() {
         launch(true)
-        compose.runOnUiThread { state.tab = 1 }
-        compose.onNodeWithTag("week-pager").performTouchInput { swipeLeft() }
+        // Home: paging a week (arrow or swipe) selects the same weekday in it.
+        compose.onNodeWithTag("home-day-title").assertTextContains("Сегодня", substring = true)
+        compose.onNodeWithContentDescription("Следующая неделя").performClick()
         compose.waitForIdle()
-        Assert.assertEquals(today().plusWeeks(1).toString(), state.scheduleDay)
-        compose.onNodeWithContentDescription("Раскрыть календарь").performClick()
-        compose.onNodeWithTag("months-calendar").assertExists().performTouchInput { swipeUp() }
-        compose.onNodeWithContentDescription("Свернуть календарь").performClick()
-        compose.onNodeWithTag("week-pager").assertExists()
-        capture("03-schedule-list")
-        // "Календарь" opens straight on the selected day's week and timeline.
-        compose.onNodeWithText("Календарь").performClick()
+        compose.onNodeWithTag("home-day-title").assertTextContains(today().plusWeeks(1).dayOfMonth.toString(), substring = true)
+        compose.onNodeWithTag("home-week").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("home-day-title").assertTextContains("Сегодня", substring = true)
+        // The handle opens the month; a picked day folds it back to that week.
+        compose.onNodeWithTag("home-calendar-handle").performClick()
+        compose.onNodeWithTag("home-month").assertExists().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("home-month").performTouchInput { swipeDown() }
+        capture("02-home-month")
+        val picked = today().withDayOfMonth(if (today().dayOfMonth > 15) 10 else 20)
+        compose.onNodeWithTag("home-month-$picked").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("home-month").assertDoesNotExist()
+        compose.onNodeWithTag("home-day-$picked").assertExists()
+        compose.onNodeWithTag("home-day-title").assertTextContains(picked.dayOfMonth.toString(), substring = true)
+        // "Записи" is the calendar with the day timeline only.
+        compose.runOnUiThread { state.tab = 1 }
+        compose.onNodeWithText("Список").assertDoesNotExist()
         compose.onNodeWithTag("week-pager").assertExists()
         compose.onNodeWithTag("day-timeline").assertExists()
         compose.onNodeWithText("09:00").assertExists()
@@ -669,10 +697,10 @@ class ScreenTest {
     @Test fun emptyHomePullRefreshAndNotificationsReadPreserveBookingStatus() {
         workspace = workspace.copy(events = emptyList())
         launch(true)
-        compose.onNodeWithText("Сегодня записей нет").assertExists()
+        compose.onNodeWithTag("home-empty").assertExists()
+        compose.onNodeWithText("Записей нет").assertExists()
+        compose.onNodeWithText("Отправьте ссылку клиентам — они запишутся сами").assertExists()
         compose.onNodeWithText("КЛИЕНТЫ").assertDoesNotExist()
-        compose.onNodeWithText("Поделиться ссылкой").assertExists()
-        compose.onNodeWithText("QR-код").assertExists()
         capture("02-home-empty")
         val previousLoads = loads.get()
         workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))

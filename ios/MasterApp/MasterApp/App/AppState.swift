@@ -358,6 +358,15 @@ final class AppState: ObservableObject {
         return true
     }
 
+    func revealCreatedAppointment(_ id: UUID) {
+        guard let booking = bookings.first(where: { $0.id == id }) else { return }
+        if screen != .home { scheduleDate = booking.start }
+        timelineHighlight = id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
+            if self?.timelineHighlight == id { self?.timelineHighlight = nil }
+        }
+    }
+
     func go(to screen: Screen) {
         self.screen = screen
     }

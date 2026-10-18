@@ -45,61 +45,25 @@ import java.util.Locale
 
 @Composable fun ScheduleScreen(state: AppState) {
     val day = state.scheduleDay
-    var expanded by rememberSaveable(state.timeline) { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var close by remember { mutableStateOf(false) }
-    var breakAt by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<String?>(null) }
     val w = state.workspace!!
     val closed = day in w.closedDays
     val events = w.events.filter { it.active && dayOf(it.start).toString() == day }.sortedBy { it.start }
-    // The list also shows cancelled visits (dashed, struck through); the timeline keeps only occupied time.
-    val listEvents = w.events.filter { (it.active || it.kind == "booking") && dayOf(it.start).toString() == day }.sortedBy { it.start }
-    BackHandler(state.timeline && !expanded) { expanded = true }
+    BackHandler(!expanded) { expanded = true }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s("schedule.title"), leading = {
-            if (state.timeline && !expanded) ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("android.months")) { expanded = true }
+            // Timeline shown: open the months. Months shown: fold back to the selected day's week.
+            if (!expanded) ToolbarAction(Icons.Rounded.CalendarMonth, s("android.months")) { expanded = true }
+            else ToolbarAction(Icons.Rounded.UnfoldLess, s("schedule.week")) { expanded = false }
         }, trailing = {
-            if (state.timeline) ToolbarAction(Icons.Rounded.Add, s("schedule.addAppointment"), !state.busy && !closed) {
+            ToolbarAction(Icons.Rounded.Add, s("schedule.addAppointment"), !state.busy && !closed) {
                 // The next free hour from 12:00 on the selected day (opens the day first).
                 expanded = false
                 state.firstFreeTimelineStart(day)?.let { state.openTimelineDraft(day, it) }
             }
-            else ToolbarAction(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.CalendarMonth, s(if (expanded) "android.collapseCalendar" else "android.expandCalendar")) { expanded = !expanded }
         })
-        SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
-            listOf("schedule.listMode", "schedule.calendarMode").forEachIndexed { index, label ->
-                SegmentedButton(selected = state.timeline == (index == 1), onClick = { state.chooseTimeline(index == 1) },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(s(label)) }
-            }
-        }
-        if (!state.timeline) {
-            if (expanded) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxWidth().height(340.dp), compact = true)
-            else WeekPager(day, { state.scheduleDay = it })
-            Refreshable(state, Modifier.weight(1f)) {
-                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-                LaunchedEffect(state.timelineHighlight, day) {
-                    val index = listEvents.indexOfFirst { it.id == state.timelineHighlight }
-                    if (index >= 0) listState.animateScrollToItem(index + 1 + if (closed) 1 else 0)
-                }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { Text(dateLabel(day, LocalLanguage.current), fontWeight = FontWeight.SemiBold) }
-                    if (closed) item { Hint(s("schedule.dayClosedNotice")) }
-                    if (listEvents.isEmpty()) item { CardBlock { Heading(s("schedule.noAppointmentsTitle")); Hint(s("schedule.noAppointmentsSubtitle")) } }
-                    items(listEvents.size, key = { listEvents[it].id }) { index ->
-                        val event = listEvents[index]
-                        val glow by androidx.compose.animation.core.animateFloatAsState(if (state.timelineHighlight == event.id) 1f else 0f, label = "new-appointment")
-                        Box(Modifier.border(2.dp, Green.copy(alpha = glow), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {
-                            AppointmentRow(event) { if (event.kind == "booking") detail = event.id }
-                        }
-                    }
-                    item { TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) } }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CompactAction(s("schedule.addAppointment"), Modifier.weight(1f), true, !closed && !state.busy) { state.openBooking(day = day) }
-                CompactAction(s("schedule.addBreak"), Modifier.weight(1f), enabled = !closed && !state.busy) { breakAt = LocalDate.parse(day).let { date -> startAt(date, w.master.profile.hours.startOn(date.dayOfWeek.value - 1)) } }
-            }
-        } else {
             Box(Modifier.weight(1f)) {
                 AnimatedContent(expanded, label = "calendar-to-week", transitionSpec = {
                     (if (!targetState) slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(220)) else fadeIn(tween(220))) togetherWith fadeOut(tween(120))
@@ -138,12 +102,10 @@ import java.util.Locale
                 }
                 CompactAction(s("calendarPicker.today"), Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 8.dp).width(180.dp).testTag("schedule-today"), filled = true) { state.scheduleDay = today().toString(); expanded = false }
             }
-        }
     }
     if (close) Confirm(s("schedule.closeDayConfirmTitle"), s("android.closeDay"), s("schedule.closeDayButton"), { close = false }) { close = false; state.mutate({ it.closeDay(day, true) }) }
-    breakAt?.let { start -> BreakDialog(state, day, start) { breakAt = null } }
     detail?.let { id -> w.events.find { it.id == id }?.let { event ->
-        // Bookings open the same details sheet as the list; breaks keep the short dialog.
+        // Bookings open the details sheet; breaks keep the short dialog.
         if (event.kind == "booking") AppointmentSheet(state, event) { detail = null }
         else AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } })
     } }
@@ -242,16 +204,4 @@ fun timelineOpenMinute(w: Workspace, day: String): Int? {
             }
         }
     }
-}
-@Composable fun BreakDialog(state: AppState, day: String, initial: String, dismiss: () -> Unit) {
-    var duration by rememberSaveable { mutableStateOf("30") }
-    var start by rememberSaveable { mutableStateOf(initial) }
-    val slots = breakSlots(state.workspace!!, LocalDate.parse(day), duration.toIntOrNull() ?: 0)
-    AlertDialog(onDismissRequest = { if (!state.busy) dismiss() }, title = { Text(s("schedule.addBreakTitle")) }, text = {
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(s("registration.minutes"), duration, { duration = it }, androidx.compose.ui.text.input.KeyboardType.Number, maxLength = 3)
-            if (slots.isEmpty()) Hint(s("schedule.noFreeTimeForBreak"))
-            slots.chunked(3).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { slot -> FilterChip(instant(slot) == instant(start), { start = slot }, { Text(timeOf(slot)) }) } } }
-        }
-    }, confirmButton = { TextButton({ state.mutate({ it.createBreak(start, duration.toInt()) }, dismiss) }, enabled = !state.busy && slots.any { instant(it) == instant(start) }) { Text(s("registration.add")) } }, dismissButton = { TextButton(dismiss, enabled = !state.busy) { Text(s("registration.cancel")) } })
 }

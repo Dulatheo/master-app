@@ -19,23 +19,27 @@ final class SuccessBanner: ObservableObject {
         var subtitle: String? = nil
         /// Dark toast (#14181c) used after creating from the timeline.
         var dark = false
+        var action: (() -> Void)? = nil
+        static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
     }
 
     @Published fileprivate(set) var current: Item?
+    /// Where the banner is on screen; touches elsewhere go to the app.
+    fileprivate var bannerFrame: CGRect = .zero
     private var window: UIWindow?
 
-    static func show(_ text: String, subtitle: String? = nil, dark: Bool = false) { shared.show(text, subtitle: subtitle, dark: dark) }
+    static func show(_ text: String, subtitle: String? = nil, dark: Bool = false, action: (() -> Void)? = nil) { shared.show(text, subtitle: subtitle, dark: dark, action: action) }
 
-    func show(_ text: String, subtitle: String? = nil, dark: Bool = false) {
+    func show(_ text: String, subtitle: String? = nil, dark: Bool = false, action: (() -> Void)? = nil) {
         installWindowIfNeeded()
         // A new banner replaces the visible one (new id = fresh entrance).
-        current = Item(text: text, subtitle: subtitle, dark: dark)
+        current = Item(text: text, subtitle: subtitle, dark: dark, action: action)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         UIAccessibility.post(notification: .announcement, argument: text)
     }
 
     fileprivate func finished(_ item: Item) {
-        if current == item { current = nil }
+        if current == item { current = nil; bannerFrame = .zero }
     }
 
     private func installWindowIfNeeded() {
@@ -45,6 +49,7 @@ final class SuccessBanner: ObservableObject {
                 .first(where: { $0.activationState == .foregroundActive }) ?? UIApplication.shared.connectedScenes.first as? UIWindowScene
         else { return }
         let window = PassThroughWindow(windowScene: scene)
+        window.isOverBanner = { [weak self] point in self?.bannerFrame.contains(point) ?? false }
         let host = UIHostingController(rootView: SuccessBannerHost(center: self))
         host.view.backgroundColor = .clear
         window.rootViewController = host
@@ -54,11 +59,12 @@ final class SuccessBanner: ObservableObject {
     }
 }
 
-/// Touches outside the banner reach the app underneath.
+/// Touches outside the banner reach the app underneath. SwiftUI hosts its
+/// controls in the root view itself, so the banner's frame decides, not the hit view.
 private final class PassThroughWindow: UIWindow {
+    var isOverBanner: (CGPoint) -> Bool = { _ in false }
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let view = super.hitTest(point, with: event)
-        return view === rootViewController?.view ? nil : view
+        isOverBanner(point) ? super.hitTest(point, with: event) : nil
     }
 }
 
@@ -70,6 +76,11 @@ private struct SuccessBannerHost: View {
             if let item = center.current {
                 SuccessBannerView(item: item) { center.finished(item) }
                     .id(item.id)
+                    .background(GeometryReader { geometry in
+                        Color.clear
+                            .onAppear { center.bannerFrame = geometry.frame(in: .global) }
+                            .onChange(of: geometry.frame(in: .global)) { center.bannerFrame = $0 }
+                    })
             }
             Spacer(minLength: 0)
         }
@@ -123,6 +134,11 @@ private struct SuccessBannerView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let action = item.action {
+                Button(L("banner.view")) { action(); onDone() }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(item.dark ? .white : AppColor.brand)
+            }
         }
         .padding(.vertical, 12)
         .padding(.leading, item.dark ? 14 : 12)
@@ -155,7 +171,7 @@ private struct SuccessBannerView: View {
             withAnimation(Self.enter) { isIn = true }
             withAnimation(.timingCurve(0.3, 1.5, 0.5, 1, duration: 0.35).delay(0.22)) { iconScale = 1 }
             withAnimation(.timingCurve(0.6, 0, 0.3, 1, duration: 0.42).delay(0.42)) { checkProgress = 1 }
-            scheduleLeave(after: item.dark ? 2.2 : Self.visibleFor)
+            scheduleLeave(after: item.action != nil ? 7 : (item.dark ? 2.2 : Self.visibleFor))
         }
         .onDisappear { leaveTask?.cancel() }
     }

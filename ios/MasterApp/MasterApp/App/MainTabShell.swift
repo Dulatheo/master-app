@@ -32,18 +32,13 @@ struct MainTabShell: View {
         // Over the tab bar too: the timeline's quick-create sheet and its dim.
         .overlay { TimelineCreateOverlay() }
         .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
-            if let id = appState.createdAppointmentToReveal {
-                appState.createdAppointmentToReveal = nil
-                appState.go(to: .schedule)
-                appState.timelineHighlight = id
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
-                    if appState.timelineHighlight == id { appState.timelineHighlight = nil }
-                }
-            }
-            // Confirm once the form is gone, so the banner lands on the schedule.
+            let id = appState.createdAppointmentToReveal
+            appState.createdAppointmentToReveal = nil
             if let notice = appState.appointmentNotice {
                 appState.appointmentNotice = nil
-                SuccessBanner.show(notice)
+                SuccessBanner.show(notice, action: id.map { id in
+                    { appState.revealCreatedAppointment(id) }
+                })
             }
         }) {
             NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate, start: appState.newAppointmentStart)
@@ -54,8 +49,7 @@ struct MainTabShell: View {
         Binding(
             get: { AppTab.allCases.first { $0.screen == appState.screen } ?? .home },
             set: { tab in
-                if tab == .schedule && appState.screen != .schedule,
-                   UserDefaults.standard.string(forKey: "schedule.displayMode") == "calendar" {
+                if tab == .schedule && appState.screen != .schedule {
                     appState.scheduleDate = Date()
                 }
                 appState.go(to: tab.screen)

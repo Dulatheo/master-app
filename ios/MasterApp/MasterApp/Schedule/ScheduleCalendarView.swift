@@ -126,19 +126,27 @@ struct ScheduleCalendarView: View {
                     scheduleFrameUpdate(in: geometry.size)
                 }
                 .toolbar {
-                    if showTimeline {
-                        ToolbarItem(placement: .navigationBarLeading) {
+                    // Timeline shown: open the months. Months shown: fold back to the selected day's week.
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        if showTimeline {
                             Button {
                                 pendingCollapse = true
                                 if !beginCollapseIfVisible(in: geometry.size) {
                                     scroll(to: appState.scheduleDate, proxy: proxy)
                                 }
                             } label: {
-                                Label(
-                                    appState.scheduleDate.formatted(ScheduleCalendarFormatting.style.month(.wide)),
-                                    systemImage: "chevron.left")
+                                Image(systemName: "calendar")
                             }
+                            .accessibilityLabel(Strings.Schedule.month)
                             .disabled(isTransitioning || pendingCollapse)
+                        } else {
+                            Button {
+                                openTimeline(on: appState.scheduleDate)
+                            } label: {
+                                Image(systemName: "rectangle.compress.vertical")
+                            }
+                            .accessibilityLabel(Strings.Schedule.week)
+                            .disabled(isTransitioning)
                         }
                     }
                 }
@@ -390,6 +398,8 @@ private struct ScheduleDayTimelineView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var settling = false
     @State private var selectedEntry: ScheduleEntry?
+    @State private var confirmCloseDay = false
+    @State private var closeDayFailed = false
     private let hourHeight: CGFloat = 80
     private var calendar: Calendar { ScheduleCalendarLayout.calendar }
     private var date: Date { appState.scheduleDate }
@@ -473,6 +483,8 @@ private struct ScheduleDayTimelineView: View {
                                     }
                                 }
                                 if workingRange != nil { timeline(day) }
+                                // Nothing to close on a day off; a closed day can be reopened.
+                                if appState.isDayClosed(date) || appState.bookingHours.range(on: date) != nil { closeDayButton }
                             }
                             // While the create sheet is open, room below the last hour lets a
                             // late ghost scroll up above the sheet; gone once it closes.
@@ -824,6 +836,33 @@ private struct ScheduleDayTimelineView: View {
         }
         .frame(height: CGFloat(day.last - day.first) / 60 * hourHeight + 24)
         .padding(.horizontal, 8)
+    }
+
+    /// Closing a day stops new bookings on it; existing ones stay.
+    private var closeDayButton: some View {
+        let closed = appState.isDayClosed(date)
+        return Button(closed ? Strings.Schedule.reopenDayButton : Strings.Schedule.closeDayButton) {
+            if closed {
+                Task { closeDayFailed = !(await appState.saveDayClosed(date, closed: false)) }
+            } else {
+                confirmCloseDay = true
+            }
+        }
+        .buttonStyle(AppButtonStyle(variant: .destructive))
+        .disabled(appState.isBusy)
+        .padding(.horizontal, Spacing.lg)
+        .padding(.top, 8)
+        .alert(Strings.Schedule.closeDayConfirmTitle, isPresented: $confirmCloseDay) {
+            Button(Strings.Schedule.closeDayButton, role: .destructive) {
+                Task { closeDayFailed = !(await appState.saveDayClosed(date, closed: true)) }
+            }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        } message: {
+            Text(Strings.Schedule.closeDayMessage(date: BookingCalendar.display(date, date: .abbreviated, time: .omitted)))
+        }
+        .alert(L("backend.errorTitle"), isPresented: $closeDayFailed) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
     }
 
     private func scrollToStart(_ proxy: ScrollViewProxy) {

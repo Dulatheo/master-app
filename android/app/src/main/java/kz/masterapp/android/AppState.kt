@@ -65,7 +65,6 @@ class AppState @JvmOverloads constructor(
     private val prefs = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     val server = endpoint
     var language by mutableStateOf(prefs.getString("language", "ru")!!); private set
-    var timeline by mutableStateOf(prefs.getBoolean("timeline", false)); private set
     /** Intro slides run once per install, before the first phone entry. */
     var introSeen by mutableStateOf(prefs.getBoolean("introSeen", false)); private set
     var api: Api? = null; private set
@@ -93,8 +92,8 @@ class AppState @JvmOverloads constructor(
         timelineHighlight = id
         viewModelScope.launch { kotlinx.coroutines.delay(2600); if (timelineHighlight == id) timelineHighlight = null }
     }
-    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false) {
-        banner = Banner(System.nanoTime(), key, subtitle, dark)
+    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null) {
+        banner = Banner(System.nanoTime(), key, subtitle, dark, action)
         successHaptic(getApplication())
     }
     var challenge by mutableStateOf<Challenge?>(null); private set
@@ -125,7 +124,6 @@ class AppState @JvmOverloads constructor(
     }
     fun finishIntro() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }
     fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }
-    fun chooseTimeline(value: Boolean) { timeline = value; prefs.edit().putBoolean("timeline", value).apply() }
     fun fail(t: Throwable) {
         error = t as? ApiFailure ?: ApiFailure(key = "backend.requestFailed")
         if (api?.session == null && signedIn) { signedIn = false; workspace = null; route = "main"; booking = BookingDraft(); editProfile = Profile() }

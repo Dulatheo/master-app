@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 
 /** One shown banner; a new id replays the entrance even for the same text. */
 /** [subtitle] is a ready string; [dark] is the #14181c toast used after creating from the timeline. */
-data class Banner(val id: Long, val key: String, val subtitle: String? = null, val dark: Boolean = false)
+data class Banner(val id: Long, val key: String, val subtitle: String? = null, val dark: Boolean = false, val action: (() -> Unit)? = null)
 
 private val EnterEasing = CubicBezierEasing(.2f, 1.25f, .35f, 1f)
 private val ExitEasing = CubicBezierEasing(.55f, 0f, .75f, -.25f)
@@ -100,12 +100,12 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Popup(alignment = Alignment.TopCenter, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
         key(banner.id) {
-            SuccessBanner(s(banner.key), top, banner.subtitle, banner.dark) { if (state.banner?.id == banner.id) state.banner = null }
+            SuccessBanner(s(banner.key), top, banner.subtitle, banner.dark, banner.action) { if (state.banner?.id == banner.id) state.banner = null }
         }
     }
 }
 
-@Composable internal fun SuccessBanner(text: String, topInset: Dp, subtitle: String? = null, dark: Boolean = false, onDone: () -> Unit) {
+@Composable internal fun SuccessBanner(text: String, topInset: Dp, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null, onDone: () -> Unit) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val shown = remember { Animatable(0f) }
@@ -115,7 +115,7 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
     var height by remember { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    var stayUntil by remember { mutableLongStateOf(if (dark) 2200L else VisibleMs) }
+    var stayUntil by remember { mutableLongStateOf(if (action != null) 7000L else if (dark) 2200L else VisibleMs) }
     var armed by remember { mutableIntStateOf(0) }
     val leave: () -> Unit = {
         if (!leaving) {
@@ -164,6 +164,9 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(text, color = if (dark) Color.White else Ink, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, color = if (dark) Color(0xFFB9C2C9) else Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        if (action != null) androidx.compose.material3.TextButton(onClick = { action(); onDone() }) {
+            Text(s("banner.view"), color = if (dark) Color.White else Green)
         }
     }
 }

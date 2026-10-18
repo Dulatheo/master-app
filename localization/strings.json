@@ -1,4 +1,5 @@
 {
+  "banner.view": {"ru": "Просмотреть", "en": "View", "kk": "Қарау"},
   "contacts.search": {"ru": "Имя или номер телефона", "en": "Name or phone number", "kk": "Аты немесе телефон нөмірі"},
   "contacts.permission": {"ru": "Разрешите доступ к контактам в настройках, чтобы выбрать имя и номер клиента.", "en": "Allow contacts access in Settings to choose a client’s name and number.", "kk": "Клиенттің аты мен нөмірін таңдау үшін баптауларда контактілерге қол жеткізуге рұқсат беріңіз."},
   "contacts.settings": {"ru": "Открыть настройки", "en": "Open Settings", "kk": "Баптауларды ашу"},
@@ -2043,5 +2044,19 @@
   "timeline.bookClient": {"ru": "Записать клиента", "en": "Book a client", "kk": "Клиентті жазу"},
   "timeline.create": {"ru": "Создать запись", "en": "Create booking", "kk": "Жазба құру"},
   "timeline.newBadge": {"ru": "Новая", "en": "New", "kk": "Жаңа"},
-  "banner.breakAdded": {"ru": "Перерыв добавлен", "en": "Break added", "kk": "Үзіліс қосылды"}
+  "banner.breakAdded": {"ru": "Перерыв добавлен", "en": "Break added", "kk": "Үзіліс қосылды"},
+  "home.todayTitle": {"ru": "Сегодня, %@", "en": "Today, %@", "kk": "Бүгін, %@"},
+  "home.appointmentsOne": {"ru": "%d запись", "en": "%d appointment", "kk": "%d жазба"},
+  "home.appointmentsFew": {"ru": "%d записи", "en": "%d appointments", "kk": "%d жазба"},
+  "home.appointmentsMany": {"ru": "%d записей", "en": "%d appointments", "kk": "%d жазба"},
+  "home.inProgress": {"ru": "Идёт", "en": "In progress", "kk": "Жүріп жатыр"},
+  "home.dayEmptyTitle": {"ru": "Записей нет", "en": "No appointments", "kk": "Жазбалар жоқ"},
+  "home.dayEmptySubtitle": {"ru": "Отправьте ссылку клиентам — они запишутся сами", "en": "Send clients your link — they will book themselves", "kk": "Клиенттерге сілтеме жіберіңіз — олар өздері жазылады"},
+  "home.swipeHint": {"ru": "листайте →", "en": "swipe →", "kk": "сырғытыңыз →"},
+  "home.previousWeek": {"ru": "Предыдущая неделя", "en": "Previous week", "kk": "Алдыңғы апта"},
+  "home.nextWeek": {"ru": "Следующая неделя", "en": "Next week", "kk": "Келесі апта"},
+  "request.pendingAgo": {"ru": "Ожидает · %@", "en": "Pending · %@", "kk": "Күтуде · %@"},
+  "request.pendingStatus": {"ru": "Ожидает", "en": "Pending", "kk": "Күтуде"},
+  "request.when": {"ru": "Когда", "en": "When", "kk": "Қашан"},
+  "request.duration": {"ru": "Длительность", "en": "Duration", "kk": "Ұзақтығы"}
 }
