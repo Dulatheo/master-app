@@ -198,6 +198,14 @@ struct BackendEvent: Decodable {
     var createdAt: Date?
     var customerNote: String?
 }
+struct BackendNotification: Decodable, Identifiable {
+    var id: UUID
+    var kind: String
+    var createdAt: Date
+    var readAt: Date?
+    var event: BackendEvent
+}
+struct NotificationPage: Decodable { var items: [BackendNotification]; var nextCursor: String?; var unreadCount: Int }
 struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool?; var clientsOnly: Bool? }
 struct BackendWorkspace: Decodable {
     var bookingPage: BackendBookingPage?

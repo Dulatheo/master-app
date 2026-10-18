@@ -201,6 +201,39 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(`/bookings/${stale.body.id}/confirm`, 'PUT', {}, master.identity)).status, 409);
       assert.equal((await call(`/bookings/${stale.body.id}/cancel`, 'PUT', {}, master.identity)).status, 200);
     });
+    await t.test('a client request and both cancellations are stored for the master', async () => {
+      try {
+      const requestSlot = tomorrow.plus({ days: 4, hours: 10 }).toISO()!;
+      const request = await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: requestSlot }, customer.identity);
+      assert.equal(request.status, 201);
+      const opened = await call('/notifications?filter=requests', 'GET', undefined, master.identity);
+      const requested = opened.body.items.find((item: { event: { id: string } }) => item.event.id === request.body.id);
+      assert.equal(requested.kind, 'booking_request');
+      assert.equal(requested.event.status, 'pending');
+      assert.equal(requested.readAt, null);
+      assert.ok(opened.body.unreadCount >= 1);
+      assert.equal((await call(`/customer/bookings/${request.body.id}/cancel`, 'PUT', {}, customer.identity)).status, 200);
+      assert.equal((await call(`/customer/bookings/${request.body.id}/cancel`, 'PUT', {}, customer.identity)).status, 200);
+      const declined = (await call('/notifications?filter=cancellations', 'GET', undefined, master.identity)).body.items.filter((item: { event: { id: string }; kind: string }) => item.event.id === request.body.id);
+      assert.deepEqual(declined.map((item: { kind: string }) => item.kind), ['request_cancelled']);
+      await call('/booking-page', 'PUT', { autoConfirm: true }, master.identity);
+      const automatic = await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.plus({ days: 4, hours: 12 }).toISO() }, customer.identity);
+      assert.equal(automatic.status, 201); assert.equal(automatic.body.status, 'scheduled');
+      assert.equal((await call('/notifications?filter=requests', 'GET', undefined, master.identity)).body.items.find((item: { event: { id: string } }) => item.event.id === automatic.body.id).kind, 'booking_request');
+      const beforeMasterCancel = (await call('/notifications', 'GET', undefined, master.identity)).body.items.length;
+      assert.equal((await call(`/bookings/${automatic.body.id}/cancel`, 'PUT', {}, master.identity)).status, 200);
+      assert.equal((await call('/notifications', 'GET', undefined, master.identity)).body.items.length, beforeMasterCancel);
+      const visit = await call(endpoint, 'POST', { ...input, requestId: randomUUID(), start: tomorrow.plus({ days: 4, hours: 15 }).toISO() }, customer.identity);
+      assert.equal(visit.body.status, 'scheduled');
+      assert.equal((await call(`/customer/bookings/${visit.body.id}/cancel`, 'PUT', {}, customer.identity)).status, 200);
+      assert.equal((await call('/notifications?filter=cancellations', 'GET', undefined, master.identity)).body.items.find((item: { event: { id: string } }) => item.event.id === visit.body.id).kind, 'booking_cancelled');
+      assert.equal((await call('/notifications/read', 'PUT', {}, master.identity)).body.ok, true);
+      assert.equal((await call('/notifications', 'GET', undefined, master.identity)).body.unreadCount, 0);
+      assert.equal((await call('/notifications', 'GET', undefined, otherMaster.identity)).body.items.some((item: { event: { id: string } }) => item.event.id === visit.body.id), false);
+      } finally {
+        await call('/booking-page', 'PUT', { autoConfirm: false }, master.identity);
+      }
+    });
     await t.test('clients-only booking accepts saved numbers and refuses everyone else', async () => {
       const access = `${url}/client-access`;
       assert.equal((await call(access, 'POST', { phone: '+77000000003' })).body.allowed, true);

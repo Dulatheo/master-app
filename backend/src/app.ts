@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { AuthenticatedRequest, AuthService, SessionGuard } from './auth';
 import { Database } from './database';
 import { WorkspaceService } from './workspace';
+import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { resolve } from 'node:path';
 import { CustomerBookingService } from './customer-booking';
@@ -94,13 +95,17 @@ class PublicController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService) {}
   @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
     const bytes = await this.photos.get(req.masterId, id);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
   }
   @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
+  @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
+    return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
+  }
+  @Put('notifications/read') markNotificationsRead(@Req() req: AuthenticatedRequest) { return this.notificationFeed.markRead(req.masterId); }
   @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
   @Put('clients/:id/block') blockClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientBlocked(req.masterId, id, body); }
@@ -123,7 +128,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
-    AuthService, SessionGuard, WorkspaceService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    AuthService, SessionGuard, WorkspaceService, NotificationsService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });

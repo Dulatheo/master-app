@@ -271,6 +271,82 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/profile', 'PUT', { ...custom, hours: { ...custom.hours, days: [{ weekday, start: 900, end: 800 }] } }, first.token)).status, 400);
       assert.equal((await call('/profile', 'PUT', { ...profile, photos: { avatar: { id: photoId } } }, first.token)).status, 200);
     });
+    await t.test('notification pages are client actions, newest first, and stay private', async () => {
+      const customerId = randomUUID();
+      const pendingId = randomUUID();
+      const cancelled = [randomUUID(), randomUUID(), randomUUID()];
+      const silentId = randomUUID();
+      const eventIds = [pendingId, ...cancelled, silentId];
+      const notes = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+      try {
+        await admin.query(`INSERT INTO ${schema}.customers(id,phone) VALUES($1,$2)`, [customerId, '+77009990001']);
+        await admin.query(`INSERT INTO ${schema}.calendar_events(id,master_id,kind,client_id,starts_at,ends_at,status,booked_by_customer_id)
+          VALUES($1,$2,'booking',$3,'2031-04-04T10:00:00+05',$4,'pending',$5),
+                 ($6,$2,'booking',$3,'2031-04-03T10:00:00+05',$4,'cancelled',$5),
+                 ($7,$2,'booking',$3,'2031-04-02T10:00:00+05',$4,'cancelled',$5),
+                 ($8,$2,'booking',$3,'2031-04-01T10:00:00+05',$4,'cancelled',$5),
+                 ($9,$2,'booking',$3,'2031-04-05T10:00:00+05','2031-04-05T11:00:00+05','cancelled',NULL)`,
+          [pendingId, first.master.id, contact.id, '2031-04-04T11:00:00+05', customerId, cancelled[0], cancelled[1], cancelled[2], silentId]);
+        await admin.query(`INSERT INTO ${schema}.notifications(id,master_id,event_id,kind,created_at) VALUES
+          ($1,$2,$3,'booking_request','2031-05-04T10:00:00Z'),
+          ($4,$2,$5,'request_cancelled','2031-05-03T10:00:00Z'),
+          ($6,$2,$7,'booking_cancelled','2031-05-02T10:00:00Z'),
+          ($8,$2,$9,'booking_cancelled','2031-05-02T10:00:00Z')`,
+          [notes[0], first.master.id, pendingId, notes[1], cancelled[0], notes[2], cancelled[1], notes[3], cancelled[2]]);
+        assert.equal((await call('/notifications')).status, 401);
+        assert.equal((await call('/notifications?limit=0', 'GET', undefined, first.token)).status, 400);
+        assert.equal((await call('/notifications?limit=51', 'GET', undefined, first.token)).status, 400);
+        assert.equal((await call('/notifications?filter=other', 'GET', undefined, first.token)).status, 400);
+        assert.equal((await call('/notifications?cursor=not-a-cursor', 'GET', undefined, first.token)).status, 400);
+        const collected: Array<{ id: string; kind: string; readAt: string | null; event: { id: string; status: string; clientName: string } }> = [];
+        const cursors = new Set<string>();
+        let cursor: string | null = null;
+        for (let page = 0; page < 10; page++) {
+          const path = '/notifications?limit=2' + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
+          const response = await call(path, 'GET', undefined, first.token);
+          assert.equal(response.status, 200);
+          assert.equal(response.body.unreadCount, 4);
+          assert.ok(response.body.items.length <= 2);
+          collected.push(...response.body.items);
+          if (!response.body.nextCursor) { cursor = null; break; }
+          assert.equal(cursors.has(response.body.nextCursor), false);
+          cursors.add(response.body.nextCursor);
+          cursor = response.body.nextCursor;
+        }
+        assert.equal(cursor, null);
+        const firstItem = collected[0];
+        assert.ok(firstItem);
+        assert.equal(firstItem.id, notes[0]);
+        assert.equal(firstItem.kind, 'booking_request');
+        assert.equal(firstItem.event.id, pendingId);
+        assert.equal(firstItem.event.status, 'pending');
+        assert.equal(firstItem.event.clientName, contact.name);
+        assert.equal(firstItem.readAt, null);
+        assert.equal(new Set(collected.map(item => item.id)).size, 4);
+        assert.equal(collected.some(item => item.event.id === silentId), false);
+        assert.deepEqual(collected.map(item => item.kind + ':' + item.event.id).sort(), [
+          'booking_request:' + pendingId, 'request_cancelled:' + cancelled[0], 'booking_cancelled:' + cancelled[1], 'booking_cancelled:' + cancelled[2],
+        ].sort());
+        const repeated = await call('/notifications?limit=2', 'GET', undefined, first.token);
+        assert.deepEqual(repeated.body.items.map((item: { id: string }) => item.id), collected.slice(0, 2).map(item => item.id));
+        const requests = await call('/notifications?filter=requests', 'GET', undefined, first.token);
+        assert.deepEqual(requests.body.items.map((item: { id: string }) => item.id), [notes[0]]);
+        assert.equal(requests.body.nextCursor, null);
+        const cancellations = await call('/notifications?filter=cancellations&limit=2', 'GET', undefined, first.token);
+        assert.equal(cancellations.body.items.length, 2);
+        assert.ok(cancellations.body.items.every((item: { kind: string }) => item.kind !== 'booking_request'));
+        assert.equal((await call('/notifications/read', 'PUT', {}, first.token)).status, 200);
+        const read = await call('/notifications?limit=1', 'GET', undefined, first.token);
+        assert.equal(read.body.unreadCount, 0);
+        assert.ok(read.body.items[0].readAt);
+        assert.equal((await call('/notifications', 'GET', undefined, second.token)).body.items.length, 0);
+        assert.equal((await call('/notifications', 'GET', undefined, second.token)).body.unreadCount, 0);
+      } finally {
+        await admin.query(`DELETE FROM ${schema}.notifications WHERE id = ANY($1)`, [notes]);
+        await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id = ANY($1)`, [eventIds]);
+        await admin.query(`DELETE FROM ${schema}.customers WHERE id=$1`, [customerId]);
+      }
+    });
     await t.test('saved data and session survive an API restart; logout revokes access', async () => {
       await app!.close(); await startServer();
       const state = (await call('/workspace', 'GET', undefined, first.token)).body;

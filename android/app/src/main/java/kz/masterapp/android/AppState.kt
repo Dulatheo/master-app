@@ -71,13 +71,49 @@ class AppState @JvmOverloads constructor(
     var workspace by mutableStateOf<Workspace?>(null); private set
     var signedIn by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
-    var readNotifications by mutableStateOf(setOf<String>()); private set
+    var notifications by mutableStateOf<List<MasterNotification>>(emptyList()); private set
+    var notificationCursor by mutableStateOf<String?>(null); private set
+    var notificationsLoading by mutableStateOf(false); private set
+    var notificationsLoaded by mutableStateOf(false); private set
+    private var notificationGeneration = 0
+    private var loadedNotificationFilter: String? = null
     var showBookingQr by mutableStateOf(false)
-    val unreadNotifications: Boolean get() = workspace?.events?.any { it.status in listOf("pending", "cancelled") && "${it.id}:${it.status}" !in readNotifications } == true
-    private fun notificationPreference() = "read:" + server + ":" + workspace?.master?.id
+    var unreadNotificationCount by mutableIntStateOf(0); private set
+    val unreadNotifications: Boolean get() = unreadNotificationCount > 0
     fun markNotificationsRead() {
-        readNotifications = workspace?.events?.filter { it.status in listOf("pending", "cancelled") }?.map { "${it.id}:${it.status}" }?.toSet().orEmpty()
-        prefs.edit().putStringSet(notificationPreference(), readNotifications).apply()
+        val client = api ?: return
+        viewModelScope.launch {
+            try {
+                client.markNotificationsRead()
+                unreadNotificationCount = 0
+                notifications = notifications.map { if (it.readAt == null) it.copy(readAt = it.createdAt) else it }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    /** Replaces the feed, or appends the next page. A newer request wins if the filter changes mid-flight. */
+    fun loadNotifications(filter: String, reset: Boolean = true) {
+        val client = api ?: return
+        if (!reset && (notificationsLoading || notificationCursor == null)) return
+        val cursor = if (reset) null else notificationCursor
+        val generation = ++notificationGeneration
+        if (reset && loadedNotificationFilter != filter) {
+            notifications = emptyList()
+            notificationCursor = null
+            notificationsLoaded = false
+        }
+        notificationsLoading = true
+        viewModelScope.launch {
+            try {
+                val page = client.notifications(filter, cursor)
+                if (generation != notificationGeneration) return@launch
+                notifications = if (reset) page.items else (notifications + page.items).distinctBy { it.id }
+                notificationCursor = page.nextCursor
+                unreadNotificationCount = page.unreadCount
+                loadedNotificationFilter = filter
+                notificationsLoaded = true
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+            finally { if (generation == notificationGeneration) notificationsLoading = false }
+        }
     }
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<ApiFailure?>(null)
@@ -162,7 +198,6 @@ class AppState @JvmOverloads constructor(
         val keepRegistrationDraft = workspace?.master?.id == incoming.master.id &&
             workspace?.master?.profileComplete == false && route == "profile"
         workspace = incoming
-        readNotifications = prefs.getStringSet(notificationPreference(), emptySet())!!.toSet()
         if (!incoming.master.profileComplete) {
             if (!keepRegistrationDraft) { editProfile = incoming.master.profile; profileStep = 0 }
             route = "profile"
@@ -178,7 +213,9 @@ class AppState @JvmOverloads constructor(
         api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
     }
     fun logout() = run { api ->
-        api.logout(); showBookingQr = false; bookingSettings = false; history = false; readNotifications = emptySet(); signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
+        api.logout(); showBookingQr = false; bookingSettings = false; history = false
+        notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
+        signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->

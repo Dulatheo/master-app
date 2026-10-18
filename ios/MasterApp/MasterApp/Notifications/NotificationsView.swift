@@ -1,30 +1,49 @@
 import SwiftUI
 
-/// Alerts feed: today's booking request (the same mock request Home
-/// shows, so confirming/declining it here is consistent with doing so
-/// there), plus a short list of informational rows. Filter chips
-/// actually filter -- "Requests" isolates the request card, "Cancellations"
-/// isolates the one cancellation row.
+/// Alerts feed. With a server, the rows are the same pending requests and
+/// cancellations Android shows, loaded a page at a time. Without a server,
+/// the preview keeps the local sample rows.
 struct NotificationsView: View {
     @EnvironmentObject private var appState: AppState
     @State private var selectedFilter: NotificationFilter?
+    @State private var items: [BackendNotification] = []
+    @State private var nextCursor: String?
+    @State private var unreadCount = 0
+    @State private var loadedFilter: String?
+    @State private var loadError: String?
+    @State private var loadingMore = false
+    @State private var generation = 0
+
+    private var apiFilter: String {
+        switch selectedFilter {
+        case .requests: return "requests"
+        case .cancellations: return "cancellations"
+        case nil: return "all"
+        }
+    }
+
+    private var feedKey: String {
+        guard appState.usesBackend else { return "preview" }
+        let bookings = appState.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
+        let cancelled = appState.cancelledAppointmentIDs.map(\.uuidString).sorted().joined(separator: ",")
+        return "\(apiFilter)|\(bookings)|\(cancelled)"
+    }
 
     private var showsRequestCard: Bool {
-        (appState.usesBackend ? !appState.pendingBookings.isEmpty : appState.hasPendingRequest) && (selectedFilter == nil || selectedFilter == .requests)
+        appState.hasPendingRequest && (selectedFilter == nil || selectedFilter == .requests)
     }
 
     private var visibleTodayItems: [NotificationItem] {
-        guard !appState.usesBackend else { return [] }
         guard selectedFilter != .requests else { return [] }
         guard let selectedFilter else { return NotificationMocks.todayItems }
         return NotificationMocks.todayItems.filter { $0.filter == selectedFilter }
     }
 
     private var visibleYesterdayItems: [NotificationItem] {
-        !appState.usesBackend && selectedFilter == nil ? NotificationMocks.yesterdayItems : []
+        selectedFilter == nil ? NotificationMocks.yesterdayItems : []
     }
 
-    private var hasAnyVisibleContent: Bool {
+    private var hasPreviewContent: Bool {
         showsRequestCard || !visibleTodayItems.isEmpty || !visibleYesterdayItems.isEmpty
     }
 
@@ -38,12 +57,12 @@ struct NotificationsView: View {
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
-                            appState.notificationsRead = true
+                            if appState.usesBackend { Task { await markAllRead() } } else { appState.notificationsRead = true }
                         } label: {
                             Image(systemName: "checkmark.message")
                         }
                         .accessibilityLabel(Strings.Notifications.markAllRead)
-                        .disabled(appState.notificationsRead)
+                        .disabled(appState.usesBackend ? unreadCount == 0 : appState.notificationsRead)
                     }
                 }
         }
@@ -53,50 +72,189 @@ struct NotificationsView: View {
 
     private var feed: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                filterChips
-                    .padding(.top, 14)
-
-                if showsRequestCard || !visibleTodayItems.isEmpty {
-                    sectionHeader(appState.usesBackend ? L("bookingPage.requests") : Strings.Notifications.today)
-                        .padding(.top, 18)
-
-                    VStack(spacing: 8) {
-                        if showsRequestCard {
-                            if appState.usesBackend {
-                                ForEach(appState.pendingBookings) { BookingRequestCard(booking: $0) }
-                            } else { requestCard }
-                        }
-                        ForEach(visibleTodayItems) { item in
-                            notificationRow(item, faded: false)
-                        }
+            if appState.usesBackend {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    filterChips.padding(.top, 14)
+                    if loadedFilter == apiFilter && items.isEmpty && loadError == nil {
+                        emptyState.padding(.top, 24)
                     }
-                    .padding(.top, 8)
-                }
-
-                if !visibleYesterdayItems.isEmpty {
-                    sectionHeader(Strings.Notifications.yesterday)
-                        .padding(.top, 18)
-
-                    VStack(spacing: 8) {
-                        ForEach(visibleYesterdayItems) { item in
-                            notificationRow(item, faded: true)
-                        }
+                    if let loadError, items.isEmpty {
+                        Text(loadError)
+                            .font(.system(size: 13))
+                            .foregroundColor(AppColor.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 24)
                     }
-                    .padding(.top, 8)
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        notificationCard(item)
+                            .onAppear {
+                                guard index == prefetchIndex, nextCursor != nil else { return }
+                                Task { await loadMore() }
+                            }
+                    }
                 }
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.sm)
+                .padding(.bottom, Spacing.lg)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    filterChips.padding(.top, 14)
+                    previewList
+                }
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.sm)
+                .padding(.bottom, Spacing.lg)
+            }
+        }
+        .refreshable { await reloadFromServer() }
+        .task(id: feedKey) { await reloadFromServer() }
+    }
 
-                if !hasAnyVisibleContent {
-                    emptyState
-                        .padding(.top, 24)
+    /// The 12th row of the latest page of 20. Seeing it loads the next page.
+    private var prefetchIndex: Int {
+        items.count >= 12 ? ((items.count - 1) / 20) * 20 + 11 : -1
+    }
+
+    private func notificationCard(_ item: BackendNotification) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if item.readAt == nil {
+                Circle().fill(AppColor.brand).frame(width: 6, height: 6)
+            }
+            Text(label(for: item))
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(AppColor.textMuted)
+            if item.kind == "booking_request" && item.event.status == "pending" {
+                BookingRequestCard(booking: booking(from: item.event))
+            } else {
+                visitSummary(item.event)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var previewList: some View {
+        if showsRequestCard || !visibleTodayItems.isEmpty {
+            sectionHeader(Strings.Notifications.today)
+                .padding(.top, 18)
+            VStack(spacing: 8) {
+                if showsRequestCard { requestCard }
+                ForEach(visibleTodayItems) { item in
+                    notificationRow(item, faded: false)
                 }
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
-            .padding(.bottom, Spacing.lg)
+            .padding(.top, 8)
         }
-        .refreshable { await appState.refreshWorkspace() }
-        .task { if appState.usesBackend { await appState.refreshWorkspace() } }
+        if !visibleYesterdayItems.isEmpty {
+            sectionHeader(Strings.Notifications.yesterday)
+                .padding(.top, 18)
+            VStack(spacing: 8) {
+                ForEach(visibleYesterdayItems) { item in
+                    notificationRow(item, faded: true)
+                }
+            }
+            .padding(.top, 8)
+        }
+        if !hasPreviewContent {
+            emptyState.padding(.top, 24)
+        }
+    }
+
+    private func reloadFromServer() async {
+        guard appState.usesBackend, let backend = appState.backend else { return }
+        let filter = apiFilter
+        generation += 1
+        let token = generation
+        if loadedFilter != filter {
+            items = []
+            nextCursor = nil
+        }
+        do {
+            let page: NotificationPage = try await backend.get("notifications?filter=\(filter)&limit=20")
+            guard token == generation else { return }
+            items = page.items
+            nextCursor = page.nextCursor
+            unreadCount = page.unreadCount
+            loadedFilter = filter
+            loadError = nil
+        } catch {
+            guard token == generation else { return }
+            loadError = error.localizedDescription
+            loadedFilter = filter
+        }
+    }
+
+    private func loadMore() async {
+        guard let cursor = nextCursor, let backend = appState.backend, !loadingMore else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        let token = generation
+        let filter = apiFilter
+        let encoded = cursor.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cursor
+        do {
+            let page: NotificationPage = try await backend.get("notifications?filter=\(filter)&limit=20&cursor=\(encoded)")
+            guard token == generation else { return }
+            let known = Set(items.map(\.id))
+            items.append(contentsOf: page.items.filter { !known.contains($0.id) })
+            nextCursor = page.nextCursor
+            unreadCount = page.unreadCount
+        } catch {
+            guard token == generation else { return }
+            loadError = error.localizedDescription
+        }
+    }
+
+    private func markAllRead() async {
+        guard let backend = appState.backend else { return }
+        do {
+            let _: EmptyResponse = try await backend.send("notifications/read", method: "PUT", body: [String: String]())
+            unreadCount = 0
+            items = items.map { var copy = $0; if copy.readAt == nil { copy.readAt = Date() }; return copy }
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
+
+    private func label(for item: BackendNotification) -> String {
+        switch item.kind {
+        case "request_cancelled": return L("notifications.requestCancelled")
+        case "booking_cancelled": return L("notifications.bookingCancelled")
+        default: return item.event.status == "pending" ? L("notifications.bookingRequest") : L("notifications.clientBooked")
+        }
+    }
+
+    private func booking(from event: BackendEvent) -> Booking {
+        Booking(id: event.id, clientName: event.clientName ?? "", clientPhone: event.clientPhone ?? "", start: event.start,
+            services: event.services.map(\.bookingService), note: event.note, remindClient: event.remindClient,
+            isPending: true, workplace: event.workplace, createdAt: event.createdAt, customerNote: event.customerNote ?? "")
+    }
+
+    private func visitSummary(_ event: BackendEvent) -> some View {
+        let minutes = max(0, Int(event.end.timeIntervalSince(event.start) / 60))
+        return Card(radius: Radius.cardSmall) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(BookingCalendar.time(event.start)) – \(BookingCalendar.time(event.end))")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(AppColor.ink)
+                Text(BookingCalendar.display(event.start, date: .abbreviated, time: .omitted))
+                    .font(.system(size: 12))
+                    .foregroundColor(AppColor.textMuted)
+                Text(event.kind == "break" ? L("schedule.breakLabel") : (event.clientName ?? ""))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(AppColor.ink)
+                if !event.services.isEmpty {
+                    Text(event.services.map(\.name).joined(separator: " · ") + " · \(minutes) " + L("home.minutes"))
+                        .font(.system(size: 13))
+                        .foregroundColor(AppColor.textSecondary)
+                }
+                if let place = event.workplace, !place.label.isEmpty {
+                    Text(place.label).font(.system(size: 13)).foregroundColor(AppColor.textSecondary)
+                }
+                if !event.note.isEmpty {
+                    Text(event.note).font(.system(size: 13)).foregroundColor(AppColor.textSecondary).lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var emptyState: some View {

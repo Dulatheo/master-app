@@ -6,6 +6,7 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { Database } from './database';
 import { WorkspaceService } from './workspace';
+import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { daySchema, Profile, profileSchema } from './schemas';
 import { phoneSchema } from './auth';
@@ -23,7 +24,7 @@ const bookingInput = z.object({
 
 @Injectable()
 export class CustomerBookingService {
-  constructor(private readonly db: Database, private readonly workspace: WorkspaceService, private readonly photos: PhotoService) {}
+  constructor(private readonly db: Database, private readonly workspace: WorkspaceService, private readonly photos: PhotoService, private readonly notifications: NotificationsService) {}
   private async assertAllowed(masterId: string, phone?: string, query: Pool | PoolClient = this.db.pool) {
     if (phone && (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND blocked=true', [masterId, phone])).rowCount)
       throw new ForbiddenException('Доступ к странице мастера ограничен.');
@@ -134,6 +135,7 @@ export class CustomerBookingService {
       const end = start.plus({ minutes }).toISO()!;
       await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status,workplace)
         VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status, JSON.stringify(workplaceAt(profile, start, minutes))]);
+      await this.notifications.record(client, masterId, id, 'booking_request');
       return { id, start: start.toISO(), end, services, totalMinor, status, workplace: workplaceAt(profile, start, minutes) };
     }, async client => { await this.assertAllowed(masterId, phone, client); await this.assertClientBase(masterId, phone, client); });
   }
@@ -171,7 +173,9 @@ export class CustomerBookingService {
       const row = (await client.query('SELECT status,starts_at FROM calendar_events WHERE master_id=$1 AND id=$2 AND booked_by_customer_id=$3', [event.master_id, id, customerId])).rows[0];
       if (row.status === 'cancelled') return;
       if (new Date(row.starts_at).getTime() <= Date.now()) throw new ConflictException('Для отмены начавшегося визита свяжитесь с мастером.');
+      const kind = row.status === 'pending' ? 'request_cancelled' : row.status === 'scheduled' ? 'booking_cancelled' : null;
       await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [event.master_id, id]);
+      if (kind) await this.notifications.record(client, event.master_id, id, kind);
     });
     return { ok: true };
   }

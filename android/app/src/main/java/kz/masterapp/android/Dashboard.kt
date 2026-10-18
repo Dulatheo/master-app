@@ -7,7 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.DoneAll
@@ -23,7 +23,7 @@ import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
 
-@Composable fun EventCard(event: Event, state: AppState, showDate: Boolean = false) {
+@Composable fun EventCard(event: Event, state: AppState, showDate: Boolean = false, allowChanges: Boolean = true) {
     var cancel by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     CardBlock {
@@ -39,7 +39,7 @@ import java.time.Instant
             Text(event.note, maxLines = if (expanded) Int.MAX_VALUE else 2, modifier = Modifier.clickable { expanded = !expanded }, fontSize = 14.sp)
             if (!expanded && event.note.length > 80) TextButton({ expanded = true }) { Text(s("appointment.more")) }
         }
-        if (event.status == "pending") {
+        if (event.status == "pending" && allowChanges) {
             Hint(s("bookingPage.pending"))
             val past = instant(event.start) <= Instant.now()
             if (past) Hint(s("bookingPage.pastRequest"))
@@ -48,15 +48,23 @@ import java.time.Instant
                 TextButton({ cancel = true }, enabled = !state.busy) { Text(s("notifications.decline")) }
             }
         } else if (event.status == "cancelled") Hint(s("backend.cancelled"))
-        else if (event.kind == "booking") TextButton({ cancel = true }, enabled = !state.busy) { Text(s("appointmentCancellation.action"), color = MaterialTheme.colorScheme.error) }
+        else if (allowChanges && event.kind == "booking") TextButton({ cancel = true }, enabled = !state.busy) { Text(s("appointmentCancellation.action"), color = MaterialTheme.colorScheme.error) }
     }
     if (cancel) Confirm(s("appointmentCancellation.title"), s("appointmentCancellation.message", event.clientName), s("appointmentCancellation.confirm"), { cancel = false }) {
         cancel = false; state.mutate({ it.cancel(event.id) }) { state.showBanner("banner.appointmentCancelled") }
     }
 }
+/** Next page of 20 starts loading when the 12th row of the current page is on screen. */
+private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1) / 20) * 20 + 11 else -1
+private fun notificationLabel(item: MasterNotification) = when (item.kind) {
+    "request_cancelled" -> "notifications.requestCancelled"
+    "booking_cancelled" -> "notifications.bookingCancelled"
+    else -> if (item.event.status == "pending") "notifications.bookingRequest" else "notifications.clientBooked"
+}
 @Composable fun NotificationsScreen(state: AppState) {
     var filter by remember { mutableIntStateOf(0) }
-    val events = state.workspace!!.events.filter { (it.status == "pending" && filter != 2) || (it.status == "cancelled" && filter != 1) }.sortedByDescending { it.start }
+    val filterName = listOf("all", "requests", "cancellations")[filter]
+    LaunchedEffect(filterName, state.workspace) { state.loadNotifications(filterName) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s("notifications.title"), trailing = {
             ToolbarAction(Icons.Rounded.DoneAll, s("notifications.markAllRead"), state.unreadNotifications) { state.markNotificationsRead() }
@@ -64,7 +72,7 @@ import java.time.Instant
         Refreshable(state, Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("notifications.filterAll", "notifications.filterRequests", "notifications.filterCancellations").forEachIndexed { i, key -> FilterChip(filter == i, { filter = i }, { Text(s(key), fontSize = 12.sp) }) } } }
-                if (events.isEmpty()) item {
+                if (state.notificationsLoaded && state.notifications.isEmpty()) item {
                     val context = androidx.compose.ui.platform.LocalContext.current
                     CardBlock(Modifier.testTag("notifications-empty")) {
                         Heading(s("notifications.emptyTitle")); Hint(s("notifications.emptyShareHint"))
@@ -74,10 +82,13 @@ import java.time.Instant
                         }
                     }
                 }
-                items(events, key = { it.id }) { event ->
+                val prefetchAt = notificationPrefetchIndex(state.notifications.size)
+                itemsIndexed(state.notifications, key = { _, item -> item.id }) { index, item ->
+                    if (index == prefetchAt && state.notificationCursor != null) LaunchedEffect(prefetchAt) { state.loadNotifications(filterName, reset = false) }
                     Column {
-                        if ("${event.id}:${event.status}" !in state.readNotifications) Box(Modifier.padding(bottom = 5.dp).size(6.dp).background(Green, androidx.compose.foundation.shape.CircleShape))
-                        EventCard(event, state, true)
+                        if (item.readAt == null) Box(Modifier.padding(bottom = 5.dp).size(6.dp).background(Green, androidx.compose.foundation.shape.CircleShape))
+                        Text(s(notificationLabel(item)), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        EventCard(item.event, state, true, allowChanges = item.kind == "booking_request" && item.event.status == "pending")
                     }
                 }
             }
