@@ -19,7 +19,7 @@ struct HomeCalendar: View {
     @State private var monthAnchor: Date
     @State private var visibleMonth: Date
 
-    static let rowHeight: CGFloat = 44
+    static let rowHeight: CGFloat = 52
     static let rowSpacing: CGFloat = 4
     private static let monthRows: CGFloat = 5
     private static let expandAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
@@ -28,8 +28,6 @@ struct HomeCalendar: View {
     private static let weekRange = -52...104
 
     private static let selectedText = Color.white
-    private static let monthDayFill = Color(hex: 0xF2F6F4)
-    private static let otherMonthText = Color(hex: 0xC3CBC7)
     private static let arrowFill = Color(hex: 0xEEF6F3)
     private static let grabber = Color(hex: 0xDDE5E2)
     private static let faint = Color(hex: 0x9AA2AA)
@@ -58,7 +56,7 @@ struct HomeCalendar: View {
         VStack(spacing: 0) {
             HStack {
                 Text(title)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: isMonth ? 17 : 14, weight: .bold))
                     .foregroundColor(AppColor.ink)
                     .contentTransition(.opacity)
                 Spacer()
@@ -69,7 +67,7 @@ struct HomeCalendar: View {
                 .opacity(1 - expansion)
                 .allowsHitTesting(!isMonth)
             }
-            .frame(height: 28)
+            .frame(height: 32)
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
 
@@ -113,13 +111,10 @@ struct HomeCalendar: View {
 
     private var title: String {
         if isMonth {
-            // "Сентябрь 2026": the standalone month name, without the "г." a full date style adds.
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.calendar = calendar
-            formatter.timeZone = calendar.timeZone
-            formatter.dateFormat = "LLLL yyyy"
-            return formatter.string(from: visibleMonth).capitalized(with: locale)
+            let year = calendar.component(.year, from: visibleMonth)
+            let short = shortMonth(visibleMonth)
+            let code = locale.language.languageCode?.identifier ?? locale.identifier
+            return code.hasPrefix("ru") ? "\(short) \(year) г." : "\(short) \(year)"
         }
         let end = calendar.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
         let endText = end.formatted(style.day().month(.wide))
@@ -202,8 +197,7 @@ struct HomeCalendar: View {
 
     // MARK: - Month
 
-    /// A long run of weeks scrolling vertically; the month in view sets the title,
-    /// and its days get the soft fill.
+    /// A long run of weeks on the same white surface. The month in view sets the title.
     private var monthScroller: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
@@ -239,31 +233,54 @@ struct HomeCalendar: View {
     private func dayCell(_ date: Date, monthContext: Bool) -> some View {
         let selected = calendar.isDate(date, inSameDayAs: selectedDate)
         let today = calendar.isDateInToday(date)
-        let inMonth = !monthContext || calendar.isDate(date, equalTo: visibleMonth, toGranularity: .month)
         let marked = markedDays.contains(calendar.startOfDay(for: date))
+        let dayNumber = calendar.component(.day, from: date)
+        let monthStart = dayNumber == 1
         return Button {
             select(date, fromMonth: monthContext)
         } label: {
-            VStack(spacing: 4) {
-                Text("\(calendar.component(.day, from: date))")
-                    .font(.system(size: 14.5, weight: .semibold))
-                Circle()
-                    .fill(selected ? Self.selectedText : AppColor.brand)
-                    .frame(width: 5, height: 5)
-                    .opacity(marked ? 1 : 0)
+            VStack(spacing: 1) {
+                if monthStart && !selected {
+                    Text(shortMonth(date))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(AppColor.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text("\(dayNumber)")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(AppColor.ink)
+                        .frame(height: 20)
+                } else {
+                    Text("\(dayNumber)")
+                        .font(.system(size: 15, weight: selected ? .bold : .semibold))
+                        .foregroundColor(selected ? Self.selectedText : AppColor.ink)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(selected ? AppColor.brand : .clear))
+                        .overlay(Circle().strokeBorder(AppColor.brand, lineWidth: today && !selected ? 1.5 : 0))
+                    Circle()
+                        .fill(marked ? AppColor.brand : .clear)
+                        .frame(width: 4, height: 4)
+                }
             }
-            .foregroundColor(selected ? Self.selectedText : (inMonth ? AppColor.ink : Self.otherMonthText))
             .frame(maxWidth: .infinity)
             .frame(height: Self.rowHeight)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(selected ? AppColor.brand : (monthContext && inMonth ? Self.monthDayFill : .clear)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(AppColor.brand, lineWidth: today && !selected ? 1.5 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(date.formatted(style.weekday(.wide).day().month(.wide)))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Standalone short month name: "ноябрь" → "Нояб.".
+    private func shortMonth(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "LLL"
+        let raw = formatter.string(from: date).trimmingCharacters(in: .whitespaces)
+        guard let first = raw.first else { return "" }
+        return String(first).uppercased(with: locale) + raw.dropFirst()
     }
 
     private func select(_ date: Date, fromMonth: Bool) {
