@@ -92,8 +92,8 @@ class AppState @JvmOverloads constructor(
         timelineHighlight = id
         viewModelScope.launch { kotlinx.coroutines.delay(2600); if (timelineHighlight == id) timelineHighlight = null }
     }
-    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false) {
-        banner = Banner(System.nanoTime(), key, subtitle, dark)
+    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null) {
+        banner = Banner(System.nanoTime(), key, subtitle, dark, action)
         successHaptic(getApplication())
     }
     var challenge by mutableStateOf<Challenge?>(null); private set

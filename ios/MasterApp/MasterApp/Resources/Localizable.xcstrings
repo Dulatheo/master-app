@@ -1,6 +1,7 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "banner.view": {"extractionState": "manual", "localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Просмотреть"}}, "en": {"stringUnit": {"state": "translated", "value": "View"}}, "kk": {"stringUnit": {"state": "translated", "value": "Қарау"}}}},
     "%@" : {
 
     },

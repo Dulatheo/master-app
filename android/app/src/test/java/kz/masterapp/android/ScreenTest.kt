@@ -282,6 +282,10 @@ class ScreenTest {
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.timelineDraft == null }
         Assert.assertEquals("banner.appointmentAdded", state.banner?.key)
         Assert.assertTrue(state.banner!!.dark)
+        // "Просмотреть" opens the day and highlights the new block.
+        compose.runOnUiThread { state.scheduleDay = today().toString() }
+        compose.onNodeWithText("Просмотреть").performClick()
+        Assert.assertEquals(tomorrow.toString(), state.scheduleDay)
         Assert.assertNotNull(state.timelineHighlight)
     }
     @Test fun bannerKeysFollowListChanges() {

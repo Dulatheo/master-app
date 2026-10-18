@@ -103,13 +103,9 @@ extension AppState {
 
     private func finishTimelineCreate(highlight id: UUID?, title: String, subtitle: String) {
         withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { timelineDraft = nil }
-        SuccessBanner.show(title, subtitle: subtitle, dark: true)
-        guard let id else { return }
-        timelineHighlight = id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
-            guard self?.timelineHighlight == id else { return }
-            withAnimation(.easeOut(duration: 0.7)) { self?.timelineHighlight = nil }
-        }
+        SuccessBanner.show(title, subtitle: subtitle, dark: true, action: id.map { id in
+            { self.revealCreatedAppointment(id) }
+        })
     }
 }
 

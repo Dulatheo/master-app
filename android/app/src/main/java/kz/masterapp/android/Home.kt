@@ -73,6 +73,9 @@ private val RowGap = 4.dp
 @Composable fun HomeScreen(state: AppState) {
     val w = state.workspace!!
     var day by rememberSaveable { mutableStateOf(today().toString()) }
+    LaunchedEffect(state.timelineHighlight) {
+        w.events.firstOrNull { it.id == state.timelineHighlight }?.let { day = dayOf(it.start).toString() }
+    }
     val pending = w.events.filter { it.status == "pending" }.sortedBy { it.start }
     val marked = remember(w.events) { w.events.filter { it.kind == "booking" && it.status == "scheduled" }.map { dayOf(it.start) }.toSet() }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
@@ -239,7 +242,10 @@ private enum class Phase { DONE, NOW, NEXT }
                 // Today: the visit in progress or the next one at the top (the last visit once all are
                 // over), at once on opening, smoothly as visits finish. Other days open at the top.
                 val focus = if (date != today()) 0 else phases.indexOfFirst { it != Phase.DONE }.takeIf { it >= 0 } ?: (events.size - 1)
-                LaunchedEffect(day) { list.scrollToItem(maxOf(0, focus)) }
+                LaunchedEffect(day, state.timelineHighlight) {
+                    val highlighted = events.indexOfFirst { it.id == state.timelineHighlight }
+                    list.scrollToItem(if (highlighted >= 0) highlighted else maxOf(0, focus))
+                }
                 var shown by remember(day) { mutableIntStateOf(focus) }
                 LaunchedEffect(focus) { if (focus != shown) { shown = focus; list.animateScrollToItem(maxOf(0, focus)) } }
                 LazyColumn(Modifier.fillMaxSize().testTag("home-list"), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
@@ -256,7 +262,9 @@ private enum class Phase { DONE, NOW, NEXT }
                         val progress = if (phases[index] == Phase.NOW) {
                             val start = minuteOfDay(event.start); ((minute - start).toFloat() / event.minutes.coerceAtLeast(1)).coerceIn(0f, 1f)
                         } else 0f
-                        HomeRow(event, phases[index], progress) { if (event.kind == "booking") selected = event.id }
+                        Box(Modifier.border(2.dp, if (event.id == state.timelineHighlight) Green else Color.Transparent, RoundedCornerShape(14.dp))) {
+                            HomeRow(event, phases[index], progress) { if (event.kind == "booking") selected = event.id }
+                        }
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Soft, Soft.copy(alpha = 0f)))))

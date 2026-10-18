@@ -141,8 +141,10 @@ import java.time.LocalDate
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
                     var createdID: String? = null
                     state.mutate({ createdID = it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient, repeatStarts(draft.start!!, draft.repeatCount).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }).ids.firstOrNull() }, {
-                        createdID?.let { state.highlightTimeline(it) }
-                        state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.showBanner(if (draft.repeatCount > 1) "banner.appointmentsAdded" else "banner.appointmentAdded"); state.booking = BookingDraft()
+                        state.route = "main"; state.showBanner(if (draft.repeatCount > 1) "banner.appointmentsAdded" else "banner.appointmentAdded", action = {
+                            state.scheduleDay = draft.day
+                            createdID?.let { state.highlightTimeline(it) }
+                        }); state.booking = BookingDraft()
                     })
                 }
             }

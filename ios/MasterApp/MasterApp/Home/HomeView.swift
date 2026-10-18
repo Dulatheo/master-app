@@ -41,6 +41,11 @@ struct HomeView: View {
         }
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
+        .onChange(of: appState.timelineHighlight) { id in
+            if appState.screen == .home, let id, let booking = appState.bookings.first(where: { $0.id == id }) {
+                date = BookingCalendar.calendar.startOfDay(for: booking.start)
+            }
+        }
         .onChange(of: appState.screen) { screen in
             // Coming back to Home starts from today.
             if screen == .home { date = BookingCalendar.calendar.startOfDay(for: Date()) }
@@ -168,6 +173,7 @@ private struct HomeItemList: View {
                     }
                     ForEach(items) { item in
                         HomeItemRow(item: item).id(item.id)
+                            .modifier(NewBlockGlow(active: appState.timelineHighlight == item.id))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -186,10 +192,12 @@ private struct HomeItemList: View {
                     .frame(height: 28)
                     .allowsHitTesting(false)
             }
-            .onAppear { reveal(proxy, to: focus, height: viewport, animated: false) }
-            .onChange(of: focus) { reveal(proxy, to: $0, height: viewport, animated: true) }
+            .onChange(of: appState.timelineHighlight) { id in if let id { reveal(proxy, to: id, height: viewport, animated: true) } }
+            .onChange(of: items.map(\.id)) { _ in if let id = appState.timelineHighlight { reveal(proxy, to: id, height: viewport, animated: true) } }
+            .onAppear { reveal(proxy, to: appState.timelineHighlight ?? focus, height: viewport, animated: false) }
+            .onChange(of: focus) { reveal(proxy, to: appState.timelineHighlight ?? $0, height: viewport, animated: true) }
             // The first pass runs before the list is measured; place it again once it is.
-            .onChange(of: viewport) { reveal(proxy, to: focus, height: $0, animated: false) }
+            .onChange(of: viewport) { reveal(proxy, to: appState.timelineHighlight ?? focus, height: $0, animated: false) }
         }
         // A new list for each day, so it opens in place with that day's rows.
         .id(date)

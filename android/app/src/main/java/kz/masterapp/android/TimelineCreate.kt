@@ -127,8 +127,10 @@ fun AppState.createFromTimeline(asBreak: Boolean, title: String, subtitle: Strin
         }
     }) {
         timelineDraft = null
-        showBanner(title, subtitle, dark = true)
-        createdId?.let { highlightTimeline(it) }
+        showBanner(title, subtitle, dark = true, action = {
+            scheduleDay = draft.day
+            createdId?.let { highlightTimeline(it) }
+        })
     }
 }
 
