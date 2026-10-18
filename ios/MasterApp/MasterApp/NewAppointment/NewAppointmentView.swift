@@ -58,6 +58,8 @@ struct NewAppointmentView: View {
         occurrenceStarts.first { !appState.availableStarts(on: $0, minutes: totalMinutes).contains($0) }
     }
     private var validationMessage: String? {
+        // A successful save occupies this slot before the sheet finishes dismissing.
+        guard !isCreating else { return nil }
         if selectedClient == nil { return Strings.NewAppointment.validationChooseClient }
         if services.isEmpty { return Strings.NewAppointment.validationChooseService }
         if services.contains(where: { $0.price < 0 || $0.price > 10_000_000 || $0.minutes <= 0 }) {
@@ -261,26 +263,29 @@ struct NewAppointmentView: View {
                     Image(systemName: "calendar")
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(dateStripDates, id: \.self) { date in
-                        let isSelected = BookingCalendar.calendar.isDate(date, inSameDayAs: selectedDate)
-                        let isPast = date < BookingCalendar.calendar.startOfDay(for: Date())
-                        Button { selectedDate = date } label: {
-                            VStack(spacing: 6) {
-                                Text(date.formatted(BookingCalendar.formatStyle.weekday(.abbreviated))).font(.caption2)
-                                Text(date.formatted(BookingCalendar.formatStyle.day())).font(.headline)
-                            }
-                            .frame(width: 48, height: 62)
-                            .foregroundColor(isSelected ? .white : AppColor.ink)
-                            .background(isSelected ? AppColor.brand : .white)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .opacity(isPast ? 0.35 : 1)
+            HStack(spacing: 6) {
+                ForEach(dateStripDates, id: \.self) { date in
+                    let isSelected = BookingCalendar.calendar.isDate(date, inSameDayAs: selectedDate)
+                    let isPast = date < BookingCalendar.calendar.startOfDay(for: Date())
+                    Button { selectedDate = date } label: {
+                        VStack(spacing: 6) {
+                            Text(date.formatted(BookingCalendar.formatStyle.weekday(.abbreviated)))
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text(date.formatted(BookingCalendar.formatStyle.day())).font(.headline)
                         }
-                        .disabled(isPast)
-                        .accessibilityLabel(BookingCalendar.display(date, date: .complete, time: .omitted))
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 62)
+                        .foregroundColor(isSelected ? .white : AppColor.ink)
+                        .background(isSelected ? AppColor.brand : .white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .opacity(isPast ? 0.35 : 1)
                     }
+                    .frame(maxWidth: .infinity)
+                    .disabled(isPast)
+                    .accessibilityLabel(BookingCalendar.display(date, date: .complete, time: .omitted))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
@@ -318,7 +323,7 @@ struct NewAppointmentView: View {
             if let selectedStart {
                 Label(timeRange(selectedStart), systemImage: "clock")
                     .font(.subheadline.weight(.semibold)).foregroundColor(AppColor.brand)
-                if totalMinutes > 0 && !availableStarts.contains(selectedStart) {
+                if !isCreating && totalMinutes > 0 && !availableStarts.contains(selectedStart) {
                     Text(Strings.Schedule.timeUnavailableAlertTitle)
                         .font(.caption).foregroundColor(.red)
                 }
@@ -489,6 +494,7 @@ struct NewAppointmentView: View {
     }
 
     private func revalidateTime() {
+        guard !isCreating else { return }
         // A timeline selection is intentional. Preserve it and show validation
         // if the chosen services no longer fit, rather than replacing the time.
         if selectedStart == initialStart { return }
@@ -512,12 +518,13 @@ struct NewAppointmentView: View {
         Task {
             if await appState.saveBookings(client: selectedClient, services: services, starts: occurrenceStarts,
                                            note: note, remindClient: remindClient) {
+                // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {
+                isCreating = false
                 revalidateTime()
                 errorMessage = appState.lastError ?? Strings.NewAppointment.timeUnavailableMessage
             }
-            isCreating = false
         }
     }
 }

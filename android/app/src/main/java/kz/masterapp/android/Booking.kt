@@ -139,7 +139,9 @@ import java.time.LocalDate
                 val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
-                    state.mutate({ it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient, repeatStarts(draft.start!!, draft.repeatCount).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }) }, {
+                    var createdID: String? = null
+                    state.mutate({ createdID = it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient, repeatStarts(draft.start!!, draft.repeatCount).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }).ids.firstOrNull() }, {
+                        createdID?.let { state.highlightTimeline(it) }
                         state.scheduleDay = draft.day; state.route = "main"; state.tab = 1; state.showBanner(if (draft.repeatCount > 1) "banner.appointmentsAdded" else "banner.appointmentAdded"); state.booking = BookingDraft()
                     })
                 }

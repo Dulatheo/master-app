@@ -196,56 +196,69 @@ struct ScheduleView: View {
     }
 
     private var scheduleContent: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                calendarCard
-                    .padding(.top, 14)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    calendarCard
+                        .padding(.top, 14)
 
-                selectedDaySummary
-                    .padding(.top, 18)
-                    .padding(.bottom, 10)
+                    selectedDaySummary
+                        .padding(.top, 18)
+                        .padding(.bottom, 10)
 
-                if appState.isDayClosed(selectedDate) {
-                    Text(Strings.Schedule.dayClosedNotice)
-                        .font(AppFont.body)
-                        .foregroundColor(AppColor.textSecondary)
-                        .padding(.vertical, Spacing.base)
-                }
-                if !entries.isEmpty {
-                    VStack(spacing: 6) {
-                        ForEach(entries) { entry in
-                            entryRow(entry)
+                    if appState.isDayClosed(selectedDate) {
+                        Text(Strings.Schedule.dayClosedNotice)
+                            .font(AppFont.body)
+                            .foregroundColor(AppColor.textSecondary)
+                            .padding(.vertical, Spacing.base)
+                    }
+                    if !entries.isEmpty {
+                        VStack(spacing: 6) {
+                            ForEach(entries) { entry in
+                                entryRow(entry)
+                                    .id(entry.id)
+                                    .modifier(NewBlockGlow(active: appState.timelineHighlight == entry.id))
+                            }
+                        }
+                    } else {
+                        emptyState
+                    }
+
+                    actionRow
+                        .padding(.top, 14)
+
+                    Button(appState.isDayClosed(selectedDate) ? Strings.Schedule.reopenDayButton : Strings.Schedule.closeDayButton) {
+                        if appState.isDayClosed(selectedDate) {
+                            Task { saveFailed = !(await appState.saveDayClosed(selectedDate, closed: false)) }
+                        } else {
+                            confirmCloseDay = true
                         }
                     }
-                } else {
-                    emptyState
+                        .buttonStyle(AppButtonStyle(variant: .destructive))
+                        .padding(.top, 12)
                 }
-
-                actionRow
-                    .padding(.top, 14)
-
-                Button(appState.isDayClosed(selectedDate) ? Strings.Schedule.reopenDayButton : Strings.Schedule.closeDayButton) {
-                    if appState.isDayClosed(selectedDate) {
-                        Task { saveFailed = !(await appState.saveDayClosed(selectedDate, closed: false)) }
-                    } else {
-                        confirmCloseDay = true
-                    }
-                }
-                    .buttonStyle(AppButtonStyle(variant: .destructive))
-                    .padding(.top, 12)
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.sm)
+                .padding(.bottom, Spacing.lg)
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
-            .padding(.bottom, Spacing.lg)
+            .scrollDisabled(isDraggingCalendar)
+            .onChange(of: appState.scheduleDate) { date in
+                // Native tabs retain this view while another tab or the booking
+                // sheet selects a date. Recenter only for those external changes;
+                // tapping a day in the month grid must not interrupt scrolling.
+                if isMonthMode && (appState.screen != .schedule || appState.isNewAppointmentPresented) {
+                    resetMonthScroll(to: date)
+                }
+            }
+            .onAppear { revealAppointment(proxy) }
+            .onChange(of: appState.timelineHighlight) { _ in revealAppointment(proxy) }
         }
-        .scrollDisabled(isDraggingCalendar)
-        .onChange(of: appState.scheduleDate) { date in
-            // Native tabs retain this view while another tab or the booking
-            // sheet selects a date. Recenter only for those external changes;
-            // tapping a day in the month grid must not interrupt scrolling.
-            if isMonthMode && (appState.screen != .schedule || appState.isNewAppointmentPresented) {
-                resetMonthScroll(to: date)
-            }
+    }
+
+    private func revealAppointment(_ proxy: ScrollViewProxy) {
+        guard let id = appState.timelineHighlight else { return }
+        DispatchQueue.main.async {
+            withAnimation { proxy.scrollTo(id, anchor: .center) }
         }
     }
 

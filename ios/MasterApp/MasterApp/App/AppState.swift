@@ -138,6 +138,7 @@ final class AppState: ObservableObject {
     @Published var newAppointmentStart: Date?
     @Published var scheduleDate = Date()
     @Published var appointmentNotice: String?
+    var createdAppointmentToReveal: UUID?
 
     // Loaded server data in the app; previews use their own in-memory values.
     @Published private(set) var bookings: [Booking] = []
@@ -346,10 +347,12 @@ final class AppState: ObservableObject {
             guard first.addingTimeInterval(Double(minutes * 60)) <= second else { return false }
         }
         if !clients.contains(where: { $0.id == client.id }) { addedClients.insert(client, at: 0) }
-        bookings += starts.map {
+        let created = starts.map {
             Booking(clientName: client.name, clientPhone: client.phone, start: $0,
                     services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient)
         }
+        bookings += created
+        createdAppointmentToReveal = created.first?.id
         scheduleDate = starts[0]
         appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
         return true
@@ -385,6 +388,7 @@ final class AppState: ObservableObject {
         newAppointmentClient = nil
         scheduleDate = Date()
         appointmentNotice = nil
+        createdAppointmentToReveal = nil
     }
 
     // MARK: - Server-backed app (previews keep the explicit in-memory mode)
@@ -566,6 +570,7 @@ final class AppState: ObservableObject {
                 self.bookings.append(Booking(id: id, clientName: contact.name, clientPhone: contact.phone, start: start,
                     services: services, note: note, remindClient: remindClient))
             }
+            self.createdAppointmentToReveal = result.ids.first
             if let first = starts.first { self.scheduleDate = first }
             self.appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
             await self.reloadAfterSave()

@@ -144,6 +144,13 @@ struct ScheduleCalendarView: View {
                 }
             }
         }
+        .onChange(of: appState.timelineHighlight) { id in
+            if id != nil && !showTimeline {
+                showTimeline = true
+                progress = 1
+                pendingCollapse = false
+            }
+        }
     }
 
     private func scheduleFrameUpdate(in size: CGSize) {
@@ -821,14 +828,15 @@ private struct ScheduleDayTimelineView: View {
 
     private func scrollToStart(_ proxy: ScrollViewProxy) {
         guard workingRange != nil else { return }
-        let target = max(firstMinute, (placements.map(\.item.start).min() ?? firstMinute) - 60)
+        let focused = placements.first { $0.id == appState.timelineHighlight }?.item.start
+        let target = max(firstMinute, (focused ?? placements.map(\.item.start).min() ?? firstMinute) - (focused == nil ? 60 : 15))
         let marker = timeMarkers.last(where: { $0 <= target }) ?? firstMinute
         DispatchQueue.main.async { proxy.scrollTo(Self.anchorID(marker), anchor: .top) }
     }
 }
 
 /// About 2.6 s after creation: a green ring and glow, slightly enlarged.
-private struct NewBlockGlow: ViewModifier {
+struct NewBlockGlow: ViewModifier {
     let active: Bool
     func body(content: Content) -> some View {
         content
