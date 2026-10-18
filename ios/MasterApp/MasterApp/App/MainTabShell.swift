@@ -32,6 +32,14 @@ struct MainTabShell: View {
         // Over the tab bar too: the timeline's quick-create sheet and its dim.
         .overlay { TimelineCreateOverlay() }
         .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
+            if let id = appState.createdAppointmentToReveal {
+                appState.createdAppointmentToReveal = nil
+                appState.go(to: .schedule)
+                appState.timelineHighlight = id
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+                    if appState.timelineHighlight == id { appState.timelineHighlight = nil }
+                }
+            }
             // Confirm once the form is gone, so the banner lands on the schedule.
             if let notice = appState.appointmentNotice {
                 appState.appointmentNotice = nil

@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package kz.masterapp.android
 
+import androidx.compose.foundation.border
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
@@ -74,11 +76,22 @@ import java.util.Locale
             if (expanded) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxWidth().height(340.dp), compact = true)
             else WeekPager(day, { state.scheduleDay = it })
             Refreshable(state, Modifier.weight(1f)) {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(state.timelineHighlight, day) {
+                    val index = listEvents.indexOfFirst { it.id == state.timelineHighlight }
+                    if (index >= 0) listState.animateScrollToItem(index + 1 + if (closed) 1 else 0)
+                }
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Text(dateLabel(day, LocalLanguage.current), fontWeight = FontWeight.SemiBold) }
                     if (closed) item { Hint(s("schedule.dayClosedNotice")) }
                     if (listEvents.isEmpty()) item { CardBlock { Heading(s("schedule.noAppointmentsTitle")); Hint(s("schedule.noAppointmentsSubtitle")) } }
-                    if (listEvents.isNotEmpty()) item { AppointmentList(state, listEvents) }
+                    items(listEvents.size, key = { listEvents[it].id }) { index ->
+                        val event = listEvents[index]
+                        val glow by androidx.compose.animation.core.animateFloatAsState(if (state.timelineHighlight == event.id) 1f else 0f, label = "new-appointment")
+                        Box(Modifier.border(2.dp, Green.copy(alpha = glow), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {
+                            AppointmentRow(event) { if (event.kind == "booking") detail = event.id }
+                        }
+                    }
                     item { TextButton({ if (closed) state.mutate({ it.closeDay(day, false) }) else close = true }, enabled = !state.busy) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) } }
                 }
             }
