@@ -201,8 +201,9 @@ class ScreenTest {
         compose.waitForIdle()
         compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
         compose.onNodeWithTag("day-timeline").assertExists()
-        compose.onAllNodesWithText("10:00 – 11:00 · Женская стрижка").assertCountEquals(0)
-        compose.onNodeWithText("12:00 – 13:00 · Женская стрижка").assertExists()
+        // Adjacent days stay composed for the swipe, so match only the visible day.
+        compose.onNode(hasText("10:00 – 11:00 · Женская стрижка") and hasAnyAncestor(hasTestTag("day-timeline"))).assertDoesNotExist()
+        compose.onNode(hasText("12:00 – 13:00 · Женская стрижка") and hasAnyAncestor(hasTestTag("day-timeline"))).assertExists()
         capture("22-timeline-details")
     }
     @Test fun pendingRequestsPageAndActWithBanners() {
@@ -672,8 +673,14 @@ class ScreenTest {
         compose.onNodeWithText("Список").assertDoesNotExist()
         compose.onNodeWithTag("week-pager").assertExists()
         compose.onNodeWithTag("day-timeline").assertExists()
-        compose.onNodeWithText("09:00").assertExists()
-        compose.onNodeWithText("00:00").assertDoesNotExist()
+        compose.onNodeWithTag("timeline-day-pager").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        Assert.assertEquals(today().plusDays(1).toString(), state.scheduleDay)
+        compose.onNodeWithTag("timeline-day-pager").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        Assert.assertEquals(today().toString(), state.scheduleDay)
+        compose.onNode(hasText("09:00") and hasAnyAncestor(hasTestTag("day-timeline"))).assertExists()
+        compose.onNode(hasText("00:00") and hasAnyAncestor(hasTestTag("day-timeline"))).assertDoesNotExist()
         capture("03-schedule-timeline")
         compose.onNodeWithContentDescription("Месяцы").performClick()
         compose.onNodeWithTag("months-calendar").assertExists()

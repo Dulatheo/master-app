@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private enum ScheduleCalendarFormatting {
     static var locale: Locale {
@@ -398,63 +399,17 @@ private struct ScheduleDayTimelineView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var settling = false
     @State private var selectedEntry: ScheduleEntry?
-    @State private var confirmCloseDay = false
-    @State private var closeDayFailed = false
-    private let hourHeight: CGFloat = 80
+    @State private var dayDrag: CGFloat = 0
+    @State private var daySettling = false
+    @State private var todayTick = 0
     private var calendar: Calendar { ScheduleCalendarLayout.calendar }
     private var date: Date { appState.scheduleDate }
-    private var entries: [ScheduleEntry] { appState.scheduleEntries(on: date) }
-    private var workingRange: Range<Int>? { appState.timelineRange(on: date) }
-    private var firstMinute: Int { workingRange?.lowerBound ?? 0 }
-    private var lastMinute: Int { workingRange?.upperBound ?? 0 }
-    /// Regular breaks: gaps between the day's work intervals (or the classic lunch break).
-    private var regularBreaks: [Range<Int>] { appState.regularBreaks(on: date) }
-    /// The quick-create draft for this day, drawn as a dashed "ghost" block.
-    private var ghost: TimelineDraft? {
-        guard let draft = appState.timelineDraft, calendar.isDate(draft.day, inSameDayAs: date) else { return nil }
-        return draft
+    /// Previous, selected and next day. Identity is the start of each day so a
+    /// page keeps its scroll position while the window slides by one day.
+    private var dayPages: [Date] {
+        let selected = calendar.startOfDay(for: date)
+        return [-1, 0, 1].compactMap { calendar.date(byAdding: .day, value: $0, to: selected) }
     }
-    static let breakFill = Color(hex: 0xECEEEA)
-    static let breakStripe = Color(hex: 0xB9C0C5)
-
-    private var timeMarkers: [Int] {
-        guard firstMinute < lastMinute else { return [] }
-        return [firstMinute] + Array(stride(from: (firstMinute / 60 + 1) * 60, to: lastMinute, by: 60)) + [lastMinute]
-    }
-    private var placements: [ScheduleCalendarLayout.Placement] { day.placements }
-
-    /// Everything the timeline draws for the selected day, computed once per render:
-    /// the per-slot ForEach closures would otherwise rebuild entries and hours hundreds of times.
-    private struct Day {
-        var entries: [UUID: ScheduleEntry] = [:]
-        var first = 0, last = 0
-        var breaks: [Range<Int>] = []
-        var markers: [Int] = []
-        var placements: [ScheduleCalendarLayout.Placement] = []
-        var slots: [Int] { Array(stride(from: first, to: last, by: 15)) }
-    }
-
-    private var day: Day {
-        guard let range = workingRange else { return Day() }
-        let entries = self.entries
-        var day = Day(entries: Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
-                      first: range.lowerBound, last: range.upperBound)
-        day.breaks = regularBreaks.filter { $0.upperBound > day.first && $0.lowerBound < day.last }
-        day.markers = day.first < day.last
-            ? [day.first] + Array(stride(from: (day.first / 60 + 1) * 60, to: day.last, by: 60)) + [day.last] : []
-        day.placements = ScheduleCalendarLayout.placements(
-            entries.compactMap { entry in
-                let parts = entry.time.split(separator: ":").compactMap { Int($0) }
-                guard parts.count == 2 else { return nil }
-                let originalStart = parts[0] * 60 + parts[1]
-                let start = max(day.first, originalStart)
-                let end = min(day.last, originalStart + entry.durationMinutes)
-                guard end > start else { return nil }
-                return .init(id: entry.id, start: start, duration: end - start)
-            })
-        return day
-    }
-
     var body: some View {
         GeometryReader { geometry in
             let transition = ScheduleCalendarLayout.Transition(
@@ -462,62 +417,7 @@ private struct ScheduleDayTimelineView: View {
             VStack(spacing: 0) {
                 weekSelector
                     .zIndex(1)
-                VStack(spacing: 0) {
-                    Text(ScheduleCalendarFormatting.fullDate(date))
-                        .font(AppFont.cardTitle).foregroundColor(AppColor.ink)
-                        .padding(.vertical, 12)
-                    if appState.bookingHours.range(on: date) == nil || appState.isDayClosed(date) {
-                        Text(Strings.Schedule.dayClosedNotice).font(AppFont.body)
-                            .foregroundColor(AppColor.textSecondary).padding()
-                    } else if entries.isEmpty {
-                        Text(Strings.Schedule.noAppointmentsTitle).font(.caption)
-                            .foregroundColor(AppColor.textSecondary).padding(.bottom, 8)
-                    }
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(Array(Set(appState.registrationDraft.intervals(on: date).map(\.workplaceId))), id: \.self) { workplaceId in
-                                    if let place = appState.registrationDraft.workplaces?.first(where: { $0.id == workplaceId }) {
-                                        Text("\(Strings.Registration.address): \(place.label)")
-                                            .font(.caption).foregroundColor(AppColor.textSecondary).padding(.horizontal)
-                                    }
-                                }
-                                if workingRange != nil { timeline(day) }
-                                // Nothing to close on a day off; a closed day can be reopened.
-                                if appState.isDayClosed(date) || appState.bookingHours.range(on: date) != nil { closeDayButton }
-                            }
-                            // While the create sheet is open, room below the last hour lets a
-                            // late ghost scroll up above the sheet; gone once it closes.
-                            .padding(.bottom, ghost == nil ? 0 : 300)
-                        }
-                        .onAppear {
-                            scrollToStart(proxy)
-                            if appState.timelineQuickCreate {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { quickCreate() }
-                            }
-                        }
-                        .onChange(of: calendar.startOfDay(for: date)) { _ in scrollToStart(proxy) }
-                        .onChange(of: appState.timelineQuickCreate) { requested in if requested { quickCreate() } }
-                        // Keep the ghost above the sheet, and bring a new block into view.
-                        .onChange(of: ghost?.start) { start in if let start { scroll(to: start, proxy: proxy, lead: 15) } }
-                        .onChange(of: ghost?.open) { _ in if let start = ghost?.start { scroll(to: start, proxy: proxy, lead: 15) } }
-                        .onChange(of: appState.timelineHighlight) { id in
-                            guard let id, let placement = placements.first(where: { $0.id == id }) else { return }
-                            scroll(to: placement.item.start, proxy: proxy)
-                        }
-                        .safeAreaInset(edge: .bottom) {
-                            HStack {
-                                Button(Strings.CalendarPicker.today) {
-                                    appState.scheduleDate = Date()
-                                    scrollToStart(proxy)
-                                }
-                                .buttonStyle(AppButtonStyle(variant: .secondary))
-                                Spacer(minLength: 180)
-                            }
-                            .padding(.horizontal, Spacing.lg).padding(.vertical, Spacing.sm)
-                        }
-                    }
-                }
+                dayPager
                 .background(AppColor.screenBackground)
                 // Reveal from the lower edge of the moving week, never from the
                 // screen bottom. The opaque surface replaces the following weeks.
@@ -572,35 +472,6 @@ private struct ScheduleDayTimelineView: View {
             .preferredColorScheme(.light)
             .presentationDetents([.medium, .large])
     }
-
-    /// Tap on a free spot: start rounded down to 15 minutes, 60 minutes by default.
-    private func openDraft(start: Date) {
-        let minute = BookingCalendar.minuteOfDay(start)
-        guard !appState.timelineIsPast(date, minute: minute),
-              let hours = appState.bookingHours.range(on: date),
-              hours.contains(minute), !appState.isDayClosed(date) else { return }
-        if appState.registrationDraft.workIntervals != nil && appState.registrationDraft.workplace(at: start, minutes: 1) == nil { return }
-        // A tap on an occupied slot does nothing.
-        guard appState.timelineConflicts(on: date, start: minute, end: minute + 15).isEmpty else { return }
-        appState.openTimelineDraft(day: date, start: minute)
-    }
-
-    /// "+" in the header: the next free hour from 12:00 on the selected day.
-    private func quickCreate() {
-        guard appState.timelineQuickCreate else { return }
-        appState.timelineQuickCreate = false
-        guard !appState.isDayClosed(date), let start = appState.firstFreeTimelineStart(on: date) else { return }
-        appState.openTimelineDraft(day: date, start: start)
-    }
-
-    /// Scrolls so the hour line `lead` minutes above `minute` sits at the top.
-    private func scroll(to minute: Int, proxy: ScrollViewProxy, lead: Int = 60) {
-        let target = max(firstMinute, minute - lead)
-        let anchor = firstMinute + (target - firstMinute) / 15 * 15
-        withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(Self.anchorID(anchor), anchor: .top) }
-    }
-
-    private static func anchorID(_ minute: Int) -> String { "timeline-\(minute)" }
 
     private var weekSelector: some View {
         GeometryReader { geometry in
@@ -690,6 +561,250 @@ private struct ScheduleDayTimelineView: View {
             }
         }
     }
+
+    /// Previous, shown and next day. A horizontal drag changes the day;
+    /// a vertical drag still scrolls through the hours.
+    private var dayPager: some View {
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1)
+            HStack(spacing: 0) {
+                ForEach(dayPages, id: \.self) { page in
+                    ScheduleTimelineDayPage(
+                        date: page,
+                        isActive: calendar.isDate(page, inSameDayAs: date),
+                        daySettling: daySettling,
+                        todayTick: todayTick,
+                        selectedEntry: $selectedEntry,
+                        onDrag: { translation in
+                            guard !daySettling else { return }
+                            dayDrag = min(max(translation, -width), width)
+                        },
+                        onDragEnd: { translation, velocity in
+                            finishDayDrag(translation: translation, velocity: velocity, width: width)
+                        }
+                    )
+                    .frame(width: width, height: geometry.size.height)
+                }
+            }
+            .offset(x: -width + dayDrag)
+        }
+        .clipped()
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Button(Strings.CalendarPicker.today) {
+                    guard !daySettling else { return }
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { dayDrag = 0 }
+                    appState.scheduleDate = Date()
+                    todayTick += 1
+                }
+                .buttonStyle(AppButtonStyle(variant: .secondary))
+                Spacer(minLength: 180)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.vertical, Spacing.sm)
+        }
+        .accessibilityAction(named: Text(Strings.Schedule.previousDay)) { shiftDay(by: -1) }
+        .accessibilityAction(named: Text(Strings.Schedule.nextDay)) { shiftDay(by: 1) }
+    }
+
+    private func shiftDay(by days: Int) {
+        guard !daySettling else { return }
+        appState.scheduleDate = calendar.date(byAdding: .day, value: days, to: date) ?? date
+    }
+
+    private func finishDayDrag(translation: CGFloat, velocity: CGFloat, width: CGFloat) {
+        guard !daySettling else { return }
+        let direction = ScheduleCalendarLayout.dayPageDirection(translation: translation, velocity: velocity, width: width)
+        daySettling = true
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            dayDrag = CGFloat(-direction) * max(width, 1)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0 : 0.2)) {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                if direction != 0 {
+                    appState.scheduleDate = calendar.date(byAdding: .day, value: direction, to: date) ?? date
+                }
+                dayDrag = 0
+                daySettling = false
+            }
+        }
+    }
+}
+
+/// One day's hours. Three of these sit side by side so a horizontal swipe can reveal the next or previous day.
+private struct ScheduleTimelineDayPage: View {
+    let date: Date
+    let isActive: Bool
+    let daySettling: Bool
+    let todayTick: Int
+    @Binding var selectedEntry: ScheduleEntry?
+    var onDrag: (CGFloat) -> Void
+    var onDragEnd: (CGFloat, CGFloat) -> Void
+
+    @EnvironmentObject private var appState: AppState
+    @State private var confirmCloseDay = false
+    @State private var closeDayFailed = false
+    private let hourHeight: CGFloat = 80
+    private var calendar: Calendar { ScheduleCalendarLayout.calendar }
+    private var entries: [ScheduleEntry] { appState.scheduleEntries(on: date) }
+    private var workingRange: Range<Int>? { appState.timelineRange(on: date) }
+    private var firstMinute: Int { workingRange?.lowerBound ?? 0 }
+    /// Regular breaks: gaps between the day's work intervals (or the classic lunch break).
+    private var regularBreaks: [Range<Int>] { appState.regularBreaks(on: date) }
+    /// The quick-create draft for this day, drawn as a dashed "ghost" block.
+    private var ghost: TimelineDraft? {
+        guard let draft = appState.timelineDraft, calendar.isDate(draft.day, inSameDayAs: date) else { return nil }
+        return draft
+    }
+    static let breakFill = Color(hex: 0xECEEEA)
+    static let breakStripe = Color(hex: 0xB9C0C5)
+
+    private var timeMarkers: [Int] {
+        guard let range = workingRange, range.lowerBound < range.upperBound else { return [] }
+        return [range.lowerBound] + Array(stride(from: (range.lowerBound / 60 + 1) * 60, to: range.upperBound, by: 60)) + [range.upperBound]
+    }
+    private var placements: [ScheduleCalendarLayout.Placement] { day.placements }
+
+    /// Everything the timeline draws for this day, computed once per render:
+    /// the per-slot ForEach closures would otherwise rebuild entries and hours hundreds of times.
+    private struct Day {
+        var entries: [UUID: ScheduleEntry] = [:]
+        var first = 0, last = 0
+        var breaks: [Range<Int>] = []
+        var markers: [Int] = []
+        var placements: [ScheduleCalendarLayout.Placement] = []
+        var slots: [Int] { Array(stride(from: first, to: last, by: 15)) }
+    }
+
+    private var day: Day {
+        guard let range = workingRange else { return Day() }
+        let entries = self.entries
+        var day = Day(entries: Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                      first: range.lowerBound, last: range.upperBound)
+        day.breaks = regularBreaks.filter { $0.upperBound > day.first && $0.lowerBound < day.last }
+        day.markers = day.first < day.last
+            ? [day.first] + Array(stride(from: (day.first / 60 + 1) * 60, to: day.last, by: 60)) + [day.last] : []
+        day.placements = ScheduleCalendarLayout.placements(
+            entries.compactMap { entry in
+                let parts = entry.time.split(separator: ":").compactMap { Int($0) }
+                guard parts.count == 2 else { return nil }
+                let originalStart = parts[0] * 60 + parts[1]
+                let start = max(day.first, originalStart)
+                let end = min(day.last, originalStart + entry.durationMinutes)
+                guard end > start else { return nil }
+                return .init(id: entry.id, start: start, duration: end - start)
+            })
+        return day
+    }
+
+    private var showsThisDay: Bool { calendar.isDate(date, inSameDayAs: appState.scheduleDate) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(ScheduleCalendarFormatting.fullDate(date))
+                .font(AppFont.cardTitle).foregroundColor(AppColor.ink)
+                .padding(.vertical, 12)
+            if appState.bookingHours.range(on: date) == nil || appState.isDayClosed(date) {
+                Text(Strings.Schedule.dayClosedNotice).font(AppFont.body)
+                    .foregroundColor(AppColor.textSecondary).padding()
+            } else if entries.isEmpty {
+                Text(Strings.Schedule.noAppointmentsTitle).font(.caption)
+                    .foregroundColor(AppColor.textSecondary).padding(.bottom, 8)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(Set(appState.registrationDraft.intervals(on: date).map(\.workplaceId))), id: \.self) { workplaceId in
+                            if let place = appState.registrationDraft.workplaces?.first(where: { $0.id == workplaceId }) {
+                                Text("\(Strings.Registration.address): \(place.label)")
+                                    .font(.caption).foregroundColor(AppColor.textSecondary).padding(.horizontal)
+                            }
+                        }
+                        if workingRange != nil { timeline(day) }
+                        // Nothing to close on a day off; a closed day can be reopened.
+                        if appState.isDayClosed(date) || appState.bookingHours.range(on: date) != nil { closeDayButton }
+                    }
+                    // While the create sheet is open, room below the last hour lets a
+                    // late ghost scroll up above the sheet; gone once it closes.
+                    .padding(.bottom, ghost == nil ? 0 : 300)
+                    .background {
+                        TimelineDayPan(isEnabled: isActive && !daySettling && appState.timelineDraft == nil) { translation in
+                            guard isActive else { return }
+                            onDrag(translation)
+                        } onEnd: { translation, velocity in
+                            guard isActive else { return }
+                            onDragEnd(translation, velocity)
+                        }
+                    }
+                }
+                .onAppear {
+                    scrollToStart(proxy)
+                    guard appState.timelineQuickCreate, showsThisDay else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { quickCreate() }
+                }
+                .onChange(of: calendar.startOfDay(for: appState.scheduleDate)) { newDay in
+                    guard calendar.isDate(date, inSameDayAs: newDay) else { return }
+                    scrollToStart(proxy)
+                }
+                .onChange(of: todayTick) { _ in
+                    guard showsThisDay else { return }
+                    scrollToStart(proxy)
+                }
+                .onChange(of: appState.timelineQuickCreate) { requested in
+                    guard requested, showsThisDay else { return }
+                    quickCreate()
+                }
+                // Keep the ghost above the sheet, and bring a new block into view.
+                .onChange(of: ghost?.start) { start in
+                    guard let start, showsThisDay else { return }
+                    scroll(to: start, proxy: proxy, lead: 15)
+                }
+                .onChange(of: ghost?.open) { _ in
+                    guard let start = ghost?.start, showsThisDay else { return }
+                    scroll(to: start, proxy: proxy, lead: 15)
+                }
+                .onChange(of: appState.timelineHighlight) { id in
+                    guard let id, showsThisDay, let placement = placements.first(where: { $0.id == id }) else { return }
+                    scroll(to: placement.item.start, proxy: proxy)
+                }
+            }
+        }
+        .accessibilityHidden(!isActive)
+        .allowsHitTesting(isActive)
+    }
+
+    /// Tap on a free spot: start rounded down to 15 minutes, 60 minutes by default.
+    private func openDraft(start: Date) {
+        let minute = BookingCalendar.minuteOfDay(start)
+        guard !appState.timelineIsPast(date, minute: minute),
+              let hours = appState.bookingHours.range(on: date),
+              hours.contains(minute), !appState.isDayClosed(date) else { return }
+        if appState.registrationDraft.workIntervals != nil && appState.registrationDraft.workplace(at: start, minutes: 1) == nil { return }
+        // A tap on an occupied slot does nothing.
+        guard appState.timelineConflicts(on: date, start: minute, end: minute + 15).isEmpty else { return }
+        appState.openTimelineDraft(day: date, start: minute)
+    }
+
+    /// "+" in the header: the next free hour from 12:00 on the selected day.
+    private func quickCreate() {
+        guard appState.timelineQuickCreate, showsThisDay else { return }
+        appState.timelineQuickCreate = false
+        guard !appState.isDayClosed(date), let start = appState.firstFreeTimelineStart(on: date) else { return }
+        appState.openTimelineDraft(day: date, start: start)
+    }
+
+    /// Scrolls so the hour line `lead` minutes above `minute` sits at the top.
+    private func scroll(to minute: Int, proxy: ScrollViewProxy, lead: Int = 60) {
+        let target = max(firstMinute, minute - lead)
+        let anchor = firstMinute + (target - firstMinute) / 15 * 15
+        withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(Self.anchorID(anchor), anchor: .top) }
+    }
+
+    private static func anchorID(_ minute: Int) -> String { "timeline-\(minute)" }
 
     private func timeline(_ day: Day) -> some View {
         GeometryReader { geometry in
@@ -871,6 +986,118 @@ private struct ScheduleDayTimelineView: View {
         let target = max(firstMinute, (focused ?? placements.map(\.item.start).min() ?? firstMinute) - (focused == nil ? 60 : 15))
         let marker = timeMarkers.last(where: { $0 <= target }) ?? firstMinute
         DispatchQueue.main.async { proxy.scrollTo(Self.anchorID(marker), anchor: .top) }
+    }
+}
+
+/// Claims a horizontal pan on the day's vertical scroll view, and lets a vertical pan scroll the hours.
+private struct TimelineDayPan: UIViewRepresentable {
+    var isEnabled: Bool
+    var onChange: (CGFloat) -> Void
+    var onEnd: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> Host {
+        let view = Host()
+        view.coordinator = context.coordinator
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: Host, context: Context) {
+        context.coordinator.isEnabled = isEnabled
+        context.coordinator.onChange = onChange
+        context.coordinator.onEnd = onEnd
+        uiView.coordinator = context.coordinator
+        uiView.attachIfNeeded()
+    }
+
+    static func dismantleUIView(_ uiView: Host, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class Host: UIView {
+        weak var coordinator: Coordinator?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachIfNeeded()
+            // The hosting scroll view can appear one turn after this view joins the hierarchy.
+            DispatchQueue.main.async { [weak self] in self?.attachIfNeeded() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            attachIfNeeded()
+        }
+
+        func attachIfNeeded() {
+            guard let coordinator else { return }
+            var view: UIView? = self
+            while let current = view {
+                if let scroll = current as? UIScrollView, scroll !== self {
+                    coordinator.attach(to: scroll)
+                    return
+                }
+                view = current.superview
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isEnabled = true
+        var onChange: (CGFloat) -> Void = { _ in }
+        var onEnd: (CGFloat, CGFloat) -> Void = { _, _ in }
+        private weak var scrollView: UIScrollView?
+        private var pan: UIPanGestureRecognizer?
+
+        func attach(to scrollView: UIScrollView) {
+            // Keep a recognizer that is already on this scroll view; replacing it mid-drag would drop the finger.
+            if pan?.view === scrollView {
+                self.scrollView = scrollView
+                return
+            }
+            detach()
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+            pan.delegate = self
+            pan.name = "timeline-day-pan"
+            scrollView.addGestureRecognizer(pan)
+            self.pan = pan
+            self.scrollView = scrollView
+        }
+
+        func detach() {
+            if let pan { pan.view?.removeGestureRecognizer(pan) }
+            pan = nil
+            scrollView = nil
+        }
+
+        @objc private func panned(_ gesture: UIPanGestureRecognizer) {
+            let container = gesture.view?.window ?? gesture.view
+            let translation = gesture.translation(in: container).x
+            let velocity = gesture.velocity(in: container).x
+            switch gesture.state {
+            case .changed: onChange(translation)
+            case .ended: onEnd(translation, velocity)
+            case .cancelled: onEnd(0, 0)
+            default: break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard isEnabled, let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            false
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other === scrollView?.panGestureRecognizer
+        }
     }
 }
 

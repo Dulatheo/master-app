@@ -120,6 +120,8 @@
   "schedule.appointmentDetails": {"en": "Appointment details", "ru": "Детали записи", "kk": "Жазылу мәліметтері"},
   "schedule.previousWeek": {"en": "Previous week", "ru": "Предыдущая неделя", "kk": "Алдыңғы апта"},
   "schedule.nextWeek": {"en": "Next week", "ru": "Следующая неделя", "kk": "Келесі апта"},
+  "schedule.previousDay": {"en": "Previous day", "ru": "Предыдущий день", "kk": "Алдыңғы күн"},
+  "schedule.nextDay": {"en": "Next day", "ru": "Следующий день", "kk": "Келесі күн"},
   "schedule.previousMonths": {"en": "Earlier months", "ru": "Предыдущие месяцы", "kk": "Алдыңғы айлар"},
   "schedule.nextMonths": {"en": "Later months", "ru": "Следующие месяцы", "kk": "Келесі айлар"},
   "addClient.cancel": {

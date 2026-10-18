@@ -16,6 +16,17 @@ enum ScheduleCalendarLayout {
         var revealedHeight: CGFloat { max(0, viewportHeight - weekHeaderHeight) * fraction }
     }
 
+    /// Which day a horizontal timeline drag should settle on.
+    /// `1` is the next day, `-1` the previous, `0` snaps back.
+    /// A rightward drag (positive translation) reveals the previous day.
+    static func dayPageDirection(translation: CGFloat, velocity: CGFloat, width: CGFloat) -> Int {
+        guard width > 1 else { return 0 }
+        let predicted = translation + velocity * 0.2
+        if predicted <= -width * 0.25 { return 1 }
+        if predicted >= width * 0.25 { return -1 }
+        return 0
+    }
+
     static var calendar: Calendar {
         var value = BookingCalendar.calendar
         value.firstWeekday = 2

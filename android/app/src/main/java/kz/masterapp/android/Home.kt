@@ -60,14 +60,13 @@ import java.util.Locale
 private val Faint = Color(0xFF9AA2AA)
 private val ArrowFill = Color(0xFFEEF6F3)
 private val Grabber = Color(0xFFDDE5E2)
-private val OtherMonth = Color(0xFFC3CBC7)
 private val DoneFill = Color(0xFFE6EBE9)
 private val DoneTimeFill = Color(0xFFDAE1DE)
 private val DoneName = Color(0xFF8A939B)
 private val DoneSub = Color(0xFFA3ABB2)
 private val NowTag = Color(0xFF0B7A58)
 private val NowTagFill = Color(0xFFE3F3EC)
-private val RowHeight = 44.dp
+private val RowHeight = 52.dp
 private val RowGap = 4.dp
 
 @Composable fun HomeScreen(state: AppState) {
@@ -119,7 +118,8 @@ private val RowGap = 4.dp
     val progress = ((height - RowHeight) / (monthHeight - RowHeight)).coerceIn(0f, 1f)
     val shownWeek = anchor.plusWeeks((pager.currentPage - center).toLong())
     val title = if (progress >= .5f) {
-        visibleMonth.atDay(1).format(DateTimeFormatter.ofPattern("LLLL yyyy", locale)).replaceFirstChar { it.titlecase(locale) }
+        val short = shortMonth(visibleMonth.atDay(1), locale)
+        if (locale.language == "ru") "$short ${visibleMonth.year} г." else "$short ${visibleMonth.year}"
     } else {
         val end = shownWeek.plusDays(6)
         val endText = end.format(DateTimeFormatter.ofPattern("d MMMM", locale))
@@ -127,8 +127,9 @@ private val RowGap = 4.dp
     }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White)
         .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp).testTag("home-calendar")) {
-        Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).testTag("home-calendar-title"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).testTag("home-calendar-title"), color = Ink,
+                fontSize = if (progress >= .5f) 17.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             if (progress < .5f) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CalendarArrow(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, s("home.previousWeek")) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
                 CalendarArrow(Icons.AutoMirrored.Rounded.KeyboardArrowRight, s("home.nextWeek")) { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
@@ -173,24 +174,39 @@ private val RowGap = 4.dp
     }
 }
 
-/** A week of day cells; [month] is the month in view when shown inside the month list. */
+/** A week of day cells on the shared white surface. [month] only distinguishes the month list's test tags. */
 @Composable private fun WeekRow(start: LocalDate, selected: LocalDate, marked: Set<LocalDate>, month: YearMonth?, onSelect: (LocalDate) -> Unit) {
+    val locale = Locale.forLanguageTag(LocalLanguage.current)
     Row(Modifier.fillMaxWidth().height(RowHeight), horizontalArrangement = Arrangement.spacedBy(RowGap)) {
         repeat(7) { index ->
             val date = start.plusDays(index.toLong())
             val chosen = date == selected
-            val inMonth = month == null || YearMonth.from(date) == month
-            val shape = RoundedCornerShape(14.dp)
-            val fill = if (chosen) Green else if (month != null && inMonth) Soft else Color.Transparent
-            Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(fill)
-                .then(if (date == today() && !chosen) Modifier.border(1.5.dp, Green, shape) else Modifier)
+            val monthStart = date.dayOfMonth == 1
+            Column(Modifier.weight(1f).fillMaxHeight()
                 .clickable { onSelect(date) }.testTag((if (month != null) "home-month-" else "home-day-") + date),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
-                Text(date.dayOfMonth.toString(), color = if (chosen) Color.White else if (inMonth) Ink else OtherMonth, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.size(5.dp).clip(CircleShape).background(if (date !in marked) Color.Transparent else if (chosen) Color.White else Green))
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                if (monthStart && !chosen) {
+                    Text(shortMonth(date, locale), color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(date.dayOfMonth.toString(), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Box(Modifier.size(32.dp).background(if (chosen) Green else Color.Transparent, CircleShape)
+                        .then(if (date == today() && !chosen) Modifier.border(1.5.dp, Green, CircleShape) else Modifier),
+                        contentAlignment = Alignment.Center) {
+                        Text(date.dayOfMonth.toString(), color = if (chosen) Color.White else Ink, fontSize = 15.sp,
+                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.SemiBold)
+                    }
+                    Box(Modifier.padding(top = 1.dp).size(4.dp).clip(CircleShape).background(if (date in marked) Green else Color.Transparent))
+                }
             }
         }
     }
+}
+
+/** Standalone short month name: "ноябрь" → "Нояб.". */
+private fun shortMonth(date: LocalDate, locale: Locale): String {
+    val raw = date.format(DateTimeFormatter.ofPattern("LLL", locale)).trim()
+    if (raw.isEmpty()) return ""
+    return raw.replaceFirstChar { it.titlecase(locale) }
 }
 
 /** Weeks scrolling vertically from a year before the selected month; the month owning the top row sets the title. */
