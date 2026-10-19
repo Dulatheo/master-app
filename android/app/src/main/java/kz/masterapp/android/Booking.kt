@@ -120,15 +120,6 @@ import java.time.LocalDate
                 }
             }
             if (options) CardBlock {
-                Toggle(s("newAppointment.repeatWeekly"), draft.repeatCount > 1) { state.booking = draft.copy(repeatCount = if (it) 3 else 1) }
-                if (draft.repeatCount > 1) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ state.booking = draft.copy(repeatCount = draft.repeatCount - 1) }, enabled = draft.repeatCount > 2) { Text("−") }
-                        Text(s("newAppointment.visitsInTotal", draft.repeatCount))
-                        TextButton({ state.booking = draft.copy(repeatCount = draft.repeatCount + 1) }, enabled = draft.repeatCount < 13) { Text("+") }
-                    }
-                    Hint(s("android.repeatHint"))
-                }
                 Toggle(s("newAppointment.remindClient"), draft.remindClient) { state.booking = draft.copy(remindClient = it) }
                 Hint(s("newAppointment.reminderPreviewNote"))
             }
@@ -140,8 +131,9 @@ import java.time.LocalDate
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
                     var createdID: String? = null
-                    state.mutate({ createdID = it.createBooking(selected!!, draft.services, repeatStarts(draft.start!!, draft.repeatCount), draft.note, draft.remindClient, repeatStarts(draft.start!!, draft.repeatCount).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }).ids.firstOrNull() }, {
-                        state.route = "main"; state.showBanner(if (draft.repeatCount > 1) "banner.appointmentsAdded" else "banner.appointmentAdded", action = {
+                    state.mutate({ createdID = it.createBooking(selected!!, draft.services, listOf(draft.start!!), draft.note, draft.remindClient, listOf(draft.start!!).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }).ids.firstOrNull() }, {
+                        state.refreshDayAfterSave(draft.day)
+                        state.route = "main"; state.showBanner("banner.appointmentAdded", action = {
                             state.scheduleDay = draft.day
                             createdID?.let { state.highlightTimeline(it) }
                         }); state.booking = BookingDraft()
@@ -228,6 +220,7 @@ import java.time.LocalDate
  * the client and whether it is new (not saved yet).
  */
 @Composable fun ClientPickerContent(state: AppState, onPick: (Client, Boolean) -> Unit) {
+    LaunchedEffect(Unit) { state.loadClients() }
     var isNew by remember { mutableStateOf(false) }
     var newClient by remember { mutableStateOf(Client()) }
     var search by remember { mutableStateOf("") }

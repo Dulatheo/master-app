@@ -22,7 +22,11 @@ struct ClientsListView: View {
         NavigationStack {
             GeometryReader { geometry in
             ScrollView {
-                if showsNoClients {
+                if appState.clientsLoading {
+                    ProgressView()
+                        .tint(AppColor.brand)
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                } else if showsNoClients {
                     noClientsState
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 } else {
@@ -50,7 +54,8 @@ struct ClientsListView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .refreshable { await appState.refreshWorkspace() }
+            .refreshable { await appState.loadClients() }
+            .task { await appState.loadClients() }
             }
             .background(AppColor.screenBackground.ignoresSafeArea())
             .navigationTitle(Strings.Clients.title)

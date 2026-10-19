@@ -70,8 +70,10 @@ struct BackendIntegrationTests {
         let start = BookingCalendar.date(on: tomorrow, minute: 600)!
         let later = BookingCalendar.calendar.date(byAdding: .day, value: 28, to: start)!
         let service = BookingService(id: catalogID, name: "Маникюр", minutes: 60, price: 7000)
-        check(await state.saveBookings(client: client, services: [service], starts: [start, later], note: "Заметка визита", remindClient: false), state.lastError ?? "Booking failed")
-        check(state.bookings.count == 2 && state.scheduleEntries(on: start).count == 1, "A recurring series appears in the schedule")
+        for date in [start, later] {
+            check(await state.saveBookings(client: client, services: [service], starts: [date], note: "Заметка визита", remindClient: false), state.lastError ?? "Booking failed")
+        }
+        check(state.bookings.count == 2 && state.scheduleEntries(on: start).count == 1, "Independent appointments appear in the schedule")
         check(state.clients.first?.upcomingVisit != nil, "Client card has a real upcoming visit")
         check(!state.availableStarts(on: start, minutes: 60).contains(start), "Saved appointment occupies its slot")
         let firstID = state.bookings.first { $0.start == start }!.id
@@ -79,14 +81,17 @@ struct BackendIntegrationTests {
         let restored = AppState(backend: BackendClient(baseURL: url, store: store))
         await restored.restoreSession()
         check(restored.screen == .home && !restored.isRestoringSession, "Saved session skips code entry")
+        await restored.loadDay(later)
+        await restored.loadDay(start)
         check(restored.bookings.contains { $0.id == firstID }, "Appointments survive rebuilding app state")
+        await restored.loadClients()
         check(restored.registrationDraft.firstName == "Swift" && restored.clients.first?.id == clientID, "Profile and clients reload")
         check(restored.registrationDraft.photos.avatar?.id == avatar.id, "Saved photos survive rebuilding app state")
         check(restored.registrationDraft.dayHours.keys.sorted() == [saturday], "Per-day hours survive rebuilding app state")
         let restoredImage = try await restored.backend!.photoData(restored.registrationDraft.photos.avatar!)
         check(restoredImage == savedImage, "New app state fetches the same persisted image")
         check(await restored.cancelSavedAppointment(id: firstID), restored.lastError ?? "Cancel failed")
-        check(restored.scheduleEntries(on: start).isEmpty && restored.scheduleEntries(on: later).count == 1, "Cancelling one occurrence leaves the next one")
+        check(restored.scheduleEntries(on: start).isEmpty && restored.scheduleEntries(on: later).count == 1, "Cancelling one appointment leaves the other one")
         check(restored.availableStarts(on: start, minutes: 60).contains(start), "Cancellation frees the slot")
         check(await restored.saveBookings(client: client, services: [service], starts: [start], note: "Новая запись", remindClient: false), restored.lastError ?? "Rebooking failed")
         check(restored.scheduleEntries(on: start).count == 1, "Intentional rebooking gets a new attempt")
@@ -206,6 +211,7 @@ struct BackendIntegrationTests {
         check(other.pendingAddressChange != nil, "Second attempt requires confirmation")
         other.resolveAddressChange(true)
         check(await confirmedSave.value, other.lastError ?? "Confirmed relocation saves")
+        await other.loadDay(start) // Invalidated off-screen dates reload when opened.
         check(other.bookings.first?.workplace?.id == placeB.id, "Confirmed relocation refreshes booking address")
 
         var removedPhotos = restored.registrationDraft
@@ -233,6 +239,6 @@ struct BackendIntegrationTests {
         let (_, response) = try await URLSession.shared.data(for: revokedRequest)
         check((response as? HTTPURLResponse)?.statusCode == 401, "Logout also revokes the server session")
         check(await other.signOut(), "Second account logout")
-        print("iOS state ↔ NestJS ↔ PostgreSQL: authentication, profile, photos, clients, series, cancellation, breaks, closed days, restored session, tenant isolation and logout passed")
+        print("iOS state ↔ NestJS ↔ PostgreSQL: authentication, profile, photos, clients, bookings, cancellation, breaks, closed days, restored session, tenant isolation and logout passed")
     }
 }

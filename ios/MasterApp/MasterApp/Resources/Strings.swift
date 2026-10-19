@@ -341,7 +341,6 @@ enum Strings {
         }
 
         static var remindClient: String { L("newAppointment.remindClient") }
-        static var repeatWeekly: String { L("newAppointment.repeatWeekly") }
 
         static var total: String { L("newAppointment.total") }
         static var create: String { L("newAppointment.create") }
@@ -380,9 +379,6 @@ enum Strings {
         static var notePlaceholder: String { L("newAppointment.notePlaceholder") }
         static var moreOptions: String { L("newAppointment.moreOptions") }
         static var reminderPreviewNote: String { L("newAppointment.reminderPreviewNote") }
-        static func visitsInTotal(_ count: Int) -> String { String(format: L("newAppointment.visitsInTotal"), count) }
-        static func lastVisitLabel(_ date: String) -> String { String(format: L("newAppointment.lastVisitLabel"), date) }
-        static func perVisitCount(_ count: Int) -> String { String(format: L("newAppointment.perVisitCount"), count) }
 
         static var newClientDisclosure: String { L("newAppointment.newClientDisclosure") }
         static var newClientNamePlaceholder: String { L("newAppointment.newClientNamePlaceholder") }

@@ -334,6 +334,7 @@ private struct ServiceCatalogPicker: View {
         .alert(L("backend.errorTitle"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
+        .task { await appState.loadCustomServices() }
     }
 
     private var searchResults: [String] {

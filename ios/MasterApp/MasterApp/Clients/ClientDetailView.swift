@@ -62,6 +62,7 @@ struct ClientDetailView: View {
                 if allowBooking { Button(Strings.Clients.book) { appState.openNewAppointment(client: client) } }
             }
         }
+        .task { await appState.loadClientVisits(client.id) }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
         .alert(L(client.blocked ? "clients.unblockQuestion" : "clients.blockQuestion"), isPresented: $confirmBlock) {

@@ -69,6 +69,27 @@ class AppState @JvmOverloads constructor(
     var introSeen by mutableStateOf(prefs.getBoolean("introSeen", false)); private set
     var api: Api? = null; private set
     var workspace by mutableStateOf<Workspace?>(null); private set
+    /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
+    var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
+    var monthDone by mutableIntStateOf(0); private set
+    var clientsLoaded by mutableStateOf(false); private set
+    /** True only until the first client list arrives. A later refresh keeps the rows. */
+    var clientsLoading by mutableStateOf(false); private set
+    private var loadedDays by mutableStateOf<Set<String>>(emptySet())
+    /** A day whose request failed. Until then a day missing from [loadedDays] is still loading. */
+    var dayLoadFailed by mutableStateOf<String?>(null); private set
+    private var dayJob: kotlinx.coroutines.Job? = null
+    private var dayGeneration = 0
+    private var activeDay: String? = null
+    private var changedDays = emptySet<String>()
+    fun refreshDayAfterSave(day: String) { changedDays = changedDays + day }
+    private var sessionEpoch = 0
+    private var clientsGeneration = 0
+    private val readGenerations = mutableMapOf<String, Int>()
+    private var historyLoaded = false
+    private var closedLoaded = false
+    private var pageLoaded = false
+    private var servicesLoaded = false
     var signedIn by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
     var notifications by mutableStateOf<List<MasterNotification>>(emptyList()); private set
@@ -104,7 +125,7 @@ class AppState @JvmOverloads constructor(
         val generation = pendingGeneration
         pendingRequestsJob = viewModelScope.launch {
             try {
-                val items = client.bookingRequests()
+                val items = readCurrent(client, "booking-requests") { client.bookingRequests() }
                 if (generation == pendingGeneration) pendingRequests = items
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { fail(e) }
@@ -186,47 +207,209 @@ class AppState @JvmOverloads constructor(
     fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }
     fun fail(t: Throwable) {
         error = t as? ApiFailure ?: ApiFailure(key = "backend.requestFailed")
-        if (api?.session == null && signedIn) { signedIn = false; workspace = null; route = "main"; booking = BookingDraft(); editProfile = Profile() }
+        if (api?.session == null && signedIn) { clearLoadedData(); signedIn = false; workspace = null; route = "main"; booking = BookingDraft(); editProfile = Profile() }
     }
     private fun run(block: suspend (Api) -> Unit) {
         if (busy) return
         val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
         busy = true
         writes++
-        viewModelScope.launch { try { block(client) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { busy = false } }
+        viewModelScope.launch { try { block(client) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { writes++; busy = false } }
     }
     /**
      * Pull-to-refresh is a read: it must not wait for or block `busy`, and a
      * cold server or a dropped connection gets one quiet retry before an error.
      */
-    fun refresh() {
+    fun refresh(day: String? = null) {
         if (refreshing) return
         val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
         refreshing = true
-        val writesBefore = writes
+        val epoch = sessionEpoch
+        client.session?.masterId?.let { markedDays = cachedMarkedDays(it) }
         viewModelScope.launch {
             try {
-                val incoming = try { client.workspace() } catch (e: ApiFailure) {
+                val incoming = try { readCurrent(client, "home") { client.home() } } catch (e: ApiFailure) {
                     if (e.status != 0 || e.key != "backend.connection") throw e
                     kotlinx.coroutines.delay(1500)
-                    client.workspace()
+                    readCurrent(client, "home") { client.home() }
                 }
                 // A write that started meanwhile reloads on its own; this snapshot may predate it.
-                if (writes == writesBefore && !busy) apply(incoming)
+                if (epoch == sessionEpoch) {
+                    applyHome(incoming)
+                    applyMarked(readCurrent(client, "marked-days") { client.markedDays() }, incoming.master.id)
+                    when {
+                        history -> loadHistory()?.join()
+                        route == "client" -> { loadClients()?.join(); selectedClient?.let { loadClientVisits(it)?.join() } }
+                        tab == 2 -> loadClients()?.join()
+                        else -> (day ?: if (tab == 1) scheduleDay else activeDay)?.let {
+                            if (it != incoming.day) ensureDay(it)?.join()
+                        }
+                    }
+                    loadPendingRequests()
+                }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { refreshing = false }
         }
     }
+    /** Read again after a concurrent write; never apply an older session or request. */
+    private suspend fun <T> readCurrent(client: Api, key: String, request: suspend () -> T): T {
+        val epoch = sessionEpoch
+        val master = client.session?.masterId ?: throw CancellationException()
+        while (busy && epoch == sessionEpoch) kotlinx.coroutines.delay(25)
+        if (epoch != sessionEpoch || client.session?.masterId != master) throw CancellationException()
+        val generation = (readGenerations[key] ?: 0) + 1
+        readGenerations[key] = generation
+        fun current() = epoch == sessionEpoch && client === api && client.session?.masterId == master && readGenerations[key] == generation
+        while (current()) {
+            while (busy && current()) kotlinx.coroutines.delay(25)
+            if (!current()) break
+            val revision = writes
+            try {
+                val result = request()
+                if (!current()) break
+                if (revision == writes && !busy) return result
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (e is ApiFailure && e.status == 401 && epoch == sessionEpoch && revision == writes) throw e
+                if (!current()) break
+                if (revision == writes && !busy) throw e
+            }
+        }
+        throw CancellationException("Superseded read")
+    }
+    fun hasLoadedDay(day: String) = day in loadedDays
+    fun selectHomeDay(day: String) {
+        activeDay = day
+        if (day != today().toString() || !hasLoadedDay(day)) ensureDay(day)
+    }
+    fun ensureDay(day: String): kotlinx.coroutines.Job? {
+        val client = api ?: return null
+        activeDay = day
+        val generation = ++dayGeneration
+        if (day !in loadedDays) dayLoadFailed = null
+        dayJob?.cancel()
+        return viewModelScope.launch {
+            try { applyDay(readCurrent(client, "day:$day") { client.day(day) }) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (generation == dayGeneration) { dayLoadFailed = day; fail(e) } }
+        }.also { dayJob = it }
+    }
+    fun loadClients(): kotlinx.coroutines.Job? {
+        val client = api ?: return null
+        val generation = ++clientsGeneration
+        if (!clientsLoaded) clientsLoading = true
+        return viewModelScope.launch {
+            try { applyClients(readCurrent(client, "clients") { client.clients() }) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+            finally { if (generation == clientsGeneration) clientsLoading = false }
+        }
+    }
+    fun loadClientVisits(id: String): kotlinx.coroutines.Job? {
+        val client = api ?: return null
+        return viewModelScope.launch {
+            try { applyClientVisits(id, readCurrent(client, "client:$id") { client.clientVisits(id) }) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadHistory(): kotlinx.coroutines.Job? {
+        val client = api ?: return null
+        return viewModelScope.launch {
+            try { applyHistory(readCurrent(client, "history") { client.history() }) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadBookingPage() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyPage(readCurrent(client, "booking-page") { client.bookingPageView() }) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadCustomServices() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyServices(readCurrent(client, "custom-services") { client.customServices() }) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadClosedDays() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyClosed(readCurrent(client, "closed-days") { client.closedDays() }) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
     private var writes = 0
-    private suspend fun reload(api: Api) = apply(api.workspace())
-    private fun apply(incoming: Workspace) {
-        val keepRegistrationDraft = workspace?.master?.id == incoming.master.id &&
+    private suspend fun reload(api: Api) {
+        val home = api.home()
+        applyHome(home)
+        applyMarked(api.markedDays(), home.master.id)
+        // Other cached days are invalidated and fetched when opened again.
+        val visibleDays = setOfNotNull(home.day, activeDay) + changedDays
+        loadedDays = loadedDays.intersect(visibleDays)
+        for (day in visibleDays) if (day != home.day) applyDay(api.day(day))
+        if (clientsLoaded) applyClients(api.clients())
+        if (historyLoaded) applyHistory(api.history())
+        if (closedLoaded) applyClosed(api.closedDays())
+        if (pageLoaded) applyPage(api.bookingPageView())
+        if (servicesLoaded) applyServices(api.customServices())
+        val generation = pendingGeneration
+        val items = api.bookingRequests()
+        if (generation == pendingGeneration) pendingRequests = items
+        changedDays = emptySet()
+    }
+    private fun applyHome(page: HomePage) {
+        val keepRegistrationDraft = workspace?.master?.id == page.master.id &&
             workspace?.master?.profileComplete == false && route == "profile"
-        workspace = incoming
-        if (!incoming.master.profileComplete) {
-            if (!keepRegistrationDraft) { editProfile = incoming.master.profile; profileStep = 0 }
+        val current = workspace
+        val kept = current?.events.orEmpty().filter { event -> dayOf(event.start).toString() != page.day || !replacesOnHome(event) }
+        val closed = closedDaysAfter(current?.closedDays.orEmpty(), page.day, page.closed)
+        workspace = Workspace(page.master, current?.clients.orEmpty(), (page.events + kept).distinctBy { it.id }, closed, current?.bookingPage, current?.customServices.orEmpty())
+        loadedDays = loadedDays + page.day
+        if (!page.master.profileComplete) {
+            if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
             route = "profile"
         }
     }
+    private fun applyDay(page: DayPage) {
+        val current = workspace ?: return
+        val kept = current.events.filter { event -> dayOf(event.start).toString() != page.day || event.status == "cancelled" || event.status == "no_show" }
+        workspace = current.copy(events = (page.events + kept).distinctBy { it.id }, closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
+        loadedDays = loadedDays + page.day
+    }
+    private fun applyClients(items: List<Client>) {
+        workspace = workspace?.copy(clients = items)
+        clientsLoaded = true
+    }
+    private fun applyClientVisits(id: String, items: List<Event>) {
+        val current = workspace ?: return
+        workspace = current.copy(events = current.events.filter { it.clientId != id || it.kind != "booking" } + items)
+    }
+    private fun applyHistory(page: HistoryPage) {
+        val current = workspace ?: return
+        workspace = current.copy(events = current.events.filter { !isHistoryEvent(it) } + page.items)
+        monthDone = page.monthDone
+        historyLoaded = true
+    }
+    private fun applyPage(page: BookingPageView) {
+        workspace = workspace?.copy(bookingPage = page.bookingPage)
+        monthDone = page.monthDone
+        pageLoaded = true
+    }
+    private fun applyServices(items: List<CustomService>) {
+        workspace = workspace?.copy(customServices = items)
+        servicesLoaded = true
+    }
+    private fun applyClosed(days: List<String>) {
+        workspace = workspace?.copy(closedDays = days)
+        closedLoaded = true
+    }
+    private fun applyMarked(days: List<String>, masterId: String) {
+        markedDays = days.toSet()
+        prefs.edit().putString(markedKey(masterId), days.joinToString(",")).apply()
+    }
+    private fun cachedMarkedDays(masterId: String) =
+        prefs.getString(markedKey(masterId), null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+    private fun markedKey(masterId: String) = "markedDays:$masterId"
     fun requestCode(value: String) {
         val normalized = normalizePhone(value) ?: kotlin.run { error = ApiFailure(key = "addClient.phoneRequired"); return }
         run { api -> val next = api.requestCode(normalized); phone = normalized; challenge = next; retryAt = Instant.now().plusSeconds(next.retryAfterSeconds.toLong()) }
@@ -239,7 +422,18 @@ class AppState @JvmOverloads constructor(
     fun logout() = run { api ->
         api.logout(); showBookingQr = false; bookingSettings = false; history = false
         notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
+        workspace?.master?.id?.let { prefs.edit().remove(markedKey(it)).apply() }
+        clearLoadedData()
         signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
+    }
+    private fun clearLoadedData() {
+        sessionEpoch++
+        clientsGeneration++
+        readGenerations.clear()
+        dayJob?.cancel()
+        markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false
+        loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
+        historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->
@@ -331,8 +525,20 @@ class AppState @JvmOverloads constructor(
     }
 }
 
+private fun replacesOnHome(event: Event) = event.status == "scheduled" && (event.kind == "booking" || event.kind == "break")
+private fun closedDaysAfter(days: List<String>, day: String, closed: Boolean) = days.filter { it != day } + if (closed) listOf(day) else emptyList()
+private fun isHistoryEvent(event: Event): Boolean {
+    if (event.kind != "booking") return false
+    val now = java.time.Instant.now()
+    return when (event.status) {
+        "cancelled" -> instant(event.start) <= now
+        "scheduled", "no_show" -> instant(event.end) <= now
+        else -> false
+    }
+}
+
 data class BookingDraft(
     val client: Client? = null, val newClient: Client = Client(), val isNew: Boolean = false,
     val services: List<Service> = emptyList(), val day: String = today().toString(), val start: String? = null,
-    val note: String = "", val repeatCount: Int = 1, val remindClient: Boolean = false,
+    val note: String = "", val remindClient: Boolean = false,
 )

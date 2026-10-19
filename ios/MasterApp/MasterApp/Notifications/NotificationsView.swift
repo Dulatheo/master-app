@@ -83,6 +83,7 @@ struct NotificationsView: View {
             .toolbarColorScheme(.light, for: .navigationBar)
             .task(id: feedKey) {
                 guard appState.screen == .notifications else { return }
+                await appState.loadBookingPage()
                 await reloadFromServer()
             }
             .onChange(of: appState.screen) { screen in

@@ -890,11 +890,6 @@
     "ru": "Продолжить редактирование",
     "kk": "Өңдеуді жалғастыру"
   },
-  "newAppointment.lastVisitLabel": {
-    "en": "Last visit: %@",
-    "ru": "Последний визит: %@",
-    "kk": "Соңғы жазылу: %@"
-  },
   "newAppointment.moreOptions": {
     "en": "More options",
     "ru": "Дополнительные параметры",
@@ -940,11 +935,6 @@
     "ru": "ОК",
     "kk": "ОК"
   },
-  "newAppointment.perVisitCount": {
-    "en": "Per visit · %d visits",
-    "ru": "За визит · %d визитов",
-    "kk": "Бір реткі · %d рет"
-  },
   "newAppointment.periodAfternoon": {
     "en": "Afternoon",
     "ru": "День",
@@ -989,11 +979,6 @@
     "en": "Remove %@",
     "ru": "Удалить %@",
     "kk": "%@ жою"
-  },
-  "newAppointment.repeatWeekly": {
-    "en": "Repeat every 4 weeks",
-    "ru": "Повторять каждые 4 недели",
-    "kk": "Әр 4 аптада қайталау"
   },
   "newAppointment.searchPrompt": {
     "en": "Name or phone number",
@@ -1079,11 +1064,6 @@
     "en": "View in Schedule",
     "ru": "Посмотреть в расписании",
     "kk": "Кестеден қарау"
-  },
-  "newAppointment.visitsInTotal": {
-    "en": "%d visits in total",
-    "ru": "%d визитов всего",
-    "kk": "барлығы %d рет"
   },
   "notifications.accessibilityRead": {
     "en": "Read",

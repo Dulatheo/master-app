@@ -708,6 +708,11 @@ private struct ScheduleTimelineDayPage: View {
             Text(ScheduleCalendarFormatting.fullDate(date))
                 .font(AppFont.cardTitle).foregroundColor(AppColor.ink)
                 .padding(.vertical, 12)
+            if appState.usesBackend && !appState.hasLoadedDay(date) && appState.dayLoadFailed != BackendDate.day(date) {
+                ProgressView()
+                    .tint(AppColor.brand)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
             if appState.bookingHours.range(on: date) == nil || appState.isDayClosed(date) {
                 Text(Strings.Schedule.dayClosedNotice).font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary).padding()
@@ -771,6 +776,7 @@ private struct ScheduleTimelineDayPage: View {
                     guard let id, showsThisDay, let placement = placements.first(where: { $0.id == id }) else { return }
                     scroll(to: placement.item.start, proxy: proxy)
                 }
+            }
             }
         }
         .accessibilityHidden(!isActive)

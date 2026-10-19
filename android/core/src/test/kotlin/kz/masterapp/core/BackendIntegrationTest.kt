@@ -43,7 +43,7 @@ class BackendIntegrationTest {
         api.createClient(client)
         val day = today().plusDays(1).toString()
         val start = api.availability(day,60).first()
-        val bookings = api.createBooking(client,listOf(service),repeatStarts(start,3),"Visit note")
+        val bookings = api.createBooking(client,listOf(service),(0..2).map { java.time.OffsetDateTime.parse(start).plusDays(it.toLong()).toString() },"Visit note")
         assertEquals(3,bookings.ids.size)
         assertNotNull(bookings.seriesId)
         assertFailsWith<ApiFailure> { api.createBooking(client,listOf(service),listOf(start),"Conflicting appointment") }.also { assertEquals(409,it.status) }

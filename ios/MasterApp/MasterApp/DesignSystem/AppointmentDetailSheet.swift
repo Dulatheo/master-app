@@ -2,18 +2,7 @@ import SwiftUI
 
 /// Where an appointment stands right now. Drives the status pill, list row
 /// styling and the one action the details sheet offers.
-enum AppointmentStatus: Equatable {
-    case pending, upcoming, done, cancelled, noShow
-
-    var title: String {
-        switch self {
-        case .pending: return L("bookingPage.pending")
-        case .upcoming: return L("appointment.statusUpcoming")
-        case .done: return L("appointment.statusDone")
-        case .cancelled: return L("appointment.statusCancelled")
-        case .noShow: return L("history.statusNoShow")
-        }
-    }
+extension AppointmentStatus {
     var foreground: Color {
         switch self {
         case .pending, .upcoming: return Color(hex: 0x2F6FBF)
@@ -29,19 +18,6 @@ enum AppointmentStatus: Equatable {
         case .cancelled: return Color(hex: 0xF1F3F5)
         case .noShow: return Color(hex: 0xFBEAE3)
         }
-    }
-    /// Cancelled and missed visits are shown struck through and earn nothing.
-    var isOff: Bool { self == .cancelled || self == .noShow }
-}
-
-extension AppState {
-    func booking(id: UUID) -> Booking? { bookings.first { $0.id == id } }
-
-    func appointmentStatus(_ booking: Booking, now: Date = Date()) -> AppointmentStatus {
-        if cancelledAppointmentIDs.contains(booking.id) { return .cancelled }
-        if noShowAppointmentIDs.contains(booking.id) { return .noShow }
-        if booking.isPending { return .pending }
-        return booking.end <= now ? .done : .upcoming
     }
 }
 

@@ -36,6 +36,101 @@ export class WorkspaceService {
        WHERE e.master_id=$1 AND e.kind='booking' AND e.status='pending' ORDER BY e.starts_at,e.id`, [masterId])).rows;
     return { items };
   }
+  /** First screen: the master and today's scheduled visits and breaks. */
+  async home(masterId: string) {
+    const master = await this.readMaster(masterId);
+    const zone = this.zoneOf(master.profile);
+    const start = DateTime.now().setZone(zone).startOf('day');
+    const events = await this.eventsBetween(masterId, start.toJSDate(), start.plus({ days: 1 }).toJSDate(),
+      `AND ((e.kind='booking' AND e.status='scheduled') OR (e.kind='break' AND e.status='scheduled'))`);
+    const day = start.toISODate()!;
+    return { master, events, closed: await this.isClosed(masterId, day), day };
+  }
+  /** Dates that have a scheduled booking. The calendar draws dots from this list. */
+  async markedDays(masterId: string) {
+    const master = await this.readMaster(masterId);
+    const zone = this.zoneOf(master.profile);
+    const days = (await this.db.pool.query(
+      `SELECT DISTINCT to_char(starts_at AT TIME ZONE $2, 'YYYY-MM-DD') AS day
+       FROM calendar_events WHERE master_id=$1 AND kind='booking' AND status='scheduled' ORDER BY 1`,
+      [masterId, zone])).rows.map(row => row.day as string);
+    return { days };
+  }
+  /** One calendar day: bookings, requests still waiting, and breaks. */
+  async day(masterId: string, day: string) {
+    daySchema.parse(day);
+    const master = await this.readMaster(masterId);
+    const start = DateTime.fromISO(day, { zone: this.zoneOf(master.profile) });
+    const events = await this.eventsBetween(masterId, start.toJSDate(), start.plus({ days: 1 }).toJSDate(),
+      `AND e.status NOT IN ('cancelled','no_show')`);
+    return { day, events, closed: await this.isClosed(masterId, day) };
+  }
+  /** Client list with the counts the New / Regular / Long-ago filters need. */
+  async clients(masterId: string) {
+    const items = (await this.db.pool.query(
+      `SELECT c.id,c.name,c.phone,c.note,c.blocked,
+         COUNT(e.id) FILTER (WHERE e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now())::int AS "visitCount",
+         MAX(e.ends_at) FILTER (WHERE e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now()) AS "lastVisitAt"
+       FROM clients c LEFT JOIN calendar_events e ON e.master_id=c.master_id AND e.client_id=c.id
+       WHERE c.master_id=$1 GROUP BY c.master_id,c.id ORDER BY c.created_at DESC,c.id`, [masterId])).rows;
+    return { items };
+  }
+  async clientVisits(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    const items = (await this.db.pool.query(
+      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' ORDER BY e.starts_at DESC,e.id`, [masterId, id])).rows;
+    return { items };
+  }
+  /** Past visits for History, plus how many were completed this month. */
+  async history(masterId: string) {
+    const items = (await this.db.pool.query(
+      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE e.master_id=$1 AND e.kind='booking' AND (
+         (e.status='cancelled' AND e.starts_at<=now()) OR (e.status IN ('scheduled','no_show') AND e.ends_at<=now()))
+       ORDER BY e.starts_at DESC,e.id`, [masterId])).rows;
+    return { items, monthDone: await this.monthDone(masterId) };
+  }
+  async bookingPageView(masterId: string) {
+    const page = (await this.db.pool.query(
+      'SELECT slug,enabled,auto_confirm AS "autoConfirm",clients_only AS "clientsOnly" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
+    return { bookingPage: page, monthDone: await this.monthDone(masterId) };
+  }
+  private async monthDone(masterId: string) {
+    const master = await this.readMaster(masterId);
+    const month = DateTime.now().setZone(this.zoneOf(master.profile)).startOf('month');
+    const count = (await this.db.pool.query(
+      `SELECT count(*) FROM calendar_events WHERE master_id=$1 AND kind='booking' AND status='scheduled'
+       AND ends_at<=now() AND starts_at>=$2 AND starts_at<$3`,
+      [masterId, month.toJSDate(), month.plus({ months: 1 }).toJSDate()])).rows[0]?.count;
+    return Number(count ?? 0);
+  }
+  async listCustomServices(masterId: string) {
+    const items = (await this.db.pool.query('SELECT id,name FROM custom_services WHERE master_id=$1 ORDER BY created_at,id', [masterId])).rows;
+    return { items };
+  }
+  async listClosedDays(masterId: string) {
+    const days = (await this.db.pool.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day as string);
+    return { days };
+  }
+  private async readMaster(masterId: string) {
+    const master = (await this.db.pool.query('SELECT id,phone,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
+    if (!master) throw new NotFoundException();
+    return master as { id: string; phone: string; profile: { timezone?: string }; profileComplete: boolean };
+  }
+  private zoneOf(profile: { timezone?: string }) {
+    const zone = profile?.timezone || 'Asia/Almaty';
+    return DateTime.now().setZone(zone).isValid ? zone : 'Asia/Almaty';
+  }
+  private async isClosed(masterId: string, day: string) {
+    return Boolean((await this.db.pool.query('SELECT 1 FROM closed_days WHERE master_id=$1 AND day=$2', [masterId, day])).rowCount);
+  }
+  private async eventsBetween(masterId: string, start: Date, end: Date, extra: string) {
+    return (await this.db.pool.query(
+      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE e.master_id=$1 AND e.starts_at<$3 AND e.ends_at>$2 ${extra} ORDER BY e.starts_at,e.id`,
+      [masterId, start, end])).rows;
+  }
   async addCustomService(masterId: string, body: unknown) {
     const input = customServiceSchema.parse(body);
     return this.idempotent(masterId, 'custom-services', input.requestId, input, async client => {
@@ -293,21 +388,25 @@ export class WorkspaceService {
   async availability(masterId: string, day: string, rawMinutes: string) {
     daySchema.parse(day);
     const minutes = z.coerce.number().int().min(5).max(720).parse(rawMinutes);
-    const snapshot = await this.snapshot(masterId);
-    const profile = profileSchema.parse(snapshot.master.profile);
-    if (snapshot.closedDays.includes(day)) return { starts: [] };
+    const master = await this.readMaster(masterId);
+    const profile = profileSchema.parse(master.profile);
+    if (await this.isClosed(masterId, day)) return { starts: [] };
     const starts: string[] = [];
     const midnight = DateTime.fromISO(day, { zone: profile.timezone });
     const intervals = intervalsOn(profile, midnight);
     const range = profile.workplaces !== undefined
       ? { start: Math.min(...intervals.map(i => i.start)), end: Math.max(...intervals.map(i => i.end)) }
       : dayRange(profile.hours, midnight.weekday - 1);
+    const busy = (await this.db.pool.query(
+      `SELECT starts_at AS start, ends_at AS end FROM calendar_events
+       WHERE master_id=$1 AND starts_at<$3 AND ends_at>$2 AND status IN ('scheduled','pending')`,
+      [masterId, midnight.toJSDate(), midnight.plus({ days: 1 }).toJSDate()])).rows as { start: Date; end: Date }[];
     const locations: Record<string, unknown> = {};
     for (let minute = range.start; minute + minutes <= range.end; minute += profile.workplaces !== undefined ? 1 : 15) {
       const start = midnight.plus({ minutes: minute });
       const end = start.plus({ minutes });
       if (start.toMillis() <= Date.now() || !this.inHours(profile, start, minutes, 'booking')) continue;
-      if (snapshot.events.some(e => ['scheduled', 'pending'].includes(e.status) && new Date(e.start).getTime() < end.toMillis() && new Date(e.end).getTime() > start.toMillis())) continue;
+      if (busy.some(e => e.start.getTime() < end.toMillis() && e.end.getTime() > start.toMillis())) continue;
       starts.push(start.toISO()!);
       locations[start.toISO()!] = workplaceAt(profile, start, minutes);
     }

@@ -33,7 +33,7 @@ struct AppointmentCancellationTests {
         let next = calendar.date(byAdding: .day, value: 7, to: start)!
         let services = [BookingService(name: "Test service", minutes: 30, price: 1000)]
         let client = ClientMocks.all[0]
-        assert(state.createBookings(client: client, services: services, starts: [start, next], note: "", remindClient: false))
+        for date in [start, next] { assert(state.createBookings(client: client, services: services, starts: [date], note: "", remindClient: false)) }
         let firstID = state.bookings[0].id
         let nextID = state.bookings[1].id
         assert(!state.availableStarts(on: start, minutes: 30).contains(start))
@@ -46,6 +46,6 @@ struct AppointmentCancellationTests {
         state.logOut()
         assert(state.cancelledAppointmentIDs.isEmpty)
         assert(state.todayAppointments.count == originalCount)
-        print("Appointment cancellation: Home/Schedule sync, freed slots, single occurrence, breaks, idempotence and reset passed")
+        print("Appointment cancellation: Home/Schedule sync, freed slots, independent appointments, breaks, idempotence and reset passed")
     }
 }

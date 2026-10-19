@@ -347,10 +347,31 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
         await admin.query(`DELETE FROM ${schema}.customers WHERE id=$1`, [customerId]);
       }
     });
+    await t.test('opening the app reads today, dots and one day instead of the whole calendar', async () => {
+      const visitDay = day.plus({ days: 12 });
+      const visitStart = visitDay.set({ hour: 10 }).toISO()!;
+      const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [visitStart] }, first.token);
+      assert.equal(created.status, 201);
+      const visitId = created.body.ids[0];
+      const home = await call('/home', 'GET', undefined, first.token);
+      assert.equal(home.status, 200);
+      assert.equal(home.body.master.profile.firstName, 'Тест');
+      assert.equal(home.body.events.some((event: { id: string }) => event.id === visitId), false);
+      const marks = await call('/marked-days', 'GET', undefined, first.token);
+      assert.equal(marks.status, 200);
+      assert.ok(marks.body.days.includes(visitDay.toISODate()));
+      const one = await call(`/days/${visitDay.toISODate()}`, 'GET', undefined, first.token);
+      assert.ok(one.body.events.some((event: { id: string }) => event.id === visitId));
+      const people = await call('/clients', 'GET', undefined, first.token);
+      assert.equal(people.body.items.length >= 1, true);
+      assert.equal(typeof people.body.items[0].visitCount, 'number');
+      const slots = await call(`/availability?day=${visitDay.toISODate()}&minutes=60`, 'GET', undefined, first.token);
+      assert.equal(slots.body.starts.some((value: string) => Date.parse(value) === Date.parse(visitStart)), false);
+    });
     await t.test('saved data and session survive an API restart; logout revokes access', async () => {
       await app!.close(); await startServer();
       const state = (await call('/workspace', 'GET', undefined, first.token)).body;
-      assert.equal(state.master.profile.firstName, 'Тест'); assert.equal(state.clients.length, 1); assert.equal(state.events.length, 4);
+      assert.equal(state.master.profile.firstName, 'Тест'); assert.equal(state.clients.length, 1); assert.equal(state.events.length, 5);
       assert.deepEqual(state.master.profile.photos, { avatar: { id: photoId }, portfolio: [] });
       assert.equal((await getPhoto(photoId, first.token)).status, 200);
       assert.equal(state.events[0].services[0].priceMinor, 700_000);

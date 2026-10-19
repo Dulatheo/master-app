@@ -11,6 +11,7 @@ struct HomeView: View {
 
     /// Days with an appointment, for the calendar's dots.
     private var markedDays: Set<Date> {
+        if appState.usesBackend { return appState.markedDays }
         let calendar = BookingCalendar.calendar
         return Set(appState.bookings.filter { !$0.isPending && appState.appointmentStatus($0).isOff == false }
             .map { calendar.startOfDay(for: $0.start) })
@@ -46,11 +47,13 @@ struct HomeView: View {
                 date = BookingCalendar.calendar.startOfDay(for: booking.start)
             }
         }
-        .onAppear { Task { await appState.loadPendingRequests() } }
+        .onAppear { appState.selectHomeDay(date); Task { await appState.loadPendingRequests() } }
+        .onChange(of: date) { newDate in Task { await appState.loadDay(newDate) } }
         .onChange(of: appState.screen) { screen in
             // Coming back to Home starts from today and reloads the waiting requests.
             if screen == .home {
                 date = BookingCalendar.calendar.startOfDay(for: Date())
+                appState.selectHomeDay(date)
                 Task { await appState.loadPendingRequests() }
             }
         }
@@ -69,7 +72,8 @@ private struct HomeDayList: View {
     var body: some View {
         // Statuses follow the clock; a minute is fine-grained enough.
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let items = HomeItem.items(appState.scheduleEntries(on: date), on: date, now: context.date)
+            let entries = appState.scheduleEntries(on: date).filter { $0.status != .pending }
+            let items = HomeItem.items(entries, on: date, now: context.date)
             VStack(spacing: 0) {
                 header(items)
                     .padding(.horizontal, 22)
@@ -172,7 +176,12 @@ private struct HomeItemList: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 6) {
                     Color.clear.frame(height: 0).id(Self.top)
-                    if items.isEmpty {
+                    if appState.usesBackend && !appState.hasLoadedDay(date) && appState.dayLoadFailed != BackendDate.day(date) {
+                        ProgressView()
+                            .tint(AppColor.brand)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 48)
+                    } else if items.isEmpty {
                         emptyCard
                     }
                     ForEach(items) { item in
@@ -190,12 +199,9 @@ private struct HomeItemList: View {
                     .onChange(of: geometry.size.height) { viewport = max(1, $0) }
             })
             // Pull to reload bookings and requests from the server.
-            .refreshable {
-                async let workspace = appState.refreshWorkspace()
-                async let requests: Void = appState.loadPendingRequests()
-                _ = await workspace
-                await requests
-            }
+            // The workspace refresh also reloads the waiting requests; a second
+            // request for them here would only supersede that read.
+            .refreshable { await appState.refreshWorkspace() }
             .overlay(alignment: .top) {
                 LinearGradient(colors: [Self.fade, Self.fade.opacity(0)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28)

@@ -102,6 +102,15 @@ class PrivateController {
   }
   @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
+  @Get('home') home(@Req() req: AuthenticatedRequest) { return this.workspace.home(req.masterId); }
+  @Get('marked-days') markedDays(@Req() req: AuthenticatedRequest) { return this.workspace.markedDays(req.masterId); }
+  @Get('days/:day') day(@Req() req: AuthenticatedRequest, @Param('day') day: string) { return this.workspace.day(req.masterId, day); }
+  @Get('clients') clientList(@Req() req: AuthenticatedRequest) { return this.workspace.clients(req.masterId); }
+  @Get('clients/:id/visits') clientVisits(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.clientVisits(req.masterId, id); }
+  @Get('history') history(@Req() req: AuthenticatedRequest) { return this.workspace.history(req.masterId); }
+  @Get('booking-page') bookingPageView(@Req() req: AuthenticatedRequest) { return this.workspace.bookingPageView(req.masterId); }
+  @Get('custom-services') customServices(@Req() req: AuthenticatedRequest) { return this.workspace.listCustomServices(req.masterId); }
+  @Get('closed-days') closedDays(@Req() req: AuthenticatedRequest) { return this.workspace.listClosedDays(req.masterId); }
   @Get('booking-requests') pendingRequests(@Req() req: AuthenticatedRequest) { return this.workspace.pendingRequests(req.masterId); }
   @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
     return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
