@@ -306,6 +306,7 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
           const response = await call(path, 'GET', undefined, first.token);
           assert.equal(response.status, 200);
           assert.equal(response.body.unreadCount, 4);
+          assert.ok(response.body.pendingCount >= 1);
           assert.ok(response.body.items.length <= 2);
           collected.push(...response.body.items);
           if (!response.body.nextCursor) { cursor = null; break; }

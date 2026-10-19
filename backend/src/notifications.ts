@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -43,13 +43,23 @@ export class NotificationsService {
       [masterId, kinds, cursor?.start ?? null, cursor?.id ?? null, limit + 1],
     )).rows as Array<Record<string, unknown> & { notificationId: string; notificationKind: string; notifiedAt: Date; readAt: Date | null; cursorStart: string }>;
     const unreadCount = Number((await this.db.pool.query('SELECT count(*) FROM notifications WHERE master_id=$1 AND read_at IS NULL', [masterId])).rows[0].count);
+    const pendingCount = Number((await this.db.pool.query(
+      `SELECT count(*) FROM notifications n JOIN calendar_events e ON e.master_id=n.master_id AND e.id=n.event_id
+       WHERE n.master_id=$1 AND n.kind='booking_request' AND e.status='pending'`, [masterId])).rows[0].count);
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
     const last = page.at(-1);
     const items = page.map(({ notificationId, notificationKind, notifiedAt, readAt, cursorStart: _cursorStart, ...event }) => ({
       id: notificationId, kind: notificationKind, createdAt: notifiedAt, readAt, event,
     }));
-    return { items, nextCursor: hasMore && last ? encodeCursor(last.cursorStart, last.notificationId) : null, unreadCount };
+    return { items, nextCursor: hasMore && last ? encodeCursor(last.cursorStart, last.notificationId) : null, unreadCount, pendingCount };
+  }
+
+  async markOne(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    const result = await this.db.pool.query('UPDATE notifications SET read_at=COALESCE(read_at, now()) WHERE master_id=$1 AND id=$2', [masterId, id]);
+    if (!result.rowCount) throw new NotFoundException('Уведомление не найдено.');
+    return { ok: true };
   }
 
   async markRead(masterId: string) {

@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 
 /** One shown banner; a new id replays the entrance even for the same text. */
 /** [subtitle] is a ready string; [dark] is the #14181c toast used after creating from the timeline. */
-data class Banner(val id: Long, val key: String, val subtitle: String? = null, val dark: Boolean = false, val action: (() -> Unit)? = null)
+data class Banner(val id: Long, val key: String, val subtitle: String? = null, val dark: Boolean = false, val action: (() -> Unit)? = null, val args: List<Any> = emptyList())
 
 private val EnterEasing = CubicBezierEasing(.2f, 1.25f, .35f, 1f)
 private val ExitEasing = CubicBezierEasing(.55f, 0f, .75f, -.25f)
@@ -100,7 +100,7 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Popup(alignment = Alignment.TopCenter, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
         key(banner.id) {
-            SuccessBanner(s(banner.key), top, banner.subtitle, banner.dark, banner.action) { if (state.banner?.id == banner.id) state.banner = null }
+            SuccessBanner(s(banner.key, *banner.args.toTypedArray()), top, banner.subtitle, banner.dark, banner.action) { if (state.banner?.id == banner.id) state.banner = null }
         }
     }
 }

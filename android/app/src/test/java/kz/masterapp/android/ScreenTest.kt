@@ -101,7 +101,8 @@ class ScreenTest {
                     val from = cursor?.let { token -> sorted.indexOfFirst { it.id == token }.let { if (it < 0) sorted.size else it + 1 } } ?: 0
                     val rest = sorted.drop(from)
                     val page = rest.take(limit)
-                    MockResponse().setBody(wireJson.encodeToString(NotificationPage(page, if (rest.size > limit) page.last().id else null, if (inboxRead) 0 else all.size)))
+                    val pending = all.count { it.kind == "booking_request" && it.event.status == "pending" }
+                    MockResponse().setBody(wireJson.encodeToString(NotificationPage(page, if (rest.size > limit) page.last().id else null, if (inboxRead) 0 else all.size, pending)))
                 }
                 request.path == "/v1/auth/request-code" -> { requestedPhone = wireJson.decodeFromString<RequestCode>(request.body.readUtf8()).phone; MockResponse().setBody(wireJson.encodeToString(Challenge("challenge", "2099-01-01T00:00:00Z", 60))) }
                 request.path?.startsWith("/v1/availability") == true -> MockResponse().setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
@@ -733,10 +734,8 @@ class ScreenTest {
         compose.runOnUiThread { state.tab = 3 }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("notifications-empty").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("notifications-empty").assertExists()
-        compose.onNodeWithText("Поделиться ссылкой").assertExists()
-        compose.onNodeWithText("Показать QR-код").performClick()
-        Assert.assertTrue(state.showBookingQr)
-        compose.runOnUiThread { state.showBookingQr = false; state.tab = 0 }
+        compose.onNodeWithText("Здесь пока пусто").assertExists()
+        compose.runOnUiThread { state.tab = 0 }
         workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
         compose.onNodeWithTag("refresh-area").performTouchInput { swipeDown() }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); loads.get() > previousLoads && !state.refreshing }
@@ -745,7 +744,7 @@ class ScreenTest {
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
         Assert.assertTrue(state.unreadNotifications)
         capture("05-notifications")
-        compose.onNodeWithContentDescription("Отметить все как прочитанные").performClick()
+        compose.onNodeWithText("Прочитать все").performClick()
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.unreadNotifications }
         Assert.assertFalse(state.unreadNotifications)
         Assert.assertEquals("pending", state.workspace!!.events.single().status)

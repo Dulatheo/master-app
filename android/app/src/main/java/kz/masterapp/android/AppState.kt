@@ -79,6 +79,8 @@ class AppState @JvmOverloads constructor(
     private var loadedNotificationFilter: String? = null
     var showBookingQr by mutableStateOf(false)
     var unreadNotificationCount by mutableIntStateOf(0); private set
+    /** Booking requests still waiting for the master. Shown on the Requests filter. */
+    var pendingRequestCount by mutableIntStateOf(0); private set
     val unreadNotifications: Boolean get() = unreadNotificationCount > 0
     fun markNotificationsRead() {
         val client = api ?: return
@@ -89,6 +91,33 @@ class AppState @JvmOverloads constructor(
                 notifications = notifications.map { if (it.readAt == null) it.copy(readAt = it.createdAt) else it }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
         }
+    }
+    /** A tap on a card. Confirm and decline mark the row read inside the same save. */
+    fun markNotificationRead(id: String) {
+        val current = notifications.find { it.id == id } ?: return
+        if (current.readAt != null) return
+        notifications = notifications.map { if (it.id == id) it.copy(readAt = it.createdAt) else it }
+        if (unreadNotificationCount > 0) unreadNotificationCount -= 1
+        val client = api ?: return
+        viewModelScope.launch {
+            try { client.markNotificationRead(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun respondToRequest(notificationId: String, eventId: String, confirm: Boolean, clientName: String) {
+        val wasUnread = notifications.any { it.id == notificationId && it.readAt == null }
+        val wasPending = notifications.any { it.id == notificationId && it.event.status == "pending" }
+        if (wasUnread) {
+            notifications = notifications.map { if (it.id == notificationId) it.copy(readAt = it.createdAt) else it }
+            if (unreadNotificationCount > 0) unreadNotificationCount -= 1
+        }
+        if (wasPending && pendingRequestCount > 0) pendingRequestCount -= 1
+        notifications = notifications.map {
+            if (it.id == notificationId) it.copy(event = it.event.copy(status = if (confirm) "scheduled" else "cancelled")) else it
+        }
+        mutate({ api ->
+            api.markNotificationRead(notificationId)
+            if (confirm) api.confirm(eventId) else api.cancel(eventId)
+        }) { showBanner(if (confirm) "notifications.confirmedToast" else "notifications.declinedToast", args = if (confirm) listOf(clientName) else emptyList()) }
     }
     /** Replaces the feed, or appends the next page. A newer request wins if the filter changes mid-flight. */
     fun loadNotifications(filter: String, reset: Boolean = true) {
@@ -109,6 +138,7 @@ class AppState @JvmOverloads constructor(
                 notifications = if (reset) page.items else (notifications + page.items).distinctBy { it.id }
                 notificationCursor = page.nextCursor
                 unreadNotificationCount = page.unreadCount
+                pendingRequestCount = page.pendingCount
                 loadedNotificationFilter = filter
                 notificationsLoaded = true
             } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
@@ -128,8 +158,8 @@ class AppState @JvmOverloads constructor(
         timelineHighlight = id
         viewModelScope.launch { kotlinx.coroutines.delay(2600); if (timelineHighlight == id) timelineHighlight = null }
     }
-    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null) {
-        banner = Banner(System.nanoTime(), key, subtitle, dark, action)
+    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null, args: List<Any> = emptyList()) {
+        banner = Banner(System.nanoTime(), key, subtitle, dark, action, args)
         successHaptic(getApplication())
     }
     var challenge by mutableStateOf<Challenge?>(null); private set
@@ -214,7 +244,7 @@ class AppState @JvmOverloads constructor(
     }
     fun logout() = run { api ->
         api.logout(); showBookingQr = false; bookingSettings = false; history = false
-        notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
+        notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
         signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
