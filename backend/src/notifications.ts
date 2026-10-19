@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -52,19 +52,12 @@ export class NotificationsService {
     const items = page.map(({ notificationId, notificationKind, notifiedAt, readAt, cursorStart: _cursorStart, ...event }) => ({
       id: notificationId, kind: notificationKind, createdAt: notifiedAt, readAt, event,
     }));
+    // This response still reports the rows as they were. The next request sees them as read.
+    const delivered = page.map(row => row.notificationId);
+    if (delivered.length) {
+      await this.db.pool.query('UPDATE notifications SET read_at=now() WHERE master_id=$1 AND id = ANY($2::uuid[]) AND read_at IS NULL', [masterId, delivered]);
+    }
     return { items, nextCursor: hasMore && last ? encodeCursor(last.cursorStart, last.notificationId) : null, unreadCount, pendingCount };
-  }
-
-  async markOne(masterId: string, id: string) {
-    z.string().uuid().parse(id);
-    const result = await this.db.pool.query('UPDATE notifications SET read_at=COALESCE(read_at, now()) WHERE master_id=$1 AND id=$2', [masterId, id]);
-    if (!result.rowCount) throw new NotFoundException('Уведомление не найдено.');
-    return { ok: true };
-  }
-
-  async markRead(masterId: string) {
-    await this.db.pool.query('UPDATE notifications SET read_at=now() WHERE master_id=$1 AND read_at IS NULL', [masterId]);
-    return { ok: true };
   }
 }
 

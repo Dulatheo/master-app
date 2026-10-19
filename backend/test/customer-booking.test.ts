@@ -227,8 +227,6 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal(visit.body.status, 'scheduled');
       assert.equal((await call(`/customer/bookings/${visit.body.id}/cancel`, 'PUT', {}, customer.identity)).status, 200);
       assert.equal((await call('/notifications?filter=cancellations', 'GET', undefined, master.identity)).body.items.find((item: { event: { id: string } }) => item.event.id === visit.body.id).kind, 'booking_cancelled');
-      assert.equal((await call('/notifications/read', 'PUT', {}, master.identity)).body.ok, true);
-      assert.equal((await call('/notifications', 'GET', undefined, master.identity)).body.unreadCount, 0);
       assert.equal((await call('/notifications', 'GET', undefined, otherMaster.identity)).body.items.some((item: { event: { id: string } }) => item.event.id === visit.body.id), false);
       } finally {
         await call('/booking-page', 'PUT', { autoConfirm: false }, master.identity);

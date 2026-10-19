@@ -82,40 +82,13 @@ class AppState @JvmOverloads constructor(
     /** Booking requests still waiting for the master. Shown on the Requests filter. */
     var pendingRequestCount by mutableIntStateOf(0); private set
     val unreadNotifications: Boolean get() = unreadNotificationCount > 0
-    fun markNotificationsRead() {
-        val client = api ?: return
-        viewModelScope.launch {
-            try {
-                client.markNotificationsRead()
-                unreadNotificationCount = 0
-                notifications = notifications.map { if (it.readAt == null) it.copy(readAt = it.createdAt) else it }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
-    /** A tap on a card. Confirm and decline mark the row read inside the same save. */
-    fun markNotificationRead(id: String) {
-        val current = notifications.find { it.id == id } ?: return
-        if (current.readAt != null) return
-        notifications = notifications.map { if (it.id == id) it.copy(readAt = it.createdAt) else it }
-        if (unreadNotificationCount > 0) unreadNotificationCount -= 1
-        val client = api ?: return
-        viewModelScope.launch {
-            try { client.markNotificationRead(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
     fun respondToRequest(notificationId: String, eventId: String, confirm: Boolean, clientName: String) {
-        val wasUnread = notifications.any { it.id == notificationId && it.readAt == null }
         val wasPending = notifications.any { it.id == notificationId && it.event.status == "pending" }
-        if (wasUnread) {
-            notifications = notifications.map { if (it.id == notificationId) it.copy(readAt = it.createdAt) else it }
-            if (unreadNotificationCount > 0) unreadNotificationCount -= 1
-        }
         if (wasPending && pendingRequestCount > 0) pendingRequestCount -= 1
         notifications = notifications.map {
             if (it.id == notificationId) it.copy(event = it.event.copy(status = if (confirm) "scheduled" else "cancelled")) else it
         }
         mutate({ api ->
-            api.markNotificationRead(notificationId)
             if (confirm) api.confirm(eventId) else api.cancel(eventId)
         }) { showBanner(if (confirm) "notifications.confirmedToast" else "notifications.declinedToast", args = if (confirm) listOf(clientName) else emptyList()) }
     }

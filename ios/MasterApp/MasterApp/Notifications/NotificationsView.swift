@@ -26,8 +26,6 @@ struct NotificationsView: View {
 
     private var autoConfirm: Bool { appState.bookingPage?.autoConfirm == true }
 
-    private var hasUnread: Bool { appState.usesBackend ? unreadCount > 0 : !appState.notificationsRead }
-
     private var feedKey: String {
         guard appState.usesBackend else { return "preview" }
         let bookings = appState.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
@@ -59,47 +57,38 @@ struct NotificationsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            filterChips
-                .padding(.horizontal, 16)
-                .padding(.bottom, 14)
-            ScrollView {
-                if appState.usesBackend {
-                    backendFeed
-                } else {
-                    previewList
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 0) {
+                filterChips
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 14)
+                ScrollView {
+                    if appState.usesBackend {
+                        backendFeed
+                    } else {
+                        previewList
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                    }
                 }
+                .refreshable { await reloadFromServer() }
             }
-            .refreshable { await reloadFromServer() }
-        }
-        .background(AppColor.screenBackground.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .task(id: feedKey) { await reloadFromServer() }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center) {
-            Text(L("notifications.title"))
-                .font(.system(size: 25, weight: .bold))
-                .tracking(-0.4)
-                .foregroundColor(AppColor.ink)
-            Spacer()
-            Button {
-                if appState.usesBackend { Task { await markAllRead() } } else { appState.notificationsRead = true }
-            } label: {
-                Text(L("notifications.readAll"))
-                    .font(.system(size: 12.5, weight: .semibold))
+            .background(AppColor.screenBackground.ignoresSafeArea())
+            .navigationTitle(Strings.Notifications.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.light, for: .navigationBar)
+            .task(id: feedKey) {
+                guard appState.screen == .notifications else { return }
+                await reloadFromServer()
             }
-            .buttonStyle(.plain)
-            .foregroundColor(hasUnread ? AppColor.brand : Color(hex: 0xB8C0C6))
-            .disabled(!hasUnread)
+            .onChange(of: appState.screen) { screen in
+                guard screen == .notifications else { return }
+                Task { await reloadFromServer() }
+            }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
+        .tint(AppColor.brand)
+        .preferredColorScheme(.light)
     }
 
     private var filterChips: some View {
@@ -221,8 +210,6 @@ struct NotificationsView: View {
                         .strikethrough(strike)
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { Task { await markOne(item) } }
             if style.actions {
                 HStack(spacing: 8) {
                     decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) {
@@ -317,10 +304,16 @@ struct NotificationsView: View {
         }
     }
 
+    /// The language chosen in More, so dates follow the app and not the phone region.
+    private var appLocale: Locale {
+        let language = LocalizationManager.shared.currentLanguage
+        return language == .system ? .current : Locale(identifier: language.rawValue)
+    }
+
     private func dayTitle(_ date: Date, calendar: Calendar) -> String {
-        if calendar.isDateInToday(date) { return L("notifications.today").uppercased() }
-        if calendar.isDateInYesterday(date) { return L("notifications.yesterday").uppercased() }
-        return date.formatted(Date.FormatStyle().day().month(.wide).locale(Locale.current)).uppercased()
+        if calendar.isDateInToday(date) { return L("notifications.today").uppercased(with: appLocale) }
+        if calendar.isDateInYesterday(date) { return L("notifications.yesterday").uppercased(with: appLocale) }
+        return date.formatted(Date.FormatStyle().day().month(.wide).locale(appLocale)).uppercased(with: appLocale)
     }
 
     private func ago(_ date: Date) -> String {
@@ -334,7 +327,7 @@ struct NotificationsView: View {
     private func whenLine(_ item: BackendNotification) -> String {
         let start = item.event.start
         let formatter = DateFormatter()
-        formatter.locale = Locale.current
+        formatter.locale = appLocale
         formatter.timeZone = BookingCalendar.calendar.timeZone
         formatter.dateFormat = "EE"
         let weekday = formatter.string(from: start).replacingOccurrences(of: ".", with: "").lowercased()
@@ -391,46 +384,16 @@ struct NotificationsView: View {
         }
     }
 
-    private func markAllRead() async {
-        guard let backend = appState.backend else { return }
-        do {
-            let _: EmptyResponse = try await backend.send("notifications/read", method: "PUT", body: [String: String]())
-            unreadCount = 0
-            items = items.map { var copy = $0; if copy.readAt == nil { copy.readAt = Date() }; return copy }
-        } catch {
-            loadError = error.localizedDescription
-        }
-    }
-
-    private func markOne(_ item: BackendNotification) async {
-        guard item.readAt == nil, let backend = appState.backend else { return }
-        if let index = items.firstIndex(where: { $0.id == item.id }) {
-            items[index].readAt = Date()
-            unreadCount = max(0, unreadCount - 1)
-        }
-        do {
-            let _: EmptyResponse = try await backend.send("notifications/\(item.id.uuidString)/read", method: "PUT", body: [String: String]())
-        } catch {
-            loadError = error.localizedDescription
-            await reloadFromServer()
-        }
-    }
-
     private func decide(_ item: BackendNotification, confirm: Bool) async {
         guard let backend = appState.backend, !acting else { return }
         acting = true
         defer { acting = false }
         let wasPending = item.event.status == "pending"
         if let index = items.firstIndex(where: { $0.id == item.id }) {
-            if items[index].readAt == nil {
-                items[index].readAt = Date()
-                unreadCount = max(0, unreadCount - 1)
-            }
             items[index].event.status = confirm ? "scheduled" : "cancelled"
             if wasPending { pendingCount = max(0, pendingCount - 1) }
         }
         do {
-            let _: EmptyResponse = try await backend.send("notifications/\(item.id.uuidString)/read", method: "PUT", body: [String: String]())
             let action = confirm ? "confirm" : "cancel"
             let _: EmptyResponse = try await backend.send("bookings/\(item.event.id.uuidString)/\(action)", method: "PUT", body: [String: String]())
             let name = item.event.clientName ?? ""

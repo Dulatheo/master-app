@@ -36,7 +36,6 @@ private val InkText = Color(0xFF14181C)
 private val Quiet = Color(0xFF9AA2AA)
 private val Body = Color(0xFF5B646D)
 private val When = Color(0xFF7B848D)
-private val ReadIdle = Color(0xFFB8C0C6)
 private val CancelTitle = Color(0xFFB0532F)
 private val CancelIcon = Color(0xFFC0603A)
 private val CancelTint = Color(0xFFFBEAE3)
@@ -53,14 +52,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
     LaunchedEffect(filterName, state.workspace) { state.loadNotifications(filterName) }
     Column(Modifier.fillMaxSize().background(Soft)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(s("notifications.title"), Modifier.weight(1f), color = InkText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-            Text(
-                s("notifications.readAll"),
-                color = if (state.unreadNotifications) Green else ReadIdle,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(enabled = state.unreadNotifications) { state.markNotificationsRead() },
-            )
+            Text(s("notifications.title"), color = InkText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         }
         Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             val labels = listOf("notifications.filterAll", if (auto) "notifications.filterBookings" else "notifications.filterRequests", "notifications.filterCancellations")
@@ -116,7 +108,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
     val style = notificationStyle(item, auto)
     val strike = item.kind != "booking_request"
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).clickable { state.markNotificationRead(item.id) }.padding(horizontal = 16.dp, vertical = 15.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 16.dp, vertical = 15.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

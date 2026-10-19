@@ -105,8 +105,6 @@ class PrivateController {
   @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
     return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
   }
-  @Put('notifications/read') markNotificationsRead(@Req() req: AuthenticatedRequest) { return this.notificationFeed.markRead(req.masterId); }
-  @Put('notifications/:id/read') markNotification(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.notificationFeed.markOne(req.masterId, id); }
   @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
   @Put('clients/:id/block') blockClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientBlocked(req.masterId, id, body); }

@@ -305,7 +305,8 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
           const path = '/notifications?limit=2' + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
           const response = await call(path, 'GET', undefined, first.token);
           assert.equal(response.status, 200);
-          assert.equal(response.body.unreadCount, 4);
+          assert.equal(response.body.unreadCount, 4 - page * 2);
+          assert.ok(response.body.items.every((item: { readAt: string | null }) => item.readAt == null));
           assert.ok(response.body.pendingCount >= 1);
           assert.ok(response.body.items.length <= 2);
           collected.push(...response.body.items);
@@ -330,16 +331,14 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
         ].sort());
         const repeated = await call('/notifications?limit=2', 'GET', undefined, first.token);
         assert.deepEqual(repeated.body.items.map((item: { id: string }) => item.id), collected.slice(0, 2).map(item => item.id));
+        assert.ok(repeated.body.items.every((item: { readAt: string | null }) => item.readAt));
+        assert.equal(repeated.body.unreadCount, 0);
         const requests = await call('/notifications?filter=requests', 'GET', undefined, first.token);
         assert.deepEqual(requests.body.items.map((item: { id: string }) => item.id), [notes[0]]);
         assert.equal(requests.body.nextCursor, null);
         const cancellations = await call('/notifications?filter=cancellations&limit=2', 'GET', undefined, first.token);
         assert.equal(cancellations.body.items.length, 2);
         assert.ok(cancellations.body.items.every((item: { kind: string }) => item.kind !== 'booking_request'));
-        assert.equal((await call('/notifications/read', 'PUT', {}, first.token)).status, 200);
-        const read = await call('/notifications?limit=1', 'GET', undefined, first.token);
-        assert.equal(read.body.unreadCount, 0);
-        assert.ok(read.body.items[0].readAt);
         assert.equal((await call('/notifications', 'GET', undefined, second.token)).body.items.length, 0);
         assert.equal((await call('/notifications', 'GET', undefined, second.token)).body.unreadCount, 0);
       } finally {
