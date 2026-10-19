@@ -146,3 +146,44 @@ enum BookingCalendar {
         return formatter
     }()
 }
+
+struct TimelineDraft: Equatable {
+    enum Section { case time, services }
+
+    var day: Date          // start of day; fixed while the sheet is open
+    var start: Int         // minute of day
+    var minutes: Int
+    var client: Client?
+    var serviceID: UUID?
+    var open: Section?
+    var isSaving = false
+
+    var end: Int { start + minutes }
+}
+
+enum AppointmentStatus: Equatable {
+    case pending, upcoming, done, cancelled, noShow
+
+    var title: String {
+        switch self {
+        case .pending: return L("bookingPage.pending")
+        case .upcoming: return L("appointment.statusUpcoming")
+        case .done: return L("appointment.statusDone")
+        case .cancelled: return L("appointment.statusCancelled")
+        case .noShow: return L("history.statusNoShow")
+        }
+    }
+    /// Cancelled and missed visits are shown struck through and earn nothing.
+    var isOff: Bool { self == .cancelled || self == .noShow }
+}
+
+extension AppState {
+    func booking(id: UUID) -> Booking? { bookings.first { $0.id == id } }
+
+    func appointmentStatus(_ booking: Booking, now: Date = Date()) -> AppointmentStatus {
+        if cancelledAppointmentIDs.contains(booking.id) { return .cancelled }
+        if noShowAppointmentIDs.contains(booking.id) { return .noShow }
+        if booking.isPending { return .pending }
+        return booking.end <= now ? .done : .upcoming
+    }
+}

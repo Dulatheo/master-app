@@ -79,7 +79,7 @@ private val RowGap = 4.dp
     }
     val pending = state.pendingRequests.sortedBy { it.start }
     val marked = remember(state.markedDays) { state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
-    LaunchedEffect(day) { if (day != today().toString()) state.ensureDay(day) }
+    LaunchedEffect(day) { state.selectHomeDay(day) }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
         HomeCalendar(LocalDate.parse(day), marked) { day = it.toString() }
         if (pending.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { PendingRequestsSection(state, pending) }
@@ -261,7 +261,7 @@ private enum class Phase { DONE, NOW, NEXT }
                 }
                 return@Box
             }
-            Refreshable(state, onRefresh = { state.refresh(); state.loadPendingRequests() }) {
+            Refreshable(state, onRefresh = { state.refresh(day); state.loadPendingRequests() }) {
                 val list = rememberLazyListState()
                 var selected by remember { mutableStateOf<String?>(null) }
                 // Today: the visit in progress or the next one at the top (the last visit once all are

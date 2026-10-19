@@ -37,7 +37,6 @@ class CoreTest {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
             assertEquals("2030-01-02T09:00:00+05:00", startAt(LocalDate.of(2030,1,2), 540))
             assertEquals(LocalDate.of(2030,1,2), dayOf("2030-01-01T20:00:00Z"))
-            assertEquals(listOf("2030-01-02T09:00:00+05:00", "2030-01-30T09:00:00+05:00", "2030-02-27T09:00:00+05:00"), repeatStarts("2030-01-02T04:00:00Z",3))
         } finally { TimeZone.setDefault(previous) }
     }
     @Test fun breaksRespectPendingEventsClosedDaysAndWorkdayOffsets() {

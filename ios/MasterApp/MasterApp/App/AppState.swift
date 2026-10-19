@@ -160,6 +160,13 @@ final class AppState: ObservableObject {
     @Published private(set) var dayLoadFailed: String?
     @Published private var loadedDayKeys: Set<String> = []
     private var dayGeneration = 0
+    private var activeDayKey: String?
+    private var homeDayKey: String?
+    private var daysToRefresh: Set<String> = []
+    private var sessionEpoch = 0
+    private var readGenerations: [String: Int] = [:]
+    private var clientsGeneration = 0
+    private var homeExtrasTask: Task<Void, Never>?
     private var historyLoaded = false
     private var clientsLoaded = false
     /// True only until the first client list arrives. A later refresh keeps the rows.
@@ -409,6 +416,12 @@ final class AppState: ObservableObject {
         markedDays = []
         monthDone = 0
         loadedDayKeys = []
+        activeDayKey = nil
+        homeDayKey = nil
+        daysToRefresh = []
+        sessionEpoch += 1
+        homeExtrasTask?.cancel()
+        homeExtrasTask = nil
         dayLoadFailed = nil
         dayGeneration += 1
         historyLoaded = false
@@ -441,7 +454,7 @@ final class AppState: ObservableObject {
                 let home: HomePage = try await backend.get("home")
                 applyHome(home)
                 screen = home.master.profileComplete ? .home : .registration
-                try await refreshOpenData(backend, writesBefore: writeCount)
+                startHomeExtras()
             }
             didBootstrap = true
             isRestoringSession = false
@@ -487,9 +500,9 @@ final class AppState: ObservableObject {
 
     private func fetchPendingRequests(_ backend: BackendClient, generation: Int) async {
         do {
-            let page: BookingRequestPage = try await backend.get("booking-requests")
+            let page: BookingRequestPage = try await readPage("booking-requests")
             guard generation == pendingGeneration else { return }
-            incomingRequests = page.items.filter { $0.kind == "booking" && $0.status == "pending" }.map { booking(from: $0) }.sorted { $0.start < $1.start }
+            upsertPending(page.items)
         } catch is CancellationError {
         } catch {
             lastError = error.localizedDescription
@@ -503,14 +516,12 @@ final class AppState: ObservableObject {
     }
 
     private func loadWorkspace(_ backend: BackendClient) async -> Bool {
-        let writesBefore = writeCount
         do {
             if let id = backend.credential?.masterID { showCachedMarks(id) }
-            let home: HomePage = try await backend.get("home")
-            if writeCount == writesBefore && !isBusy {
-                applyHome(home)
-                try await refreshOpenData(backend, writesBefore: writesBefore)
-            }
+            // Each read waits out a running save and retries if one lands meanwhile.
+            let home: HomePage = try await readPage("home")
+            applyHome(home)
+            try await refreshOpenData(backend, duringWrite: false)
             syncWarning = nil
             return true
         } catch let error as BackendError where error.isUnauthorized {
@@ -556,7 +567,7 @@ final class AppState: ObservableObject {
             do {
                 let home: HomePage = try await backend.get("home")
                 self.applyHome(home)
-                try await self.refreshOpenData(backend, writesBefore: self.writeCount)
+                self.startHomeExtras()
             } catch {
                 self.didBootstrap = false
                 self.isRestoringSession = true
@@ -643,7 +654,7 @@ final class AppState: ObservableObject {
             self.createdAppointmentToReveal = result.ids.first
             if let first = starts.first { self.scheduleDate = first }
             self.appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
-            for start in starts { self.remember(BackendDate.day(start)) }
+            for start in starts { self.daysToRefresh.insert(BackendDate.day(start)) }
             await self.reloadAfterSave()
         }
     }
@@ -656,7 +667,7 @@ final class AppState: ObservableObject {
             if !self.addedBreaks.contains(where: { $0.id == result.id }) {
                 self.addedBreaks.append(ScheduleBreak(id: result.id, start: start, minutes: minutes))
             }
-            self.remember(BackendDate.day(start))
+            self.daysToRefresh.insert(BackendDate.day(start))
             await self.reloadAfterSave()
         }
     }
@@ -812,6 +823,7 @@ final class AppState: ObservableObject {
         guard !isBusy else { return false }
         isBusy = true
         writeCount += 1
+        defer { writeCount += 1 }
         lastError = nil
         do {
             try await work()
@@ -835,36 +847,106 @@ final class AppState: ObservableObject {
         do {
             let home: HomePage = try await backend.get("home")
             applyHome(home)
-            try await refreshOpenData(backend, writesBefore: writeCount)
+            let visibleDays = daysToRefresh.union([activeDayKey, homeDayKey].compactMap { $0 })
+            loadedDayKeys.formIntersection(visibleDays)
+            availabilityCache = [:]
+            try await refreshOpenData(backend, duringWrite: true)
+            daysToRefresh = []
             syncWarning = nil
         } catch { syncWarning = L("backend.savedRefreshFailed") }
     }
 
-    /// Dots, the booking page, waiting requests, and days already on screen. Not the whole calendar.
-    private func refreshOpenData(_ backend: BackendClient, writesBefore: Int) async throws {
-        let marks: MarkedDaysPage = try await backend.get("marked-days")
-        let page: BookingPageView = try await backend.get("booking-page")
-        let requests: BookingRequestPage = try await backend.get("booking-requests")
-        guard writeCount == writesBefore else { return }
+    /// Secondary startup resources never hold the first screen behind the splash.
+    private func startHomeExtras() {
+        homeExtrasTask?.cancel()
+        homeExtrasTask = Task {
+            async let marks: Void = loadMarkedDays()
+            async let requests: Void = loadPendingRequests()
+            _ = await (marks, requests)
+        }
+    }
+
+    /// Calendar dots only: on failure the cached dots stay and two quiet retries
+    /// follow; the "saved but not refreshed" bar is not for this.
+    private func loadMarkedDays() async {
+        for attempt in 0..<3 {
+            do {
+                if attempt > 0 { try await Task.sleep(nanoseconds: UInt64(attempt) * 3_000_000_000) }
+                let page: MarkedDaysPage = try await readPage("marked-days")
+                if let id = backend?.credential?.masterID { storeMarked(page.days, master: id) }
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                continue
+            }
+        }
+    }
+
+    /// Refresh only the selected/changed dates, never every date visited this session.
+    /// Inside a save (`duringWrite`) every read belongs to that save. A pull to
+    /// refresh reads like any screen: it waits for a save and retries after one.
+    private func refreshOpenData(_ backend: BackendClient, duringWrite: Bool) async throws {
+        let writesBefore = writeCount
+        func check() throws { if duringWrite && writeCount != writesBefore { throw CancellationError() } }
+        let marks: MarkedDaysPage = try await readPage("marked-days", duringWrite: duringWrite)
+        try check()
+        let page: BookingPageView = try await readPage("booking-page", duringWrite: duringWrite)
+        try check()
+        let generation = pendingGeneration
+        let requests: BookingRequestPage = try await readPage("booking-requests", duringWrite: duringWrite)
+        try check()
         if let id = backend.credential?.masterID { storeMarked(marks.days, master: id) }
         bookingPage = page.bookingPage
         monthDone = page.monthDone
-        if pendingGeneration == pendingGeneration { upsertPending(requests.items) }
-        for day in loadedDayKeys {
-            let one: DayPage = try await backend.get("days/\(day)")
-            guard writeCount == writesBefore else { return }
+        if generation == pendingGeneration { upsertPending(requests.items) }
+        let days = daysToRefresh.union([activeDayKey].compactMap { $0 })
+        for day in days where day != homeDayKey {
+            let one: DayPage = try await readPage("days/\(day)", duringWrite: duringWrite)
+            try check()
             applyDay(one)
         }
         if clientsLoaded {
-            let list: ClientListPage = try await backend.get("clients")
-            guard writeCount == writesBefore else { return }
+            let list: ClientListPage = try await readPage("clients", duringWrite: duringWrite)
+            try check()
             addedClients = list.items.map { $0.client() }
         }
         if historyLoaded {
-            let past: HistoryPage = try await backend.get("history")
-            guard writeCount == writesBefore else { return }
+            let past: HistoryPage = try await readPage("history", duringWrite: duringWrite)
+            try check()
             mergeHistory(past)
         }
+    }
+
+    /// A late read must not roll back a write, a newer read, or a different session.
+    private func readPage<T: Decodable>(_ path: String, duringWrite: Bool = false) async throws -> T {
+        guard let backend, let master = backend.credential?.masterID else { throw CancellationError() }
+        let epoch = sessionEpoch
+        while isBusy && !duringWrite && epoch == sessionEpoch { try await Task.sleep(nanoseconds: 25_000_000) }
+        guard epoch == sessionEpoch, backend.credential?.masterID == master else { throw CancellationError() }
+        let generation = (readGenerations[path] ?? 0) + 1
+        readGenerations[path] = generation
+        func current() -> Bool {
+            sessionEpoch == epoch && backend.credential?.masterID == master && readGenerations[path] == generation
+        }
+        while current() {
+            try Task.checkCancellation()
+            while isBusy && !duringWrite && current() { try await Task.sleep(nanoseconds: 25_000_000) }
+            guard current() else { break }
+            let revision = writeCount
+            do {
+                let value: T = try await backend.get(path)
+                try Task.checkCancellation()
+                guard current() else { break }
+                if revision == writeCount && (duringWrite || !isBusy) { return value }
+            } catch is CancellationError { throw CancellationError() }
+            catch {
+                guard current() else { break }
+                if revision == writeCount && (duringWrite || !isBusy) { throw error }
+            }
+            if duringWrite { break }
+        }
+        throw CancellationError()
     }
 
     /// True once this day's visits have arrived. The list uses it so an empty day is not shown while the request is still open.
@@ -875,14 +957,19 @@ final class AppState: ObservableObject {
         loadedDayKeys = loadedDayKeys.union([day])
     }
 
+    func selectHomeDay(_ date: Date) {
+        activeDayKey = BackendDate.day(date)
+    }
+
     func loadDay(_ date: Date) async {
-        guard let backend, usesBackend else { return }
+        guard usesBackend else { return }
         let key = BackendDate.day(date)
+        activeDayKey = key
         dayGeneration += 1
         let generation = dayGeneration
         if !loadedDayKeys.contains(key) { dayLoadFailed = nil }
         do {
-            let page: DayPage = try await backend.get("days/\(key)")
+            let page: DayPage = try await readPage("days/\(key)")
             applyDay(page)
         } catch is CancellationError {
             return
@@ -895,11 +982,13 @@ final class AppState: ObservableObject {
     }
 
     func loadClients() async {
-        guard let backend, usesBackend else { return }
+        guard usesBackend else { return }
+        clientsGeneration += 1
+        let generation = clientsGeneration
         if !clientsLoaded { clientsLoading = true }
-        defer { clientsLoading = false }
+        defer { if generation == clientsGeneration { clientsLoading = false } }
         do {
-            let page: ClientListPage = try await backend.get("clients")
+            let page: ClientListPage = try await readPage("clients")
             addedClients = page.items.map { $0.client() }
             clientsLoaded = true
         } catch is CancellationError {
@@ -907,9 +996,9 @@ final class AppState: ObservableObject {
     }
 
     func loadClientVisits(_ id: UUID) async {
-        guard let backend, usesBackend else { return }
+        guard usesBackend else { return }
         do {
-            let page: EventListPage = try await backend.get("clients/\(id.uuidString)/visits")
+            let page: EventListPage = try await readPage("clients/\(id.uuidString)/visits")
             let phones = Set(page.items.compactMap(\.clientPhone))
             if !phones.isEmpty { bookings.removeAll { phones.contains($0.clientPhone) } }
             for event in page.items { upsertBooking(event) }
@@ -918,18 +1007,18 @@ final class AppState: ObservableObject {
     }
 
     func loadHistory() async {
-        guard let backend, usesBackend else { return }
+        guard usesBackend else { return }
         do {
-            mergeHistory(try await backend.get("history"))
+            mergeHistory(try await readPage("history"))
             historyLoaded = true
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
     }
 
     func loadBookingPage() async {
-        guard let backend, usesBackend else { return }
+        guard usesBackend else { return }
         do {
-            let page: BookingPageView = try await backend.get("booking-page")
+            let page: BookingPageView = try await readPage("booking-page")
             bookingPage = page.bookingPage
             monthDone = page.monthDone
         } catch is CancellationError {
@@ -937,18 +1026,18 @@ final class AppState: ObservableObject {
     }
 
     func loadCustomServices() async {
-        guard let backend, usesBackend else { return }
+        guard usesBackend else { return }
         do {
-            let page: CustomServicePage = try await backend.get("custom-services")
+            let page: CustomServicePage = try await readPage("custom-services")
             customServices = page.items
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
     }
 
     func loadClosedDays() async {
-        guard let backend, usesBackend else { return }
+        guard usesBackend else { return }
         do {
-            let page: ClosedDaysPage = try await backend.get("closed-days")
+            let page: ClosedDaysPage = try await readPage("closed-days")
             closedDays = Set(page.days.compactMap(BackendDate.parseDay))
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
@@ -959,15 +1048,16 @@ final class AppState: ObservableObject {
     }
 
     func loadAvailability(on date: Date, minutes: Int) async {
-        guard let backend, usesBackend, (5...720).contains(minutes) else { return }
+        guard usesBackend, (5...720).contains(minutes) else { return }
         do {
-            let page: AvailabilityPage = try await backend.get("availability?day=\(BackendDate.day(date))&minutes=\(minutes)")
+            let page: AvailabilityPage = try await readPage("availability?day=\(BackendDate.day(date))&minutes=\(minutes)")
             availabilityCache["\(BackendDate.day(date))|\(minutes)"] = page.starts
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
     }
 
     private func applyHome(_ page: HomePage) {
+        homeDayKey = page.day
         masterPhone = page.master.phone
         if let profile = page.master.profile { registrationDraft = profile.applying(to: registrationDraft) }
         replaceDay(page.day, events: page.events, keepHistory: true)

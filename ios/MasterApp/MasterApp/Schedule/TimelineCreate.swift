@@ -4,20 +4,6 @@ import SwiftUI
 // sheet over a dimmed screen, with a dashed "ghost" of the future block on the
 // timeline. Creates a booking (client + service) or a break.
 
-struct TimelineDraft: Equatable {
-    enum Section { case time, services }
-
-    var day: Date          // start of day; fixed while the sheet is open
-    var start: Int         // minute of day
-    var minutes: Int
-    var client: Client?
-    var serviceID: UUID?
-    var open: Section?
-    var isSaving = false
-
-    var end: Int { start + minutes }
-}
-
 extension AppState {
     /// Gaps between the day's work intervals, or the classic lunch break.
     func regularBreaks(on date: Date) -> [Range<Int>] {

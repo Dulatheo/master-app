@@ -7604,29 +7604,6 @@
         }
       }
     },
-    "newAppointment.lastVisitLabel" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last visit: %@"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Соңғы жазылу: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Последний визит: %@"
-          }
-        }
-      }
-    },
     "newAppointment.moreOptions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7903,29 +7880,6 @@
         }
       }
     },
-    "newAppointment.perVisitCount" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per visit · %d visits"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бір реткі · %d рет"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "За визит · %d визитов"
-          }
-        }
-      }
-    },
     "newAppointment.priceFieldLabel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8060,29 +8014,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить %@"
-          }
-        }
-      }
-    },
-    "newAppointment.repeatWeekly" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Repeat every 4 weeks"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Әр 4 аптада қайталау"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Повторять каждые 4 недели"
           }
         }
       }
@@ -8474,29 +8405,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Посмотреть в расписании"
-          }
-        }
-      }
-    },
-    "newAppointment.visitsInTotal" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%d visits in total"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "барлығы %d рет"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%d визитов всего"
           }
         }
       }

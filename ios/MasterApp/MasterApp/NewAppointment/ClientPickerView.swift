@@ -48,7 +48,9 @@ struct ClientPickerView: View {
             }
             .listRowBackground(AppColor.cardBackground)
             Section(search.isEmpty && !appState.bookings.isEmpty ? Strings.NewAppointment.recentlyBookedSection : Strings.Clients.title) {
-                if orderedClients.isEmpty {
+                if appState.clientsLoading {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if orderedClients.isEmpty {
                     Text(Strings.NewAppointment.noClientsFoundHint).foregroundColor(AppColor.textSecondary)
                 }
                 ForEach(orderedClients) { client in
@@ -70,6 +72,7 @@ struct ClientPickerView: View {
         .background(AppColor.screenBackground)
         .searchable(text: $search, prompt: Strings.NewAppointment.searchPrompt)
         .navigationTitle(Strings.NewAppointment.chooseClientTitle)
+        .task { await appState.loadClients() }
     }
 
     private var duplicateClient: Client? {

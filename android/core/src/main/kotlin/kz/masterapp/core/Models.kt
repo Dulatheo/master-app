@@ -123,11 +123,7 @@ fun breakSlots(workspace: Workspace, day: LocalDate, minutes: Int, now: Instant 
         start > now && workspace.events.none { it.active && start < instant(it.end) && end > instant(it.start) }
     }
 }
-fun repeatStarts(first: String, count: Int): List<String> {
-    require(count in 1..13)
-    val local = instant(first).atZone(masterZone)
-    return (0 until count).map { local.plusWeeks(4L * it).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) }
-}
+
 
 
 @Serializable data class Workplace(val id: String = newId(), val name: String = "", val city: String = "", val region: String = "",

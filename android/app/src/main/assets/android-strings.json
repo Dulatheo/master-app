@@ -89,11 +89,6 @@
     "en": "Edit",
     "kk": "Өзгерту"
   },
-  "android.repeatHint": {
-    "ru": "Вся серия проверяется сервером: при конфликте ни одна запись не создастся.",
-    "en": "The server checks the entire series: if any time conflicts, no appointments are created.",
-    "kk": "Сервер бүкіл топтаманы тексереді: уақыт сәйкес келмесе, ешбір жазылу жасалмайды."
-  },
   "android.photoBusy": {
     "ru": "Подготавливаем фото…",
     "en": "Preparing photo…",

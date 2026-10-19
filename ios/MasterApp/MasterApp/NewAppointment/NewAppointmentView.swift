@@ -16,8 +16,6 @@ struct NewAppointmentView: View {
     @State private var selectedStart: Date?
     @State private var note = ""
     @State private var remindClient = true
-    @State private var repeatEveryFourWeeks = false
-    @State private var occurrenceCount = 4
     @State private var activeSheet: SheetKind?
     @State private var confirmDiscard = false
     @State private var errorMessage: String?
@@ -48,19 +46,7 @@ struct NewAppointmentView: View {
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
-            || selectedStart != initialStart || !note.isEmpty || !remindClient || repeatEveryFourWeeks
-    }
-    private var occurrenceStarts: [Date] {
-        guard let selectedStart else { return [] }
-        return (0..<(repeatEveryFourWeeks ? occurrenceCount : 1)).compactMap {
-            BookingCalendar.calendar.date(byAdding: .weekOfYear, value: $0 * 4, to: selectedStart)
-        }
-    }
-    private var conflictingOccurrence: Date? {
-        occurrenceStarts.first { start in
-            let slots = appState.usesBackend ? appState.cachedStarts(on: start, minutes: totalMinutes) : appState.availableStarts(on: start, minutes: totalMinutes)
-            return !slots.contains(start)
-        }
+            || selectedStart != initialStart || !note.isEmpty || !remindClient
     }
     private var validationMessage: String? {
         // A successful save occupies this slot before the sheet finishes dismissing.
@@ -72,7 +58,7 @@ struct NewAppointmentView: View {
         }
         if selectedStart == nil { return Strings.NewAppointment.validationChooseTime }
         if appState.usesBackend && slotsLoading { return nil }
-        if let conflict = conflictingOccurrence {
+        if let conflict = selectedStart, !availableStarts.contains(conflict) {
             return Strings.NewAppointment.validationTimeUnavailable(date: BookingCalendar.display(conflict, date: .abbreviated, time: .shortened))
         }
         return nil
@@ -126,13 +112,11 @@ struct NewAppointmentView: View {
         .tint(AppColor.brand)
         // Cards use the app's fixed light palette, so system controls must
         // use the same appearance even when the device is in dark mode.
-        .task(id: "\(BackendDate.day(selectedDate))|\(totalMinutes)|\(repeatEveryFourWeeks)|\(occurrenceCount)") {
+        .task(id: "\(BackendDate.day(selectedDate))|\(totalMinutes)") {
             guard appState.usesBackend, (5...720).contains(totalMinutes) else { return }
             slotsLoading = true
             await appState.loadAvailability(on: selectedDate, minutes: totalMinutes)
-            if repeatEveryFourWeeks {
-                for start in occurrenceStarts { await appState.loadAvailability(on: start, minutes: totalMinutes) }
-            }
+            guard !Task.isCancelled else { return }
             slotsLoading = false
             revalidateTime()
         }
@@ -390,14 +374,6 @@ struct NewAppointmentView: View {
                         Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient)
                         Text(Strings.NewAppointment.reminderPreviewNote)
                             .font(.caption).foregroundColor(AppColor.textSecondary)
-                        Toggle(Strings.NewAppointment.repeatWeekly, isOn: $repeatEveryFourWeeks)
-                        if repeatEveryFourWeeks {
-                            Stepper(Strings.NewAppointment.visitsInTotal(occurrenceCount), value: $occurrenceCount, in: 2...12)
-                            if let last = occurrenceStarts.last {
-                                Text(Strings.NewAppointment.lastVisitLabel(BookingCalendar.display(last, date: .abbreviated, time: .shortened)))
-                                    .font(.caption).foregroundColor(AppColor.textSecondary)
-                            }
-                        }
                     }.font(.subheadline).padding(.top, 14)
                 }
             }
@@ -410,9 +386,6 @@ struct NewAppointmentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selectedStart.map(timeRange) ?? "\(totalMinutes) min")
                         .font(.subheadline.weight(.semibold))
-                    if repeatEveryFourWeeks {
-                        Text(Strings.NewAppointment.perVisitCount(occurrenceCount)).font(.caption).foregroundColor(AppColor.textSecondary)
-                    }
                 }
                 Spacer()
                 Text(BookingCalendar.money(totalPrice)).font(.title3.weight(.bold))
@@ -421,7 +394,7 @@ struct NewAppointmentView: View {
                 Text(message).font(.caption).foregroundColor(AppColor.textSecondary)
             }
             PrimaryButton(title: Strings.NewAppointment.create,
-                          style: validationMessage == nil && !isCreating ? .dark : .disabled) { create() }
+                          style: validationMessage == nil && !slotsLoading && !isCreating ? .dark : .disabled) { create() }
         }
         .padding(.horizontal, Spacing.lg).padding(.vertical, 12)
         .foregroundColor(AppColor.ink)
@@ -532,10 +505,10 @@ struct NewAppointmentView: View {
     }
 
     private func create() {
-        guard !isCreating, validationMessage == nil, let selectedClient else { return }
+        guard !isCreating, !slotsLoading, validationMessage == nil, let selectedClient, let selectedStart else { return }
         isCreating = true
         Task {
-            if await appState.saveBookings(client: selectedClient, services: services, starts: occurrenceStarts,
+            if await appState.saveBookings(client: selectedClient, services: services, starts: [selectedStart],
                                            note: note, remindClient: remindClient) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()

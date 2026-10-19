@@ -47,12 +47,13 @@ struct HomeView: View {
                 date = BookingCalendar.calendar.startOfDay(for: booking.start)
             }
         }
-        .onAppear { Task { await appState.loadPendingRequests() } }
+        .onAppear { appState.selectHomeDay(date); Task { await appState.loadPendingRequests() } }
         .onChange(of: date) { newDate in Task { await appState.loadDay(newDate) } }
         .onChange(of: appState.screen) { screen in
             // Coming back to Home starts from today and reloads the waiting requests.
             if screen == .home {
                 date = BookingCalendar.calendar.startOfDay(for: Date())
+                appState.selectHomeDay(date)
                 Task { await appState.loadPendingRequests() }
             }
         }
@@ -198,12 +199,9 @@ private struct HomeItemList: View {
                     .onChange(of: geometry.size.height) { viewport = max(1, $0) }
             })
             // Pull to reload bookings and requests from the server.
-            .refreshable {
-                async let workspace = appState.refreshWorkspace()
-                async let requests: Void = appState.loadPendingRequests()
-                _ = await workspace
-                await requests
-            }
+            // The workspace refresh also reloads the waiting requests; a second
+            // request for them here would only supersede that read.
+            .refreshable { await appState.refreshWorkspace() }
             .overlay(alignment: .top) {
                 LinearGradient(colors: [Self.fade, Self.fade.opacity(0)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28)
