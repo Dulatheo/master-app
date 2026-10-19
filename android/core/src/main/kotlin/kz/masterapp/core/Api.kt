@@ -90,6 +90,8 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     }
     suspend fun logout() { read<OkResult>("DELETE", "auth/session"); clearSession() }
     suspend fun workspace(): Workspace = read("GET", "workspace")
+    /** Bookings still waiting for the master. Home asks for these apart from the full snapshot. */
+    suspend fun bookingRequests(): List<Event> = read<BookingRequestPage>("GET", "booking-requests").items
     /** Pending requests and cancellations, newest appointment start first. */
     suspend fun notifications(filter: String, cursor: String? = null, limit: Int = 20): NotificationPage {
         val cursorQuery = cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, Charsets.UTF_8) } ?: ""

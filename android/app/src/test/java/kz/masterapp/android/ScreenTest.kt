@@ -41,6 +41,7 @@ class ScreenTest {
     @Volatile private var workspace = Workspace(Master("master","+77000000001",true,profile),listOf(client),listOf(event),bookingPage=BookingPage("m-test",true,false))
     private lateinit var state: AppState
     private val loads = java.util.concurrent.atomic.AtomicInteger()
+    private val requestLoads = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var requestedPhone: String? = null
     private val seenNotifications = mutableSetOf<String>()
     @Before fun before() {
@@ -84,6 +85,10 @@ class ScreenTest {
                     MockResponse().setBody("""{"ok":true}""")
                 }
                 request.path == "/v1/workspace" -> { loads.incrementAndGet(); MockResponse().setBody(wireJson.encodeToString(workspace)) }
+                request.path == "/v1/booking-requests" -> {
+                    requestLoads.incrementAndGet()
+                    MockResponse().setBody(wireJson.encodeToString(BookingRequestPage(workspace.events.filter { it.status == "pending" }.sortedBy { it.start })))
+                }
                 request.path?.startsWith("/v1/notifications") == true -> {
                     val url = request.requestUrl!!
                     val filter = url.queryParameter("filter") ?: "all"
@@ -236,6 +241,7 @@ class ScreenTest {
         val third = request("Сауле Б.", "+77752607109", 5, 960, 180, 25000, "")
         workspace = workspace.copy(events = workspace.events + first + second + third)
         launch(true)
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.pendingRequests.size == 3 }
         compose.onNodeWithText("Ожидает подтверждения").assertExists()
         compose.onNodeWithText("3").assertExists()
         compose.onNodeWithText("+7 701 482 15 60").assertDoesNotExist() // The card has no phone or note.
@@ -248,8 +254,11 @@ class ScreenTest {
         compose.onNodeWithText("Ожидает · 5 мин назад").assertExists()
         compose.onNodeWithText("Хочу из тёмного в светло-русый", substring = true).assertExists()
         capture("23-pending-request-sheet")
-        // Declining in the sheet closes it with the banner.
+        // Declining asks for the client's name, then closes the sheet with the banner.
         compose.onNodeWithTag("sheet-decline").performClick()
+        compose.onNodeWithText("Уверены ли вы что вы хотите отклонить запись Дана Ж.", substring = true).assertExists()
+        compose.onNodeWithTag("request-sheet").assertExists()
+        compose.onNodeWithTag("decline-confirm").performClick()
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 2 }
         compose.onNodeWithTag("request-sheet").assertDoesNotExist()
         Assert.assertEquals("banner.requestDeclined", state.banner?.key)
@@ -728,13 +737,17 @@ class ScreenTest {
         compose.onNodeWithText("Отправьте ссылку клиентам — они запишутся сами").assertExists()
         compose.onNodeWithText("КЛИЕНТЫ").assertDoesNotExist()
         capture("02-home-empty")
-        val previousLoads = loads.get()
+        val previousRequests = requestLoads.get()
         compose.runOnUiThread { state.tab = 3 }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("notifications-empty").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("notifications-empty").assertExists()
         compose.onNodeWithText("Здесь пока пусто").assertExists()
-        compose.runOnUiThread { state.tab = 0 }
         workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
+        compose.runOnUiThread { state.tab = 0 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); requestLoads.get() > previousRequests && state.pendingRequests.any { it.status == "pending" } }
+        compose.onNodeWithText("Ожидает подтверждения").assertExists()
+        Assert.assertTrue(state.workspace!!.events.none { it.status == "pending" })
+        val previousLoads = loads.get()
         compose.onNodeWithTag("refresh-area").performTouchInput { swipeDown() }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); loads.get() > previousLoads && !state.refreshing }
         Assert.assertNull(state.error)

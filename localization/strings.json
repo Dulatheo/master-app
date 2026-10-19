@@ -2075,5 +2075,6 @@
   "request.pendingAgo": {"ru": "Ожидает · %@", "en": "Pending · %@", "kk": "Күтуде · %@"},
   "request.pendingStatus": {"ru": "Ожидает", "en": "Pending", "kk": "Күтуде"},
   "request.when": {"ru": "Когда", "en": "When", "kk": "Қашан"},
-  "request.duration": {"ru": "Длительность", "en": "Duration", "kk": "Ұзақтығы"}
+  "request.duration": {"ru": "Длительность", "en": "Duration", "kk": "Ұзақтығы"},
+  "request.declineConfirm": {"ru": "Уверены ли вы что вы хотите отклонить запись %@?", "en": "Are you sure you want to decline the booking for %@?", "kk": "%@ жазбасынан бас тартқыңыз келетініне сенімдісіз бе?"}
 }

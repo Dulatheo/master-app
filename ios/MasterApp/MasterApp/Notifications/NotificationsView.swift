@@ -12,9 +12,12 @@ struct NotificationsView: View {
     @State private var pendingCount = 0
     @State private var loadedFilter: String?
     @State private var loadError: String?
+    @State private var loading = false
     @State private var loadingMore = false
     @State private var acting = false
     @State private var generation = 0
+    @State private var declining: BackendNotification?
+    @State private var previewDecline = false
 
     private var apiFilter: String {
         switch selectedFilter {
@@ -86,6 +89,18 @@ struct NotificationsView: View {
                 guard screen == .notifications else { return }
                 Task { await reloadFromServer() }
             }
+            .alert(String(format: L("request.declineConfirm"), declining?.event.clientName ?? ""),
+                   isPresented: Binding(get: { declining != nil }, set: { if !$0 { declining = nil } }),
+                   presenting: declining) { item in
+                Button(L("registration.cancel"), role: .cancel) {}
+                Button(L("notifications.decline"), role: .destructive) {
+                    Task { await decide(item, confirm: false) }
+                }
+            }
+            .alert(String(format: L("request.declineConfirm"), HomeMocks.newRequestClientName), isPresented: $previewDecline) {
+                Button(L("registration.cancel"), role: .cancel) {}
+                Button(L("notifications.decline"), role: .destructive) { appState.hasPendingRequest = false }
+            }
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
@@ -128,7 +143,12 @@ struct NotificationsView: View {
 
     private var backendFeed: some View {
         LazyVStack(alignment: .leading, spacing: 8) {
-            if loadedFilter == apiFilter && items.isEmpty && loadError == nil {
+            if items.isEmpty && loadError == nil && (loading || loadedFilter != apiFilter) {
+                ProgressView()
+                    .tint(AppColor.brand)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 80)
+            } else if loadedFilter == apiFilter && items.isEmpty && loadError == nil {
                 Text(L("notifications.emptyTitle"))
                     .font(.system(size: 14))
                     .foregroundColor(AppColor.textMuted)
@@ -213,7 +233,7 @@ struct NotificationsView: View {
             if style.actions {
                 HStack(spacing: 8) {
                     decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) {
-                        Task { await decide(item, confirm: false) }
+                        declining = item
                     }
                     .disabled(acting || appState.isBusy)
                     decisionButton(L("notifications.confirm"), background: AppColor.brand, foreground: .white) {
@@ -347,6 +367,8 @@ struct NotificationsView: View {
             items = []
             nextCursor = nil
         }
+        loading = true
+        defer { if token == generation { loading = false } }
         do {
             let page: NotificationPage = try await backend.get("notifications?filter=\(filter)&limit=20")
             guard token == generation else { return }
@@ -449,7 +471,7 @@ struct NotificationsView: View {
             Text(HomeMocks.newRequestService).font(.system(size: 13)).foregroundColor(Color(hex: 0x5B646D))
             Text(HomeMocks.newRequestDateTime).font(.system(size: 12.5)).foregroundColor(AppColor.textSecondary)
             HStack(spacing: 8) {
-                decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) { appState.hasPendingRequest = false }
+                decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) { previewDecline = true }
                 decisionButton(L("notifications.confirm"), background: AppColor.brand, foreground: .white) {
                     appState.hasPendingRequest = false
                     appState.go(to: .schedule)
@@ -484,7 +506,8 @@ struct NotificationsView: View {
 private struct NotificationFeedRow: Identifiable {
     let index: Int
     let item: BackendNotification
-    var id: UUID { item.id }
+    /// Includes the read flag so a later response removes the unread dot for the same row.
+    var id: String { "\(item.id.uuidString)-\(item.readAt == nil)" }
 }
 
 private struct NotificationDayGroup: Identifiable {

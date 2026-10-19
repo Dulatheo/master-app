@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +74,13 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
                 }
             }
         }
-        Refreshable(state, Modifier.weight(1f)) {
+        Refreshable(state, Modifier.weight(1f), refreshing = state.notificationsLoading && state.notificationsLoaded, onRefresh = { state.loadNotifications(filterName) }) {
+            if (state.notifications.isEmpty() && !state.notificationsLoaded && state.error == null) {
+                Box(Modifier.fillMaxSize().testTag("notifications-loading"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Green)
+                }
+                return@Refreshable
+            }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 if (state.notificationsLoaded && state.notifications.isEmpty()) item {
                     Text(s("notifications.emptyTitle"), Modifier.fillMaxWidth().padding(top = 60.dp).testTag("notifications-empty"), color = Quiet, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -92,7 +101,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
                     }
                     rows.forEach { note ->
                         val index = cardIndex++
-                        item(key = note.id) {
+                        item(key = note.id + ":" + (note.readAt != null)) {
                             if (index == prefetchAt && state.notificationCursor != null) LaunchedEffect(prefetchAt) { state.loadNotifications(filterName, reset = false) }
                             NotificationCard(note, state, auto)
                             if (note != rows.last()) Spacer(Modifier.height(8.dp))
@@ -105,6 +114,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
 }
 
 @Composable private fun NotificationCard(item: MasterNotification, state: AppState, auto: Boolean) {
+    var declining by remember { mutableStateOf(false) }
     val style = notificationStyle(item, auto)
     val strike = item.kind != "booking_request"
     Column(
@@ -131,7 +141,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
             val past = instant(item.event.start) <= Instant.now()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    { state.respondToRequest(item.id, item.event.id, false, item.event.clientName) },
+                    { declining = true },
                     Modifier.weight(1f),
                     enabled = !state.busy,
                     shape = RoundedCornerShape(999.dp),
@@ -154,6 +164,14 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
             Text(s(key), color = style.statusForeground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(style.statusBackground).padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
+    if (declining) AlertDialog(onDismissRequest = { declining = false }, text = { Text(s("request.declineConfirm", item.event.clientName)) },
+        confirmButton = {
+            TextButton({
+                declining = false
+                state.respondToRequest(item.id, item.event.id, false, item.event.clientName)
+            }, Modifier.testTag("notification-decline-confirm")) { Text(s("notifications.decline")) }
+        },
+        dismissButton = { TextButton({ declining = false }) { Text(s("registration.cancel")) } })
 }
 
 private data class NotificationStyle(

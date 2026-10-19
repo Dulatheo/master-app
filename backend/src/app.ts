@@ -102,6 +102,7 @@ class PrivateController {
   }
   @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
+  @Get('booking-requests') pendingRequests(@Req() req: AuthenticatedRequest) { return this.workspace.pendingRequests(req.masterId); }
   @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
     return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
   }

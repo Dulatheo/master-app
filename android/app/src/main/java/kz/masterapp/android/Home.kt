@@ -72,10 +72,12 @@ private val RowGap = 4.dp
 @Composable fun HomeScreen(state: AppState) {
     val w = state.workspace!!
     var day by rememberSaveable { mutableStateOf(today().toString()) }
+    // Waiting requests come from their own request, not the full workspace snapshot.
+    LaunchedEffect(Unit) { state.loadPendingRequests() }
     LaunchedEffect(state.timelineHighlight) {
         w.events.firstOrNull { it.id == state.timelineHighlight }?.let { day = dayOf(it.start).toString() }
     }
-    val pending = w.events.filter { it.status == "pending" }.sortedBy { it.start }
+    val pending = state.pendingRequests.sortedBy { it.start }
     val marked = remember(w.events) { w.events.filter { it.kind == "booking" && it.status == "scheduled" }.map { dayOf(it.start) }.toSet() }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
         HomeCalendar(LocalDate.parse(day), marked) { day = it.toString() }
@@ -252,7 +254,7 @@ private enum class Phase { DONE, NOW, NEXT }
             if (paid.isNotEmpty()) Text(appointmentsCount(paid.size) + " · " + money(paid.sumOf { it.cost }), color = Muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         }
         Box(Modifier.weight(1f)) {
-            Refreshable(state) {
+            Refreshable(state, onRefresh = { state.refresh(); state.loadPendingRequests() }) {
                 val list = rememberLazyListState()
                 var selected by remember { mutableStateOf<String?>(null) }
                 // Today: the visit in progress or the next one at the top (the last visit once all are

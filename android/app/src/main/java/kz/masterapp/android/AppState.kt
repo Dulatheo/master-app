@@ -79,6 +79,10 @@ class AppState @JvmOverloads constructor(
     private var loadedNotificationFilter: String? = null
     var showBookingQr by mutableStateOf(false)
     var unreadNotificationCount by mutableIntStateOf(0); private set
+    /** Pending bookings for Home, loaded by their own request. */
+    var pendingRequests by mutableStateOf<List<Event>>(emptyList()); private set
+    private var pendingRequestsJob: kotlinx.coroutines.Job? = null
+    private var pendingGeneration = 0
     /** Booking requests still waiting for the master. Shown on the Requests filter. */
     var pendingRequestCount by mutableIntStateOf(0); private set
     val unreadNotifications: Boolean get() = unreadNotificationCount > 0
@@ -93,6 +97,23 @@ class AppState @JvmOverloads constructor(
         }) { showBanner(if (confirm) "notifications.confirmedToast" else "notifications.declinedToast", args = if (confirm) listOf(clientName) else emptyList()) }
     }
     /** Replaces the feed, or appends the next page. A newer request wins if the filter changes mid-flight. */
+    /** Replaces Home's waiting list. A request already in flight is left to finish. */
+    fun loadPendingRequests() {
+        val client = api ?: return
+        if (pendingRequestsJob?.isActive == true) return
+        val generation = pendingGeneration
+        pendingRequestsJob = viewModelScope.launch {
+            try {
+                val items = client.bookingRequests()
+                if (generation == pendingGeneration) pendingRequests = items
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { fail(e) }
+        }
+    }
+    fun dropPendingRequest(id: String) {
+        pendingGeneration++
+        pendingRequests = pendingRequests.filter { it.id != id }
+    }
     fun loadNotifications(filter: String, reset: Boolean = true) {
         val client = api ?: return
         if (!reset && (notificationsLoading || notificationCursor == null)) return
@@ -217,7 +238,7 @@ class AppState @JvmOverloads constructor(
     }
     fun logout() = run { api ->
         api.logout(); showBookingQr = false; bookingSettings = false; history = false
-        notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
+        notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
         signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */

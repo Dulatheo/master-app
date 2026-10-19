@@ -29,6 +29,13 @@ export class WorkspaceService {
       return { master, clients, events, closedDays, bookingPage, customServices };
     });
   }
+  /** Bookings still waiting for the master. Home loads this on its own, apart from the full snapshot. */
+  async pendingRequests(masterId: string) {
+    const items = (await this.db.pool.query(
+      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE e.master_id=$1 AND e.kind='booking' AND e.status='pending' ORDER BY e.starts_at,e.id`, [masterId])).rows;
+    return { items };
+  }
   async addCustomService(masterId: string, body: unknown) {
     const input = customServiceSchema.parse(body);
     return this.idempotent(masterId, 'custom-services', input.requestId, input, async client => {

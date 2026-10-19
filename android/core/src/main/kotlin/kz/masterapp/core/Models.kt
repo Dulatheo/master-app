@@ -71,6 +71,7 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
 @Serializable data class CustomService(val id: String, val name: String)
 @Serializable data class MasterNotification(val id: String, val kind: String, val createdAt: String, val readAt: String? = null, val event: Event)
 @Serializable data class NotificationPage(val items: List<MasterNotification> = emptyList(), val nextCursor: String? = null, val unreadCount: Int = 0, val pendingCount: Int = 0)
+@Serializable data class BookingRequestPage(val items: List<Event> = emptyList())
 @Serializable data class Workspace(val master: Master, val clients: List<Client> = emptyList(), val events: List<Event> = emptyList(), val closedDays: List<String> = emptyList(),
     val bookingPage: BookingPage? = null, val customServices: List<CustomService> = emptyList())
 @Serializable data class Challenge(val challengeId: String, val expiresAt: String, val retryAfterSeconds: Int)

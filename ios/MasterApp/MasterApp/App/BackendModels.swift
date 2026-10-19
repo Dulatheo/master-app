@@ -206,6 +206,7 @@ struct BackendNotification: Decodable, Identifiable {
     var event: BackendEvent
 }
 struct NotificationPage: Decodable { var items: [BackendNotification]; var nextCursor: String?; var unreadCount: Int; var pendingCount: Int = 0 }
+struct BookingRequestPage: Decodable { var items: [BackendEvent] }
 struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool?; var clientsOnly: Bool? }
 struct BackendWorkspace: Decodable {
     var bookingPage: BackendBookingPage?

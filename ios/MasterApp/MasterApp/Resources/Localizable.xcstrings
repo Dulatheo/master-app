@@ -652,6 +652,29 @@
         }
       }
     },
+    "request.declineConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Are you sure you want to decline the booking for %@?"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ жазбасынан бас тартқыңыз келетініне сенімдісіз бе?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уверены ли вы что вы хотите отклонить запись %@?"
+          }
+        }
+      }
+    },
     "request.duration" : {
       "extractionState" : "manual",
       "localizations" : {
