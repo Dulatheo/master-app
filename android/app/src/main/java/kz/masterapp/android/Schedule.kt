@@ -158,6 +158,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(dateLabel(day, LocalLanguage.current), Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
+        if (!state.hasLoadedDay(day) && state.dayLoadFailed != day) {
+            Box(Modifier.fillMaxWidth().height(240.dp).testTag("schedule-day-loading"), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Green)
+            }
+            return@Column
+        }
         if (closed) Hint(s("schedule.dayClosedNotice"))
         Box(Modifier.onGloballyPositioned { timelineTop = it.positionInParent().y.toInt() }) {
             DayTimeline(day, w, { start -> state.openTimelineDraft(day, minuteOfDay(start)) }, { onEvent(it.id) },

@@ -722,6 +722,7 @@ class ScreenTest {
         workspace = workspace.copy(clients = emptyList(), events = emptyList())
         launch(true)
         compose.runOnUiThread { state.tab = 2 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clientsLoaded }
         compose.onNodeWithText("Клиентов пока нет").assertExists()
         val add = compose.onNodeWithTag("clients-empty-add").assertExists().fetchSemanticsNode().boundsInRoot
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot

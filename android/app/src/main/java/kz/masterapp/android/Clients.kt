@@ -48,6 +48,12 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s("clients.title"))
         Refreshable(state, Modifier.weight(1f)) {
+            if (state.clientsLoading && !state.clientsLoaded) {
+                Box(Modifier.fillMaxSize().testTag("clients-loading"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Green)
+                }
+                return@Refreshable
+            }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (noClients) {
                     item {

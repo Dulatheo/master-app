@@ -255,6 +255,12 @@ private enum class Phase { DONE, NOW, NEXT }
             if (paid.isNotEmpty()) Text(appointmentsCount(paid.size) + " · " + money(paid.sumOf { it.cost }), color = Muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         }
         Box(Modifier.weight(1f)) {
+            if (!state.hasLoadedDay(day) && state.dayLoadFailed != day) {
+                Box(Modifier.fillMaxSize().testTag("home-day-loading"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Green)
+                }
+                return@Box
+            }
             Refreshable(state, onRefresh = { state.refresh(); state.loadPendingRequests() }) {
                 val list = rememberLazyListState()
                 var selected by remember { mutableStateOf<String?>(null) }

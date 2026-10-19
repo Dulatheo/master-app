@@ -73,7 +73,13 @@ class AppState @JvmOverloads constructor(
     var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
     var monthDone by mutableIntStateOf(0); private set
     var clientsLoaded by mutableStateOf(false); private set
-    private val loadedDays = mutableSetOf<String>()
+    /** True only until the first client list arrives. A later refresh keeps the rows. */
+    var clientsLoading by mutableStateOf(false); private set
+    private var loadedDays by mutableStateOf<Set<String>>(emptySet())
+    /** A day whose request failed. Until then a day missing from [loadedDays] is still loading. */
+    var dayLoadFailed by mutableStateOf<String?>(null); private set
+    private var dayJob: kotlinx.coroutines.Job? = null
+    private var dayGeneration = 0
     private var historyLoaded = false
     private var closedLoaded = false
     private var pageLoaded = false
@@ -230,17 +236,26 @@ class AppState @JvmOverloads constructor(
             } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { refreshing = false }
         }
     }
+    /** True once this day's visits have arrived. The list uses it so an empty day is not shown while the request is still open. */
+    fun hasLoadedDay(day: String) = day in loadedDays
     /** Loads one day when the user opens it. Today arrives with the home request. */
     fun ensureDay(day: String) {
         val client = api ?: return
-        viewModelScope.launch {
-            try { applyDay(client.day(day)) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        val generation = ++dayGeneration
+        if (day !in loadedDays) dayLoadFailed = null
+        dayJob?.cancel()
+        dayJob = viewModelScope.launch {
+            try { applyDay(client.day(day)) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (generation == dayGeneration) { dayLoadFailed = day; fail(e) } }
         }
     }
     fun loadClients() {
         val client = api ?: return
+        if (!clientsLoaded) clientsLoading = true
         viewModelScope.launch {
             try { applyClients(client.clients()) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+            finally { clientsLoading = false }
         }
     }
     fun loadClientVisits(id: String) {
@@ -279,7 +294,7 @@ class AppState @JvmOverloads constructor(
         val home = api.home()
         applyHome(home)
         applyMarked(api.markedDays(), home.master.id)
-        for (day in loadedDays.toList()) if (day != home.day) applyDay(api.day(day))
+        for (day in loadedDays) if (day != home.day) applyDay(api.day(day))
         if (clientsLoaded) applyClients(api.clients())
         if (historyLoaded) applyHistory(api.history())
         if (closedLoaded) applyClosed(api.closedDays())
@@ -297,7 +312,7 @@ class AppState @JvmOverloads constructor(
         val closed = closedDaysAfter(current?.closedDays.orEmpty(), page.day, page.closed)
         workspace = Workspace(page.master, current?.clients.orEmpty(), kept + page.events, closed, current?.bookingPage, current?.customServices.orEmpty())
         workspaceHomeDay = page.day
-        loadedDays.add(page.day)
+        loadedDays = loadedDays + page.day
         if (!page.master.profileComplete) {
             if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
             route = "profile"
@@ -307,7 +322,7 @@ class AppState @JvmOverloads constructor(
         val current = workspace ?: return
         val kept = current.events.filter { event -> dayOf(event.start).toString() != page.day || event.status == "cancelled" || event.status == "no_show" }
         workspace = current.copy(events = kept + page.events, closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
-        loadedDays.add(page.day)
+        loadedDays = loadedDays + page.day
     }
     private fun applyClients(items: List<Client>) {
         workspace = workspace?.copy(clients = items)
@@ -356,7 +371,7 @@ class AppState @JvmOverloads constructor(
         api.logout(); showBookingQr = false; bookingSettings = false; history = false
         notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
         workspace?.master?.id?.let { prefs.edit().remove(markedKey(it)).apply() }
-        markedDays = emptySet(); monthDone = 0; clientsLoaded = false; loadedDays.clear(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false; workspaceHomeDay = null
+        markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false; loadedDays = emptySet(); dayLoadFailed = null; dayJob?.cancel(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false; workspaceHomeDay = null
         signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */

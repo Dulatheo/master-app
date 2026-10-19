@@ -156,9 +156,14 @@ final class AppState: ObservableObject {
     /// Dates with a scheduled visit. Drawn immediately from the last saved list, then replaced.
     @Published private(set) var markedDays: Set<Date> = []
     @Published private(set) var monthDone = 0
-    private var loadedDayKeys: Set<String> = []
+    /// A day whose request failed. Until then a missing key is still loading.
+    @Published private(set) var dayLoadFailed: String?
+    @Published private var loadedDayKeys: Set<String> = []
+    private var dayGeneration = 0
     private var historyLoaded = false
     private var clientsLoaded = false
+    /// True only until the first client list arrives. A later refresh keeps the rows.
+    @Published private(set) var clientsLoading = false
     private var availabilityCache: [String: [Date]] = [:]
     /// Service names this master added to the catalog; never shared with others.
     @Published private(set) var customServices: [BackendCustomService] = []
@@ -404,8 +409,11 @@ final class AppState: ObservableObject {
         markedDays = []
         monthDone = 0
         loadedDayKeys = []
+        dayLoadFailed = nil
+        dayGeneration += 1
         historyLoaded = false
         clientsLoaded = false
+        clientsLoading = false
         availabilityCache = [:]
         notificationsRead = false
         hasPendingRequest = !usesBackend
@@ -635,7 +643,7 @@ final class AppState: ObservableObject {
             self.createdAppointmentToReveal = result.ids.first
             if let first = starts.first { self.scheduleDate = first }
             self.appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
-            for start in starts { self.loadedDayKeys.insert(BackendDate.day(start)) }
+            for start in starts { self.remember(BackendDate.day(start)) }
             await self.reloadAfterSave()
         }
     }
@@ -648,7 +656,7 @@ final class AppState: ObservableObject {
             if !self.addedBreaks.contains(where: { $0.id == result.id }) {
                 self.addedBreaks.append(ScheduleBreak(id: result.id, start: start, minutes: minutes))
             }
-            self.loadedDayKeys.insert(BackendDate.day(start))
+            self.remember(BackendDate.day(start))
             await self.reloadAfterSave()
         }
     }
@@ -859,17 +867,37 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// True once this day's visits have arrived. The list uses it so an empty day is not shown while the request is still open.
+    func hasLoadedDay(_ date: Date) -> Bool { loadedDayKeys.contains(BackendDate.day(date)) }
+
+    private func remember(_ day: String) {
+        guard !loadedDayKeys.contains(day) else { return }
+        loadedDayKeys = loadedDayKeys.union([day])
+    }
+
     func loadDay(_ date: Date) async {
         guard let backend, usesBackend else { return }
+        let key = BackendDate.day(date)
+        dayGeneration += 1
+        let generation = dayGeneration
+        if !loadedDayKeys.contains(key) { dayLoadFailed = nil }
         do {
-            let page: DayPage = try await backend.get("days/\(BackendDate.day(date))")
+            let page: DayPage = try await backend.get("days/\(key)")
             applyDay(page)
         } catch is CancellationError {
-        } catch { lastError = error.localizedDescription }
+            return
+        } catch {
+            if generation == dayGeneration {
+                dayLoadFailed = key
+                lastError = error.localizedDescription
+            }
+        }
     }
 
     func loadClients() async {
         guard let backend, usesBackend else { return }
+        if !clientsLoaded { clientsLoading = true }
+        defer { clientsLoading = false }
         do {
             let page: ClientListPage = try await backend.get("clients")
             addedClients = page.items.map { $0.client() }
@@ -946,7 +974,7 @@ final class AppState: ObservableObject {
         if let date = BackendDate.parseDay(page.day) {
             if page.closed { closedDays.insert(date) } else { closedDays.remove(date) }
         }
-        loadedDayKeys.insert(page.day)
+        remember(page.day)
     }
 
     private func applyDay(_ page: DayPage) {
@@ -954,7 +982,7 @@ final class AppState: ObservableObject {
         if let date = BackendDate.parseDay(page.day) {
             if page.closed { closedDays.insert(date) } else { closedDays.remove(date) }
         }
-        loadedDayKeys.insert(page.day)
+        remember(page.day)
     }
 
     /// Home keeps cancelled and no-show rows. A day request replaces everything still on the calendar.

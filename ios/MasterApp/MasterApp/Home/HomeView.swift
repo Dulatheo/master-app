@@ -175,7 +175,12 @@ private struct HomeItemList: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 6) {
                     Color.clear.frame(height: 0).id(Self.top)
-                    if items.isEmpty {
+                    if appState.usesBackend && !appState.hasLoadedDay(date) && appState.dayLoadFailed != BackendDate.day(date) {
+                        ProgressView()
+                            .tint(AppColor.brand)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 48)
+                    } else if items.isEmpty {
                         emptyCard
                     }
                     ForEach(items) { item in
