@@ -14,7 +14,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +42,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // "Ожидает подтверждения" on Home (design "Pending Requests"): a count badge and request
-// cards that page horizontally. Confirm / Decline act at once and show the top banner.
+// cards that page horizontally. Confirm acts at once; Decline asks first. The banner reports it.
 
 private val Label = Color(0xFF5B646D)
 private val Faint = Color(0xFF9AA2AA)
@@ -54,6 +56,7 @@ private val Inset = 20.dp
 /** Edge-to-edge section; widens itself past the list's 20 dp side padding. */
 @Composable fun PendingRequestsSection(state: AppState, requests: List<Event>) {
     var opened by remember { mutableStateOf<String?>(null) }
+    var declining by remember { mutableStateOf<Event?>(null) }
     Column(Modifier.fillMaxWidth().testTag("pending-requests"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Inset), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s("bookingPage.pending"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -74,11 +77,23 @@ private val Inset = 20.dp
                 pageSize = PageSize.Fixed(cardWidth), pageSpacing = 10.dp, verticalAlignment = Alignment.Top,
                 snapPosition = EdgeAwareCenter, key = { requests[it].id }) { index ->
                 PendingRequestCard(state, requests[index],
-                    Modifier.heightIn(min = with(density) { tallest.toDp() }).onSizeChanged { if (it.height > tallest) tallest = it.height }) { opened = requests[index].id }
+                    Modifier.heightIn(min = with(density) { tallest.toDp() }).onSizeChanged { if (it.height > tallest) tallest = it.height },
+                    onOpen = { opened = requests[index].id }, onDecline = { declining = requests[index] })
             }
         }
     }
-    requests.firstOrNull { it.id == opened }?.let { PendingRequestSheet(state, it) { opened = null } }
+    requests.firstOrNull { it.id == opened }?.let { PendingRequestSheet(state, it, { opened = null }) { declining = it } }
+    declining?.let { event ->
+        AlertDialog(onDismissRequest = { declining = null }, text = { Text(s("request.declineConfirm", event.clientName)) },
+            confirmButton = {
+                TextButton({
+                    val closeSheet = opened == event.id
+                    declining = null
+                    state.mutate({ it.cancel(event.id) }) { state.dropPendingRequest(event.id); if (closeSheet) opened = null; state.showBanner("banner.requestDeclined") }
+                }, Modifier.testTag("decline-confirm")) { Text(s("home.decline")) }
+            },
+            dismissButton = { TextButton({ declining = null }) { Text(s("registration.cancel")) } })
+    }
 }
 
 /**
@@ -94,7 +109,7 @@ private val EdgeAwareCenter = object : SnapPosition {
 }
 
 /** Name and "5 мин назад", the service, then when and how long; the phone and the client's note are in the sheet a tap opens. */
-@Composable private fun PendingRequestCard(state: AppState, event: Event, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+@Composable private fun PendingRequestCard(state: AppState, event: Event, modifier: Modifier = Modifier, onOpen: () -> Unit, onDecline: () -> Unit) {
     val locale = Locale.forLanguageTag(LocalLanguage.current)
     val past = instant(event.start) <= Instant.now()
     val shape = RoundedCornerShape(20.dp)
@@ -115,11 +130,9 @@ private val EdgeAwareCenter = object : SnapPosition {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RequestButton(s("home.confirm"), Color.White, Green, FontWeight.SemiBold, !state.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("request-confirm")) {
-                state.mutate({ it.confirm(event.id) }) { state.showBanner("banner.requestConfirmed") }
+                state.mutate({ it.confirm(event.id) }) { state.dropPendingRequest(event.id); state.showBanner("banner.requestConfirmed") }
             }
-            RequestButton(s("home.decline"), Label, Soft, FontWeight.Medium, !state.busy, Modifier.weight(1f).testTag("request-decline")) {
-                state.mutate({ it.cancel(event.id) }) { state.showBanner("banner.requestDeclined") }
-            }
+            RequestButton(s("home.decline"), Label, Soft, FontWeight.Medium, !state.busy, Modifier.weight(1f).testTag("request-decline"), onClick = onDecline)
         }
         if (past) Text(s("bookingPage.pastRequest"), color = Faint, fontSize = 11.5.sp)
     }
@@ -127,10 +140,10 @@ private val EdgeAwareCenter = object : SnapPosition {
 
 /**
  * Everything about a request (design: tap on a request card): phone to call, how long ago it
- * came, service, time, price and the client's note, with the same Confirm / Decline. Closes
- * after either action; the banner reports it.
+ * came, service, time, price and the client's note, with the same Confirm / Decline.
+ * Decline asks first. The sheet closes after either action; the banner reports it.
  */
-@Composable private fun PendingRequestSheet(state: AppState, event: Event, onDismiss: () -> Unit) {
+@Composable private fun PendingRequestSheet(state: AppState, event: Event, onDismiss: () -> Unit, onDecline: () -> Unit) {
     val context = LocalContext.current
     val locale = Locale.forLanguageTag(LocalLanguage.current)
     val past = instant(event.start) <= Instant.now()
@@ -174,11 +187,9 @@ private val EdgeAwareCenter = object : SnapPosition {
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RequestButton(s("home.confirm"), Color.White, Green, FontWeight.Bold, !state.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("sheet-confirm"), 15.dp, 14.5f) {
-                    state.mutate({ it.confirm(event.id) }) { onDismiss(); state.showBanner("banner.requestConfirmed") }
+                    state.mutate({ it.confirm(event.id) }) { state.dropPendingRequest(event.id); onDismiss(); state.showBanner("banner.requestConfirmed") }
                 }
-                RequestButton(s("home.decline"), Label, Soft, FontWeight.SemiBold, !state.busy, Modifier.weight(1f).testTag("sheet-decline"), 15.dp, 14.5f) {
-                    state.mutate({ it.cancel(event.id) }) { onDismiss(); state.showBanner("banner.requestDeclined") }
-                }
+                RequestButton(s("home.decline"), Label, Soft, FontWeight.SemiBold, !state.busy, Modifier.weight(1f).testTag("sheet-decline"), 15.dp, 14.5f, onDecline)
             }
             if (past) Text(s("bookingPage.pastRequest"), Modifier.padding(top = 8.dp), color = Faint, fontSize = 12.sp)
         }

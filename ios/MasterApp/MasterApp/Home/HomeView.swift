@@ -23,8 +23,8 @@ struct HomeView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 14)
 
-            if appState.usesBackend && !appState.pendingBookings.isEmpty {
-                PendingRequestsSection(requests: appState.pendingBookings)
+            if appState.usesBackend && !appState.incomingRequests.isEmpty {
+                PendingRequestsSection(requests: appState.incomingRequests)
                     .padding(.bottom, 6)
             }
 
@@ -46,9 +46,13 @@ struct HomeView: View {
                 date = BookingCalendar.calendar.startOfDay(for: booking.start)
             }
         }
+        .onAppear { Task { await appState.loadPendingRequests() } }
         .onChange(of: appState.screen) { screen in
-            // Coming back to Home starts from today.
-            if screen == .home { date = BookingCalendar.calendar.startOfDay(for: Date()) }
+            // Coming back to Home starts from today and reloads the waiting requests.
+            if screen == .home {
+                date = BookingCalendar.calendar.startOfDay(for: Date())
+                Task { await appState.loadPendingRequests() }
+            }
         }
     }
 }
@@ -186,7 +190,12 @@ private struct HomeItemList: View {
                     .onChange(of: geometry.size.height) { viewport = max(1, $0) }
             })
             // Pull to reload bookings and requests from the server.
-            .refreshable { await appState.refreshWorkspace() }
+            .refreshable {
+                async let workspace = appState.refreshWorkspace()
+                async let requests: Void = appState.loadPendingRequests()
+                _ = await workspace
+                await requests
+            }
             .overlay(alignment: .top) {
                 LinearGradient(colors: [Self.fade, Self.fade.opacity(0)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28)

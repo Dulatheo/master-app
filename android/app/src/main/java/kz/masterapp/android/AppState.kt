@@ -71,13 +71,73 @@ class AppState @JvmOverloads constructor(
     var workspace by mutableStateOf<Workspace?>(null); private set
     var signedIn by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
-    var readNotifications by mutableStateOf(setOf<String>()); private set
+    var notifications by mutableStateOf<List<MasterNotification>>(emptyList()); private set
+    var notificationCursor by mutableStateOf<String?>(null); private set
+    var notificationsLoading by mutableStateOf(false); private set
+    var notificationsLoaded by mutableStateOf(false); private set
+    private var notificationGeneration = 0
+    private var loadedNotificationFilter: String? = null
     var showBookingQr by mutableStateOf(false)
-    val unreadNotifications: Boolean get() = workspace?.events?.any { it.status in listOf("pending", "cancelled") && "${it.id}:${it.status}" !in readNotifications } == true
-    private fun notificationPreference() = "read:" + server + ":" + workspace?.master?.id
-    fun markNotificationsRead() {
-        readNotifications = workspace?.events?.filter { it.status in listOf("pending", "cancelled") }?.map { "${it.id}:${it.status}" }?.toSet().orEmpty()
-        prefs.edit().putStringSet(notificationPreference(), readNotifications).apply()
+    var unreadNotificationCount by mutableIntStateOf(0); private set
+    /** Pending bookings for Home, loaded by their own request. */
+    var pendingRequests by mutableStateOf<List<Event>>(emptyList()); private set
+    private var pendingRequestsJob: kotlinx.coroutines.Job? = null
+    private var pendingGeneration = 0
+    /** Booking requests still waiting for the master. Shown on the Requests filter. */
+    var pendingRequestCount by mutableIntStateOf(0); private set
+    val unreadNotifications: Boolean get() = unreadNotificationCount > 0
+    fun respondToRequest(notificationId: String, eventId: String, confirm: Boolean, clientName: String) {
+        val wasPending = notifications.any { it.id == notificationId && it.event.status == "pending" }
+        if (wasPending && pendingRequestCount > 0) pendingRequestCount -= 1
+        notifications = notifications.map {
+            if (it.id == notificationId) it.copy(event = it.event.copy(status = if (confirm) "scheduled" else "cancelled")) else it
+        }
+        mutate({ api ->
+            if (confirm) api.confirm(eventId) else api.cancel(eventId)
+        }) { showBanner(if (confirm) "notifications.confirmedToast" else "notifications.declinedToast", args = if (confirm) listOf(clientName) else emptyList()) }
+    }
+    /** Replaces the feed, or appends the next page. A newer request wins if the filter changes mid-flight. */
+    /** Replaces Home's waiting list. A request already in flight is left to finish. */
+    fun loadPendingRequests() {
+        val client = api ?: return
+        if (pendingRequestsJob?.isActive == true) return
+        val generation = pendingGeneration
+        pendingRequestsJob = viewModelScope.launch {
+            try {
+                val items = client.bookingRequests()
+                if (generation == pendingGeneration) pendingRequests = items
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { fail(e) }
+        }
+    }
+    fun dropPendingRequest(id: String) {
+        pendingGeneration++
+        pendingRequests = pendingRequests.filter { it.id != id }
+    }
+    fun loadNotifications(filter: String, reset: Boolean = true) {
+        val client = api ?: return
+        if (!reset && (notificationsLoading || notificationCursor == null)) return
+        val cursor = if (reset) null else notificationCursor
+        val generation = ++notificationGeneration
+        if (reset && loadedNotificationFilter != filter) {
+            notifications = emptyList()
+            notificationCursor = null
+            notificationsLoaded = false
+        }
+        notificationsLoading = true
+        viewModelScope.launch {
+            try {
+                val page = client.notifications(filter, cursor)
+                if (generation != notificationGeneration) return@launch
+                notifications = if (reset) page.items else (notifications + page.items).distinctBy { it.id }
+                notificationCursor = page.nextCursor
+                unreadNotificationCount = page.unreadCount
+                pendingRequestCount = page.pendingCount
+                loadedNotificationFilter = filter
+                notificationsLoaded = true
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+            finally { if (generation == notificationGeneration) notificationsLoading = false }
+        }
     }
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<ApiFailure?>(null)
@@ -92,8 +152,8 @@ class AppState @JvmOverloads constructor(
         timelineHighlight = id
         viewModelScope.launch { kotlinx.coroutines.delay(2600); if (timelineHighlight == id) timelineHighlight = null }
     }
-    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null) {
-        banner = Banner(System.nanoTime(), key, subtitle, dark, action)
+    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null, args: List<Any> = emptyList()) {
+        banner = Banner(System.nanoTime(), key, subtitle, dark, action, args)
         successHaptic(getApplication())
     }
     var challenge by mutableStateOf<Challenge?>(null); private set
@@ -162,7 +222,6 @@ class AppState @JvmOverloads constructor(
         val keepRegistrationDraft = workspace?.master?.id == incoming.master.id &&
             workspace?.master?.profileComplete == false && route == "profile"
         workspace = incoming
-        readNotifications = prefs.getStringSet(notificationPreference(), emptySet())!!.toSet()
         if (!incoming.master.profileComplete) {
             if (!keepRegistrationDraft) { editProfile = incoming.master.profile; profileStep = 0 }
             route = "profile"
@@ -178,7 +237,9 @@ class AppState @JvmOverloads constructor(
         api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
     }
     fun logout() = run { api ->
-        api.logout(); showBookingQr = false; bookingSettings = false; history = false; readNotifications = emptySet(); signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
+        api.logout(); showBookingQr = false; bookingSettings = false; history = false
+        notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
+        signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->

@@ -41,7 +41,9 @@ class ScreenTest {
     @Volatile private var workspace = Workspace(Master("master","+77000000001",true,profile),listOf(client),listOf(event),bookingPage=BookingPage("m-test",true,false))
     private lateinit var state: AppState
     private val loads = java.util.concurrent.atomic.AtomicInteger()
+    private val requestLoads = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var requestedPhone: String? = null
+    private val seenNotifications = mutableSetOf<String>()
     @Before fun before() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
@@ -83,6 +85,28 @@ class ScreenTest {
                     MockResponse().setBody("""{"ok":true}""")
                 }
                 request.path == "/v1/workspace" -> { loads.incrementAndGet(); MockResponse().setBody(wireJson.encodeToString(workspace)) }
+                request.path == "/v1/booking-requests" -> {
+                    requestLoads.incrementAndGet()
+                    MockResponse().setBody(wireJson.encodeToString(BookingRequestPage(workspace.events.filter { it.status == "pending" }.sortedBy { it.start })))
+                }
+                request.path?.startsWith("/v1/notifications") == true -> {
+                    val url = request.requestUrl!!
+                    val filter = url.queryParameter("filter") ?: "all"
+                    val limit = url.queryParameter("limit")?.toIntOrNull()?.coerceIn(1, 50) ?: 20
+                    val cursor = url.queryParameter("cursor")
+                    val all = workspace.events.mapNotNull { event ->
+                        val kind = when (event.status) { "pending" -> "booking_request"; "cancelled" -> "booking_cancelled"; else -> null } ?: return@mapNotNull null
+                        val id = "n-${event.id}"
+                        MasterNotification(id, kind, event.createdAt ?: event.start, if (seenNotifications.contains(id)) event.createdAt ?: event.start else null, event)
+                    }.sortedWith(compareByDescending<MasterNotification> { it.createdAt }.thenByDescending { it.id })
+                    val sorted = all.filter { (it.kind == "booking_request" && filter != "cancellations") || (it.kind != "booking_request" && filter != "requests") }
+                    val from = cursor?.let { token -> sorted.indexOfFirst { it.id == token }.let { if (it < 0) sorted.size else it + 1 } } ?: 0
+                    val rest = sorted.drop(from)
+                    val page = rest.take(limit)
+                    seenNotifications += page.map { it.id }
+                    val pending = all.count { it.kind == "booking_request" && it.event.status == "pending" }
+                    MockResponse().setBody(wireJson.encodeToString(NotificationPage(page, if (rest.size > limit) page.last().id else null, all.count { it.readAt == null }, pending)))
+                }
                 request.path == "/v1/auth/request-code" -> { requestedPhone = wireJson.decodeFromString<RequestCode>(request.body.readUtf8()).phone; MockResponse().setBody(wireJson.encodeToString(Challenge("challenge", "2099-01-01T00:00:00Z", 60))) }
                 request.path?.startsWith("/v1/availability") == true -> MockResponse().setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
                 else -> MockResponse().setResponseCode(503).setBody("{}")
@@ -217,6 +241,7 @@ class ScreenTest {
         val third = request("Сауле Б.", "+77752607109", 5, 960, 180, 25000, "")
         workspace = workspace.copy(events = workspace.events + first + second + third)
         launch(true)
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.pendingRequests.size == 3 }
         compose.onNodeWithText("Ожидает подтверждения").assertExists()
         compose.onNodeWithText("3").assertExists()
         compose.onNodeWithText("+7 701 482 15 60").assertDoesNotExist() // The card has no phone or note.
@@ -229,8 +254,11 @@ class ScreenTest {
         compose.onNodeWithText("Ожидает · 5 мин назад").assertExists()
         compose.onNodeWithText("Хочу из тёмного в светло-русый", substring = true).assertExists()
         capture("23-pending-request-sheet")
-        // Declining in the sheet closes it with the banner.
+        // Declining asks for the client's name, then closes the sheet with the banner.
         compose.onNodeWithTag("sheet-decline").performClick()
+        compose.onNodeWithText("Уверены ли вы что вы хотите отклонить запись Дана Ж.", substring = true).assertExists()
+        compose.onNodeWithTag("request-sheet").assertExists()
+        compose.onNodeWithTag("decline-confirm").performClick()
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 2 }
         compose.onNodeWithTag("request-sheet").assertDoesNotExist()
         Assert.assertEquals("banner.requestDeclined", state.banner?.key)
@@ -709,25 +737,29 @@ class ScreenTest {
         compose.onNodeWithText("Отправьте ссылку клиентам — они запишутся сами").assertExists()
         compose.onNodeWithText("КЛИЕНТЫ").assertDoesNotExist()
         capture("02-home-empty")
-        val previousLoads = loads.get()
-        workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
+        val previousRequests = requestLoads.get()
         compose.runOnUiThread { state.tab = 3 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("notifications-empty").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("notifications-empty").assertExists()
-        compose.onNodeWithText("Поделиться ссылкой").assertExists()
-        compose.onNodeWithText("Показать QR-код").performClick()
-        Assert.assertTrue(state.showBookingQr)
-        compose.runOnUiThread { state.showBookingQr = false; state.tab = 0 }
+        compose.onNodeWithText("Здесь пока пусто").assertExists()
+        workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
+        compose.runOnUiThread { state.tab = 0 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); requestLoads.get() > previousRequests && state.pendingRequests.any { it.status == "pending" } }
+        compose.onNodeWithText("Ожидает подтверждения").assertExists()
+        Assert.assertTrue(state.workspace!!.events.none { it.status == "pending" })
+        val previousLoads = loads.get()
         compose.onNodeWithTag("refresh-area").performTouchInput { swipeDown() }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); loads.get() > previousLoads && !state.refreshing }
         Assert.assertNull(state.error)
         compose.runOnUiThread { state.tab = 3 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
         Assert.assertTrue(state.unreadNotifications)
         capture("05-notifications")
-        compose.onNodeWithContentDescription("Отметить все как прочитанные").performClick()
-        Assert.assertFalse(state.unreadNotifications)
         Assert.assertEquals("pending", state.workspace!!.events.single().status)
-        compose.runOnUiThread { state.refresh() }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.refreshing }
-        Assert.assertFalse(state.unreadNotifications)
+        compose.runOnUiThread { state.tab = 0 }
+        compose.waitForIdle()
+        compose.runOnUiThread { state.tab = 3 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.unreadNotifications }
+        Assert.assertEquals("pending", state.workspace!!.events.single().status)
     }
 }

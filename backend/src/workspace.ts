@@ -10,7 +10,7 @@ import { Database } from './database';
 import { PhotoService } from './photos';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
-const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
+export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
   e.starts_at AS start,e.ends_at AS end,e.services,concat_ws(E'\n',nullif(e.note,''),nullif(e.customer_note,'')) AS note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
   e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote"`;
 
@@ -28,6 +28,13 @@ export class WorkspaceService {
       const customServices = (await client.query('SELECT id,name FROM custom_services WHERE master_id=$1 ORDER BY created_at,id', [masterId])).rows;
       return { master, clients, events, closedDays, bookingPage, customServices };
     });
+  }
+  /** Bookings still waiting for the master. Home loads this on its own, apart from the full snapshot. */
+  async pendingRequests(masterId: string) {
+    const items = (await this.db.pool.query(
+      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE e.master_id=$1 AND e.kind='booking' AND e.status='pending' ORDER BY e.starts_at,e.id`, [masterId])).rows;
+    return { items };
   }
   async addCustomService(masterId: string, body: unknown) {
     const input = customServiceSchema.parse(body);

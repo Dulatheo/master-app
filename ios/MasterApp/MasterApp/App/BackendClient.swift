@@ -190,6 +190,7 @@ final class BackendClient {
         if parts.count > 1 { url.percentEncodedQuery = String(parts[1]) }
         guard let endpointURL = url.url else { throw BackendError.configuration }
         var request = URLRequest(url: endpointURL)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.httpMethod = method; request.httpBody = data
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if authenticated {

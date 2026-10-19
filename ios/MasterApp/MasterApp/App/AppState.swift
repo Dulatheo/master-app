@@ -151,6 +151,8 @@ final class AppState: ObservableObject {
     @Published var notificationsRead = false
     @Published var hasPendingRequest = true
     var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
+    /// Waiting requests for Home. Loaded by `GET booking-requests`, not from the workspace snapshot.
+    @Published private(set) var incomingRequests: [Booking] = []
     /// Service names this master added to the catalog; never shared with others.
     @Published private(set) var customServices: [BackendCustomService] = []
     @Published var notifyBookingRequests = true
@@ -384,6 +386,7 @@ final class AppState: ObservableObject {
         isNewAppointmentPresented = false
         openBookingSettings = false
         bookings = []
+        incomingRequests = []
         addedClients = []
         addedBreaks = []
         closedDays = []
@@ -443,7 +446,37 @@ final class AppState: ObservableObject {
     }
 
     private var refreshTask: Task<Bool, Never>?
+    private var pendingRequestsTask: Task<Void, Never>?
+    private var pendingGeneration = 0
     private var writeCount = 0
+
+    /// Home asks for waiting requests on their own, so opening the tab does not reload the whole snapshot.
+    func loadPendingRequests() async {
+        guard let backend, backend.credential != nil else { return }
+        if let pendingRequestsTask { return await pendingRequestsTask.value }
+        let generation = pendingGeneration
+        let task = Task { await self.fetchPendingRequests(backend, generation: generation) }
+        pendingRequestsTask = task
+        defer { pendingRequestsTask = nil }
+        await task.value
+    }
+
+    private func fetchPendingRequests(_ backend: BackendClient, generation: Int) async {
+        do {
+            let page: BookingRequestPage = try await backend.get("booking-requests")
+            guard generation == pendingGeneration else { return }
+            incomingRequests = page.items.filter { $0.kind == "booking" && $0.status == "pending" }.map { booking(from: $0) }.sorted { $0.start < $1.start }
+        } catch is CancellationError {
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func booking(from event: BackendEvent) -> Booking {
+        Booking(id: event.id, clientName: event.clientName ?? "", clientPhone: event.clientPhone ?? "", start: event.start,
+            services: event.services.map(\.bookingService), note: event.note, remindClient: event.remindClient, isPending: event.status == "pending", workplace: event.workplace,
+            createdAt: event.createdAt, customerNote: event.customerNote ?? "")
+    }
 
     private func loadWorkspace(_ backend: BackendClient) async -> Bool {
         let writesBefore = writeCount
@@ -615,6 +648,8 @@ final class AppState: ObservableObject {
             cancelled = await perform {
                 let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/cancel", method: "PUT", body: [String: String]())
                 self.cancelledAppointmentIDs.insert(id)
+                self.pendingGeneration += 1
+                self.incomingRequests.removeAll { $0.id == id }
                 self.hasPendingRequest = !self.pendingBookings.isEmpty
                 await self.reloadAfterSave()
             }
@@ -680,6 +715,8 @@ final class AppState: ObservableObject {
         return await perform {
             let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/confirm", method: "PUT", body: [String: String]())
             if let index = self.bookings.firstIndex(where: { $0.id == id }) { self.bookings[index].isPending = false }
+            self.pendingGeneration += 1
+            self.incomingRequests.removeAll { $0.id == id }
             self.hasPendingRequest = !self.pendingBookings.isEmpty
             SuccessBanner.show(L("banner.requestConfirmed"))
             await self.reloadAfterSave()
@@ -777,11 +814,7 @@ final class AppState: ObservableObject {
         bookingPage = workspace.bookingPage
         if let profile = workspace.master.profile { registrationDraft = profile.applying(to: registrationDraft) }
         addedClients = workspace.clients.map { $0.client() }
-        bookings = workspace.events.filter { $0.kind == "booking" }.map {
-            Booking(id: $0.id, clientName: $0.clientName ?? "", clientPhone: $0.clientPhone ?? "", start: $0.start,
-                services: $0.services.map(\.bookingService), note: $0.note, remindClient: $0.remindClient, isPending: $0.status == "pending", workplace: $0.workplace,
-                createdAt: $0.createdAt, customerNote: $0.customerNote ?? "")
-        }
+        bookings = workspace.events.filter { $0.kind == "booking" }.map { booking(from: $0) }
         addedBreaks = workspace.events.filter { $0.kind == "break" && $0.status == "scheduled" }.map {
             ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))
         }

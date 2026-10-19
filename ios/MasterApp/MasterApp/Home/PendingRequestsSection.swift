@@ -2,7 +2,7 @@ import SwiftUI
 
 /// "Ожидает подтверждения" on Home (design "Pending Requests"): a count badge and
 /// request cards that page horizontally. Confirm / Decline act at once and show
-/// the top success banner. Laid out edge to edge; the caller removes its padding.
+/// the top success banner. Decline asks for confirmation first. Laid out edge to edge; the caller removes its padding.
 struct PendingRequestsSection: View {
     @EnvironmentObject private var appState: AppState
     let requests: [Booking]
@@ -118,6 +118,7 @@ private struct PendingRequestCard: View {
     let booking: Booking
     let open: () -> Void
     @State private var failed = false
+    @State private var confirmDecline = false
 
     static let label = Color(hex: 0x5B646D)
     static let faint = Color(hex: 0x9AA2AA)
@@ -164,7 +165,7 @@ private struct PendingRequestCard: View {
                 .disabled(appState.isBusy || isPast)
                 .opacity(isPast ? 0.5 : 1)
                 pill(Strings.Home.decline, weight: .medium, foreground: Self.label, background: AppColor.screenBackground) {
-                    Task { failed = !(await appState.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))) }
+                    confirmDecline = true
                 }
                 .disabled(appState.isBusy)
             }
@@ -182,6 +183,12 @@ private struct PendingRequestCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onTapGesture(perform: open)
         .accessibilityAction(named: L("request.pendingStatus"), open)
+        .alert(String(format: L("request.declineConfirm"), booking.clientName), isPresented: $confirmDecline) {
+            Button(L("registration.cancel"), role: .cancel) {}
+            Button(Strings.Home.decline, role: .destructive) {
+                Task { failed = !(await appState.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))) }
+            }
+        }
         .alert(L("backend.errorTitle"), isPresented: $failed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
@@ -241,6 +248,7 @@ private struct PendingRequestSheet: View {
     @Environment(\.openURL) private var openURL
     let booking: Booking
     @State private var failed = false
+    @State private var confirmDecline = false
 
     private static let label = PendingRequestCard.label
     private static let divider = Color(hex: 0xE6ECE9)
@@ -321,7 +329,7 @@ private struct PendingRequestSheet: View {
                     .disabled(appState.isBusy || isPast)
                     .opacity(isPast ? 0.5 : 1)
                     button(Strings.Home.decline, weight: .semibold, foreground: Self.label, background: AppColor.screenBackground) {
-                        await appState.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))
+                        confirmDecline = true
                     }
                     .disabled(appState.isBusy)
                 }
@@ -341,6 +349,15 @@ private struct PendingRequestSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
+        .alert(String(format: L("request.declineConfirm"), booking.clientName), isPresented: $confirmDecline) {
+            Button(L("registration.cancel"), role: .cancel) {}
+            Button(Strings.Home.decline, role: .destructive) {
+                Task {
+                    if await appState.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined")) { dismiss() }
+                    else { failed = true }
+                }
+            }
+        }
         .alert(L("backend.errorTitle"), isPresented: $failed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
@@ -358,12 +375,8 @@ private struct PendingRequestSheet: View {
         .padding(.vertical, 11)
     }
 
-    private func button(_ title: String, weight: Font.Weight, foreground: Color, background: Color, action: @escaping () async -> Bool) -> some View {
-        Button {
-            Task {
-                if await action() { dismiss() } else { failed = true }
-            }
-        } label: {
+    private func button(_ title: String, weight: Font.Weight, foreground: Color, background: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Text(title)
                 .font(.system(size: 14.5, weight: weight))
                 .foregroundColor(foreground)
@@ -373,5 +386,13 @@ private struct PendingRequestSheet: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    private func button(_ title: String, weight: Font.Weight, foreground: Color, background: Color, action: @escaping () async -> Bool) -> some View {
+        button(title, weight: weight, foreground: foreground, background: background) {
+            Task {
+                if await action() { dismiss() } else { failed = true }
+            }
+        }
     }
 }

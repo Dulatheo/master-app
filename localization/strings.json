@@ -1127,7 +1127,7 @@
   },
   "notifications.filterRequests": {
     "en": "Requests",
-    "ru": "Заявки",
+    "ru": "Запросы",
     "kk": "Өтінімдер"
   },
   "notifications.markAllRead": {
@@ -1892,6 +1892,21 @@
   "clients.addClient": {"ru": "Добавить клиента", "en": "Add client", "kk": "Клиент қосу"},
   "notifications.emptyShareHint": {"ru": "Поделитесь ссылкой или QR-кодом — заявки клиентов появятся здесь.", "en": "Share your link or QR code — client requests will show up here.", "kk": "Сілтемемен немесе QR-кодпен бөлісіңіз — клиенттердің өтінімдері осында пайда болады."},
   "notifications.showQRCode": {"ru": "Показать QR-код", "en": "Show QR code", "kk": "QR-кодты көрсету"},
+  "notifications.loadMore": {"ru": "Показать ещё", "en": "Show more", "kk": "Тағы көрсету"},
+  "notifications.bookingRequest": {"ru": "Запрос на запись", "en": "Booking request", "kk": "Жазылу өтінімі"},
+  "notifications.clientBooked": {"ru": "Новая запись", "en": "New booking", "kk": "Жаңа жазба"},
+  "notifications.requestCancelled": {"ru": "Клиент отменил запрос", "en": "Client cancelled the request", "kk": "Клиент өтінімді болдырмады"},
+  "notifications.bookingCancelled": {"ru": "Клиент отменил запись", "en": "Client cancelled the visit", "kk": "Клиент жазылуды болдырмады"},
+  "notifications.readAll": {"ru": "Прочитать все", "en": "Mark all read", "kk": "Барлығын оқу"},
+  "notifications.filterBookings": {"ru": "Записи", "en": "Bookings", "kk": "Жазбалар"},
+  "notifications.confirmed": {"ru": "Подтверждено", "en": "Confirmed", "kk": "Расталды"},
+  "notifications.declined": {"ru": "Отклонено", "en": "Declined", "kk": "Бас тартылды"},
+  "notifications.autoConfirmed": {"ru": "Подтверждена автоматически", "en": "Confirmed automatically", "kk": "Автоматты расталды"},
+  "notifications.slotFreed": {"ru": "Время освободилось", "en": "Time is free", "kk": "Уақыт босады"},
+  "notifications.confirmedToast": {"ru": "Запись подтверждена — %@", "en": "Booking confirmed — %@", "kk": "Жазба расталды — %@"},
+  "notifications.declinedToast": {"ru": "Запрос отклонён", "en": "Request declined", "kk": "Өтінім бас тартылды"},
+  "notifications.minutesAgo": {"ru": "%d мин", "en": "%d min", "kk": "%d мин"},
+  "notifications.hoursAgo": {"ru": "%d ч", "en": "%d h", "kk": "%d сағ"},
   "registration.editServiceTitle": {"ru": "Изменить услугу", "en": "Edit service", "kk": "Қызметті өзгерту"},
   "registration.editService": {"ru": "Изменить", "en": "Edit", "kk": "Өзгерту"},
   "registration.deleteService": {"ru": "Удалить", "en": "Delete", "kk": "Жою"},
@@ -2060,5 +2075,6 @@
   "request.pendingAgo": {"ru": "Ожидает · %@", "en": "Pending · %@", "kk": "Күтуде · %@"},
   "request.pendingStatus": {"ru": "Ожидает", "en": "Pending", "kk": "Күтуде"},
   "request.when": {"ru": "Когда", "en": "When", "kk": "Қашан"},
-  "request.duration": {"ru": "Длительность", "en": "Duration", "kk": "Ұзақтығы"}
+  "request.duration": {"ru": "Длительность", "en": "Duration", "kk": "Ұзақтығы"},
+  "request.declineConfirm": {"ru": "Уверены ли вы что вы хотите отклонить запись %@?", "en": "Are you sure you want to decline the booking for %@?", "kk": "%@ жазбасынан бас тартқыңыз келетініне сенімдісіз бе?"}
 }
