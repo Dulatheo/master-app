@@ -57,6 +57,7 @@ struct MoreView: View {
             settingsContent
                 .background(AppColor.screenBackground.ignoresSafeArea())
                 .navigationTitle(Strings.More.title)
+                .task { await appState.loadBookingPage() }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
         }
@@ -256,9 +257,14 @@ struct MoreView: View {
     private var historyValue: String? {
         let calendar = BookingCalendar.calendar
         let now = Date()
-        let count = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
+        let count: Int
+        if appState.usesBackend {
+            count = appState.monthDone
+        } else {
+            count = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
                                                noShow: appState.noShowAppointmentIDs, period: .all)
-            .filter { $0.isDone && calendar.isDate($0.booking.start, equalTo: now, toGranularity: .month) }.count
+                .filter { $0.isDone && calendar.isDate($0.booking.start, equalTo: now, toGranularity: .month) }.count
+        }
         guard count > 0 else { return nil }
         let language = LocalizationManager.shared.currentLanguage
         let locale = language == .system ? Locale.current : Locale(identifier: language.rawValue)

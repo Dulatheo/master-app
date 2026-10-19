@@ -90,6 +90,15 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     }
     suspend fun logout() { read<OkResult>("DELETE", "auth/session"); clearSession() }
     suspend fun workspace(): Workspace = read("GET", "workspace")
+    suspend fun home(): HomePage = read("GET", "home")
+    suspend fun markedDays(): List<String> = read<MarkedDays>("GET", "marked-days").days
+    suspend fun day(day: String): DayPage = read("GET", "days/$day")
+    suspend fun clients(): List<Client> = read<ClientListPage>("GET", "clients").items.map { it.asClient() }
+    suspend fun clientVisits(id: String): List<Event> = read<EventPage>("GET", "clients/$id/visits").items
+    suspend fun history(): HistoryPage = read("GET", "history")
+    suspend fun bookingPageView(): BookingPageView = read("GET", "booking-page")
+    suspend fun customServices(): List<CustomService> = read<CustomServicePage>("GET", "custom-services").items
+    suspend fun closedDays(): List<String> = read<ClosedDayPage>("GET", "closed-days").days
     /** Bookings still waiting for the master. Home asks for these apart from the full snapshot. */
     suspend fun bookingRequests(): List<Event> = read<BookingRequestPage>("GET", "booking-requests").items
     /** Pending requests and cancellations, newest appointment start first. */

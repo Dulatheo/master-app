@@ -153,6 +153,13 @@ final class AppState: ObservableObject {
     var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
     /// Waiting requests for Home. Loaded by `GET booking-requests`, not from the workspace snapshot.
     @Published private(set) var incomingRequests: [Booking] = []
+    /// Dates with a scheduled visit. Drawn immediately from the last saved list, then replaced.
+    @Published private(set) var markedDays: Set<Date> = []
+    @Published private(set) var monthDone = 0
+    private var loadedDayKeys: Set<String> = []
+    private var historyLoaded = false
+    private var clientsLoaded = false
+    private var availabilityCache: [String: [Date]] = [:]
     /// Service names this master added to the catalog; never shared with others.
     @Published private(set) var customServices: [BackendCustomService] = []
     @Published var notifyBookingRequests = true
@@ -180,11 +187,11 @@ final class AppState: ObservableObject {
         guard usesBackend else { return addedClients + ClientMocks.all }
         return addedClients.map { contact in
             let upcoming = activeBookings.filter { $0.clientPhone == contact.phone && $0.start >= Date() }.min { $0.start < $1.start }
-            var displayed = BackendContact(contact).client(upcoming: upcoming.map {
-                "\(BookingCalendar.display($0.start, date: .abbreviated, time: .shortened)) · \($0.serviceNames)"
-            })
-            displayed.blocked = contact.blocked
-            return displayed
+            let upcomingText = upcoming.map { "\(BookingCalendar.display($0.start, date: .abbreviated, time: .shortened)) · \($0.serviceNames)" }
+            return Client(id: contact.id, name: contact.name, phone: contact.phone, initials: contact.initials,
+                segment: contact.segment, visitCount: contact.visitCount, lastVisit: contact.lastVisit,
+                totalSpent: contact.totalSpent, averageCheck: contact.averageCheck, upcomingVisit: upcomingText,
+                note: contact.note, visitHistory: contact.visitHistory, blocked: contact.blocked)
         }
     }
 
@@ -393,6 +400,13 @@ final class AppState: ObservableObject {
         cancelledAppointmentIDs = []
         noShowAppointmentIDs = []
         customServices = []
+        if let id = backend?.credential?.masterID { UserDefaults.standard.removeObject(forKey: "markedDays." + id.uuidString) }
+        markedDays = []
+        monthDone = 0
+        loadedDayKeys = []
+        historyLoaded = false
+        clientsLoaded = false
+        availabilityCache = [:]
         notificationsRead = false
         hasPendingRequest = !usesBackend
         notifyBookingRequests = true
@@ -415,9 +429,11 @@ final class AppState: ObservableObject {
             if backend.credential != nil {
                 // Installs that were already signed in before the intro existed.
                 if !hasSeenIntro { finishIntro() }
-                let workspace: BackendWorkspace = try await backend.get("workspace")
-                apply(workspace)
-                screen = workspace.master.profileComplete ? .home : .registration
+                if let id = backend.credential?.masterID { showCachedMarks(id) }
+                let home: HomePage = try await backend.get("home")
+                applyHome(home)
+                screen = home.master.profileComplete ? .home : .registration
+                try await refreshOpenData(backend, writesBefore: writeCount)
             }
             didBootstrap = true
             isRestoringSession = false
@@ -481,9 +497,12 @@ final class AppState: ObservableObject {
     private func loadWorkspace(_ backend: BackendClient) async -> Bool {
         let writesBefore = writeCount
         do {
-            let workspace: BackendWorkspace = try await backend.get("workspace")
-            // A write that started meanwhile reloads on its own; this snapshot may predate it.
-            if writeCount == writesBefore && !isBusy { apply(workspace) }
+            if let id = backend.credential?.masterID { showCachedMarks(id) }
+            let home: HomePage = try await backend.get("home")
+            if writeCount == writesBefore && !isBusy {
+                applyHome(home)
+                try await refreshOpenData(backend, writesBefore: writesBefore)
+            }
             syncWarning = nil
             return true
         } catch let error as BackendError where error.isUnauthorized {
@@ -527,8 +546,9 @@ final class AppState: ObservableObject {
             // Authentication already succeeded. A failed first download gets its
             // own retry screen, never another attempt to consume the same code.
             do {
-                let workspace: BackendWorkspace = try await backend.get("workspace")
-                self.apply(workspace)
+                let home: HomePage = try await backend.get("home")
+                self.applyHome(home)
+                try await self.refreshOpenData(backend, writesBefore: self.writeCount)
             } catch {
                 self.didBootstrap = false
                 self.isRestoringSession = true
@@ -615,6 +635,7 @@ final class AppState: ObservableObject {
             self.createdAppointmentToReveal = result.ids.first
             if let first = starts.first { self.scheduleDate = first }
             self.appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
+            for start in starts { self.loadedDayKeys.insert(BackendDate.day(start)) }
             await self.reloadAfterSave()
         }
     }
@@ -627,6 +648,7 @@ final class AppState: ObservableObject {
             if !self.addedBreaks.contains(where: { $0.id == result.id }) {
                 self.addedBreaks.append(ScheduleBreak(id: result.id, start: start, minutes: minutes))
             }
+            self.loadedDayKeys.insert(BackendDate.day(start))
             await self.reloadAfterSave()
         }
     }
@@ -803,10 +825,184 @@ final class AppState: ObservableObject {
     private func reloadAfterSave() async {
         guard let backend else { return }
         do {
-            let workspace: BackendWorkspace = try await backend.get("workspace")
-            apply(workspace)
+            let home: HomePage = try await backend.get("home")
+            applyHome(home)
+            try await refreshOpenData(backend, writesBefore: writeCount)
             syncWarning = nil
         } catch { syncWarning = L("backend.savedRefreshFailed") }
+    }
+
+    /// Dots, the booking page, waiting requests, and days already on screen. Not the whole calendar.
+    private func refreshOpenData(_ backend: BackendClient, writesBefore: Int) async throws {
+        let marks: MarkedDaysPage = try await backend.get("marked-days")
+        let page: BookingPageView = try await backend.get("booking-page")
+        let requests: BookingRequestPage = try await backend.get("booking-requests")
+        guard writeCount == writesBefore else { return }
+        if let id = backend.credential?.masterID { storeMarked(marks.days, master: id) }
+        bookingPage = page.bookingPage
+        monthDone = page.monthDone
+        if pendingGeneration == pendingGeneration { upsertPending(requests.items) }
+        for day in loadedDayKeys {
+            let one: DayPage = try await backend.get("days/\(day)")
+            guard writeCount == writesBefore else { return }
+            applyDay(one)
+        }
+        if clientsLoaded {
+            let list: ClientListPage = try await backend.get("clients")
+            guard writeCount == writesBefore else { return }
+            addedClients = list.items.map { $0.client() }
+        }
+        if historyLoaded {
+            let past: HistoryPage = try await backend.get("history")
+            guard writeCount == writesBefore else { return }
+            mergeHistory(past)
+        }
+    }
+
+    func loadDay(_ date: Date) async {
+        guard let backend, usesBackend else { return }
+        do {
+            let page: DayPage = try await backend.get("days/\(BackendDate.day(date))")
+            applyDay(page)
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func loadClients() async {
+        guard let backend, usesBackend else { return }
+        do {
+            let page: ClientListPage = try await backend.get("clients")
+            addedClients = page.items.map { $0.client() }
+            clientsLoaded = true
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func loadClientVisits(_ id: UUID) async {
+        guard let backend, usesBackend else { return }
+        do {
+            let page: EventListPage = try await backend.get("clients/\(id.uuidString)/visits")
+            let phones = Set(page.items.compactMap(\.clientPhone))
+            if !phones.isEmpty { bookings.removeAll { phones.contains($0.clientPhone) } }
+            for event in page.items { upsertBooking(event) }
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func loadHistory() async {
+        guard let backend, usesBackend else { return }
+        do {
+            mergeHistory(try await backend.get("history"))
+            historyLoaded = true
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func loadBookingPage() async {
+        guard let backend, usesBackend else { return }
+        do {
+            let page: BookingPageView = try await backend.get("booking-page")
+            bookingPage = page.bookingPage
+            monthDone = page.monthDone
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func loadCustomServices() async {
+        guard let backend, usesBackend else { return }
+        do {
+            let page: CustomServicePage = try await backend.get("custom-services")
+            customServices = page.items
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func loadClosedDays() async {
+        guard let backend, usesBackend else { return }
+        do {
+            let page: ClosedDaysPage = try await backend.get("closed-days")
+            closedDays = Set(page.days.compactMap(BackendDate.parseDay))
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func cachedStarts(on date: Date, minutes: Int) -> [Date] {
+        availabilityCache["\(BackendDate.day(date))|\(minutes)"] ?? []
+    }
+
+    func loadAvailability(on date: Date, minutes: Int) async {
+        guard let backend, usesBackend, (5...720).contains(minutes) else { return }
+        do {
+            let page: AvailabilityPage = try await backend.get("availability?day=\(BackendDate.day(date))&minutes=\(minutes)")
+            availabilityCache["\(BackendDate.day(date))|\(minutes)"] = page.starts
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    private func applyHome(_ page: HomePage) {
+        masterPhone = page.master.phone
+        if let profile = page.master.profile { registrationDraft = profile.applying(to: registrationDraft) }
+        replaceDay(page.day, events: page.events, keepHistory: true)
+        if let date = BackendDate.parseDay(page.day) {
+            if page.closed { closedDays.insert(date) } else { closedDays.remove(date) }
+        }
+        loadedDayKeys.insert(page.day)
+    }
+
+    private func applyDay(_ page: DayPage) {
+        replaceDay(page.day, events: page.events, keepHistory: false)
+        if let date = BackendDate.parseDay(page.day) {
+            if page.closed { closedDays.insert(date) } else { closedDays.remove(date) }
+        }
+        loadedDayKeys.insert(page.day)
+    }
+
+    /// Home keeps cancelled and no-show rows. A day request replaces everything still on the calendar.
+    private func replaceDay(_ day: String, events: [BackendEvent], keepHistory: Bool) {
+        bookings.removeAll { booking in
+            BackendDate.day(booking.start) == day && (keepHistory
+                ? !booking.isPending && !cancelledAppointmentIDs.contains(booking.id) && !noShowAppointmentIDs.contains(booking.id)
+                : !cancelledAppointmentIDs.contains(booking.id) && !noShowAppointmentIDs.contains(booking.id))
+        }
+        addedBreaks.removeAll { BackendDate.day($0.start) == day }
+        for event in events {
+            if event.kind == "break" {
+                addedBreaks.append(ScheduleBreak(id: event.id, start: event.start, minutes: Int(event.end.timeIntervalSince(event.start) / 60)))
+            } else if event.kind == "booking" {
+                upsertBooking(event)
+            }
+        }
+    }
+
+    private func upsertBooking(_ event: BackendEvent) {
+        let next = booking(from: event)
+        if let index = bookings.firstIndex(where: { $0.id == event.id }) { bookings[index] = next }
+        else { bookings.append(next) }
+        if event.status == "cancelled" { cancelledAppointmentIDs.insert(event.id) } else { cancelledAppointmentIDs.remove(event.id) }
+        if event.status == "no_show" { noShowAppointmentIDs.insert(event.id) } else { noShowAppointmentIDs.remove(event.id) }
+    }
+
+    private func upsertPending(_ items: [BackendEvent]) {
+        let ids = Set(items.map(\.id))
+        bookings.removeAll { $0.isPending && !ids.contains($0.id) }
+        for event in items { upsertBooking(event) }
+        incomingRequests = items.filter { $0.kind == "booking" && $0.status == "pending" }.map { booking(from: $0) }.sorted { $0.start < $1.start }
+        hasPendingRequest = !incomingRequests.isEmpty
+    }
+
+    private func mergeHistory(_ page: HistoryPage) {
+        for event in page.items { upsertBooking(event) }
+        monthDone = page.monthDone
+    }
+
+    private func storeMarked(_ days: [String], master: UUID) {
+        markedDays = Set(days.compactMap(BackendDate.parseDay))
+        UserDefaults.standard.set(days, forKey: "markedDays." + master.uuidString)
+    }
+
+    private func showCachedMarks(_ master: UUID) {
+        let days = UserDefaults.standard.stringArray(forKey: "markedDays." + master.uuidString) ?? []
+        markedDays = Set(days.compactMap(BackendDate.parseDay))
     }
 
     private func apply(_ workspace: BackendWorkspace) {

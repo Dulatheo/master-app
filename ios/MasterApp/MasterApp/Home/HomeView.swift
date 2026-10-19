@@ -11,6 +11,7 @@ struct HomeView: View {
 
     /// Days with an appointment, for the calendar's dots.
     private var markedDays: Set<Date> {
+        if appState.usesBackend { return appState.markedDays }
         let calendar = BookingCalendar.calendar
         return Set(appState.bookings.filter { !$0.isPending && appState.appointmentStatus($0).isOff == false }
             .map { calendar.startOfDay(for: $0.start) })
@@ -47,6 +48,7 @@ struct HomeView: View {
             }
         }
         .onAppear { Task { await appState.loadPendingRequests() } }
+        .onChange(of: date) { newDate in Task { await appState.loadDay(newDate) } }
         .onChange(of: appState.screen) { screen in
             // Coming back to Home starts from today and reloads the waiting requests.
             if screen == .home {
@@ -69,7 +71,8 @@ private struct HomeDayList: View {
     var body: some View {
         // Statuses follow the clock; a minute is fine-grained enough.
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let items = HomeItem.items(appState.scheduleEntries(on: date), on: date, now: context.date)
+            let entries = appState.scheduleEntries(on: date).filter { $0.status != .pending }
+            let items = HomeItem.items(entries, on: date, now: context.date)
             VStack(spacing: 0) {
                 header(items)
                     .padding(.horizontal, 22)

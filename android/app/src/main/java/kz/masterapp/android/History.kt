@@ -35,6 +35,7 @@ private val Secondary = Color(0xFF5B646D)
 private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(AnnotatedString(priceInput(minor))).text.text
 
 @Composable fun HistoryScreen(state: AppState) {
+    LaunchedEffect(Unit) { state.loadHistory() }
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }

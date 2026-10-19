@@ -138,7 +138,8 @@ struct HistoryView: View {
             .padding(.horizontal, Spacing.lg)
             .padding(.bottom, Spacing.lg)
         }
-        .refreshable { await appState.refreshWorkspace() }
+        .refreshable { await appState.loadHistory() }
+        .task { await appState.loadHistory() }
         .background(AppColor.screenBackground.ignoresSafeArea())
         .navigationTitle(L("history.title"))
         .navigationBarTitleDisplayMode(.large)

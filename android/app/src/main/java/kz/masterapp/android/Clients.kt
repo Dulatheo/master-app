@@ -30,19 +30,19 @@ import kz.masterapp.core.*
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-private fun segment(client: Client, events: List<Event>): Int {
-    val history = events.filter { it.clientId == client.id && it.status == "scheduled" && instant(it.end) <= Instant.now() }
-    val inactive = history.maxOfOrNull { instant(it.end) }?.isBefore(Instant.now().minus(90, ChronoUnit.DAYS)) == true
-    return if (inactive) 3 else if (history.size >= 2) 2 else 1
+private fun segment(client: Client): Int {
+    val inactive = client.lastVisitAt?.let { instant(it).isBefore(Instant.now().minus(90, ChronoUnit.DAYS)) } == true
+    return if (inactive) 3 else if (client.visitCount >= 2) 2 else 1
 }
 private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clientSegment.regular", "clientSegment.longTimeNoSee")
 @Composable fun ClientsScreen(state: AppState) {
+    LaunchedEffect(Unit) { state.loadClients() }
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var adding by rememberSaveable { mutableStateOf(false) }
     val w = state.workspace!!
     val clients = w.clients.filter { client ->
-        (client.name.contains(search, true) || client.phone.contains(search.filterNot(Char::isWhitespace))) && (filter == 0 || segment(client, w.events) == filter)
+        (client.name.contains(search, true) || client.phone.contains(search.filterNot(Char::isWhitespace))) && (filter == 0 || segment(client) == filter)
     }.sortedBy { it.name.lowercase() }
     val noClients = w.clients.isEmpty() && filter == 0 && search.isBlank()
     Column(Modifier.fillMaxSize()) {
@@ -113,8 +113,14 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
 }
 @Composable fun ClientDetail(state: AppState, allowBooking: Boolean = true, onBack: () -> Unit = { state.route = "main" }) {
     BackHandler { onBack() }
-    val client = state.workspace!!.clients.find { it.id == state.selectedClient }
-    if (client == null) { LaunchedEffect(Unit) { state.route = "main" }; return }
+    val clientId = state.selectedClient
+    LaunchedEffect(clientId) { state.loadClients(); if (clientId != null) state.loadClientVisits(clientId) }
+    val client = state.workspace!!.clients.find { it.id == clientId }
+    if (client == null) {
+        if (state.clientsLoaded) LaunchedEffect(Unit) { state.route = "main" }
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
+        return
+    }
     var confirmBlock by remember { mutableStateOf(false) }
     val events = state.workspace!!.events.filter { it.clientId == client.id && it.kind == "booking" }
     val next = events.filter { it.active && instant(it.end) > Instant.now() }.minByOrNull { instant(it.start) }
@@ -128,7 +134,7 @@ private val segmentKeys = listOf("clients.filterAll", "clientSegment.new", "clie
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ClientAvatar(client.name, 76); Title(client.name); Hint(client.phone)
-                    Surface(color = Mint, shape = CircleShape) { Text(s(segmentKeys[segment(client, events)]), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = Green, fontSize = 12.sp) }
+                    Surface(color = Mint, shape = CircleShape) { Text(s(segmentKeys[segment(client)]), Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = Green, fontSize = 12.sp) }
                 }
             }
             item {

@@ -52,6 +52,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable fun ScheduleScreen(state: AppState) {
     val day = state.scheduleDay
+    LaunchedEffect(day) { state.ensureDay(day) }
+    LaunchedEffect(Unit) { state.loadClosedDays() }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var close by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
@@ -74,7 +76,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
                 AnimatedContent(expanded, label = "calendar-to-week", transitionSpec = {
                     (if (!targetState) slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(220)) else fadeIn(tween(220))) togetherWith fadeOut(tween(120))
                 }) { months ->
-                    if (months) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxSize())
+                    if (months) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxSize(), marked = state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet())
                     else Column(Modifier.fillMaxSize()) {
                         Surface(color = Color.White) { WeekPager(day, { state.scheduleDay = it }) }
                         TimelineDayPager(state, w, onEvent = { detail = it }) { close = true }

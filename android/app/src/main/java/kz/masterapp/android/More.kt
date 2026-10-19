@@ -76,9 +76,8 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     val link = page?.let { state.api!!.bookingUrl(it) }
     val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
     // "24 за октябрь": completed visits in the current calendar month.
-    val monthVisits = appointmentHistory(w.events, HistoryPeriod.ALL).count {
-        it.matches(HistoryFilter.DONE) && java.time.YearMonth.from(dayOf(it.start)) == java.time.YearMonth.from(today())
-    }
+    LaunchedEffect(Unit) { state.loadBookingPage() }
+    val monthVisits = state.monthDone
     val historyValue = monthVisits.takeIf { it > 0 }?.let {
         s("more.historyMonth", it, today().format(java.time.format.DateTimeFormatter.ofPattern("LLLL", locale)).lowercase(locale))
     }

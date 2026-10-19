@@ -66,12 +66,12 @@ fun weekStart(day: LocalDate): LocalDate = day.minusDays(day.dayOfWeek.value - 1
         }
     }
 }
-@Composable fun MonthsCalendar(day: String, events: List<Event>, onDay: (String) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, allowPast: Boolean = true) {
+@Composable fun MonthsCalendar(day: String, events: List<Event>, onDay: (String) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, allowPast: Boolean = true, marked: Set<java.time.LocalDate>? = null) {
     val base = remember { YearMonth.of(today().year - 50, 1) }
     val selectedMonth = YearMonth.from(LocalDate.parse(day))
     val initialIndex = ChronoUnit.MONTHS.between(base, selectedMonth).toInt().coerceIn(0, 1199)
     val scroll = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
-    val eventDays = remember(events) { events.filter { it.active }.map { dayOf(it.start) }.toSet() }
+    val eventDays = remember(events, marked) { marked ?: events.filter { it.active }.map { dayOf(it.start) }.toSet() }
     val language = LocalLanguage.current
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {

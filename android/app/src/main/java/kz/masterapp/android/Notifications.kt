@@ -52,6 +52,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
     var filter by remember { mutableIntStateOf(0) }
     val filterName = listOf("all", "requests", "cancellations")[filter]
     val auto = state.workspace?.bookingPage?.autoConfirm == true
+    LaunchedEffect(Unit) { state.loadBookingPage() }
     LaunchedEffect(filterName, state.workspace) { state.loadNotifications(filterName) }
     Column(Modifier.fillMaxSize().background(Soft)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {

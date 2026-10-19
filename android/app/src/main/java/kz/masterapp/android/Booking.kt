@@ -228,6 +228,7 @@ import java.time.LocalDate
  * the client and whether it is new (not saved yet).
  */
 @Composable fun ClientPickerContent(state: AppState, onPick: (Client, Boolean) -> Unit) {
+    LaunchedEffect(Unit) { state.loadClients() }
     var isNew by remember { mutableStateOf(false) }
     var newClient by remember { mutableStateOf(Client()) }
     var search by remember { mutableStateOf("") }

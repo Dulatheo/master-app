@@ -54,7 +54,13 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
     val timezone: String = "Asia/Almaty", val currency: String = "KZT", val services: List<Service> = emptyList(), val hours: Hours = Hours(), val photos: Photos = Photos(),
 ) { val name: String get() = "$firstName $lastName".trim() }
 @Serializable data class Master(val id: String, val phone: String, val profileComplete: Boolean = false, val profile: Profile = Profile())
-@Serializable data class Client(val id: String = newId(), val name: String = "", val phone: String = "", val note: String = "", val blocked: Boolean = false)
+@Serializable data class Client(
+    val id: String = newId(), val name: String = "", val phone: String = "", val note: String = "", val blocked: Boolean = false,
+    @kotlinx.serialization.Transient val visitCount: Int = 0, @kotlinx.serialization.Transient val lastVisitAt: String? = null,
+)
+@Serializable data class ClientListItem(val id: String, val name: String, val phone: String, val note: String = "", val blocked: Boolean = false, val visitCount: Int = 0, val lastVisitAt: String? = null) {
+    fun asClient() = Client(id, name, phone, note, blocked, visitCount, lastVisitAt)
+}
 @Serializable data class Event(
     val id: String, val kind: String, val clientId: String? = null, val clientName: String = "", val clientPhone: String = "",
     val start: String, val end: String, val services: List<Service> = emptyList(), val note: String = "", val remindClient: Boolean = false,
@@ -72,6 +78,15 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
 @Serializable data class MasterNotification(val id: String, val kind: String, val createdAt: String, val readAt: String? = null, val event: Event)
 @Serializable data class NotificationPage(val items: List<MasterNotification> = emptyList(), val nextCursor: String? = null, val unreadCount: Int = 0, val pendingCount: Int = 0)
 @Serializable data class BookingRequestPage(val items: List<Event> = emptyList())
+@Serializable data class HomePage(val master: Master, val events: List<Event> = emptyList(), val closed: Boolean = false, val day: String)
+@Serializable data class DayPage(val day: String, val events: List<Event> = emptyList(), val closed: Boolean = false)
+@Serializable data class MarkedDays(val days: List<String> = emptyList())
+@Serializable data class ClientListPage(val items: List<ClientListItem> = emptyList())
+@Serializable data class EventPage(val items: List<Event> = emptyList())
+@Serializable data class HistoryPage(val items: List<Event> = emptyList(), val monthDone: Int = 0)
+@Serializable data class BookingPageView(val bookingPage: BookingPage? = null, val monthDone: Int = 0)
+@Serializable data class CustomServicePage(val items: List<CustomService> = emptyList())
+@Serializable data class ClosedDayPage(val days: List<String> = emptyList())
 @Serializable data class Workspace(val master: Master, val clients: List<Client> = emptyList(), val events: List<Event> = emptyList(), val closedDays: List<String> = emptyList(),
     val bookingPage: BookingPage? = null, val customServices: List<CustomService> = emptyList())
 @Serializable data class Challenge(val challengeId: String, val expiresAt: String, val retryAfterSeconds: Int)

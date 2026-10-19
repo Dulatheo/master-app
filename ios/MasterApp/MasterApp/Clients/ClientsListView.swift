@@ -50,7 +50,8 @@ struct ClientsListView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .refreshable { await appState.refreshWorkspace() }
+            .refreshable { await appState.loadClients() }
+            .task { await appState.loadClients() }
             }
             .background(AppColor.screenBackground.ignoresSafeArea())
             .navigationTitle(Strings.Clients.title)

@@ -29,6 +29,10 @@ struct ScheduleView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
+        .task(id: BackendDate.day(appState.scheduleDate)) {
+            await appState.loadDay(appState.scheduleDate)
+            await appState.loadClosedDays()
+        }
         .onChange(of: appState.screen) { screen in
             // Each visit starts from today's timeline.
             if screen == .schedule { calendarSession = UUID() }

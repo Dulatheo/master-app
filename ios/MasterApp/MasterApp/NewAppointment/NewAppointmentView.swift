@@ -24,6 +24,7 @@ struct NewAppointmentView: View {
     @State private var isAddingService = false
     @State private var servicesBeforeAdd: [MockService] = []
     @State private var isCreating = false
+    @State private var slotsLoading = false
 
     private enum SheetKind: Identifiable {
         case client, services, date
@@ -42,7 +43,8 @@ struct NewAppointmentView: View {
     private var totalMinutes: Int { services.reduce(0) { $0 + $1.minutes } }
     private var totalPrice: Int { services.reduce(0) { $0 + $1.price } }
     private var availableStarts: [Date] {
-        appState.availableStarts(on: selectedDate, minutes: totalMinutes)
+        if appState.usesBackend { return appState.cachedStarts(on: selectedDate, minutes: totalMinutes) }
+        return appState.availableStarts(on: selectedDate, minutes: totalMinutes)
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
@@ -55,7 +57,10 @@ struct NewAppointmentView: View {
         }
     }
     private var conflictingOccurrence: Date? {
-        occurrenceStarts.first { !appState.availableStarts(on: $0, minutes: totalMinutes).contains($0) }
+        occurrenceStarts.first { start in
+            let slots = appState.usesBackend ? appState.cachedStarts(on: start, minutes: totalMinutes) : appState.availableStarts(on: start, minutes: totalMinutes)
+            return !slots.contains(start)
+        }
     }
     private var validationMessage: String? {
         // A successful save occupies this slot before the sheet finishes dismissing.
@@ -66,6 +71,7 @@ struct NewAppointmentView: View {
             return Strings.NewAppointment.validationCheckPriceAndDuration
         }
         if selectedStart == nil { return Strings.NewAppointment.validationChooseTime }
+        if appState.usesBackend && slotsLoading { return nil }
         if let conflict = conflictingOccurrence {
             return Strings.NewAppointment.validationTimeUnavailable(date: BookingCalendar.display(conflict, date: .abbreviated, time: .shortened))
         }
@@ -120,6 +126,16 @@ struct NewAppointmentView: View {
         .tint(AppColor.brand)
         // Cards use the app's fixed light palette, so system controls must
         // use the same appearance even when the device is in dark mode.
+        .task(id: "\(BackendDate.day(selectedDate))|\(totalMinutes)|\(repeatEveryFourWeeks)|\(occurrenceCount)") {
+            guard appState.usesBackend, (5...720).contains(totalMinutes) else { return }
+            slotsLoading = true
+            await appState.loadAvailability(on: selectedDate, minutes: totalMinutes)
+            if repeatEveryFourWeeks {
+                for start in occurrenceStarts { await appState.loadAvailability(on: start, minutes: totalMinutes) }
+            }
+            slotsLoading = false
+            revalidateTime()
+        }
         .preferredColorScheme(.light)
         .interactiveDismissDisabled(isDirty || isCreating)
         .disabled(isCreating)
@@ -310,6 +326,8 @@ struct NewAppointmentView: View {
             if services.isEmpty {
                 Text(Strings.NewAppointment.chooseServicesHint)
                     .font(.subheadline).foregroundColor(AppColor.textSecondary)
+            } else if slotsLoading {
+                ProgressView().tint(AppColor.brand)
             } else if availableStarts.isEmpty {
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
@@ -502,14 +520,15 @@ struct NewAppointmentView: View {
     }
 
     private func findNextDay() {
-        for offset in 1...60 {
-            guard let day = BookingCalendar.calendar.date(byAdding: .day, value: offset, to: selectedDate) else { continue }
-            if !appState.availableStarts(on: day, minutes: totalMinutes).isEmpty {
-                selectedDate = day
-                return
+        Task {
+            for offset in 1...60 {
+                guard let day = BookingCalendar.calendar.date(byAdding: .day, value: offset, to: selectedDate) else { continue }
+                if appState.usesBackend { await appState.loadAvailability(on: day, minutes: totalMinutes) }
+                let slots = appState.usesBackend ? appState.cachedStarts(on: day, minutes: totalMinutes) : appState.availableStarts(on: day, minutes: totalMinutes)
+                if !slots.isEmpty { selectedDate = day; return }
             }
+            errorMessage = Strings.NewAppointment.findNextAvailableDayNoResult
         }
-        errorMessage = Strings.NewAppointment.findNextAvailableDayNoResult
     }
 
     private func create() {

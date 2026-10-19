@@ -69,6 +69,15 @@ class AppState @JvmOverloads constructor(
     var introSeen by mutableStateOf(prefs.getBoolean("introSeen", false)); private set
     var api: Api? = null; private set
     var workspace by mutableStateOf<Workspace?>(null); private set
+    /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
+    var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
+    var monthDone by mutableIntStateOf(0); private set
+    var clientsLoaded by mutableStateOf(false); private set
+    private val loadedDays = mutableSetOf<String>()
+    private var historyLoaded = false
+    private var closedLoaded = false
+    private var pageLoaded = false
+    private var servicesLoaded = false
     var signedIn by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
     var notifications by mutableStateOf<List<MasterNotification>>(emptyList()); private set
@@ -204,29 +213,136 @@ class AppState @JvmOverloads constructor(
         val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
         refreshing = true
         val writesBefore = writes
+        client.session?.masterId?.let { markedDays = cachedMarkedDays(it) }
         viewModelScope.launch {
             try {
-                val incoming = try { client.workspace() } catch (e: ApiFailure) {
+                val incoming = try { client.home() } catch (e: ApiFailure) {
                     if (e.status != 0 || e.key != "backend.connection") throw e
                     kotlinx.coroutines.delay(1500)
-                    client.workspace()
+                    client.home()
                 }
                 // A write that started meanwhile reloads on its own; this snapshot may predate it.
-                if (writes == writesBefore && !busy) apply(incoming)
+                if (writes == writesBefore && !busy) {
+                    applyHome(incoming)
+                    applyMarked(client.markedDays(), incoming.master.id)
+                    loadPendingRequests()
+                }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { refreshing = false }
         }
     }
+    /** Loads one day when the user opens it. Today arrives with the home request. */
+    fun ensureDay(day: String) {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyDay(client.day(day)) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadClients() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyClients(client.clients()) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadClientVisits(id: String) {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyClientVisits(id, client.clientVisits(id)) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadHistory() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyHistory(client.history()) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadBookingPage() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyPage(client.bookingPageView()) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadCustomServices() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyServices(client.customServices()) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    fun loadClosedDays() {
+        val client = api ?: return
+        viewModelScope.launch {
+            try { applyClosed(client.closedDays()) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
     private var writes = 0
-    private suspend fun reload(api: Api) = apply(api.workspace())
-    private fun apply(incoming: Workspace) {
-        val keepRegistrationDraft = workspace?.master?.id == incoming.master.id &&
+    private var workspaceHomeDay: String? = null
+    private suspend fun reload(api: Api) {
+        val home = api.home()
+        applyHome(home)
+        applyMarked(api.markedDays(), home.master.id)
+        for (day in loadedDays.toList()) if (day != home.day) applyDay(api.day(day))
+        if (clientsLoaded) applyClients(api.clients())
+        if (historyLoaded) applyHistory(api.history())
+        if (closedLoaded) applyClosed(api.closedDays())
+        if (pageLoaded) applyPage(api.bookingPageView())
+        if (servicesLoaded) applyServices(api.customServices())
+        val generation = pendingGeneration
+        val items = api.bookingRequests()
+        if (generation == pendingGeneration) pendingRequests = items
+    }
+    private fun applyHome(page: HomePage) {
+        val keepRegistrationDraft = workspace?.master?.id == page.master.id &&
             workspace?.master?.profileComplete == false && route == "profile"
-        workspace = incoming
-        if (!incoming.master.profileComplete) {
-            if (!keepRegistrationDraft) { editProfile = incoming.master.profile; profileStep = 0 }
+        val current = workspace
+        val kept = current?.events.orEmpty().filter { event -> dayOf(event.start).toString() != page.day || !replacesOnHome(event) }
+        val closed = closedDaysAfter(current?.closedDays.orEmpty(), page.day, page.closed)
+        workspace = Workspace(page.master, current?.clients.orEmpty(), kept + page.events, closed, current?.bookingPage, current?.customServices.orEmpty())
+        workspaceHomeDay = page.day
+        loadedDays.add(page.day)
+        if (!page.master.profileComplete) {
+            if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
             route = "profile"
         }
     }
+    private fun applyDay(page: DayPage) {
+        val current = workspace ?: return
+        val kept = current.events.filter { event -> dayOf(event.start).toString() != page.day || event.status == "cancelled" || event.status == "no_show" }
+        workspace = current.copy(events = kept + page.events, closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
+        loadedDays.add(page.day)
+    }
+    private fun applyClients(items: List<Client>) {
+        workspace = workspace?.copy(clients = items)
+        clientsLoaded = true
+    }
+    private fun applyClientVisits(id: String, items: List<Event>) {
+        val current = workspace ?: return
+        workspace = current.copy(events = current.events.filter { it.clientId != id || it.kind != "booking" } + items)
+    }
+    private fun applyHistory(page: HistoryPage) {
+        val current = workspace ?: return
+        workspace = current.copy(events = current.events.filter { !isHistoryEvent(it) } + page.items)
+        monthDone = page.monthDone
+        historyLoaded = true
+    }
+    private fun applyPage(page: BookingPageView) {
+        workspace = workspace?.copy(bookingPage = page.bookingPage)
+        monthDone = page.monthDone
+        pageLoaded = true
+    }
+    private fun applyServices(items: List<CustomService>) {
+        workspace = workspace?.copy(customServices = items)
+        servicesLoaded = true
+    }
+    private fun applyClosed(days: List<String>) {
+        workspace = workspace?.copy(closedDays = days)
+        closedLoaded = true
+    }
+    private fun applyMarked(days: List<String>, masterId: String) {
+        markedDays = days.toSet()
+        prefs.edit().putString(markedKey(masterId), days.joinToString(",")).apply()
+    }
+    private fun cachedMarkedDays(masterId: String) =
+        prefs.getString(markedKey(masterId), null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+    private fun markedKey(masterId: String) = "markedDays:$masterId"
     fun requestCode(value: String) {
         val normalized = normalizePhone(value) ?: kotlin.run { error = ApiFailure(key = "addClient.phoneRequired"); return }
         run { api -> val next = api.requestCode(normalized); phone = normalized; challenge = next; retryAt = Instant.now().plusSeconds(next.retryAfterSeconds.toLong()) }
@@ -239,6 +355,8 @@ class AppState @JvmOverloads constructor(
     fun logout() = run { api ->
         api.logout(); showBookingQr = false; bookingSettings = false; history = false
         notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
+        workspace?.master?.id?.let { prefs.edit().remove(markedKey(it)).apply() }
+        markedDays = emptySet(); monthDone = 0; clientsLoaded = false; loadedDays.clear(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false; workspaceHomeDay = null
         signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
@@ -328,6 +446,18 @@ class AppState @JvmOverloads constructor(
     }
     fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null) {
         booking = BookingDraft(client = client, day = day, start = start); route = "booking"
+    }
+}
+
+private fun replacesOnHome(event: Event) = event.status == "scheduled" && (event.kind == "booking" || event.kind == "break")
+private fun closedDaysAfter(days: List<String>, day: String, closed: Boolean) = days.filter { it != day } + if (closed) listOf(day) else emptyList()
+private fun isHistoryEvent(event: Event): Boolean {
+    if (event.kind != "booking") return false
+    val now = java.time.Instant.now()
+    return when (event.status) {
+        "cancelled" -> instant(event.start) <= now
+        "scheduled", "no_show" -> instant(event.end) <= now
+        else -> false
     }
 }
 

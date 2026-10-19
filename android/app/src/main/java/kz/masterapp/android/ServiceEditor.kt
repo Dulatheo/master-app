@@ -65,6 +65,7 @@ val serviceCatalog = listOf(
     var custom by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<CustomService?>(null) }
+    LaunchedEffect(Unit) { state?.loadCustomServices() }
     val customServices = state?.workspace?.customServices.orEmpty()
     val back = { page = when { page.startsWith("section:") || page == "own" -> "services"; page == "custom-name" && state != null -> "services"; else -> "form" } }
     val editing = service.name.isNotBlank()

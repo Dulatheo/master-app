@@ -78,7 +78,8 @@ private val RowGap = 4.dp
         w.events.firstOrNull { it.id == state.timelineHighlight }?.let { day = dayOf(it.start).toString() }
     }
     val pending = state.pendingRequests.sortedBy { it.start }
-    val marked = remember(w.events) { w.events.filter { it.kind == "booking" && it.status == "scheduled" }.map { dayOf(it.start) }.toSet() }
+    val marked = remember(state.markedDays) { state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
+    LaunchedEffect(day) { if (day != today().toString()) state.ensureDay(day) }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
         HomeCalendar(LocalDate.parse(day), marked) { day = it.toString() }
         if (pending.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { PendingRequestsSection(state, pending) }

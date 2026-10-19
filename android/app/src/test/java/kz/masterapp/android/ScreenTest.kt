@@ -85,6 +85,54 @@ class ScreenTest {
                     MockResponse().setBody("""{"ok":true}""")
                 }
                 request.path == "/v1/workspace" -> { loads.incrementAndGet(); MockResponse().setBody(wireJson.encodeToString(workspace)) }
+                request.path == "/v1/home" -> {
+                    loads.incrementAndGet()
+                    val day = today().toString()
+                    val events = workspace.events.filter { dayOf(it.start).toString() == day && it.status == "scheduled" && (it.kind == "booking" || it.kind == "break") }
+                    MockResponse().setBody(wireJson.encodeToString(HomePage(workspace.master, events, day in workspace.closedDays, day)))
+                }
+                request.path == "/v1/marked-days" -> {
+                    val days = workspace.events.filter { it.kind == "booking" && it.status == "scheduled" }.map { dayOf(it.start).toString() }.distinct().sorted()
+                    MockResponse().setBody(wireJson.encodeToString(MarkedDays(days)))
+                }
+                request.path?.matches(Regex("/v1/days/\\d{4}-\\d{2}-\\d{2}")) == true -> {
+                    val day = request.path!!.substringAfterLast('/')
+                    val events = workspace.events.filter { dayOf(it.start).toString() == day && it.status != "cancelled" && it.status != "no_show" }
+                    MockResponse().setBody(wireJson.encodeToString(DayPage(day, events, day in workspace.closedDays)))
+                }
+                request.method == "GET" && request.path == "/v1/clients" -> {
+                    val now = java.time.Instant.now()
+                    val items = workspace.clients.map { person ->
+                        val visits = workspace.events.filter { it.clientId == person.id && it.kind == "booking" && it.status == "scheduled" && instant(it.end) <= now }
+                        ClientListItem(person.id, person.name, person.phone, person.note, person.blocked, visits.size, visits.maxByOrNull { it.end }?.end)
+                    }
+                    MockResponse().setBody(wireJson.encodeToString(ClientListPage(items)))
+                }
+                request.path?.matches(Regex("/v1/clients/[^/]+/visits")) == true && request.method == "GET" -> {
+                    val id = request.path!!.split('/')[3]
+                    MockResponse().setBody(wireJson.encodeToString(EventPage(workspace.events.filter { it.clientId == id && it.kind == "booking" })))
+                }
+                request.path == "/v1/history" -> {
+                    val now = java.time.Instant.now()
+                    val items = workspace.events.filter { event ->
+                        event.kind == "booking" && when (event.status) {
+                            "cancelled" -> instant(event.start) <= now
+                            "scheduled", "no_show" -> instant(event.end) <= now
+                            else -> false
+                        }
+                    }
+                    val month = java.time.YearMonth.from(today())
+                    val done = items.count { it.status == "scheduled" && java.time.YearMonth.from(dayOf(it.start)) == month }
+                    MockResponse().setBody(wireJson.encodeToString(HistoryPage(items, done)))
+                }
+                request.method == "GET" && request.path == "/v1/booking-page" -> {
+                    val now = java.time.Instant.now()
+                    val month = java.time.YearMonth.from(today())
+                    val done = workspace.events.count { it.kind == "booking" && it.status == "scheduled" && instant(it.end) <= now && java.time.YearMonth.from(dayOf(it.start)) == month }
+                    MockResponse().setBody(wireJson.encodeToString(BookingPageView(workspace.bookingPage, done)))
+                }
+                request.method == "GET" && request.path == "/v1/custom-services" -> MockResponse().setBody(wireJson.encodeToString(CustomServicePage(workspace.customServices)))
+                request.method == "GET" && request.path == "/v1/closed-days" -> MockResponse().setBody(wireJson.encodeToString(ClosedDayPage(workspace.closedDays)))
                 request.path == "/v1/booking-requests" -> {
                     requestLoads.incrementAndGet()
                     MockResponse().setBody(wireJson.encodeToString(BookingRequestPage(workspace.events.filter { it.status == "pending" }.sortedBy { it.start })))
@@ -181,6 +229,7 @@ class ScreenTest {
         workspace = workspace.copy(events = workspace.events + visit)
         launch(true)
         compose.runOnUiThread { state.tab = 4; state.history = true }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("history-row-${visit.id}").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("history-row-${visit.id}").performClick()
         compose.onNodeWithTag("appointment-detail").assertExists()
         compose.onNodeWithText("Стрижка до плеч. Использовать средства для чувствительной кожи.", substring = true).assertExists()
@@ -210,6 +259,7 @@ class ScreenTest {
         workspace = workspace.copy(events = workspace.events + cancelled + upcoming)
         launch(true)
         openHomeDay(tomorrow)
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("home-row-${upcoming.id}").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("home-row-${upcoming.id}").assertExists()
         compose.onNodeWithTag("home-row-${cancelled.id}").assertDoesNotExist()
         compose.onNodeWithText("1 запись · 8 000 ₸", substring = true).assertExists()
@@ -224,6 +274,7 @@ class ScreenTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodes(hasText("12:00 – 13:00 · Женская стрижка") and hasAnyAncestor(hasTestTag("day-timeline"))).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("day-timeline").assertExists()
         // Adjacent days stay composed for the swipe, so match only the visible day.
         compose.onNode(hasText("10:00 – 11:00 · Женская стрижка") and hasAnyAncestor(hasTestTag("day-timeline"))).assertDoesNotExist()
@@ -259,7 +310,7 @@ class ScreenTest {
         compose.onNodeWithText("Уверены ли вы что вы хотите отклонить запись Дана Ж.", substring = true).assertExists()
         compose.onNodeWithTag("request-sheet").assertExists()
         compose.onNodeWithTag("decline-confirm").performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 2 }
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.pendingRequests.size == 2 }
         compose.onNodeWithTag("request-sheet").assertDoesNotExist()
         Assert.assertEquals("banner.requestDeclined", state.banner?.key)
         compose.onNodeWithTag("request-${second.id}").performTouchInput { swipeLeft() }
@@ -267,7 +318,7 @@ class ScreenTest {
         capture("23-pending-requests-paged")
         compose.onNodeWithText("2").assertExists()
         compose.onAllNodesWithTag("request-confirm").onLast().performClick() // The card paged into view.
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.count { it.status == "pending" } == 1 }
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.pendingRequests.size == 1 }
         Assert.assertEquals("banner.requestConfirmed", state.banner?.key)
     }
     @Test fun profileShowsReadOnlyMasterPhone() {
@@ -281,6 +332,7 @@ class ScreenTest {
     @Test fun moreShowsLinkCardAndCopyBanner() {
         launch(true)
         compose.runOnUiThread { state.tab = 4 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("Клиенты записываются к вам сами").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("more-profile").assertExists()
         compose.onNodeWithText("Клиенты записываются к вам сами").assertExists()
         compose.onNodeWithText("История приёмов").assertExists()
@@ -301,6 +353,7 @@ class ScreenTest {
         compose.onNodeWithText("Новая запись или перерыв").assertExists()
         compose.onNodeWithText("Записать клиента").assertIsNotEnabled()
         compose.onNodeWithTag("timeline-client").performClick()
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(client.name).performClick()
         compose.onNodeWithText("Новая запись").assertExists()
         compose.onNodeWithText("Добавить перерыв").assertDoesNotExist()
@@ -629,6 +682,7 @@ class ScreenTest {
     @Test fun clientCanBeBlockedAndUnblockedFromDetails() {
         launch(true)
         compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("В Блок").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("В Блок").performScrollTo().performClick()
         compose.onNodeWithText("Заблокировать клиента?").assertExists()
         compose.onAllNodesWithText("Заблокировать клиента").onLast().performClick()
@@ -650,6 +704,7 @@ class ScreenTest {
         compose.onNodeWithText("Помощь и поддержка").performScrollTo()
         capture("06-more-bottom")
         compose.runOnUiThread { state.tab = 2 }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
         capture("04-clients")
         compose.onNode(hasSetTextAction()).performTextInput("Нет такого клиента")
         compose.onNodeWithText("Очистить поиск и фильтры").assertExists().performClick()
@@ -755,11 +810,11 @@ class ScreenTest {
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
         Assert.assertTrue(state.unreadNotifications)
         capture("05-notifications")
-        Assert.assertEquals("pending", state.workspace!!.events.single().status)
+        Assert.assertEquals("pending", state.pendingRequests.single().status)
         compose.runOnUiThread { state.tab = 0 }
         compose.waitForIdle()
         compose.runOnUiThread { state.tab = 3 }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.unreadNotifications }
-        Assert.assertEquals("pending", state.workspace!!.events.single().status)
+        Assert.assertEquals("pending", state.pendingRequests.single().status)
     }
 }

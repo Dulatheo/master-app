@@ -207,6 +207,35 @@ struct BackendNotification: Decodable, Identifiable {
 }
 struct NotificationPage: Decodable { var items: [BackendNotification]; var nextCursor: String?; var unreadCount: Int; var pendingCount: Int = 0 }
 struct BookingRequestPage: Decodable { var items: [BackendEvent] }
+struct HomePage: Decodable { var master: BackendMaster; var events: [BackendEvent]; var closed: Bool; var day: String }
+struct DayPage: Decodable { var day: String; var events: [BackendEvent]; var closed: Bool }
+struct MarkedDaysPage: Decodable { var days: [String] }
+struct ClientListItem: Decodable {
+    var id: UUID
+    var name, phone, note: String
+    var blocked: Bool?
+    var visitCount: Int?
+    var lastVisitAt: Date?
+    func client() -> Client {
+        let count = visitCount ?? 0
+        let segment: ClientSegment = {
+            if let lastVisitAt, lastVisitAt < Date().addingTimeInterval(-90 * 24 * 60 * 60) { return .longTimeNoSee }
+            return count >= 2 ? .regular : .new
+        }()
+        let lastVisit = lastVisitAt.map { BookingCalendar.display($0, date: .abbreviated, time: .omitted) } ?? Strings.AddClient.noVisits
+        return Client(id: id, name: name, phone: phone,
+            initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
+            segment: segment, visitCount: count, lastVisit: lastVisit,
+            totalSpent: "—", averageCheck: "—", upcomingVisit: nil, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false)
+    }
+}
+struct ClientListPage: Decodable { var items: [ClientListItem] }
+struct EventListPage: Decodable { var items: [BackendEvent] }
+struct HistoryPage: Decodable { var items: [BackendEvent]; var monthDone: Int }
+struct BookingPageView: Decodable { var bookingPage: BackendBookingPage?; var monthDone: Int }
+struct CustomServicePage: Decodable { var items: [BackendCustomService] }
+struct ClosedDaysPage: Decodable { var days: [String] }
+struct AvailabilityPage: Decodable { var starts: [Date] }
 struct BackendBookingPage: Decodable { var slug: String; var enabled: Bool; var autoConfirm: Bool?; var clientsOnly: Bool? }
 struct BackendWorkspace: Decodable {
     var bookingPage: BackendBookingPage?
