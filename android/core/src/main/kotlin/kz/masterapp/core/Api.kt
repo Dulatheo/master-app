@@ -95,7 +95,8 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun day(day: String): DayPage = read("GET", "days/$day")
     suspend fun clients(): List<Client> = read<ClientListPage>("GET", "clients").items.map { it.asClient() }
     suspend fun clientVisits(id: String): List<Event> = read<EventPage>("GET", "clients/$id/visits").items
-    suspend fun history(): HistoryPage = read("GET", "history")
+    suspend fun history(period: String = "all", filter: String = "all", cursor: String? = null): HistoryPage =
+        read("GET", "history?period=$period&filter=$filter&limit=20" + (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""))
     suspend fun bookingPageView(): BookingPageView = read("GET", "booking-page")
     suspend fun customServices(): List<CustomService> = read<CustomServicePage>("GET", "custom-services").items
     suspend fun closedDays(): List<String> = read<ClosedDayPage>("GET", "closed-days").days

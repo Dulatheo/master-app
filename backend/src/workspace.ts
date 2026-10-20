@@ -82,14 +82,41 @@ export class WorkspaceService {
        WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' ORDER BY e.starts_at DESC,e.id`, [masterId, id])).rows;
     return { items };
   }
-  /** Past visits for History, plus how many were completed this month. */
-  async history(masterId: string) {
-    const items = (await this.db.pool.query(
-      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
-       WHERE e.master_id=$1 AND e.kind='booking' AND (
-         (e.status='cancelled' AND e.starts_at<=now()) OR (e.status IN ('scheduled','no_show') AND e.ends_at<=now()))
-       ORDER BY e.starts_at DESC,e.id`, [masterId])).rows;
-    return { items, monthDone: await this.monthDone(masterId) };
+  /** Cursor pages; totals cover the whole selected period, independently of the status filter. */
+  async history(masterId: string, raw: { period?: string; filter?: string; limit?: string; cursor?: string } = {}) {
+    const period = z.enum(['week', 'month', 'all']).parse(raw.period ?? 'all');
+    const filter = z.enum(['all', 'done', 'cancelled', 'no_show']).parse(raw.filter ?? 'all');
+    const limit = z.coerce.number().int().min(1).max(50).parse(raw.limit ?? 20);
+    let cursor: { start: string; id: string } | null = null;
+    if (raw.cursor) {
+      try { cursor = z.object({ start: z.string().datetime({ offset: true }), id: z.string().uuid() }).parse(JSON.parse(Buffer.from(raw.cursor, 'base64url').toString())); }
+      catch { throw new BadRequestException('Invalid history cursor'); }
+    }
+    const master = await this.readMaster(masterId);
+    const today = DateTime.now().setZone(this.zoneOf(master.profile)).startOf('day');
+    const from = period === 'all' ? null : (period === 'week' ? today.minus({ days: 6 }) : today.minus({ months: 1 })).toISO();
+    const where = `e.master_id=$1 AND e.kind='booking' AND (
+      (e.status='cancelled' AND e.starts_at<=now()) OR (e.status IN ('scheduled','no_show') AND e.ends_at<=now()))
+      AND ($2::timestamptz IS NULL OR e.starts_at >= $2::timestamptz)`;
+    const status = filter === 'all' ? null : filter === 'done' ? 'scheduled' : filter;
+    const rows = (await this.db.pool.query(
+      `SELECT ${eventColumns}, to_char(e.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorStart"
+       FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE ${where} AND ($3::text IS NULL OR e.status=$3)
+       AND ($4::timestamptz IS NULL OR (e.starts_at,e.id)<($4::timestamptz,$5::uuid))
+       ORDER BY e.starts_at DESC,e.id DESC LIMIT $6`, [masterId, from, status, cursor?.start ?? null, cursor?.id ?? null, limit + 1])).rows;
+    const totals = (await this.db.pool.query(
+      `SELECT count(*) FILTER (WHERE e.status='scheduled')::int AS done,
+       count(*) FILTER (WHERE e.status!='scheduled')::int AS cancelled,
+       COALESCE(sum(CASE WHEN e.status='scheduled' THEN
+         (SELECT COALESCE(sum((service->>'priceMinor')::bigint),0) FROM jsonb_array_elements(e.services) service)
+         ELSE 0 END),0)::text AS revenue FROM calendar_events e WHERE ${where}`, [masterId, from])).rows[0];
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return { items: page.map(({ cursorStart, ...event }) => event),
+      nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ start: last.cursorStart, id: last.id })).toString('base64url') : null,
+      stats: { done: totals.done, cancelled: totals.cancelled, revenue: Number(totals.revenue) },
+      monthDone: await this.monthDone(masterId) };
   }
   async bookingPageView(masterId: string) {
     const page = (await this.db.pool.query(

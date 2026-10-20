@@ -347,6 +347,40 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
         await admin.query(`DELETE FROM ${schema}.customers WHERE id=$1`, [customerId]);
       }
     });
+    await t.test('history pages preserve ties, filters and totals', async () => {
+      const ids = Array.from({ length: 45 }, () => randomUUID());
+      try {
+        for (const [i, id] of ids.entries()) {
+          await admin.query(`INSERT INTO ${schema}.calendar_events(id,master_id,kind,client_id,starts_at,ends_at,status,services)
+            VALUES($1,$2,'booking',$3,date_trunc('day',now())-interval '3 days'+$6::int*interval '1 hour',date_trunc('day',now())-interval '3 days'+($6::int+1)*interval '1 hour',$4,$5)`,
+            [id, first.master.id, contact.id, i < 40 ? 'scheduled' : 'cancelled', JSON.stringify([{ id: randomUUID(), name: 'History', minutes: 60, priceMinor: 12300 }]), i < 40 ? i : 0]);
+        }
+        const firstPage = await call('/history?period=week&limit=20', 'GET', undefined, first.token);
+        assert.equal(firstPage.status, 200);
+        assert.equal(firstPage.body.items.length, 20);
+        assert.ok(firstPage.body.nextCursor);
+        assert.ok(firstPage.body.stats.done >= 40);
+        assert.ok(firstPage.body.stats.revenue >= 40 * 12300);
+        const found = new Set<string>();
+        let cursor: string | null = null;
+        do {
+          const page = await call('/history?period=week&limit=20' + (cursor ? '&cursor=' + cursor : ''), 'GET', undefined, first.token);
+          for (const item of page.body.items) { assert.ok(!found.has(item.id)); found.add(item.id); }
+          assert.deepEqual(page.body.stats, firstPage.body.stats);
+          cursor = page.body.nextCursor;
+        } while (cursor);
+        assert.ok(ids.every(id => found.has(id)));
+        const cancelled = await call('/history?period=week&filter=cancelled', 'GET', undefined, first.token);
+        assert.ok(cancelled.body.items.every((item: { status: string }) => item.status === 'cancelled'));
+        assert.deepEqual(cancelled.body.stats, firstPage.body.stats);
+        assert.equal((await call('/history', 'GET', undefined, second.token)).body.items.length, 0);
+        for (const query of ['limit=0', 'limit=51', 'cursor=bad', 'period=bad', 'filter=bad']) {
+          assert.equal((await call('/history?' + query, 'GET', undefined, first.token)).status, 400);
+        }
+      } finally {
+        await admin.query(`DELETE FROM ${schema}.calendar_events WHERE master_id=$1 AND id=ANY($2::uuid[])`, [first.master.id, ids]);
+      }
+    });
     await t.test('opening the app reads today, dots and one day instead of the whole calendar', async () => {
       const visitDay = day.plus({ days: 12 });
       const visitStart = visitDay.set({ hour: 10 }).toISO()!;

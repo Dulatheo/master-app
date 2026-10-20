@@ -2,6 +2,7 @@ import SwiftUI
 
 enum HistoryPeriod: CaseIterable {
     case week, month, all
+    var apiValue: String { switch self { case .week: return "week"; case .month: return "month"; case .all: return "all" } }
     var title: String {
         switch self {
         case .week: return L("history.periodWeek")
@@ -13,6 +14,7 @@ enum HistoryPeriod: CaseIterable {
 
 enum HistoryFilter: CaseIterable {
     case all, done, cancelled, noShow
+    var apiValue: String { switch self { case .all: return "all"; case .done: return "done"; case .cancelled: return "cancelled"; case .noShow: return "no_show" } }
     var title: String {
         switch self {
         case .all: return L("history.filterAll")
@@ -99,7 +101,7 @@ struct HistoryView: View {
     @State private var selectedID: UUID?
 
     private var entries: [HistoryEntry] {
-        AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
+        AppointmentHistory.entries(appState.usesBackend ? appState.bookings.filter { appState.historyIDs.contains($0.id) } : appState.bookings, cancelled: appState.cancelledAppointmentIDs,
                                    noShow: appState.noShowAppointmentIDs, period: period)
     }
 
@@ -112,11 +114,11 @@ struct HistoryView: View {
         let all = entries
         let shown = all.filter { AppointmentHistory.matches($0, filter) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 periodPicker
                 stats(all)
                 filters
-                if shown.isEmpty {
+                if shown.isEmpty && !appState.historyLoading {
                     Text(L("history.empty"))
                         .font(.system(size: 13.5))
                         .foregroundColor(AppColor.textMuted)
@@ -124,9 +126,22 @@ struct HistoryView: View {
                         .padding(.vertical, 40)
                 } else {
                     ForEach(days(shown), id: \.day) { group in
-                        dayGroup(group.day, group.items)
+                        Text(group.day.formatted(BookingCalendar.formatStyle.locale(Self.locale).day().month(.abbreviated).weekday(.wide)))
+                            .font(.system(size: 11)).foregroundColor(AppColor.textMuted)
+                        ForEach(group.items) { entry in
+                            Button { selectedID = entry.id } label: { row(entry) }
+                                .buttonStyle(.plain)
+                                .padding(.horizontal, 16)
+                                .background(RoundedRectangle(cornerRadius: Radius.card).fill(AppColor.cardBackground))
+                                .onAppear {
+                                    if appState.usesBackend, let index = appState.historyIDs.firstIndex(of: entry.id), index >= appState.historyIDs.count - 9 {
+                                        Task { await appState.loadHistory(more: true) }
+                                    }
+                                }
+                        }
                     }
                 }
+                if appState.historyLoading { ProgressView().tint(AppColor.brand).frame(maxWidth: .infinity).padding() }
                 Text(L("history.pendingHint"))
                     .font(.system(size: 12))
                     .foregroundColor(AppColor.textMuted)
@@ -139,7 +154,7 @@ struct HistoryView: View {
             .padding(.bottom, Spacing.lg)
         }
         .refreshable { await appState.loadHistory() }
-        .task { await appState.loadHistory() }
+        .task(id: period.apiValue + filter.apiValue) { await appState.loadHistory(period: period.apiValue, filter: filter.apiValue) }
         .background(AppColor.screenBackground.ignoresSafeArea())
         .navigationTitle(L("history.title"))
         .navigationBarTitleDisplayMode(.large)
@@ -159,11 +174,11 @@ struct HistoryView: View {
 
     private func stats(_ all: [HistoryEntry]) -> some View {
         HStack(spacing: 0) {
-            stat("\(all.filter(\.isDone).count)", L("history.statDone"))
+            stat("\(appState.usesBackend ? appState.historyStats.done : all.filter(\.isDone).count)", L("history.statDone"))
             Rectangle().fill(Color(hex: 0xEEF2F0)).frame(width: 1)
-            stat(AppointmentHistory.revenue(all).formatted(.number.grouping(.automatic)), L("history.statRevenue"))
+            stat((appState.usesBackend ? appState.historyStats.revenue / 100 : AppointmentHistory.revenue(all)).formatted(.number.grouping(.automatic)), L("history.statRevenue"))
             Rectangle().fill(Color(hex: 0xEEF2F0)).frame(width: 1)
-            stat("\(all.filter { !$0.isDone }.count)", L("history.statCancelled"))
+            stat("\(appState.usesBackend ? appState.historyStats.cancelled : all.filter { !$0.isDone }.count)", L("history.statCancelled"))
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 16)
@@ -212,37 +227,6 @@ struct HistoryView: View {
             if result.last?.day == day { result[result.count - 1].items.append(entry) } else { result.append((day, [entry])) }
         }
         return result
-    }
-
-    private func dayGroup(_ day: Date, _ items: [HistoryEntry]) -> some View {
-        let total = AppointmentHistory.revenue(items)
-        let style = BookingCalendar.formatStyle.locale(Self.locale)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("\(day.formatted(style.day().month(.abbreviated))), \(day.formatted(style.weekday(.wide)))")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .tracking(1)
-                    .textCase(.uppercase)
-                Spacer()
-                if total > 0 {
-                    Text(BookingCalendar.money(total)).font(.system(size: 11.5, weight: .semibold))
-                }
-            }
-            .foregroundColor(AppColor.textMuted)
-            .padding(.horizontal, 4)
-            .padding(.top, 6)
-
-            VStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
-                    Button { selectedID = entry.id } label: { row(entry) }
-                        .buttonStyle(.plain)
-                    if index < items.count - 1 { Rectangle().fill(Color(hex: 0xF1F5F3)).frame(height: 1) }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(AppColor.cardBackground))
-        }
     }
 
     private func row(_ entry: HistoryEntry) -> some View {
