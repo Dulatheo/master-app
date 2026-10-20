@@ -168,6 +168,14 @@ final class AppState: ObservableObject {
     private var clientsGeneration = 0
     private var homeExtrasTask: Task<Void, Never>?
     private var historyLoaded = false
+    @Published private(set) var historyIDs: [UUID] = []
+    @Published private(set) var historyCursor: String?
+    @Published private(set) var historyStats = HistoryStats(done: 0, cancelled: 0, revenue: 0)
+    @Published private(set) var historyLoading = false
+    private var historyPeriod = "month"
+    private var historyFilter = "all"
+    private var historyGeneration = 0
+    private var historyPath: String { "history?period=\(historyPeriod)&filter=\(historyFilter)&limit=20" }
     private var clientsLoaded = false
     /// True only until the first client list arrives. A later refresh keeps the rows.
     @Published private(set) var clientsLoading = false
@@ -425,6 +433,7 @@ final class AppState: ObservableObject {
         dayLoadFailed = nil
         dayGeneration += 1
         historyLoaded = false
+        historyGeneration += 1; historyIDs = []; historyCursor = nil; historyLoading = false
         clientsLoaded = false
         clientsLoading = false
         availabilityCache = [:]
@@ -912,7 +921,8 @@ final class AppState: ObservableObject {
             addedClients = list.items.map { $0.client() }
         }
         if historyLoaded {
-            let past: HistoryPage = try await readPage("history", duringWrite: duringWrite)
+            historyGeneration += 1
+            let past: HistoryPage = try await readPage(historyPath, duringWrite: duringWrite)
             try check()
             mergeHistory(past)
         }
@@ -1006,13 +1016,25 @@ final class AppState: ObservableObject {
         } catch { lastError = error.localizedDescription }
     }
 
-    func loadHistory() async {
+    func loadHistory(period: String? = nil, filter: String? = nil, more: Bool = false) async {
         guard usesBackend else { return }
+        if more && (historyLoading || historyCursor == nil) { return }
+        let nextPeriod = period ?? historyPeriod
+        let nextFilter = filter ?? historyFilter
+        if nextPeriod != historyPeriod || nextFilter != historyFilter { historyIDs = []; historyCursor = nil }
+        historyPeriod = nextPeriod; historyFilter = nextFilter
+        historyGeneration += 1
+        let generation = historyGeneration
+        let path = historyPath + (more ? "&cursor=\(historyCursor ?? "")" : "")
+        historyLoading = true
+        defer { if generation == historyGeneration { historyLoading = false } }
         do {
-            mergeHistory(try await readPage("history"))
+            let page: HistoryPage = try await readPage(path)
+            guard generation == historyGeneration else { return }
+            mergeHistory(page, more: more)
             historyLoaded = true
         } catch is CancellationError {
-        } catch { lastError = error.localizedDescription }
+        } catch { if generation == historyGeneration { lastError = error.localizedDescription } }
     }
 
     func loadBookingPage() async {
@@ -1108,7 +1130,12 @@ final class AppState: ObservableObject {
         hasPendingRequest = !incomingRequests.isEmpty
     }
 
-    private func mergeHistory(_ page: HistoryPage) {
+    private func mergeHistory(_ page: HistoryPage, more: Bool = false) {
+        let ids = page.items.map(\.id)
+        historyIDs = more ? historyIDs + ids.filter { !historyIDs.contains($0) } : ids
+        historyCursor = page.nextCursor
+        historyStats = page.stats
+        historyLoading = false
         for event in page.items { upsertBooking(event) }
         monthDone = page.monthDone
     }

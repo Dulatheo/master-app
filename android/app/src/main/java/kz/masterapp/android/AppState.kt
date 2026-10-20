@@ -87,6 +87,13 @@ class AppState @JvmOverloads constructor(
     private var clientsGeneration = 0
     private val readGenerations = mutableMapOf<String, Int>()
     private var historyLoaded = false
+    var historyItems by mutableStateOf<List<Event>>(emptyList()); private set
+    var historyCursor by mutableStateOf<String?>(null); private set
+    var historyStats by mutableStateOf(HistoryStats()); private set
+    var historyLoading by mutableStateOf(false); private set
+    private var historyPeriod = "month"
+    private var historyFilter = "all"
+    private var historyGeneration = 0
     private var closedLoaded = false
     private var pageLoaded = false
     private var servicesLoaded = false
@@ -310,11 +317,19 @@ class AppState @JvmOverloads constructor(
             catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
         }
     }
-    fun loadHistory(): kotlinx.coroutines.Job? {
+    fun loadHistory(period: String = historyPeriod, filter: String = historyFilter, more: Boolean = false): kotlinx.coroutines.Job? {
         val client = api ?: return null
+        if (more && (historyLoading || historyCursor == null)) return null
+        val cursor = if (more) historyCursor else null
+        val generation = ++historyGeneration
+        if (period != historyPeriod || filter != historyFilter) { historyItems = emptyList(); historyCursor = null }
+        historyPeriod = period; historyFilter = filter; historyLoading = true
         return viewModelScope.launch {
-            try { applyHistory(readCurrent(client, "history") { client.history() }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+            try {
+                val page = readCurrent(client, "history") { client.history(period, filter, cursor) }
+                if (generation == historyGeneration) applyHistory(page, more)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+            finally { if (generation == historyGeneration) historyLoading = false }
         }
     }
     fun loadBookingPage() {
@@ -348,7 +363,7 @@ class AppState @JvmOverloads constructor(
         loadedDays = loadedDays.intersect(visibleDays)
         for (day in visibleDays) if (day != home.day) applyDay(api.day(day))
         if (clientsLoaded) applyClients(api.clients())
-        if (historyLoaded) applyHistory(api.history())
+        if (historyLoaded) { historyGeneration++; applyHistory(api.history(historyPeriod, historyFilter)); historyLoading = false }
         if (closedLoaded) applyClosed(api.closedDays())
         if (pageLoaded) applyPage(api.bookingPageView())
         if (servicesLoaded) applyServices(api.customServices())
@@ -384,9 +399,12 @@ class AppState @JvmOverloads constructor(
         val current = workspace ?: return
         workspace = current.copy(events = current.events.filter { it.clientId != id || it.kind != "booking" } + items)
     }
-    private fun applyHistory(page: HistoryPage) {
+    private fun applyHistory(page: HistoryPage, more: Boolean = false) {
+        historyItems = if (more) (historyItems + page.items).distinctBy { it.id } else page.items
+        historyCursor = page.nextCursor
+        historyStats = page.stats
         val current = workspace ?: return
-        workspace = current.copy(events = current.events.filter { !isHistoryEvent(it) } + page.items)
+        workspace = current.copy(events = current.events.filter { old -> page.items.none { it.id == old.id } } + page.items)
         monthDone = page.monthDone
         historyLoaded = true
     }
@@ -433,7 +451,7 @@ class AppState @JvmOverloads constructor(
         dayJob?.cancel()
         markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
-        historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false
+        historyGeneration++; historyItems = emptyList(); historyCursor = null; historyLoading = false; historyStats = HistoryStats(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->

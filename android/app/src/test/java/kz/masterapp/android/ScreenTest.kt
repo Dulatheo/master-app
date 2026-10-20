@@ -112,7 +112,7 @@ class ScreenTest {
                     val id = request.path!!.split('/')[3]
                     MockResponse().setBody(wireJson.encodeToString(EventPage(workspace.events.filter { it.clientId == id && it.kind == "booking" })))
                 }
-                request.path == "/v1/history" -> {
+                request.requestUrl?.encodedPath == "/v1/history" -> {
                     val now = java.time.Instant.now()
                     val items = workspace.events.filter { event ->
                         event.kind == "booking" && when (event.status) {
@@ -123,7 +123,16 @@ class ScreenTest {
                     }
                     val month = java.time.YearMonth.from(today())
                     val done = items.count { it.status == "scheduled" && java.time.YearMonth.from(dayOf(it.start)) == month }
-                    MockResponse().setBody(wireJson.encodeToString(HistoryPage(items, done)))
+                    val url = request.requestUrl!!
+                    val period = HistoryPeriod.entries.firstOrNull { it.name.lowercase() == url.queryParameter("period") } ?: HistoryPeriod.ALL
+                    val filter = HistoryFilter.entries.firstOrNull { it.name.lowercase() == url.queryParameter("filter") } ?: HistoryFilter.ALL
+                    val all = appointmentHistory(items, period)
+                    val filtered = all.filter { it.matches(filter) }
+                    val offset = url.queryParameter("cursor")?.toIntOrNull() ?: 0
+                    val page = filtered.drop(offset).take(20)
+                    MockResponse().setBody(wireJson.encodeToString(HistoryPage(page, done,
+                        if (offset + page.size < filtered.size) (offset + page.size).toString() else null,
+                        HistoryStats(all.count { it.matches(HistoryFilter.DONE) }, all.count { !it.matches(HistoryFilter.DONE) }, historyRevenue(all)))))
                 }
                 request.method == "GET" && request.path == "/v1/booking-page" -> {
                     val now = java.time.Instant.now()
@@ -223,7 +232,24 @@ class ScreenTest {
         compose.onNodeWithText("Услуга добавлена").assertExists()
         capture("13-success-banner")
     }
-        @Test fun historyDetailsMarkAndRestoreNoShow() {
+    @Test fun historyLoadsNextTwentyWhenTwelfthRowIsVisible() {
+        val past = today().minusDays(1)
+        val visits = (0 until 45).map { index ->
+            event.copy(id = newId(), start = startAt(past, 1200 - index * 5), end = startAt(past, 1201 - index * 5))
+        }
+        workspace = workspace.copy(events = visits)
+        launch(true)
+        compose.runOnUiThread { state.tab = 4; state.history = true }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.historyItems.size == 20 && !state.historyLoading }
+        Assert.assertEquals(45, state.historyStats.done)
+        compose.onNodeWithTag("history-list").performScrollToKey(visits[11].id)
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.historyItems.size == 40 && !state.historyLoading }
+        compose.onNodeWithTag("history-list").performScrollToKey(visits[31].id)
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.historyItems.size == 45 && !state.historyLoading }
+        Assert.assertNull(state.historyCursor)
+        Assert.assertEquals(45, state.historyItems.map { it.id }.toSet().size)
+    }
+    @Test fun historyDetailsMarkAndRestoreNoShow() {
         val past = today().minusDays(1)
         val visit = event.copy(id = newId(), start = startAt(past, 600), end = startAt(past, 660))
         workspace = workspace.copy(events = workspace.events + visit)

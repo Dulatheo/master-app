@@ -35,19 +35,25 @@ private val Secondary = Color(0xFF5B646D)
 private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(AnnotatedString(priceInput(minor))).text.text
 
 @Composable fun HistoryScreen(state: AppState) {
-    LaunchedEffect(Unit) { state.loadHistory() }
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val all = appointmentHistory(state.workspace!!.events, period)
-    val shown = all.filter { it.matches(filter) }
+    LaunchedEffect(period, filter) { state.loadHistory(period.name.lowercase(), filter.name.lowercase()) }
+    val all = state.historyItems
+    val shown = all
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val lastVisible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.key as? String } }
+    LaunchedEffect(lastVisible, shown.size, state.historyCursor) {
+        val index = shown.indexOfFirst { it.id == lastVisible }
+        if (index >= shown.size - 9 && index >= 0) state.loadHistory(more = true)
+    }
     val days = shown.groupBy { dayOf(it.start) }
     val lang = LocalLanguage.current
     BackHandler { state.history = false }
     Column(Modifier.fillMaxSize()) {
         PageTop(s("history.title"), onBack = { state.history = false })
-        Refreshable(state, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize().testTag("history-list"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Refreshable(state, Modifier.weight(1f), refreshing = state.historyLoading && shown.isNotEmpty(), onRefresh = { state.loadHistory() }) {
+            LazyColumn(Modifier.fillMaxSize().testTag("history-list"), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)).background(Color.White).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         HistoryPeriod.entries.forEach { item ->
@@ -59,11 +65,11 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 }
                 item {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(vertical = 16.dp, horizontal = 8.dp).height(IntrinsicSize.Min)) {
-                        HistoryStat(all.count { it.matches(HistoryFilter.DONE) }.toString(), s("history.statDone"))
+                        HistoryStat(state.historyStats.done.toString(), s("history.statDone"))
                         VerticalDivider(color = Color(0xFFEEF2F0))
-                        HistoryStat(grouped(historyRevenue(all)), s("history.statRevenue"))
+                        HistoryStat(grouped(state.historyStats.revenue), s("history.statRevenue"))
                         VerticalDivider(color = Color(0xFFEEF2F0))
-                        HistoryStat(all.count { !it.matches(HistoryFilter.DONE) }.toString(), s("history.statCancelled"))
+                        HistoryStat(state.historyStats.cancelled.toString(), s("history.statCancelled"))
                     }
                 }
                 item {
@@ -75,24 +81,23 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                         }
                     }
                 }
-                if (shown.isEmpty()) item {
+                if (shown.isEmpty() && !state.historyLoading) item {
                     Text(s("history.empty"), Modifier.fillMaxWidth().padding(vertical = 40.dp).testTag("history-empty"), color = Faint, fontSize = 13.5.sp, textAlign = TextAlign.Center)
                 }
-                items(days.entries.toList(), key = { it.key.toString() }) { (day, events) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                days.forEach { (day, events) ->
+                    item(key = "day-$day") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(day.format(DateTimeFormatter.ofPattern("d MMM, EEEE", Locale.forLanguageTag(lang))).uppercase(Locale.forLanguageTag(lang)),
-                                color = Faint, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                            val total = historyRevenue(events)
-                            if (total > 0) Text(grouped(total) + " ₸", color = Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 16.dp, vertical = 2.dp)) {
-                            events.forEachIndexed { index, event ->
-                                HistoryRow(event) { selectedId = event.id }
-                                if (index < events.lastIndex) HorizontalDivider(color = Color(0xFFF1F5F3))
-                            }
+                            Text(day.format(DateTimeFormatter.ofPattern("d MMM, EEEE", Locale.forLanguageTag(lang))).uppercase(Locale.forLanguageTag(lang)), color = Faint, fontSize = 10.5.sp)
                         }
                     }
+                    items(events, key = { it.id }) { event ->
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 16.dp)) {
+                            HistoryRow(event) { selectedId = event.id }
+                        }
+                    }
+                }
+                if (state.historyLoading) item {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
                 }
                 item {
                     Text(s("history.pendingHint"), Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("history-pending-hint"),

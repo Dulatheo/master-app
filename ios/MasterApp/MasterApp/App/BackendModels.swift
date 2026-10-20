@@ -231,7 +231,8 @@ struct ClientListItem: Decodable {
 }
 struct ClientListPage: Decodable { var items: [ClientListItem] }
 struct EventListPage: Decodable { var items: [BackendEvent] }
-struct HistoryPage: Decodable { var items: [BackendEvent]; var monthDone: Int }
+struct HistoryStats: Decodable { var done: Int; var cancelled: Int; var revenue: Int }
+struct HistoryPage: Decodable { var items: [BackendEvent]; var monthDone: Int; var nextCursor: String?; var stats: HistoryStats }
 struct BookingPageView: Decodable { var bookingPage: BackendBookingPage?; var monthDone: Int }
 struct CustomServicePage: Decodable { var items: [BackendCustomService] }
 struct ClosedDaysPage: Decodable { var days: [String] }
