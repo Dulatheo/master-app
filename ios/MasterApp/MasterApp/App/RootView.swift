@@ -19,7 +19,7 @@ struct RootView: View {
     @StateObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var localization = LocalizationManager.shared
-    /// Launch animation; covers session restore and plays out its cycle.
+    /// Static launch icon covering the initial session restore.
     @State private var isSplashVisible = true
 
     init(preview: Bool = false) {
@@ -65,7 +65,7 @@ struct RootView: View {
         // lives on this struct, not inside this identified subtree, so
         // switching languages mid-session doesn't lose it.
         .id(localization.currentLanguage)
-        .animation(.easeInOut(duration: 0.3), value: destination)
+        .animation(isSplashVisible ? nil : .easeInOut(duration: 0.3), value: destination)
         .background(AppColor.screenBackground.ignoresSafeArea())
         // Our palette is deliberately light; system chrome must match it.
         .preferredColorScheme(.light)
@@ -92,9 +92,8 @@ struct RootView: View {
         .overlay {
             if isSplashVisible {
                 SplashView(isLoading: appState.isRestoringSession && appState.startupError == nil) {
-                    withAnimation(.easeInOut(duration: 0.35)) { isSplashVisible = false }
+                    isSplashVisible = false
                 }
-                .transition(.opacity)
             }
         }
         .task {

@@ -1,5 +1,5 @@
 <resources>
-    <!-- Same theme as values/, plus the system splash in the launch animation's color. -->
+    <!-- Same theme as values/, plus the system splash in the launch icon's background color. -->
     <style name="Theme.MasterApp" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
