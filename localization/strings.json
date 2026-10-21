@@ -359,11 +359,7 @@
     "ru": "Сегодня",
     "kk": "Бүгін"
   },
-  "clientSegment.longTimeNoSee": {
-    "en": "Haven't been in a while",
-    "ru": "Давно не был(а)",
-    "kk": "Ұзақ уақыт болмады"
-  },
+  "clientSegment.longTimeNoSee": {"ru": "Давно не был", "en": "Lapsed", "kk": "Көптен келмеген"},
   "clientSegment.new": {
     "en": "New",
     "ru": "Новый",
@@ -419,11 +415,7 @@
     "ru": "Все",
     "kk": "Барлығы"
   },
-  "clients.noResults": {
-    "en": "No clients found",
-    "ru": "Клиенты не найдены",
-    "kk": "Клиенттер табылмады"
-  },
+  "clients.noResults": {"ru": "Никого не нашли", "en": "No one found", "kk": "Ешкім табылмады"},
   "clients.noResultsHint": {
     "en": "Try another name, phone number, or filter.",
     "ru": "Попробуйте другое имя, номер телефона или фильтр.",
@@ -439,11 +431,7 @@
     "ru": "Поиск по имени или номеру",
     "kk": "Аты немесе нөмірі бойынша іздеу"
   },
-  "clients.subtitle": {
-    "en": "%d people · %d new this month",
-    "ru": "%d человек · %d новых в этом месяце",
-    "kk": "%d адам · осы айда %d жаңа"
-  },
+  "clients.subtitle": {"ru": "%@ · %d новых", "en": "%@ · %d new", "kk": "%@ · %d жаңа"},
   "clients.title": {
     "en": "Clients",
     "ru": "Клиенты",
@@ -2056,5 +2044,42 @@
   "request.pendingStatus": {"ru": "Ожидает", "en": "Pending", "kk": "Күтуде"},
   "request.when": {"ru": "Когда", "en": "When", "kk": "Қашан"},
   "request.duration": {"ru": "Длительность", "en": "Duration", "kk": "Ұзақтығы"},
-  "request.declineConfirm": {"ru": "Уверены ли вы что вы хотите отклонить запись %@?", "en": "Are you sure you want to decline the booking for %@?", "kk": "%@ жазбасынан бас тартқыңыз келетініне сенімдісіз бе?"}
+  "request.declineConfirm": {"ru": "Уверены ли вы что вы хотите отклонить запись %@?", "en": "Are you sure you want to decline the booking for %@?", "kk": "%@ жазбасынан бас тартқыңыз келетініне сенімдісіз бе?"},
+  "more.clientGroups": {"ru": "Группы клиентов", "en": "Client groups", "kk": "Клиент топтары"},
+  "clientGroups.intro": {"ru": "Клиенты распределяются автоматически по завершённым визитам. Отмены и неявки не учитываются.", "en": "Clients are grouped automatically by completed visits. Cancellations and no-shows don't count.", "kk": "Клиенттер аяқталған келулер бойынша автоматты түрде бөлінеді. Бас тартулар мен келмеулер есептелмейді."},
+  "clientGroups.new": {"ru": "Новые", "en": "New", "kk": "Жаңа"},
+  "clientGroups.regular": {"ru": "Постоянные", "en": "Regular", "kk": "Тұрақты"},
+  "clientGroups.lapsed": {"ru": "Давно не были", "en": "Lapsed", "kk": "Көптен келмегендер"},
+  "clientGroups.blocked": {"ru": "Заблокированные", "en": "Blocked", "kk": "Бұғатталғандар"},
+  "clientGroups.newSentence": {"ru": "Первый визит был не раньше, чем {days} назад", "en": "First visit no earlier than {days} ago", "kk": "Алғашқы келу {days} бұрыннан ерте емес"},
+  "clientGroups.regularSentence": {"ru": "Не меньше {visits} за последние {days}", "en": "At least {visits} in the last {days}", "kk": "Соңғы {days} ішінде кемінде {visits}"},
+  "clientGroups.lapsedSentence": {"ru": "Не приходили дольше, чем {days}", "en": "No visit for more than {days}", "kk": "{days} астам келмеген"},
+  "clientGroups.inGroup": {"ru": "Сейчас в группе", "en": "In the group now", "kk": "Қазір топта"},
+  "clientGroups.reset": {"ru": "Сбросить по умолчанию", "en": "Reset to defaults", "kk": "Әдепкіге қайтару"},
+  "clientGroups.blockedNote": {"ru": "Заблокированные клиенты показываются отдельно, независимо от групп.", "en": "Blocked clients are listed separately, regardless of groups.", "kk": "Бұғатталған клиенттер топтарға қарамастан бөлек көрсетіледі."},
+  "clientGroups.save": {"ru": "Сохранить", "en": "Save", "kk": "Сақтау"},
+  "clientGroups.mustExceed": {"ru": "Должно быть больше, чем у «Новых» (%@)", "en": "Must be longer than for “New” (%@)", "kk": "«Жаңа» тобынан көп болуы керек (%@)"},
+  "clientGroups.pickNew": {"ru": "Первый визит был не раньше, чем … назад", "en": "First visit no earlier than … ago", "kk": "Алғашқы келу … бұрыннан ерте емес"},
+  "clientGroups.pickRegularVisits": {"ru": "Сколько визитов нужно, не меньше", "en": "How many visits, at least", "kk": "Қанша келу керек, кемінде"},
+  "clientGroups.pickRegularDays": {"ru": "За какой период считать визиты", "en": "Over what period to count visits", "kk": "Келулерді қай кезеңде санау"},
+  "clientGroups.pickLapsed": {"ru": "Не приходили дольше, чем", "en": "No visit for more than", "kk": "Мынадан ұзақ келмеген"},
+  "clientGroups.loadFailed": {"ru": "Не удалось загрузить группы. Потяните вниз, чтобы повторить.", "en": "Couldn't load the groups. Pull down to retry.", "kk": "Топтар жүктелмеді. Қайталау үшін төмен тартыңыз."},
+  "banner.settingsSaved": {"ru": "Настройки сохранены", "en": "Settings saved", "kk": "Баптаулар сақталды"},
+  "plural.dayOne": {"ru": "%d день", "en": "%d day", "kk": "%d күн"},
+  "plural.dayFew": {"ru": "%d дня", "en": "%d days", "kk": "%d күн"},
+  "plural.dayMany": {"ru": "%d дней", "en": "%d days", "kk": "%d күн"},
+  "plural.visitOne": {"ru": "%d визит", "en": "%d visit", "kk": "%d келу"},
+  "plural.visitFew": {"ru": "%d визита", "en": "%d visits", "kk": "%d келу"},
+  "plural.visitMany": {"ru": "%d визитов", "en": "%d visits", "kk": "%d келу"},
+  "plural.clientOne": {"ru": "%d клиент", "en": "%d client", "kk": "%d клиент"},
+  "plural.clientFew": {"ru": "%d клиента", "en": "%d clients", "kk": "%d клиент"},
+  "plural.clientMany": {"ru": "%d клиентов", "en": "%d clients", "kk": "%d клиент"},
+  "clients.ruleNew": {"ru": "Первый визит не раньше, чем %@ назад", "en": "First visit no earlier than %@ ago", "kk": "Алғашқы келу %@ бұрыннан ерте емес"},
+  "clients.ruleRegular": {"ru": "Не меньше %d визитов за последние %@", "en": "At least %d visits in the last %@", "kk": "Соңғы %@ ішінде кемінде %d келу"},
+  "clients.ruleLapsed": {"ru": "Не приходили дольше, чем %@", "en": "No visit for more than %@", "kk": "%@ астам келмеген"},
+  "clients.ruleBlocked": {"ru": "Эти клиенты не могут записаться к вам по ссылке", "en": "These clients can't book you through your link", "kk": "Бұл клиенттер сілтеме арқылы жазыла алмайды"},
+  "clients.ruleEdit": {"ru": "Изменить", "en": "Edit", "kk": "Өзгерту"},
+  "clients.metaLast": {"ru": "%@ · последний %@", "en": "%@ · last %@", "kk": "%@ · соңғысы %@"},
+  "clients.metaFirst": {"ru": "%@ · первый визит %@", "en": "%@ · first visit %@", "kk": "%@ · алғашқы келу %@"},
+  "clients.noVisitsYet": {"ru": "Пока без визитов", "en": "No visits yet", "kk": "Әзірге келу жоқ"}
 }

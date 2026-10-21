@@ -64,6 +64,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
 @Composable fun MoreScreen(state: AppState) {
     if (state.bookingSettings) { BookingSettingsScreen(state); return }
     if (state.history) { HistoryScreen(state); return }
+    if (state.groupsScreen) { ClientGroupsScreen(state); return }
     val context = LocalContext.current
     val w = state.workspace!!
     val p = w.master.profile
@@ -112,7 +113,8 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 MoreRow(s("more.bookingSettings")) { state.bookingSettings = true }; MoreDivider()
                 MoreRow(s("more.bookingPage")) {
                     if (page?.enabled == true && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
-                }
+                }; MoreDivider()
+                MoreRow(s("more.clientGroups")) { state.groupsScreen = true }
             }
             MoreGroup { MoreRow(s("more.language"), when (state.language) { "kk" -> "Қазақша"; "en" -> "English"; else -> "Русский" }) { language = true } }
             MoreGroup {

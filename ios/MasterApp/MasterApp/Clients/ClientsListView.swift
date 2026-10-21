@@ -1,21 +1,45 @@
 import SwiftUI
 
-/// Searchable client roster with native navigation and standalone client creation.
+/// What the chips filter by: everyone not blocked, one group, or the blocked clients.
+enum ClientFilter: Hashable {
+    case all, group(ClientSegment), blocked
+}
+
+/// Searchable client roster (design "Клиенты"): group chips with counts, the
+/// selected group's rule, and rows with each client's group. The navigation bar
+/// and search field keep the app's native style.
 struct ClientsListView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var selectedSegment: ClientSegment?
+    @State private var filter: ClientFilter = .all
     @State private var searchText = ""
     @State private var isAddingClient = false
 
+    private var active: [Client] { appState.clients.filter { !$0.blocked } }
+
     private var filteredClients: [Client] {
-        appState.clients.filter {
-            (selectedSegment == nil || $0.segment == selectedSegment)
-                && $0.matches(search: searchText)
+        appState.clients.filter { client in
+            let inFilter: Bool
+            switch filter {
+            case .all: inFilter = !client.blocked
+            case .group(let group): inFilter = !client.blocked && client.segment == group
+            case .blocked: inFilter = client.blocked
+            }
+            return inFilter && client.matches(search: searchText)
+        }
+    }
+
+    /// The server's counts when it sent them; otherwise counted here (previews).
+    private func count(_ filter: ClientFilter) -> Int {
+        let counts = appState.clientGroupCounts
+        switch filter {
+        case .all: return counts?.all ?? active.count
+        case .group(let group): return counts?.count(group) ?? active.filter { $0.segment == group }.count
+        case .blocked: return counts?.blocked ?? appState.clients.filter(\.blocked).count
         }
     }
 
     private var showsNoClients: Bool {
-        appState.clients.isEmpty && selectedSegment == nil && searchText.trimmingCharacters(in: .whitespaces).isEmpty
+        appState.clients.isEmpty && filter == .all && searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     var body: some View {
@@ -31,14 +55,19 @@ struct ClientsListView: View {
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(Strings.Clients.subtitle(count: appState.clients.count, newCount: appState.clients.filter { $0.segment == .new }.count))
+                    Text(String(format: L("clients.subtitle"), Plural.clients(count(.all)), count(.group(.new))))
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(AppColor.textSecondary)
+                        .padding(.horizontal, Spacing.lg)
 
                     filterChips
                         .padding(.top, 12)
 
-                    LazyVStack(spacing: 8) {
+                    if let rule = ruleStrip {
+                        rule.padding(.horizontal, 16).padding(.top, 10)
+                    }
+
+                    LazyVStack(spacing: 7) {
                         ForEach(filteredClients) { client in
                             clientRow(client)
                         }
@@ -46,9 +75,9 @@ struct ClientsListView: View {
                             emptyState
                         }
                     }
-                    .padding(.top, 14)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
                 }
-                .padding(.horizontal, Spacing.lg)
                 .padding(.top, Spacing.sm)
                 .padding(.bottom, Spacing.lg)
                 }
@@ -78,7 +107,7 @@ struct ClientsListView: View {
                 AddClientView {
                     // Keep the newly added row visible even after a filtered search.
                     searchText = ""
-                    selectedSegment = nil
+                    filter = .all
                 }
             }
         }
@@ -106,78 +135,152 @@ struct ClientsListView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "person.crop.circle.badge.questionmark")
-                .font(.system(size: 32))
-                .foregroundColor(AppColor.textMuted)
-            Text(Strings.Clients.noResults)
-                .font(AppFont.cardTitle)
-                .foregroundColor(AppColor.ink)
-            Text(Strings.Clients.noResultsHint)
-                .font(AppFont.body)
-                .foregroundColor(AppColor.textSecondary)
-                .multilineTextAlignment(.center)
-            Button(Strings.Clients.clearFilters) {
-                searchText = ""
-                selectedSegment = nil
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
+        Text(Strings.Clients.noResults)
+            .font(.system(size: 14))
+            .foregroundColor(AppColor.textMuted)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 56)
+            .padding(.horizontal, 20)
     }
 
+    // MARK: Filters
+
     private var filterChips: some View {
-        FlowLayout(spacing: 7) {
-            PillChip(title: Strings.Clients.filterAll, isSelected: selectedSegment == nil) {
-                selectedSegment = nil
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                chip(.all, title: Strings.Clients.filterAll, dot: nil)
+                ForEach(ClientSegment.allCases, id: \.self) { group in
+                    chip(.group(group), title: group.groupTitle, dot: ClientGroupStyle.of(group).dot)
+                }
+                chip(.blocked, title: L("clientGroups.blocked"), dot: ClientGroupStyle.blocked.dot)
             }
-            ForEach(ClientSegment.allCases, id: \.self) { segment in
-                PillChip(title: segment.chipTitle, isSelected: selectedSegment == segment) {
-                    selectedSegment = segment
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func chip(_ value: ClientFilter, title: String, dot: Color?) -> some View {
+        let selected = filter == value
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { filter = value }
+        } label: {
+            HStack(spacing: 7) {
+                if let dot { Circle().fill(selected ? .white : dot).frame(width: 7, height: 7) }
+                Text(title)
+                Text("\(count(value))").opacity(0.7).monospacedDigit()
+            }
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundColor(selected ? .white : Self.chipText)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(selected ? AppColor.brand : AppColor.cardBackground))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private static let chipText = Color(hex: 0x5B646D)
+
+    /// The selected group's rule from the saved thresholds, with a link to change them.
+    private var ruleStrip: AnyView? {
+        let groups = appState.clientGroups
+        let text: String
+        let style: ClientGroupStyle
+        switch filter {
+        case .all: return nil
+        case .blocked:
+            text = L("clients.ruleBlocked"); style = .blocked
+        case .group(.new):
+            text = String(format: L("clients.ruleNew"), Plural.days(groups.newDays)); style = .of(.new)
+        case .group(.regular):
+            text = String(format: L("clients.ruleRegular"), groups.regularVisits, Plural.days(groups.regularDays)); style = .of(.regular)
+        case .group(.lapsed):
+            text = String(format: L("clients.ruleLapsed"), Plural.days(groups.lapsedDays)); style = .of(.lapsed)
+        }
+        return AnyView(HStack(spacing: 10) {
+            Text(text)
+                .font(.system(size: 12.5))
+                .foregroundColor(style.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if filter != .blocked {
+                NavigationLink { ClientGroupsView() } label: {
+                    Text(L("clients.ruleEdit"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .underline()
+                        .foregroundColor(style.text)
                 }
             }
         }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(style.fill)))
     }
+
+    // MARK: Row
 
     private func clientRow(_ client: Client) -> some View {
         NavigationLink(value: client) {
-            Card(radius: Radius.cardSmall, padding: 13) {
-                HStack(spacing: 12) {
-                    Text(client.initials)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(AppColor.brand)
-                        .frame(width: 46, height: 46)
-                        .background(AppColor.brandTint)
-                        .clipShape(Circle())
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(client.name)
-                            .font(AppFont.rowTitle)
-                            .foregroundColor(AppColor.ink)
-                        Text(appState.usesBackend ? client.phone : "\(client.visitCount) \(Strings.Clients.visits) · \(client.lastVisit)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(AppColor.textSecondary)
-                        if client.blocked {
-                            Text(L("clients.blockedStatus"))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.red)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.red.opacity(0.1))
-                                .clipShape(Capsule())
-                                .padding(.top, 4)
-                        }
-                    }
-
-                    Spacer()
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(AppColor.chevron)
+            HStack(spacing: 13) {
+                Text(client.initials)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(client.blocked ? AppColor.textMuted : AppColor.brand)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .fill(client.blocked ? Color(hex: 0xF2F2F2) : Color(hex: 0xEEF6F3)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(client.name)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundColor(client.blocked ? AppColor.textSecondary : AppColor.ink)
+                    Text(meta(client))
+                        .font(.system(size: 12.5))
+                        .foregroundColor(AppColor.textSecondary)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Inside a group every row shares it, so the pill shows only under All and Blocked.
+                if filter == .all || filter == .blocked, let status = status(client) {
+                    status
                 }
             }
+            .padding(.vertical, 11)
+            .padding(.horizontal, 14)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(AppColor.cardBackground))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private func status(_ client: Client) -> AnyView? {
+        let style: ClientGroupStyle
+        let title: String
+        if client.blocked { style = .blocked; title = L("clients.blockedStatus") }
+        else if let group = client.segment { style = .of(group); title = group.chipTitle }
+        else { return nil }
+        return AnyView(HStack(spacing: 5) {
+            Circle().fill(style.dot).frame(width: 6, height: 6)
+            Text(title)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundColor(style.text)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(style.fill))
+        .fixedSize())
+    }
+
+    /// "14 визитов · последний 21 авг", "1 визит · первый визит 1 сент", or the phone before any visit.
+    private func meta(_ client: Client) -> String {
+        guard appState.usesBackend else { return "\(client.visitCount) \(Strings.Clients.visits) · \(client.lastVisit)" }
+        guard client.visitCount > 0, let last = client.lastVisitAt else { return L("clients.noVisitsYet") }
+        let visits = Plural.visits(client.visitCount)
+        if client.visitCount == 1 { return String(format: L("clients.metaFirst"), visits, Self.shortDate(client.firstVisitAt ?? last)) }
+        return String(format: L("clients.metaLast"), visits, Self.shortDate(last))
+    }
+
+    /// "21 авг": day and short month, without the period.
+    static func shortDate(_ date: Date) -> String {
+        let language = LocalizationManager.shared.currentLanguage
+        let locale = language == .system ? Locale.current : Locale(identifier: language.rawValue)
+        return date.formatted(BookingCalendar.formatStyle.locale(locale).day().month(.abbreviated)).replacingOccurrences(of: ".", with: "")
     }
 }
 

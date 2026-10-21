@@ -1,29 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "banner.view" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Қарау"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Просмотреть"
-          }
-        }
-      }
-    },
     "%@" : {
 
     },
@@ -57,16 +34,6 @@
         }
       }
     },
-    "%@, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@, %2$@"
-          }
-        }
-      }
-    },
     "%@: %@" : {
       "localizations" : {
         "en" : {
@@ -77,738 +44,853 @@
         }
       }
     },
-    "home.appointmentsFew" : {
+    "banner.settingsSaved" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d appointments"
+            "value" : "Settings saved"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d жазба"
+            "value" : "Баптаулар сақталды"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d записи"
+            "value" : "Настройки сохранены"
           }
         }
       }
     },
-    "home.appointmentsMany" : {
+    "clientGroups.blocked" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d appointments"
+            "value" : "Blocked"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d жазба"
+            "value" : "Бұғатталғандар"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d записей"
+            "value" : "Заблокированные"
           }
         }
       }
     },
-    "home.appointmentsOne" : {
+    "clientGroups.blockedNote" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d appointment"
+            "value" : "Blocked clients are listed separately, regardless of groups."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d жазба"
+            "value" : "Бұғатталған клиенттер топтарға қарамастан бөлек көрсетіледі."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d запись"
+            "value" : "Заблокированные клиенты показываются отдельно, независимо от групп."
           }
         }
       }
     },
-    "home.dayEmptySubtitle" : {
+    "clientGroups.inGroup" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send clients your link — they will book themselves"
+            "value" : "In the group now"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиенттерге сілтеме жіберіңіз — олар өздері жазылады"
+            "value" : "Қазір топта"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отправьте ссылку клиентам — они запишутся сами"
+            "value" : "Сейчас в группе"
           }
         }
       }
     },
-    "home.dayEmptyTitle" : {
+    "clientGroups.intro" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No appointments"
+            "value" : "Clients are grouped automatically by completed visits. Cancellations and no-shows don't count."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жазбалар жоқ"
+            "value" : "Клиенттер аяқталған келулер бойынша автоматты түрде бөлінеді. Бас тартулар мен келмеулер есептелмейді."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Записей нет"
+            "value" : "Клиенты распределяются автоматически по завершённым визитам. Отмены и неявки не учитываются."
           }
         }
       }
     },
-    "home.inProgress" : {
+    "clientGroups.lapsed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In progress"
+            "value" : "Lapsed"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жүріп жатыр"
+            "value" : "Көптен келмегендер"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Идёт"
+            "value" : "Давно не были"
           }
         }
       }
     },
-    "home.nextWeek" : {
+    "clientGroups.lapsedSentence" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Next week"
+            "value" : "No visit for more than {days}"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Келесі апта"
+            "value" : "{days} астам келмеген"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Следующая неделя"
+            "value" : "Не приходили дольше, чем {days}"
           }
         }
       }
     },
-    "home.previousWeek" : {
+    "clientGroups.loadFailed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Previous week"
+            "value" : "Couldn't load the groups. Pull down to retry."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Алдыңғы апта"
+            "value" : "Топтар жүктелмеді. Қайталау үшін төмен тартыңыз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Предыдущая неделя"
+            "value" : "Не удалось загрузить группы. Потяните вниз, чтобы повторить."
           }
         }
       }
     },
-    "home.swipeHint" : {
+    "clientGroups.mustExceed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "swipe →"
+            "value" : "Must be longer than for “New” (%@)"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "сырғытыңыз →"
+            "value" : "«Жаңа» тобынан көп болуы керек (%@)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "листайте →"
+            "value" : "Должно быть больше, чем у «Новых» (%@)"
           }
         }
       }
     },
-    "home.todayTitle" : {
+    "clientGroups.new" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Today, %@"
+            "value" : "New"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Бүгін, %@"
+            "value" : "Жаңа"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сегодня, %@"
+            "value" : "Новые"
           }
         }
       }
     },
-    "notifications.autoConfirmed" : {
+    "clientGroups.newSentence" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirmed automatically"
+            "value" : "First visit no earlier than {days} ago"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Автоматты расталды"
+            "value" : "Алғашқы келу {days} бұрыннан ерте емес"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подтверждена автоматически"
+            "value" : "Первый визит был не раньше, чем {days} назад"
           }
         }
       }
     },
-    "notifications.bookingCancelled" : {
+    "clientGroups.pickLapsed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Client cancelled the visit"
+            "value" : "No visit for more than"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиент жазылуды болдырмады"
+            "value" : "Мынадан ұзақ келмеген"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиент отменил запись"
+            "value" : "Не приходили дольше, чем"
           }
         }
       }
     },
-    "notifications.bookingRequest" : {
+    "clientGroups.pickNew" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Booking request"
+            "value" : "First visit no earlier than … ago"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жазылу өтінімі"
+            "value" : "Алғашқы келу … бұрыннан ерте емес"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запрос на запись"
+            "value" : "Первый визит был не раньше, чем … назад"
           }
         }
       }
     },
-    "notifications.clientBooked" : {
+    "clientGroups.pickRegularDays" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New booking"
+            "value" : "Over what period to count visits"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жаңа жазба"
+            "value" : "Келулерді қай кезеңде санау"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Новая запись"
+            "value" : "За какой период считать визиты"
           }
         }
       }
     },
-    "notifications.confirmed" : {
+    "clientGroups.pickRegularVisits" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirmed"
+            "value" : "How many visits, at least"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Расталды"
+            "value" : "Қанша келу керек, кемінде"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подтверждено"
+            "value" : "Сколько визитов нужно, не меньше"
           }
         }
       }
     },
-    "notifications.confirmedToast" : {
+    "clientGroups.regular" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Booking confirmed — %@"
+            "value" : "Regular"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жазба расталды — %@"
+            "value" : "Тұрақты"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запись подтверждена — %@"
+            "value" : "Постоянные"
           }
         }
       }
     },
-    "notifications.declined" : {
+    "clientGroups.regularSentence" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Declined"
+            "value" : "At least {visits} in the last {days}"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Бас тартылды"
+            "value" : "Соңғы {days} ішінде кемінде {visits}"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отклонено"
+            "value" : "Не меньше {visits} за последние {days}"
           }
         }
       }
     },
-    "notifications.declinedToast" : {
+    "clientGroups.reset" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Request declined"
+            "value" : "Reset to defaults"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Өтінім бас тартылды"
+            "value" : "Әдепкіге қайтару"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запрос отклонён"
+            "value" : "Сбросить по умолчанию"
           }
         }
       }
     },
-    "notifications.filterBookings" : {
+    "clientGroups.save" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bookings"
+            "value" : "Save"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жазбалар"
+            "value" : "Сақтау"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Записи"
+            "value" : "Сохранить"
           }
         }
       }
     },
-    "notifications.hoursAgo" : {
+    "clients.metaFirst" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d h"
+            "value" : "%@ · first visit %@"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d сағ"
+            "value" : "%@ · алғашқы келу %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d ч"
+            "value" : "%@ · первый визит %@"
           }
         }
       }
     },
-    "notifications.loadMore" : {
+    "clients.metaLast" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show more"
+            "value" : "%@ · last %@"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тағы көрсету"
+            "value" : "%@ · соңғысы %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Показать ещё"
+            "value" : "%@ · последний %@"
           }
         }
       }
     },
-    "notifications.minutesAgo" : {
+    "clients.noVisitsYet" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d min"
+            "value" : "No visits yet"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d мин"
+            "value" : "Әзірге келу жоқ"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d мин"
+            "value" : "Пока без визитов"
           }
         }
       }
     },
-    "notifications.readAll" : {
+    "clients.ruleBlocked" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mark all read"
+            "value" : "These clients can't book you through your link"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Барлығын оқу"
+            "value" : "Бұл клиенттер сілтеме арқылы жазыла алмайды"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Прочитать все"
+            "value" : "Эти клиенты не могут записаться к вам по ссылке"
           }
         }
       }
     },
-    "notifications.requestCancelled" : {
+    "clients.ruleEdit" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Client cancelled the request"
+            "value" : "Edit"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиент өтінімді болдырмады"
+            "value" : "Өзгерту"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиент отменил запрос"
+            "value" : "Изменить"
           }
         }
       }
     },
-    "notifications.slotFreed" : {
+    "clients.ruleLapsed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Time is free"
+            "value" : "No visit for more than %@"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уақыт босады"
+            "value" : "%@ астам келмеген"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Время освободилось"
+            "value" : "Не приходили дольше, чем %@"
           }
         }
       }
     },
-    "request.declineConfirm" : {
+    "clients.ruleNew" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Are you sure you want to decline the booking for %@?"
+            "value" : "First visit no earlier than %@ ago"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ жазбасынан бас тартқыңыз келетініне сенімдісіз бе?"
+            "value" : "Алғашқы келу %@ бұрыннан ерте емес"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уверены ли вы что вы хотите отклонить запись %@?"
+            "value" : "Первый визит не раньше, чем %@ назад"
           }
         }
       }
     },
-    "request.duration" : {
+    "clients.ruleRegular" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Duration"
+            "value" : "At least %d visits in the last %@"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ұзақтығы"
+            "value" : "Соңғы %@ ішінде кемінде %d келу"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Длительность"
+            "value" : "Не меньше %d визитов за последние %@"
           }
         }
       }
     },
-    "request.pendingAgo" : {
+    "more.clientGroups" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pending · %@"
+            "value" : "Client groups"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Күтуде · %@"
+            "value" : "Клиент топтары"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ожидает · %@"
+            "value" : "Группы клиентов"
           }
         }
       }
     },
-    "request.pendingStatus" : {
+    "plural.clientFew" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pending"
+            "value" : "%d clients"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Күтуде"
+            "value" : "%d клиент"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ожидает"
+            "value" : "%d клиента"
           }
         }
       }
     },
-    "request.when" : {
+    "plural.clientMany" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When"
+            "value" : "%d clients"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Қашан"
+            "value" : "%d клиент"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Когда"
+            "value" : "%d клиентов"
           }
         }
       }
     },
-    "schedule.nextDay" : {
+    "plural.clientOne" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Next day"
+            "value" : "%d client"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Келесі күн"
+            "value" : "%d клиент"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Следующий день"
+            "value" : "%d клиент"
           }
         }
       }
     },
-    "schedule.previousDay" : {
+    "plural.dayFew" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Previous day"
+            "value" : "%d days"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Алдыңғы күн"
+            "value" : "%d күн"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Предыдущий день"
+            "value" : "%d дня"
+          }
+        }
+      }
+    },
+    "plural.dayMany" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d days"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d күн"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d дней"
+          }
+        }
+      }
+    },
+    "plural.dayOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d day"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d күн"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d день"
+          }
+        }
+      }
+    },
+    "plural.visitFew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d visits"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d келу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d визита"
+          }
+        }
+      }
+    },
+    "plural.visitMany" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d visits"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d келу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d визитов"
+          }
+        }
+      }
+    },
+    "plural.visitOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d visit"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d келу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d визит"
           }
         }
       }
@@ -3004,6 +3086,29 @@
         }
       }
     },
+    "banner.view" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қарау"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотреть"
+          }
+        }
+      }
+    },
     "bookingPage.approvalHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3884,19 +3989,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No clients found"
+            "value" : "No one found"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиенттер табылмады"
+            "value" : "Ешкім табылмады"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиенты не найдены"
+            "value" : "Никого не нашли"
           }
         }
       }
@@ -3976,19 +4081,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d people · %d new this month"
+            "value" : "%@ · %d new"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d адам · осы айда %d жаңа"
+            "value" : "%@ · %d жаңа"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%d человек · %d новых в этом месяце"
+            "value" : "%@ · %d новых"
           }
         }
       }
@@ -4229,19 +4334,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Haven't been in a while"
+            "value" : "Lapsed"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ұзақ уақыт болмады"
+            "value" : "Көптен келмеген"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Давно не был(а)"
+            "value" : "Давно не был"
           }
         }
       }
@@ -5189,6 +5294,75 @@
         }
       }
     },
+    "home.appointmentsFew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d appointments"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d жазба"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d записи"
+          }
+        }
+      }
+    },
+    "home.appointmentsMany" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d appointments"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d жазба"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d записей"
+          }
+        }
+      }
+    },
+    "home.appointmentsOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d appointment"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d жазба"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d запись"
+          }
+        }
+      }
+    },
     "home.clientsStat" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5231,6 +5405,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подтвердить"
+          }
+        }
+      }
+    },
+    "home.dayEmptySubtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send clients your link — they will book themselves"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттерге сілтеме жіберіңіз — олар өздері жазылады"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправьте ссылку клиентам — они запишутся сами"
+          }
+        }
+      }
+    },
+    "home.dayEmptyTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No appointments"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазбалар жоқ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записей нет"
           }
         }
       }
@@ -5465,6 +5685,29 @@
         }
       }
     },
+    "home.inProgress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In progress"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жүріп жатыр"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идёт"
+          }
+        }
+      }
+    },
     "home.minutes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5534,6 +5777,52 @@
         }
       }
     },
+    "home.nextWeek" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next week"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келесі апта"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая неделя"
+          }
+        }
+      }
+    },
+    "home.previousWeek" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous week"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Алдыңғы апта"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущая неделя"
+          }
+        }
+      }
+    },
     "home.shareLink" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5580,6 +5869,29 @@
         }
       }
     },
+    "home.swipeHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "swipe →"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "сырғытыңыз →"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "листайте →"
+          }
+        }
+      }
+    },
     "home.todayAppointments" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5599,6 +5911,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Записи на сегодня"
+          }
+        }
+      }
+    },
+    "home.todayTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today, %@"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бүгін, %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сегодня, %@"
           }
         }
       }
@@ -8455,6 +8790,98 @@
         }
       }
     },
+    "notifications.autoConfirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed automatically"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматты расталды"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтверждена автоматически"
+          }
+        }
+      }
+    },
+    "notifications.bookingCancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client cancelled the visit"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент жазылуды болдырмады"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент отменил запись"
+          }
+        }
+      }
+    },
+    "notifications.bookingRequest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Booking request"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазылу өтінімі"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрос на запись"
+          }
+        }
+      }
+    },
+    "notifications.clientBooked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New booking"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жаңа жазба"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая запись"
+          }
+        }
+      }
+    },
     "notifications.confirm" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8478,6 +8905,52 @@
         }
       }
     },
+    "notifications.confirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расталды"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтверждено"
+          }
+        }
+      }
+    },
+    "notifications.confirmedToast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Booking confirmed — %@"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазба расталды — %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись подтверждена — %@"
+          }
+        }
+      }
+    },
     "notifications.decline" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8497,6 +8970,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отклонить"
+          }
+        }
+      }
+    },
+    "notifications.declined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бас тартылды"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отклонено"
+          }
+        }
+      }
+    },
+    "notifications.declinedToast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request declined"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Өтінім бас тартылды"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрос отклонён"
           }
         }
       }
@@ -8593,6 +9112,29 @@
         }
       }
     },
+    "notifications.filterBookings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookings"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазбалар"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи"
+          }
+        }
+      }
+    },
     "notifications.filterCancellations" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8639,6 +9181,52 @@
         }
       }
     },
+    "notifications.hoursAgo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d h"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d сағ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d ч"
+          }
+        }
+      }
+    },
+    "notifications.loadMore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show more"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тағы көрсету"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ещё"
+          }
+        }
+      }
+    },
     "notifications.markAllRead" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8662,6 +9250,75 @@
         }
       }
     },
+    "notifications.minutesAgo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d min"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d мин"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d мин"
+          }
+        }
+      }
+    },
+    "notifications.readAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark all read"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Барлығын оқу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитать все"
+          }
+        }
+      }
+    },
+    "notifications.requestCancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client cancelled the request"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент өтінімді болдырмады"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент отменил запрос"
+          }
+        }
+      }
+    },
     "notifications.showQRCode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8681,6 +9338,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показать QR-код"
+          }
+        }
+      }
+    },
+    "notifications.slotFreed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time is free"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уақыт босады"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время освободилось"
           }
         }
       }
@@ -12917,6 +13597,52 @@
         }
       }
     },
+    "request.declineConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Are you sure you want to decline the booking for %@?"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ жазбасынан бас тартқыңыз келетініне сенімдісіз бе?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уверены ли вы что вы хотите отклонить запись %@?"
+          }
+        }
+      }
+    },
+    "request.duration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ұзақтығы"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длительность"
+          }
+        }
+      }
+    },
     "request.fromClient" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12936,6 +13662,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "От клиента:"
+          }
+        }
+      }
+    },
+    "request.pendingAgo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending · %@"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Күтуде · %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает · %@"
+          }
+        }
+      }
+    },
+    "request.pendingStatus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Күтуде"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает"
+          }
+        }
+      }
+    },
+    "request.when" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қашан"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда"
           }
         }
       }
@@ -13331,6 +14126,29 @@
         }
       }
     },
+    "schedule.nextDay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next day"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келесі күн"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующий день"
+          }
+        }
+      }
+    },
     "schedule.nextMonths" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13442,6 +14260,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нет свободного времени для этого перерыва. Выберите меньшую длительность или другой день."
+          }
+        }
+      }
+    },
+    "schedule.previousDay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous day"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Алдыңғы күн"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущий день"
           }
         }
       }

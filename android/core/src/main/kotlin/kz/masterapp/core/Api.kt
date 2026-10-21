@@ -93,7 +93,12 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun home(): HomePage = read("GET", "home")
     suspend fun markedDays(): List<String> = read<MarkedDays>("GET", "marked-days").days
     suspend fun day(day: String): DayPage = read("GET", "days/$day")
-    suspend fun clients(): List<Client> = read<ClientListPage>("GET", "clients").items.map { it.asClient() }
+    suspend fun clients(): List<Client> = clientList().items
+    suspend fun clientList(): ClientList = read<ClientListPage>("GET", "clients").let { page -> ClientList(page.items.map { it.asClient() }, page.groups, page.counts) }
+    /** Thresholds and counts; [preview] counts with unsaved values. */
+    suspend fun clientGroups(preview: ClientGroupSettings? = null): ClientGroupsPage = read("GET", "client-groups" +
+        (preview?.let { "?newDays=${it.newDays}&regularVisits=${it.regularVisits}&regularDays=${it.regularDays}&lapsedDays=${it.lapsedDays}" } ?: ""))
+    suspend fun saveClientGroups(settings: ClientGroupSettings): ClientGroupsPage = read("PUT", "client-groups", wireJson.encodeToString(settings))
     suspend fun clientVisits(id: String): List<Event> = read<EventPage>("GET", "clients/$id/visits").items
     suspend fun history(period: String = "all", filter: String = "all", cursor: String? = null): HistoryPage =
         read("GET", "history?period=$period&filter=$filter&limit=20" + (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""))

@@ -57,10 +57,32 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
 @Serializable data class Client(
     val id: String = newId(), val name: String = "", val phone: String = "", val note: String = "", val blocked: Boolean = false,
     @kotlinx.serialization.Transient val visitCount: Int = 0, @kotlinx.serialization.Transient val lastVisitAt: String? = null,
+    /** "new" / "regular" / "lapsed", decided by the server from completed visits; null when in no group. */
+    @kotlinx.serialization.Transient val group: String? = null, @kotlinx.serialization.Transient val firstVisitAt: String? = null,
 )
-@Serializable data class ClientListItem(val id: String, val name: String, val phone: String, val note: String = "", val blocked: Boolean = false, val visitCount: Int = 0, val lastVisitAt: String? = null) {
-    fun asClient() = Client(id, name, phone, note, blocked, visitCount, lastVisitAt)
+@Serializable data class ClientListItem(val id: String, val name: String, val phone: String, val note: String = "", val blocked: Boolean = false, val visitCount: Int = 0,
+    val lastVisitAt: String? = null, val firstVisitAt: String? = null, val group: String? = null) {
+    fun asClient() = Client(id, name, phone, note, blocked, visitCount, lastVisitAt, group, firstVisitAt)
 }
+/** Thresholds of the master's client groups ("Группы клиентов"). */
+@Serializable data class ClientGroupSettings(val newDays: Int = 30, val regularVisits: Int = 3, val regularDays: Int = 90, val lapsedDays: Int = 60) {
+    /** Long ago must be longer than new, or a client could be both. */
+    val valid: Boolean get() = lapsedDays > newDays
+    companion object {
+        val Defaults = ClientGroupSettings()
+        private fun options(range: IntRange, step: Int, extra: Int) = (range step step).toList().plus(range.last).plus(extra).distinct().sorted()
+        /** Wheel values: steps of 1 visit or 7 days; the default and the maximum are always offered. */
+        val NewOptions = options(7..90, 7, 30)
+        val RegularVisitOptions = (2..12).toList()
+        val RegularDayOptions = options(30..365, 7, 90)
+        val LapsedOptions = options(14..365, 7, 60)
+    }
+}
+@Serializable data class ClientGroupCounts(val all: Int = 0, val new: Int = 0, val regular: Int = 0, val lapsed: Int = 0, val blocked: Int = 0) {
+    fun of(group: String) = when (group) { "new" -> new; "regular" -> regular; "lapsed" -> lapsed; "blocked" -> blocked; else -> all }
+}
+@Serializable data class ClientGroupsPage(val settings: ClientGroupSettings, val defaults: ClientGroupSettings = ClientGroupSettings.Defaults, val counts: ClientGroupCounts)
+data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?, val counts: ClientGroupCounts?)
 @Serializable data class Event(
     val id: String, val kind: String, val clientId: String? = null, val clientName: String = "", val clientPhone: String = "",
     val start: String, val end: String, val services: List<Service> = emptyList(), val note: String = "", val remindClient: Boolean = false,
@@ -81,7 +103,7 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
 @Serializable data class HomePage(val master: Master, val events: List<Event> = emptyList(), val closed: Boolean = false, val day: String)
 @Serializable data class DayPage(val day: String, val events: List<Event> = emptyList(), val closed: Boolean = false)
 @Serializable data class MarkedDays(val days: List<String> = emptyList())
-@Serializable data class ClientListPage(val items: List<ClientListItem> = emptyList())
+@Serializable data class ClientListPage(val items: List<ClientListItem> = emptyList(), val groups: ClientGroupSettings? = null, val counts: ClientGroupCounts? = null)
 @Serializable data class EventPage(val items: List<Event> = emptyList())
 @Serializable data class HistoryStats(val done: Int = 0, val cancelled: Int = 0, val revenue: Long = 0)
 @Serializable data class HistoryPage(val items: List<Event> = emptyList(), val monthDone: Int = 0, val nextCursor: String? = null, val stats: HistoryStats = HistoryStats())

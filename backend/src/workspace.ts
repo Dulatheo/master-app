@@ -1,4 +1,5 @@
 import { colorServices } from './service-colors';
+import { ClientGroupSettings, clientGroupCounts, clientGroupOf, clientGroupSettingsSchema, defaultClientGroups } from './client-groups';
 import { intervalsOn, workplaceAt, addressKey } from './workplaces';
 import { ConflictException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -65,15 +66,57 @@ export class WorkspaceService {
       `AND e.status NOT IN ('cancelled','no_show')`);
     return { day, events, closed: await this.isClosed(masterId, day) };
   }
-  /** Client list with the counts the New / Regular / Long-ago filters need. */
+  /**
+   * Client list with each client's group ("new" / "regular" / "lapsed" / null)
+   * from the master's thresholds, plus the chip counts. Blocked clients keep
+   * their group but are listed and counted only under "blocked".
+   */
   async clients(masterId: string) {
-    const items = (await this.db.pool.query(
+    const { rows, today, settings } = await this.clientVisitRows(masterId);
+    const items = rows.map(({ visitDays, ...client }) => ({ ...client, group: clientGroupOf(visitDays, today, settings) }));
+    return { items, groups: settings, counts: clientGroupCounts(rows, today, settings) };
+  }
+  /** The thresholds and how many clients each group holds with them. Query values preview unsaved changes. */
+  async clientGroups(masterId: string, preview: Record<string, string | undefined> = {}) {
+    const { rows, today, settings } = await this.clientVisitRows(masterId);
+    const keys = ['newDays', 'regularVisits', 'regularDays', 'lapsedDays'] as const;
+    const draft = Object.fromEntries(keys.map(key => [key, preview[key] === undefined ? settings[key] : Number(preview[key])]));
+    const parsed = clientGroupSettingsSchema.safeParse(draft);
+    const used = parsed.success ? parsed.data : settings;
+    return { settings, defaults: defaultClientGroups, counts: clientGroupCounts(rows, today, used) };
+  }
+  async saveClientGroups(masterId: string, body: unknown) {
+    const settings = clientGroupSettingsSchema.parse(body);
+    await this.readMaster(masterId);
+    await this.db.pool.query(
+      `INSERT INTO client_group_settings(master_id,new_days,regular_visits,regular_days,lapsed_days) VALUES($1,$2,$3,$4,$5)
+       ON CONFLICT (master_id) DO UPDATE SET new_days=EXCLUDED.new_days,regular_visits=EXCLUDED.regular_visits,
+         regular_days=EXCLUDED.regular_days,lapsed_days=EXCLUDED.lapsed_days,updated_at=now()`,
+      [masterId, settings.newDays, settings.regularVisits, settings.regularDays, settings.lapsedDays]);
+    return this.clientGroups(masterId);
+  }
+  private async groupSettings(masterId: string): Promise<ClientGroupSettings> {
+    const row = (await this.db.pool.query(
+      `SELECT new_days AS "newDays",regular_visits AS "regularVisits",regular_days AS "regularDays",lapsed_days AS "lapsedDays"
+       FROM client_group_settings WHERE master_id=$1`, [masterId])).rows[0];
+    return row ?? { ...defaultClientGroups };
+  }
+  /** Completed visits are past bookings still scheduled; their days are taken in the master's time zone. */
+  private async clientVisitRows(masterId: string) {
+    const master = await this.readMaster(masterId);
+    const zone = this.zoneOf(master.profile);
+    const today = DateTime.now().setZone(zone).toISODate()!;
+    const done = `e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now()`;
+    const rows = (await this.db.pool.query(
       `SELECT c.id,c.name,c.phone,c.note,c.blocked,
-         COUNT(e.id) FILTER (WHERE e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now())::int AS "visitCount",
-         MAX(e.ends_at) FILTER (WHERE e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now()) AS "lastVisitAt"
+         COUNT(e.id) FILTER (WHERE ${done})::int AS "visitCount",
+         MIN(e.ends_at) FILTER (WHERE ${done}) AS "firstVisitAt",
+         MAX(e.ends_at) FILTER (WHERE ${done}) AS "lastVisitAt",
+         COALESCE(array_agg(to_char(e.ends_at AT TIME ZONE $2,'YYYY-MM-DD')) FILTER (WHERE ${done}),'{}') AS "visitDays"
        FROM clients c LEFT JOIN calendar_events e ON e.master_id=c.master_id AND e.client_id=c.id
-       WHERE c.master_id=$1 GROUP BY c.master_id,c.id ORDER BY c.created_at DESC,c.id`, [masterId])).rows;
-    return { items };
+       WHERE c.master_id=$1 GROUP BY c.master_id,c.id ORDER BY c.created_at DESC,c.id`, [masterId, zone])).rows as
+      { id: string; name: string; phone: string; note: string; blocked: boolean; visitCount: number; firstVisitAt: Date | null; lastVisitAt: Date | null; visitDays: string[] }[];
+    return { rows, today, settings: await this.groupSettings(masterId) };
   }
   async clientVisits(masterId: string, id: string) {
     z.string().uuid().parse(id);

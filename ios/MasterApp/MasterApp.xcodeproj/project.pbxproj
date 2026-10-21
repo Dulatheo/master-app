@@ -84,6 +84,8 @@
 		163E12B6C4443466DEA85AC8 /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5749746A07F3E48E0EE97793 /* SplashView.swift */; };
 		2DFD859731AF4F8E9CDAB2FD /* HomeCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD91794533DF4B3F9F628D56 /* HomeCalendar.swift */; };
 		E8BAD7F11B4D4DB39F20272E /* BookingRequestCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A4C7E35E8348C1B4696E9A /* BookingRequestCard.swift */; };
+		E305D4DE86CC4E639D80521E /* ClientGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93ECD80ACEF945ED93B4DDF4 /* ClientGroups.swift */; };
+		590D01580F4348B3B7E2F4E8 /* ClientGroupModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF079EBEFFBC458CB9649747 /* ClientGroupModels.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -166,6 +168,8 @@
 		5749746A07F3E48E0EE97793 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
 		BD91794533DF4B3F9F628D56 /* HomeCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCalendar.swift; sourceTree = "<group>"; };
 		B3A4C7E35E8348C1B4696E9A /* BookingRequestCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingRequestCard.swift; sourceTree = "<group>"; };
+		93ECD80ACEF945ED93B4DDF4 /* ClientGroups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientGroups.swift; sourceTree = "<group>"; };
+		EF079EBEFFBC458CB9649747 /* ClientGroupModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientGroupModels.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -286,6 +290,8 @@
 				FA1300000000000000000002 /* ContactImport.swift */,
 				704C71D734B2E99C74AACE7A /* ClientDetailView.swift */,
 				F2661052631FEB461391CABC /* ClientsListView.swift */,
+				93ECD80ACEF945ED93B4DDF4 /* ClientGroups.swift */,
+				EF079EBEFFBC458CB9649747 /* ClientGroupModels.swift */,
 			);
 			path = Clients;
 			sourceTree = "<group>";
@@ -477,6 +483,8 @@
 				FA1300000000000000000001 /* ContactImport.swift in Sources */,
 				628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */,
 				CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */,
+				E305D4DE86CC4E639D80521E /* ClientGroups.swift in Sources */,
+				590D01580F4348B3B7E2F4E8 /* ClientGroupModels.swift in Sources */,
 				DB475FE6A57C540212722A82 /* AppButtonStyle.swift in Sources */,
 				849D944BA4A71EC9B49201A2 /* AppCalendarSheet.swift in Sources */,
 				0A002FBB870DB1843E8B1A1A /* AppointmentAdditionalInfoView.swift in Sources */,
