@@ -16,6 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -56,6 +59,8 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var pickingContact by rememberSaveable { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<DevicePhone?>(null) }
     val w = state.workspace!!
     val query = search.trim()
     val digits = query.filter(Char::isDigit)
@@ -70,7 +75,12 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
     }
     val noClients = w.clients.isEmpty() && filter == "all" && search.isBlank()
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(s("clients.title"), trailing = { ToolbarAction(Icons.Rounded.Add, s("addClient.title"), !state.busy) { adding = true } })
+        ScreenHeader(s("clients.title"), trailing = {
+            IconButton({ pickingContact = true }, Modifier.testTag("clients-from-contacts"), enabled = !state.busy) {
+                Icon(painterResource(R.drawable.ic_contact_import), s("clients.fromContacts"), tint = LocalContentColor.current)
+            }
+            ToolbarAction(Icons.Rounded.Add, s("addClient.title"), !state.busy) { adding = true }
+        })
         Refreshable(state, Modifier.weight(1f), onRefresh = { state.loadClients() }) {
             if (state.clientsLoading && !state.clientsLoaded) {
                 Box(Modifier.fillMaxSize().testTag("clients-loading"), contentAlignment = Alignment.Center) {
@@ -116,6 +126,9 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
         }
     }
     if (adding) AddClientDialog(state) { adding = false }
+    // The contact list closes first; the confirmation sheet then shows the chosen contact.
+    if (pickingContact) DeviceContactsDialog(onDismiss = { pickingContact = false }) { picked = it; pickingContact = false }
+    picked?.let { contact -> AddContactSheet(state, contact) { picked = null; search = ""; filter = "all" } }
 }
 
 private val Faint = Color(0xFF9AA2AA)

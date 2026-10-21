@@ -87,9 +87,15 @@ private val SaveOff = Color(0xFFC9D6D0)
     var counts by remember { mutableStateOf<ClientGroupCounts?>(null) }
     var failed by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<GroupField?>(null) }
+    // New and long-ago limit each other; the hint goes to the one changed last.
+    var conflict by remember { mutableStateOf(GroupField.LapsedDays) }
     val value = draft ?: state.clientGroups
     val scope = rememberCoroutineScope()
-    val error = if (value.valid) null else s("clientGroups.mustExceed", plural("day", value.newDays))
+    val error = when {
+        value.valid -> null
+        conflict == GroupField.NewDays -> s("clientGroups.mustBeShorter", plural("day", value.lapsedDays))
+        else -> s("clientGroups.mustExceed", plural("day", value.newDays))
+    }
     suspend fun reload() {
         try {
             val page = state.clientGroupsPage(draft?.takeIf { it.valid })
@@ -106,9 +112,11 @@ private val SaveOff = Color(0xFFC9D6D0)
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(s("clientGroups.intro"), Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             if (failed) Text(s("clientGroups.loadFailed"), Modifier.padding(horizontal = 4.dp), color = ErrorText, fontSize = 13.sp)
-            GroupCard("new", s("clientGroups.newSentence"), mapOf("days" to GroupField.NewDays), value, counts, editing) { editing = it }
+            GroupCard("new", s("clientGroups.newSentence"), mapOf("days" to GroupField.NewDays), value, counts, editing,
+                error.takeIf { conflict == GroupField.NewDays }) { editing = it }
             GroupCard("regular", s("clientGroups.regularSentence"), mapOf("visits" to GroupField.RegularVisits, "days" to GroupField.RegularDays), value, counts, editing) { editing = it }
-            GroupCard("lapsed", s("clientGroups.lapsedSentence"), mapOf("days" to GroupField.LapsedDays), value, counts, editing, error) { editing = it }
+            GroupCard("lapsed", s("clientGroups.lapsedSentence"), mapOf("days" to GroupField.LapsedDays), value, counts, editing,
+                error.takeIf { conflict == GroupField.LapsedDays }) { editing = it }
             Text(s("clientGroups.reset"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).clip(CircleShape)
                 .clickable(enabled = value != ClientGroupSettings.Defaults) { draft = ClientGroupSettings.Defaults }
                 .padding(horizontal = 18.dp, vertical = 10.dp).testTag("groups-reset"),
@@ -123,8 +131,8 @@ private val SaveOff = Color(0xFFC9D6D0)
             }.padding(vertical = 15.dp).testTag("groups-save"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     editing?.let { field ->
-        GroupWheelSheet(field, field.get(value), counts?.of(field.group), if (field == GroupField.NewDays || field == GroupField.LapsedDays) error else null,
-            { draft = field.set(value, it) }) { editing = null }
+        GroupWheelSheet(field, field.get(value), counts?.of(field.group), if (field == conflict) error else null,
+            { if (field == GroupField.NewDays || field == GroupField.LapsedDays) conflict = field; draft = field.set(value, it) }) { editing = null }
     }
 }
 
@@ -144,7 +152,7 @@ private val Faint = Color(0xFF9AA2AA)
             Regex("\\{(\\w+)\\}|[^\\s{]+").findAll(sentence).forEach { match ->
                 val field = match.groupValues[1].takeIf { it.isNotEmpty() }?.let { fields[it] }
                 if (field == null) Text(match.value, Modifier.height(34.dp).wrapContentHeight(Alignment.CenterVertically), color = Label, fontSize = 15.sp)
-                else ValuePill(field, value, field == GroupField.LapsedDays && error != null, editing == field) { open(field) }
+                else ValuePill(field, value, (field == GroupField.NewDays || field == GroupField.LapsedDays) && error != null, editing == field) { open(field) }
             }
         }
         error?.let { Text(it, Modifier.offset(y = (-4).dp), color = ErrorText, fontSize = 12.5.sp) }

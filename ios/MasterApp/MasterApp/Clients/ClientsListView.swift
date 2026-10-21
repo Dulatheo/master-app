@@ -13,6 +13,9 @@ struct ClientsListView: View {
     @State private var filter: ClientFilter = .all
     @State private var searchText = ""
     @State private var isAddingClient = false
+    @State private var pickingContact = false
+    @State private var pickedContact: ContactDraft?
+    @State private var confirmingContact: ContactDraft?
 
     private var active: [Client] { appState.clients.filter { !$0.blocked } }
 
@@ -91,7 +94,11 @@ struct ClientsListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { pickingContact = true } label: {
+                        Image("ContactsGlyph")
+                    }
+                    .accessibilityLabel(L("clients.fromContacts"))
                     Button { isAddingClient = true } label: {
                         Image(systemName: "plus")
                     }
@@ -103,6 +110,22 @@ struct ClientsListView: View {
             .navigationDestination(for: Client.self) { client in
                 ClientDetailView(client: client)
             }
+            // The picker closes first; the confirmation sheet opens once it is gone.
+            .sheet(isPresented: $pickingContact, onDismiss: {
+                confirmingContact = pickedContact
+                pickedContact = nil
+            }) {
+                ClientContactPicker(onSelect: { name, phone in
+                    pickedContact = ContactDraft(name: name, phone: phone)
+                    pickingContact = false
+                }, onCancel: { pickingContact = false })
+            }
+            .background(Color.clear.sheet(item: $confirmingContact) { draft in
+                AddContactSheet(draft: draft) {
+                    searchText = ""
+                    filter = .all
+                }
+            })
             .sheet(isPresented: $isAddingClient) {
                 AddClientView {
                     // Keep the newly added row visible even after a filtered search.

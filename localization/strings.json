@@ -7,10 +7,8 @@
   "contacts.noName": {"ru": "Без имени", "en": "No name", "kk": "Аты жоқ"},
   "contacts.retry": {"ru": "Повторить", "en": "Retry", "kk": "Қайталау"},
   "contacts.limited": {"ru": "Показаны только контакты, к которым вы разрешили доступ. Изменить доступ можно в настройках.", "en": "Only contacts you allowed are shown. You can change access in Settings.", "kk": "Тек рұқсат берілген контактілер көрсетіледі. Рұқсатты баптауларда өзгертуге болады."},
-
   "clients.fromContacts": {"ru": "Выбрать из контактов", "en": "Choose from contacts", "kk": "Контактілерден таңдау"},
   "clients.contactImportError": {"ru": "Не удалось открыть контакт. Введите имя и номер вручную.", "en": "Could not open the contact. Enter the name and phone number manually.", "kk": "Контактіні ашу мүмкін болмады. Аты мен телефон нөмірін қолмен енгізіңіз."},
-
   "bookingPage.info": {"ru": "Об онлайн-записи", "en": "About online booking", "kk": "Онлайн жазылу туралы"},
   "service.color": {"ru": "Метка", "en": "Label", "kk": "Белгі"},
   "service.color.0": {"ru": "Бирюзовый", "en": "Teal", "kk": "Көгілдір"},
@@ -21,7 +19,6 @@
   "service.color.5": {"ru": "Зелёный", "en": "Green", "kk": "Жасыл"},
   "service.color.6": {"ru": "Индиго", "en": "Indigo", "kk": "Индиго"},
   "service.color.7": {"ru": "Красный", "en": "Red", "kk": "Қызыл"},
-
   "clients.blockedStatus": {"ru":"Заблокирован","en":"Blocked","kk":"Бұғатталған"},
   "clients.blockShort": {"ru":"В Блок","en":"Block","kk":"Бұғаттау"},
   "clients.unblockShort": {"ru":"Разблокировать","en":"Unblock","kk":"Бұғаттан шығару"},
@@ -2059,6 +2056,7 @@
   "clientGroups.blockedNote": {"ru": "Заблокированные клиенты показываются отдельно, независимо от групп.", "en": "Blocked clients are listed separately, regardless of groups.", "kk": "Бұғатталған клиенттер топтарға қарамастан бөлек көрсетіледі."},
   "clientGroups.save": {"ru": "Сохранить", "en": "Save", "kk": "Сақтау"},
   "clientGroups.mustExceed": {"ru": "Должно быть больше, чем у «Новых» (%@)", "en": "Must be longer than for “New” (%@)", "kk": "«Жаңа» тобынан көп болуы керек (%@)"},
+  "clientGroups.mustBeShorter": {"ru": "Должно быть меньше, чем у «Давно не были» (%@)", "en": "Must be shorter than for “Lapsed” (%@)", "kk": "«Көптен келмегендер» тобынан аз болуы керек (%@)"},
   "clientGroups.pickNew": {"ru": "Первый визит был не раньше, чем … назад", "en": "First visit no earlier than … ago", "kk": "Алғашқы келу … бұрыннан ерте емес"},
   "clientGroups.pickRegularVisits": {"ru": "Сколько визитов нужно, не меньше", "en": "How many visits, at least", "kk": "Қанша келу керек, кемінде"},
   "clientGroups.pickRegularDays": {"ru": "За какой период считать визиты", "en": "Over what period to count visits", "kk": "Келулерді қай кезеңде санау"},
@@ -2121,5 +2119,15 @@
   "banner.clientBlocked": {"ru": "Клиент заблокирован", "en": "Client blocked", "kk": "Клиент бұғатталды"},
   "banner.clientUnblocked": {"ru": "Клиент разблокирован", "en": "Client unblocked", "kk": "Клиент бұғаттан шығарылды"},
   "banner.noteSaved": {"ru": "Заметка сохранена", "en": "Note saved", "kk": "Ескертпе сақталды"},
-  "banner.clientUpdated": {"ru": "Данные клиента сохранены", "en": "Client details saved", "kk": "Клиент деректері сақталды"}
+  "banner.clientUpdated": {"ru": "Данные клиента сохранены", "en": "Client details saved", "kk": "Клиент деректері сақталды"},
+  "contactSheet.title": {"ru": "Добавить клиента?", "en": "Add client?", "kk": "Клиентті қосу керек пе?"},
+  "contactSheet.subtitle": {"ru": "Из контактов телефона", "en": "From phone contacts", "kk": "Телефон контактілерінен"},
+  "contactSheet.name": {"ru": "Имя", "en": "Name", "kk": "Аты"},
+  "contactSheet.namePlaceholder": {"ru": "Имя клиента", "en": "Client name", "kk": "Клиенттің аты"},
+  "contactSheet.phone": {"ru": "Телефон", "en": "Phone", "kk": "Телефон"},
+  "contactSheet.cancel": {"ru": "Отмена", "en": "Cancel", "kk": "Бас тарту"},
+  "contactSheet.add": {"ru": "Добавить", "en": "Add", "kk": "Қосу"},
+  "contactSheet.nameRequired": {"ru": "Укажите имя клиента", "en": "Enter the client’s name", "kk": "Клиенттің атын енгізіңіз"},
+  "contactSheet.phoneRequired": {"ru": "Номер должен содержать 10 цифр после +7", "en": "The number must have 10 digits after +7", "kk": "Нөмірде +7-ден кейін 10 цифр болуы керек"},
+  "banner.clientAdded": {"ru": "Клиент добавлен", "en": "Client added", "kk": "Клиент қосылды"}
 }

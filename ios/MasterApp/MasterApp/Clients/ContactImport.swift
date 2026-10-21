@@ -100,7 +100,7 @@ private actor DeviceContactLoader {
     }
 }
 
-private struct ClientContactPicker: View {
+struct ClientContactPicker: View {
     let onSelect: (String, String) -> Void
     let onCancel: () -> Void
     @Environment(\.scenePhase) private var scenePhase
