@@ -178,7 +178,7 @@ struct BackendContact: Codable {
     func client(upcoming: String? = nil) -> Client {
         Client(id: id, name: name, phone: phone,
             initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
-            segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
+            segment: nil, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
             totalSpent: "—", averageCheck: "—", upcomingVisit: upcoming, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false)
     }
 }
@@ -215,21 +215,21 @@ struct ClientListItem: Decodable {
     var name, phone, note: String
     var blocked: Bool?
     var visitCount: Int?
+    var firstVisitAt: Date?
     var lastVisitAt: Date?
+    /// Absent on older servers; such clients simply show no group.
+    var group: ClientSegment?
     func client() -> Client {
         let count = visitCount ?? 0
-        let segment: ClientSegment = {
-            if let lastVisitAt, lastVisitAt < Date().addingTimeInterval(-90 * 24 * 60 * 60) { return .longTimeNoSee }
-            return count >= 2 ? .regular : .new
-        }()
         let lastVisit = lastVisitAt.map { BookingCalendar.display($0, date: .abbreviated, time: .omitted) } ?? Strings.AddClient.noVisits
         return Client(id: id, name: name, phone: phone,
             initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
-            segment: segment, visitCount: count, lastVisit: lastVisit,
-            totalSpent: "—", averageCheck: "—", upcomingVisit: nil, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false)
+            segment: group, visitCount: count, lastVisit: lastVisit,
+            totalSpent: "—", averageCheck: "—", upcomingVisit: nil, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false,
+            firstVisitAt: firstVisitAt, lastVisitAt: lastVisitAt)
     }
 }
-struct ClientListPage: Decodable { var items: [ClientListItem] }
+struct ClientListPage: Decodable { var items: [ClientListItem]; var groups: ClientGroupSettings?; var counts: ClientGroupCounts? }
 struct EventListPage: Decodable { var items: [BackendEvent] }
 struct HistoryStats: Decodable { var done: Int; var cancelled: Int; var revenue: Int }
 struct HistoryPage: Decodable { var items: [BackendEvent]; var monthDone: Int; var nextCursor: String?; var stats: HistoryStats }

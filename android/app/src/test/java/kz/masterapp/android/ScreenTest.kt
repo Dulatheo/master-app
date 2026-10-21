@@ -43,6 +43,25 @@ class ScreenTest {
     private val loads = java.util.concurrent.atomic.AtomicInteger()
     private val requestLoads = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var requestedPhone: String? = null
+    @Volatile private var groupSettings = ClientGroupSettings.Defaults
+    /** Same rules as the server: long ago, then regular, then new; blocked clients count only as blocked. */
+    private fun groupOf(visitDays: List<java.time.LocalDate>, g: ClientGroupSettings): String? {
+        if (visitDays.isEmpty()) return null
+        val ages = visitDays.map { java.time.temporal.ChronoUnit.DAYS.between(it, today()).toInt() }
+        return when {
+            ages.min() > g.lapsedDays -> "lapsed"
+            ages.count { it <= g.regularDays } >= g.regularVisits -> "regular"
+            ages.max() <= g.newDays -> "new"
+            else -> null
+        }
+    }
+    private fun visitDays(id: String) = workspace.events.filter { it.clientId == id && it.kind == "booking" && it.status == "scheduled" && instant(it.end) <= java.time.Instant.now() }.map { dayOf(it.end) }
+    private fun groupCounts(g: ClientGroupSettings) = workspace.clients.fold(ClientGroupCounts()) { c, person ->
+        if (person.blocked) c.copy(blocked = c.blocked + 1) else when (groupOf(visitDays(person.id), g)) {
+            "new" -> c.copy(all = c.all + 1, new = c.new + 1); "regular" -> c.copy(all = c.all + 1, regular = c.regular + 1)
+            "lapsed" -> c.copy(all = c.all + 1, lapsed = c.lapsed + 1); else -> c.copy(all = c.all + 1)
+        }
+    }
     private val seenNotifications = mutableSetOf<String>()
     @Before fun before() {
         server.dispatcher = object : Dispatcher() {
@@ -104,9 +123,21 @@ class ScreenTest {
                     val now = java.time.Instant.now()
                     val items = workspace.clients.map { person ->
                         val visits = workspace.events.filter { it.clientId == person.id && it.kind == "booking" && it.status == "scheduled" && instant(it.end) <= now }
-                        ClientListItem(person.id, person.name, person.phone, person.note, person.blocked, visits.size, visits.maxByOrNull { it.end }?.end)
+                        ClientListItem(person.id, person.name, person.phone, person.note, person.blocked, visits.size, visits.maxByOrNull { it.end }?.end,
+                            visits.minByOrNull { it.end }?.end, groupOf(visitDays(person.id), groupSettings))
                     }
-                    MockResponse().setBody(wireJson.encodeToString(ClientListPage(items)))
+                    MockResponse().setBody(wireJson.encodeToString(ClientListPage(items, groupSettings, groupCounts(groupSettings))))
+                }
+                request.requestUrl?.encodedPath == "/v1/client-groups" && request.method == "GET" -> {
+                    val url = request.requestUrl!!
+                    val preview = url.queryParameter("newDays")?.let {
+                        ClientGroupSettings(it.toInt(), url.queryParameter("regularVisits")!!.toInt(), url.queryParameter("regularDays")!!.toInt(), url.queryParameter("lapsedDays")!!.toInt())
+                    }
+                    MockResponse().setBody(wireJson.encodeToString(ClientGroupsPage(groupSettings, ClientGroupSettings.Defaults, groupCounts(preview ?: groupSettings))))
+                }
+                request.requestUrl?.encodedPath == "/v1/client-groups" && request.method == "PUT" -> {
+                    groupSettings = wireJson.decodeFromString(request.body.readUtf8())
+                    MockResponse().setBody(wireJson.encodeToString(ClientGroupsPage(groupSettings, ClientGroupSettings.Defaults, groupCounts(groupSettings))))
                 }
                 request.path?.matches(Regex("/v1/clients/[^/]+/visits")) == true && request.method == "GET" -> {
                     val id = request.path!!.split('/')[3]
@@ -732,8 +763,9 @@ class ScreenTest {
         compose.runOnUiThread { state.tab = 2 }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
         capture("04-clients")
-        compose.onNode(hasSetTextAction()).performTextInput("Нет такого клиента")
-        compose.onNodeWithText("Очистить поиск и фильтры").assertExists().performClick()
+        compose.onNodeWithTag("clients-search").performTextInput("Нет такого клиента")
+        compose.onNodeWithTag("clients-no-results").assertExists()
+        compose.onNodeWithTag("clients-search").performTextClearance()
         compose.onNodeWithText(client.name).assertExists()
         compose.onNodeWithText(client.name).performClick()
         compose.onNodeWithText("Чувствительная кожа").assertExists()
@@ -743,6 +775,70 @@ class ScreenTest {
         compose.onNodeWithTag("navigation-0").assertIsSelected()
         Assert.assertEquals("main", state.route)
         Assert.assertEquals(0, state.tab)
+    }
+    @Test fun clientGroupsFilterTheListAndSaveThresholds() {
+        val people = listOf(
+            Triple(Client(name = "Дана Жумабекова", phone = "+77021145863"), listOf(3L), false),
+            Triple(Client(name = "Гульмира Абаева", phone = "+77056607219"), listOf(3L, 30L, 61L), false),
+            Triple(Client(name = "Асель Мухамеджанова", phone = "+77779021135"), listOf(95L, 130L), false),
+            Triple(Client(name = "Динара Ахметова", phone = "+77018032774"), listOf(25L, 45L), false),
+            Triple(Client(name = "Ольга Ким", phone = "+77015590347", blocked = true), listOf(50L), true),
+        )
+        val visits = people.flatMap { (person, days, _) -> days.map { d ->
+            event.copy(id = newId(), clientId = person.id, clientName = person.name, start = startAt(today().minusDays(d), 600), end = startAt(today().minusDays(d), 660))
+        } }
+        workspace = workspace.copy(clients = people.map { it.first }, events = visits)
+        launch(true)
+        compose.runOnUiThread { state.tab = 2 }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clientsLoaded }
+        compose.onNodeWithText("4 клиента · 1 новых").assertExists()
+        compose.onNodeWithTag("status-new", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("status-regular", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("status-lapsed", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Ольга Ким").assertDoesNotExist() // Blocked: only under its own chip.
+        capture("04-clients-groups")
+        compose.onNodeWithTag("filter-Постоянные").performClick()
+        compose.onNodeWithText("Не меньше 3 визитов за последние 90 дней").assertExists()
+        compose.onNodeWithText("Гульмира Абаева").assertExists()
+        compose.onNodeWithText("Дана Жумабекова").assertDoesNotExist()
+        compose.onNodeWithTag("status-regular", useUnmergedTree = true).assertDoesNotExist() // Inside a group the pill is hidden.
+        capture("04-clients-regular")
+        compose.onNodeWithTag("filter-Заблокированные").performScrollTo().performClick()
+        compose.onNodeWithText("Ольга Ким").assertExists()
+        compose.onNodeWithText("Эти клиенты не могут записаться к вам по ссылке").assertExists()
+        compose.onNodeWithTag("group-rule-edit").assertDoesNotExist()
+        compose.onNodeWithTag("filter-Новые").performScrollTo().performClick()
+        compose.onNodeWithTag("clients-search").performTextInput("нет такой")
+        compose.onNodeWithTag("clients-no-results").assertExists()
+        // "Изменить" opens the group settings in More.
+        compose.onNodeWithTag("group-rule-edit").performClick()
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("1 клиент").fetchSemanticsNodes().isNotEmpty() }
+        Assert.assertEquals(4, state.tab)
+        compose.onNodeWithTag("count-new").assertTextEquals("1 клиент")
+        capture("06-client-groups")
+        // Long ago no longer than new: the pill turns red and saving is blocked.
+        compose.onNodeWithTag("pill-LapsedDays").performClick()
+        compose.onNodeWithTag("group-wheel").assertExists()
+        compose.onNodeWithTag("wheel").performScrollToIndex(0)
+        compose.waitForIdle()
+        compose.onNodeWithTag("wheel-14").performClick()
+        compose.waitForIdle()
+        capture("06-client-groups-wheel")
+        // On the card and in the sheet, as in the design.
+        compose.onAllNodesWithText("Должно быть больше, чем у «Новых» (30 дней)").assertCountEquals(2)
+        compose.onNodeWithText("Готово").performClick()
+        compose.onNodeWithTag("groups-save").assertIsNotEnabled()
+        // Reset, then a valid change is previewed and saved.
+        compose.onNodeWithTag("groups-reset").performClick()
+        compose.onNodeWithTag("pill-NewDays").performClick()
+        compose.onNodeWithTag("wheel").performScrollToIndex(0)
+        compose.waitForIdle()
+        compose.onNodeWithText("Готово").performClick()
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("7 дней").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("groups-save").performClick()
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && groupSettings.newDays == 7 }
+        Assert.assertEquals("banner.settingsSaved", state.banner?.key)
+        Assert.assertEquals(7, state.clientGroups.newDays)
     }
     @Test fun emptyClientsShowCenteredAddButton() {
         workspace = workspace.copy(clients = emptyList(), events = emptyList())

@@ -143,6 +143,9 @@ final class AppState: ObservableObject {
     // Loaded server data in the app; previews use their own in-memory values.
     @Published private(set) var bookings: [Booking] = []
     @Published private(set) var addedClients: [Client] = []
+    /// The master's group thresholds and the chip counts that came with the client list.
+    @Published private(set) var clientGroups = ClientGroupSettings.defaults
+    @Published private(set) var clientGroupCounts: ClientGroupCounts?
     @Published private(set) var addedBreaks: [ScheduleBreak] = []
     @Published private(set) var closedDays: Set<Date> = []
     @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
@@ -211,7 +214,8 @@ final class AppState: ObservableObject {
             return Client(id: contact.id, name: contact.name, phone: contact.phone, initials: contact.initials,
                 segment: contact.segment, visitCount: contact.visitCount, lastVisit: contact.lastVisit,
                 totalSpent: contact.totalSpent, averageCheck: contact.averageCheck, upcomingVisit: upcomingText,
-                note: contact.note, visitHistory: contact.visitHistory, blocked: contact.blocked)
+                note: contact.note, visitHistory: contact.visitHistory, blocked: contact.blocked,
+                firstVisitAt: contact.firstVisitAt, lastVisitAt: contact.lastVisitAt)
         }
     }
 
@@ -245,7 +249,7 @@ final class AppState: ObservableObject {
         let client = Client(
             name: name, phone: phone.trimmingCharacters(in: .whitespacesAndNewlines),
             initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
-            segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
+            segment: nil, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
             totalSpent: "0 ₸", averageCheck: "—", upcomingVisit: nil,
             note: note.isEmpty ? nil : note, visitHistory: []
         )
@@ -918,7 +922,7 @@ final class AppState: ObservableObject {
         if clientsLoaded {
             let list: ClientListPage = try await readPage("clients", duringWrite: duringWrite)
             try check()
-            addedClients = list.items.map { $0.client() }
+            applyClients(list)
         }
         if historyLoaded {
             historyGeneration += 1
@@ -999,10 +1003,37 @@ final class AppState: ObservableObject {
         defer { if generation == clientsGeneration { clientsLoading = false } }
         do {
             let page: ClientListPage = try await readPage("clients")
-            addedClients = page.items.map { $0.client() }
+            applyClients(page)
             clientsLoaded = true
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
+    }
+
+    private func applyClients(_ page: ClientListPage) {
+        addedClients = page.items.map { $0.client() }
+        if let groups = page.groups { clientGroups = groups }
+        clientGroupCounts = page.counts
+    }
+
+    /// Thresholds plus counts; a draft previews the counts without saving.
+    func loadClientGroups(preview draft: ClientGroupSettings? = nil) async throws -> ClientGroupsPage {
+        let query = draft.map { "?newDays=\($0.newDays)&regularVisits=\($0.regularVisits)&regularDays=\($0.regularDays)&lapsedDays=\($0.lapsedDays)" } ?? ""
+        let page: ClientGroupsPage = try await readPage("client-groups" + query)
+        if draft == nil { clientGroups = page.settings }
+        return page
+    }
+
+    /// Saves the thresholds; the client list is re-read so its groups follow.
+    func saveClientGroups(_ settings: ClientGroupSettings) async -> Bool {
+        guard let backend else { clientGroups = settings; return true }
+        return await perform {
+            let page: ClientGroupsPage = try await backend.send("client-groups", method: "PUT", body: settings)
+            self.clientGroups = page.settings
+            if self.clientsLoaded {
+                let list: ClientListPage = try await backend.get("clients")
+                self.applyClients(list)
+            }
+        }
     }
 
     func loadClientVisits(_ id: UUID) async {

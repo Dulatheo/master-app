@@ -1,18 +1,22 @@
 import Foundation
 
-/// Which filter chip a client falls under on the Clients list.
-enum ClientSegment: CaseIterable, Hashable {
-    case regular
+/// A client's group from completed visits, decided by the server with the
+/// master's thresholds ("Группы клиентов"). A client may belong to none.
+enum ClientSegment: String, CaseIterable, Hashable, Decodable {
     case new
-    case longTimeNoSee
+    case regular
+    case lapsed
 
+    /// Status pill: "Новый", "Постоянный", "Давно не был".
     var chipTitle: String {
         switch self {
         case .regular: return L("clientSegment.regular")
         case .new: return L("clientSegment.new")
-        case .longTimeNoSee: return L("clientSegment.longTimeNoSee")
+        case .lapsed: return L("clientSegment.longTimeNoSee")
         }
     }
+    /// Filter chip and group title: "Новые", "Постоянные", "Давно не были".
+    var groupTitle: String { L("clientGroups." + rawValue) }
 }
 
 /// One row in a client's visit history.
@@ -31,7 +35,7 @@ struct Client: Identifiable, Hashable {
     let name: String
     let phone: String
     let initials: String
-    let segment: ClientSegment
+    let segment: ClientSegment?
     let visitCount: Int
     let lastVisit: String
     let totalSpent: String
@@ -40,6 +44,8 @@ struct Client: Identifiable, Hashable {
     let note: String?
     let visitHistory: [ClientVisit]
     var blocked = false
+    var firstVisitAt: Date? = nil
+    var lastVisitAt: Date? = nil
 
     static func == (lhs: Client, rhs: Client) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -81,7 +87,7 @@ enum ClientMocks {
             name: "Алина Дюсенова",
             phone: "+7 (702) 345 - 67 - 89",
             initials: "АД",
-            segment: .longTimeNoSee,
+            segment: .lapsed,
             visitCount: 3,
             lastVisit: "14 мар",
             totalSpent: "27 000 ₸",
@@ -161,7 +167,7 @@ enum ClientMocks {
             name: "Зарина Нурлан",
             phone: "+7 (775) 456 - 78 - 90",
             initials: "ЗН",
-            segment: .longTimeNoSee,
+            segment: .lapsed,
             visitCount: 4,
             lastVisit: "2 фев",
             totalSpent: "36 000 ₸",

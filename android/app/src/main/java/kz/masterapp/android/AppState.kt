@@ -305,7 +305,7 @@ class AppState @JvmOverloads constructor(
         val generation = ++clientsGeneration
         if (!clientsLoaded) clientsLoading = true
         return viewModelScope.launch {
-            try { applyClients(readCurrent(client, "clients") { client.clients() }) }
+            try { applyClients(readCurrent(client, "clients") { client.clientList() }) }
             catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
             finally { if (generation == clientsGeneration) clientsLoading = false }
         }
@@ -362,7 +362,7 @@ class AppState @JvmOverloads constructor(
         val visibleDays = setOfNotNull(home.day, activeDay) + changedDays
         loadedDays = loadedDays.intersect(visibleDays)
         for (day in visibleDays) if (day != home.day) applyDay(api.day(day))
-        if (clientsLoaded) applyClients(api.clients())
+        if (clientsLoaded) applyClients(api.clientList())
         if (historyLoaded) { historyGeneration++; applyHistory(api.history(historyPeriod, historyFilter)); historyLoading = false }
         if (closedLoaded) applyClosed(api.closedDays())
         if (pageLoaded) applyPage(api.bookingPageView())
@@ -391,9 +391,30 @@ class AppState @JvmOverloads constructor(
         workspace = current.copy(events = (page.events + kept).distinctBy { it.id }, closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
         loadedDays = loadedDays + page.day
     }
-    private fun applyClients(items: List<Client>) {
-        workspace = workspace?.copy(clients = items)
+    private fun applyClients(list: ClientList) {
+        workspace = workspace?.copy(clients = list.items)
+        list.groups?.let { clientGroups = it }
+        clientGroupCounts = list.counts
         clientsLoaded = true
+    }
+    /** The master's thresholds and the chip counts that came with the client list. */
+    var clientGroups by mutableStateOf(ClientGroupSettings.Defaults); private set
+    var clientGroupCounts by mutableStateOf<ClientGroupCounts?>(null); private set
+    /** "Группы клиентов" in More. */
+    var groupsScreen by mutableStateOf(false)
+    /** Counts for the thresholds, saved or [preview]. */
+    suspend fun clientGroupsPage(preview: ClientGroupSettings? = null): ClientGroupsPage {
+        val client = api ?: throw ApiFailure(key = "android.serverInvalid")
+        val page = readCurrent(client, "client-groups" + (preview?.hashCode() ?: "")) { client.clientGroups(preview) }
+        if (preview == null) clientGroups = page.settings
+        return page
+    }
+    /** Saves the thresholds; the client list is re-read so its groups follow. */
+    fun saveClientGroups(settings: ClientGroupSettings, onSaved: () -> Unit) = run { api ->
+        clientGroups = api.saveClientGroups(settings).settings
+        if (clientsLoaded) applyClients(api.clientList())
+        onSaved()
+        showBanner("banner.settingsSaved")
     }
     private fun applyClientVisits(id: String, items: List<Event>) {
         val current = workspace ?: return
@@ -449,7 +470,7 @@ class AppState @JvmOverloads constructor(
         clientsGeneration++
         readGenerations.clear()
         dayJob?.cancel()
-        markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false
+        markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false; clientGroups = ClientGroupSettings.Defaults; clientGroupCounts = null; groupsScreen = false
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         historyGeneration++; historyItems = emptyList(); historyCursor = null; historyLoading = false; historyStats = HistoryStats(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false
     }

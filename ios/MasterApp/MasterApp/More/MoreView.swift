@@ -288,6 +288,9 @@ struct MoreView: View {
             settingsRow(.bookingSettings)
             rowDivider
             settingsRow(.bookingPage)
+            rowDivider
+            NavigationLink { ClientGroupsView() } label: { rowLabel(L("more.clientGroups"), value: nil) }
+                .buttonStyle(.plain)
         }
     }
 

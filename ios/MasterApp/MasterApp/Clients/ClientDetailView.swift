@@ -110,13 +110,16 @@ struct ClientDetailView: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(AppColor.textSecondary)
 
-            Text(client.segment.chipTitle)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(AppColor.brandTintText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(AppColor.brandTint)
-                .clipShape(Capsule())
+            if let group = client.segment, !client.blocked {
+                let style = ClientGroupStyle.of(group)
+                Text(group.chipTitle)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(style.text)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(style.fill)
+                    .clipShape(Capsule())
+            }
         }
         .frame(maxWidth: .infinity)
     }

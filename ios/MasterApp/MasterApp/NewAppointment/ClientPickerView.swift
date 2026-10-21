@@ -88,7 +88,7 @@ struct ClientPickerView: View {
         let name = newClientName.trimmingCharacters(in: .whitespacesAndNewlines)
         onPick(Client(name: name, phone: newClientPhone.trimmingCharacters(in: .whitespacesAndNewlines),
                       initials: name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
-                      segment: .new, visitCount: 0, lastVisit: Strings.AddClient.noVisits, totalSpent: "0 ₸", averageCheck: "—",
+                      segment: nil, visitCount: 0, lastVisit: Strings.AddClient.noVisits, totalSpent: "0 ₸", averageCheck: "—",
                       upcomingVisit: nil, note: nil, visitHistory: []))
     }
 }

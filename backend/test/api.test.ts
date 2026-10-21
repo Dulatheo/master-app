@@ -402,6 +402,56 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       const slots = await call(`/availability?day=${visitDay.toISODate()}&minutes=60`, 'GET', undefined, first.token);
       assert.equal(slots.body.starts.some((value: string) => Date.parse(value) === Date.parse(visitStart)), false);
     });
+    await t.test('client groups follow completed visits and the master\'s thresholds', async () => {
+      const ids: string[] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+      const visit = (id: string, daysAgo: number, status = 'scheduled') => admin.query(
+        `INSERT INTO ${schema}.calendar_events(id,master_id,kind,client_id,starts_at,ends_at,status,services)
+         VALUES($1,$2,'booking',$3,now()-$4::int*interval '1 day'-interval '2 hours',now()-$4::int*interval '1 day'-interval '1 hour',$5,'[]')`,
+        [id, first.master.id, contact.id, daysAgo, status]);
+      try {
+        const initial = await call('/client-groups', 'GET', undefined, first.token);
+        assert.equal(initial.status, 200);
+        assert.deepEqual(initial.body.settings, { newDays: 30, regularVisits: 3, regularDays: 90, lapsedDays: 60 });
+        assert.deepEqual(initial.body.defaults, initial.body.settings);
+        // A cancellation and a no-show do not count; three completed visits in 90 days make a regular.
+        await visit(ids[0]!, 10); await visit(ids[1]!, 40); await visit(ids[2]!, 70, 'cancelled'); await visit(ids[3]!, 80, 'no_show');
+        let people = await call('/clients', 'GET', undefined, first.token);
+        let row = people.body.items.find((item: { id: string }) => item.id === contact.id);
+        assert.equal(row.visitCount, 2);
+        assert.equal(row.group, null); // Two visits: neither new (first 40 days ago) nor regular.
+        await admin.query(`UPDATE ${schema}.calendar_events SET status='scheduled' WHERE id=$1`, [ids[2]]);
+        people = await call('/clients', 'GET', undefined, first.token);
+        row = people.body.items.find((item: { id: string }) => item.id === contact.id);
+        assert.equal(row.group, 'regular');
+        assert.equal(people.body.counts.regular, 1);
+        assert.ok(row.firstVisitAt && row.lastVisitAt);
+        // Previews count with unsaved values and ignore invalid ones.
+        const preview = await call('/client-groups?regularVisits=4', 'GET', undefined, first.token);
+        assert.equal(preview.body.counts.regular, 0);
+        assert.equal(preview.body.settings.regularVisits, 3);
+        assert.equal((await call('/client-groups?newDays=80&lapsedDays=70', 'GET', undefined, first.token)).body.counts.regular, 1);
+        // Long ago must be longer than new; values stay within their ranges.
+        assert.equal((await call('/client-groups', 'PUT', { newDays: 60, regularVisits: 3, regularDays: 90, lapsedDays: 60 }, first.token)).status, 400);
+        assert.equal((await call('/client-groups', 'PUT', { newDays: 30, regularVisits: 1, regularDays: 90, lapsedDays: 60 }, first.token)).status, 400);
+        const saved = await call('/client-groups', 'PUT', { newDays: 14, regularVisits: 4, regularDays: 120, lapsedDays: 7 + 1 }, first.token);
+        assert.equal(saved.status, 400);
+        const ok = await call('/client-groups', 'PUT', { newDays: 14, regularVisits: 4, regularDays: 120, lapsedDays: 8 * 7 }, first.token);
+        assert.equal(ok.status, 200);
+        assert.deepEqual(ok.body.settings, { newDays: 14, regularVisits: 4, regularDays: 120, lapsedDays: 56 });
+        assert.equal(ok.body.counts.regular, 0);
+        // Another master keeps the defaults.
+        assert.equal((await call('/client-groups', 'GET', undefined, second.token)).body.settings.newDays, 30);
+        // Blocked clients count only as blocked.
+        await call(`/clients/${contact.id}/block`, 'PUT', { blocked: true }, first.token);
+        people = await call('/clients', 'GET', undefined, first.token);
+        assert.equal(people.body.counts.blocked, 1);
+        assert.equal(people.body.counts.all, people.body.items.length - 1);
+        await call(`/clients/${contact.id}/block`, 'PUT', { blocked: false }, first.token);
+      } finally {
+        await admin.query(`DELETE FROM ${schema}.calendar_events WHERE master_id=$1 AND id=ANY($2::uuid[])`, [first.master.id, ids]);
+        await admin.query(`DELETE FROM ${schema}.client_group_settings WHERE master_id=$1`, [first.master.id]);
+      }
+    });
     await t.test('saved data and session survive an API restart; logout revokes access', async () => {
       await app!.close(); await startServer();
       const state = (await call('/workspace', 'GET', undefined, first.token)).body;

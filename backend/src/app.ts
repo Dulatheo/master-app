@@ -106,6 +106,8 @@ class PrivateController {
   @Get('marked-days') markedDays(@Req() req: AuthenticatedRequest) { return this.workspace.markedDays(req.masterId); }
   @Get('days/:day') day(@Req() req: AuthenticatedRequest, @Param('day') day: string) { return this.workspace.day(req.masterId, day); }
   @Get('clients') clientList(@Req() req: AuthenticatedRequest) { return this.workspace.clients(req.masterId); }
+  @Get('client-groups') clientGroups(@Req() req: AuthenticatedRequest, @Query() query: Record<string, string>) { return this.workspace.clientGroups(req.masterId, query); }
+  @Put('client-groups') saveClientGroups(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.saveClientGroups(req.masterId, body); }
   @Get('clients/:id/visits') clientVisits(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.clientVisits(req.masterId, id); }
   @Get('history') history(@Req() req: AuthenticatedRequest, @Query('period') period?: string, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) { return this.workspace.history(req.masterId, { period, filter, limit, cursor }); }
   @Get('booking-page') bookingPageView(@Req() req: AuthenticatedRequest) { return this.workspace.bookingPageView(req.masterId); }
