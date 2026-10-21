@@ -270,17 +270,32 @@ class ScreenTest {
         compose.onNodeWithTag("phone-input").assertExists()
         Assert.assertTrue(application.getSharedPreferences("preferences", Context.MODE_PRIVATE).getBoolean("introSeen", false))
     }
-    @Test fun splashPlaysAFullCycleEvenWhenNothingLoads() {
+    @Test fun splashOpensContentImmediatelyWhenNothingLoads() {
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { state = AppState(application, MemorySessionStore(), server.url("/v1").toString()) }
         compose.setContent { App(state) }
-        compose.mainClock.advanceTimeBy(1800)
-        compose.onNodeWithTag("splash").assertExists()
-        capture("00-splash")
-        compose.mainClock.advanceTimeBy(1500)
+        compose.mainClock.advanceTimeBy(32)
         compose.waitForIdle()
         compose.onNodeWithTag("splash").assertDoesNotExist()
         compose.onNodeWithTag("onboarding").assertExists()
+    }
+    @Test fun splashWaitsForLoadingAndFinishesWithoutDelay() {
+        val loading = androidx.compose.runtime.mutableStateOf(true)
+        var finished = false
+        compose.setContent {
+            MasterTheme { SplashScreen(loading.value) { finished = true } }
+        }
+        compose.onNodeWithTag("splash").assertExists()
+        compose.runOnIdle { Assert.assertFalse(finished) }
+        capture("00-splash")
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            loading.value = false
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.waitForIdle()
+        compose.runOnIdle { Assert.assertTrue(finished) }
     }
     @Test fun successBannerLooksLikeDesign() {
         compose.setContent { MasterTheme { Box(Modifier.fillMaxSize().background(Soft)) { SuccessBanner("Услуга добавлена", 24.dp) {} } } }

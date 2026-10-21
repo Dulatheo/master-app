@@ -4,10 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +37,7 @@ class MainActivity : ComponentActivity() {
         setContent { val state: AppState = viewModel(); App(state) }
     }
 }
-/** [splash] plays the launch animation over the first screen (off in screen tests). */
+/** [splash] shows the static launch icon during the initial load (off in screen tests). */
 @Composable fun App(state: AppState, splash: Boolean = true) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val translations = remember { Translations(context) }
@@ -84,7 +80,7 @@ class MainActivity : ComponentActivity() {
                     confirmButton = { TextButton({ state.notice = null }) { Text(s("newAppointment.ok")) } })
                 SuccessBannerHost(state)
                 var splashVisible by rememberSaveable { mutableStateOf(splash) }
-                AnimatedVisibility(splashVisible, enter = EnterTransition.None, exit = fadeOut(tween(350))) {
+                if (splashVisible) {
                     SplashScreen(loading = state.signedIn && state.workspace == null && state.error == null) { splashVisible = false }
                 }
             }
