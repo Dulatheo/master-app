@@ -310,6 +310,31 @@ class AppState @JvmOverloads constructor(
             finally { if (generation == clientsGeneration) clientsLoading = false }
         }
     }
+    /** The open client card's totals; null until it arrives. */
+    var clientCard by mutableStateOf<ClientCardPage?>(null); private set
+    fun loadClientCard(id: String): kotlinx.coroutines.Job? {
+        val client = api ?: return null
+        if (clientCard?.client?.id != id) clientCard = null
+        return viewModelScope.launch {
+            try { applyClientCard(readCurrent(client, "card:$id") { client.clientCard(id) }) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    private fun applyClientCard(page: ClientCardPage) {
+        clientCard = page
+        val updated = page.client.asClient()
+        workspace = workspace?.let { w -> w.copy(clients = w.clients.map { if (it.id == updated.id) updated else it }) }
+    }
+    /** Saves a client's name, phone and note, then re-reads the card. */
+    fun updateClient(id: String, update: ClientUpdate, banner: String, onSaved: () -> Unit = {}) = mutate({ api ->
+        api.updateClient(id, update)
+        applyClientCard(api.clientCard(id))
+    }) { onSaved(); showBanner(banner) }
+    /** A past visit's services at the current catalog's duration and price; services no longer offered keep their own. */
+    fun repeatServices(event: Event): List<Service> {
+        val catalog = workspace?.master?.profile?.services.orEmpty()
+        return event.services.map { old -> catalog.firstOrNull { it.id == old.id } ?: catalog.firstOrNull { it.name == old.name } ?: old }
+    }
     fun loadClientVisits(id: String): kotlinx.coroutines.Job? {
         val client = api ?: return null
         return viewModelScope.launch {
@@ -559,8 +584,8 @@ class AppState @JvmOverloads constructor(
         showBanner(listChangeKey(current.services, services, { it.id }, "service"))
         onSaved()
     }
-    fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null) {
-        booking = BookingDraft(client = client, day = day, start = start); route = "booking"
+    fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null, services: List<Service> = emptyList()) {
+        booking = BookingDraft(client = client, day = day, start = start, services = services); route = "booking"
     }
 }
 

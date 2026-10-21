@@ -99,6 +99,8 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun clientGroups(preview: ClientGroupSettings? = null): ClientGroupsPage = read("GET", "client-groups" +
         (preview?.let { "?newDays=${it.newDays}&regularVisits=${it.regularVisits}&regularDays=${it.regularDays}&lapsedDays=${it.lapsedDays}" } ?: ""))
     suspend fun saveClientGroups(settings: ClientGroupSettings): ClientGroupsPage = read("PUT", "client-groups", wireJson.encodeToString(settings))
+    suspend fun clientCard(id: String): ClientCardPage = read("GET", "clients/$id")
+    suspend fun updateClient(id: String, update: ClientUpdate): OkResult = read("PUT", "clients/$id", wireJson.encodeToString(update))
     suspend fun clientVisits(id: String): List<Event> = read<EventPage>("GET", "clients/$id/visits").items
     suspend fun history(period: String = "all", filter: String = "all", cursor: String? = null): HistoryPage =
         read("GET", "history?period=$period&filter=$filter&limit=20" + (cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""))

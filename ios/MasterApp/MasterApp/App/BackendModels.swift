@@ -229,6 +229,22 @@ struct ClientListItem: Decodable {
             firstVisitAt: firstVisitAt, lastVisitAt: lastVisitAt)
     }
 }
+/// GET /clients/:id — totals over completed visits and the next visit.
+struct ClientCardPage: Decodable {
+    struct Stats: Decodable {
+        var visitCount: Int
+        var totalMinor: Int
+        var averageMinor: Int
+        var intervalWeeks: Int?
+        var topService: String?
+        var firstVisitAt: Date?
+        var lastVisitAt: Date?
+    }
+    var client: ClientListItem
+    var stats: Stats
+    var next: BackendEvent?
+}
+struct ClientUpdate: Encodable { var name, phone, note: String }
 struct ClientListPage: Decodable { var items: [ClientListItem]; var groups: ClientGroupSettings?; var counts: ClientGroupCounts? }
 struct EventListPage: Decodable { var items: [BackendEvent] }
 struct HistoryStats: Decodable { var done: Int; var cancelled: Int; var revenue: Int }

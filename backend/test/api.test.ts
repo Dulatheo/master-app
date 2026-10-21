@@ -452,6 +452,41 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
         await admin.query(`DELETE FROM ${schema}.client_group_settings WHERE master_id=$1`, [first.master.id]);
       }
     });
+    await t.test('client card totals completed visits; client details can be edited', async () => {
+      const ids: string[] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+      const visit = (id: string, daysAgo: number, status: string, price: number, name: string) => admin.query(
+        `INSERT INTO ${schema}.calendar_events(id,master_id,kind,client_id,starts_at,ends_at,status,services)
+         VALUES($1,$2,'booking',$3,now()-$4::int*interval '1 day'-interval '2 hours',now()-$4::int*interval '1 day'-interval '1 hour',$5,$6)`,
+        [id, first.master.id, contact.id, daysAgo, status, JSON.stringify([{ id: randomUUID(), name, minutes: 60, priceMinor: price }])]);
+      try {
+        await visit(ids[0]!, 56, 'scheduled', 500_000, 'Стрижка');
+        await visit(ids[1]!, 28, 'scheduled', 700_000, 'Окрашивание');
+        await visit(ids[2]!, 0, 'scheduled', 500_000, 'Стрижка');
+        await visit(ids[3]!, 14, 'cancelled', 900_000, 'Укладка');
+        await visit(ids[4]!, 7, 'no_show', 900_000, 'Укладка');
+        const card = await call(`/clients/${contact.id.toUpperCase()}`, 'GET', undefined, first.token);
+        assert.equal(card.status, 200);
+        assert.equal(card.body.client.name, contact.name);
+        assert.equal(card.body.stats.visitCount, 3);
+        assert.equal(card.body.stats.totalMinor, 1_700_000);
+        assert.equal(card.body.stats.averageMinor, 566_667);
+        assert.equal(card.body.stats.intervalWeeks, 4);
+        assert.equal(card.body.stats.topService, 'Стрижка');
+        assert.equal((await call(`/clients/${randomUUID()}`, 'GET', undefined, first.token)).status, 404);
+        // Editing: the note and name change; another client's phone is refused.
+        const other = { id: randomUUID(), name: 'Другой', phone: '+77000000009', note: '' };
+        assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: other }, first.token)).status, 201);
+        assert.equal((await call(`/clients/${contact.id}`, 'PUT', { name: contact.name, phone: other.phone, note: '' }, first.token)).status, 409);
+        assert.equal((await call(`/clients/${contact.id}`, 'PUT', { name: 'Новое имя', phone: contact.phone, note: 'Аллергия на аммиак' }, first.token)).status, 200);
+        const edited = await call(`/clients/${contact.id}`, 'GET', undefined, first.token);
+        assert.equal(edited.body.client.name, 'Новое имя');
+        assert.equal(edited.body.client.note, 'Аллергия на аммиак');
+        await call(`/clients/${contact.id}`, 'PUT', { name: contact.name, phone: contact.phone, note: contact.note }, first.token);
+        await admin.query(`DELETE FROM ${schema}.clients WHERE master_id=$1 AND id=$2`, [first.master.id, other.id]);
+      } finally {
+        await admin.query(`DELETE FROM ${schema}.calendar_events WHERE master_id=$1 AND id=ANY($2::uuid[])`, [first.master.id, ids]);
+      }
+    });
     await t.test('saved data and session survive an API restart; logout revokes access', async () => {
       await app!.close(); await startServer();
       const state = (await call('/workspace', 'GET', undefined, first.token)).body;

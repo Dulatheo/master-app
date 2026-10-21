@@ -41,7 +41,7 @@ struct MainTabShell: View {
                 })
             }
         }) {
-            NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate, start: appState.newAppointmentStart)
+            NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate, start: appState.newAppointmentStart, services: appState.newAppointmentServices)
         }
     }
 

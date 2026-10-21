@@ -108,6 +108,8 @@ class PrivateController {
   @Get('clients') clientList(@Req() req: AuthenticatedRequest) { return this.workspace.clients(req.masterId); }
   @Get('client-groups') clientGroups(@Req() req: AuthenticatedRequest, @Query() query: Record<string, string>) { return this.workspace.clientGroups(req.masterId, query); }
   @Put('client-groups') saveClientGroups(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.saveClientGroups(req.masterId, body); }
+  @Get('clients/:id') clientCard(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.clientCard(req.masterId, id); }
+  @Put('clients/:id') updateClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.updateClient(req.masterId, id, body); }
   @Get('clients/:id/visits') clientVisits(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.clientVisits(req.masterId, id); }
   @Get('history') history(@Req() req: AuthenticatedRequest, @Query('period') period?: string, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) { return this.workspace.history(req.masterId, { period, filter, limit, cursor }); }
   @Get('booking-page') bookingPageView(@Req() req: AuthenticatedRequest) { return this.workspace.bookingPageView(req.masterId); }
