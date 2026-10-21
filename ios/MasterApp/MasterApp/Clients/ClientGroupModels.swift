@@ -61,4 +61,7 @@ enum Plural {
     static func days(_ value: Int) -> String { String(format: L("plural.day" + form(value)), value) }
     static func visits(_ value: Int) -> String { String(format: L("plural.visit" + form(value)), value) }
     static func clients(_ value: Int) -> String { String(format: L("plural.client" + form(value)), value) }
+    static func weeks(_ value: Int) -> String { String(format: L("plural.week" + form(value)), value) }
+    /// "визит / визита / визитов" without the number, for labels under a figure.
+    static func visitWord(_ value: Int) -> String { L("clientCard.visitWord" + form(value)) }
 }

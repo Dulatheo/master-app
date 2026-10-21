@@ -136,6 +136,10 @@ final class AppState: ObservableObject {
     @Published var newAppointmentClient: Client?
     @Published var newAppointmentDate = Date()
     @Published var newAppointmentStart: Date?
+    /// "Повторить" in a client's history: the visit's services at today's catalog prices.
+    @Published var newAppointmentServices: [BookingService] = []
+    /// The open client card's totals; nil until it arrives.
+    @Published private(set) var clientCard: ClientCardPage?
     @Published var scheduleDate = Date()
     @Published var appointmentNotice: String?
     var createdAppointmentToReveal: UUID?
@@ -261,8 +265,9 @@ final class AppState: ObservableObject {
         !usesBackend && registrationDraft.services.isEmpty ? NewAppointmentMocks.services : registrationDraft.services
     }
 
-    func openNewAppointment(client: Client? = nil, date: Date = Date(), start: Date? = nil) {
+    func openNewAppointment(client: Client? = nil, date: Date = Date(), start: Date? = nil, services: [BookingService] = []) {
         newAppointmentClient = client
+        newAppointmentServices = services
         newAppointmentDate = max(BookingCalendar.calendar.startOfDay(for: start ?? date), BookingCalendar.calendar.startOfDay(for: Date()))
         newAppointmentStart = start.flatMap { BookingCalendar.calendar.isDate($0, inSameDayAs: newAppointmentDate) ? $0 : nil }
         isNewAppointmentPresented = true
@@ -1033,6 +1038,39 @@ final class AppState: ObservableObject {
                 let list: ClientListPage = try await backend.get("clients")
                 self.applyClients(list)
             }
+        }
+    }
+
+    /// The client card: contact, group, totals and the next visit.
+    func loadClientCard(_ id: UUID) async {
+        guard usesBackend else { return }
+        if clientCard?.client.id != id { clientCard = nil }
+        do {
+            let page: ClientCardPage = try await readPage("clients/\(id.uuidString)")
+            clientCard = page
+            let updated = page.client.client()
+            if let index = addedClients.firstIndex(where: { $0.id == id }) { addedClients[index] = updated }
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    /// Saves a client's name, phone and note, then re-reads the card and the list.
+    func updateClient(_ client: Client, name: String, phone: String, note: String) async -> Bool {
+        guard let backend else { return false }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)", method: "PUT", body: ClientUpdate(name: name, phone: phone, note: note))
+            let card: ClientCardPage = try await backend.get("clients/\(client.id.uuidString)")
+            self.clientCard = card
+            if let index = self.addedClients.firstIndex(where: { $0.id == client.id }) { self.addedClients[index] = card.client.client() }
+        }
+    }
+
+    /// A past visit's services at the current catalog's duration and price; services no longer offered keep their own.
+    func repeatServices(of booking: Booking) -> [BookingService] {
+        booking.services.map { old in
+            guard let current = bookingServices.first(where: { $0.id == old.id }) ?? bookingServices.first(where: { $0.name == old.name }) else { return old }
+            return BookingService(id: current.id, name: current.name, minutes: max(5, BookingCalendar.durationMinutes(current.duration)),
+                                  price: Int(current.price.filter(\.isNumber)) ?? old.price, color: current.resolvedColor)
         }
     }
 

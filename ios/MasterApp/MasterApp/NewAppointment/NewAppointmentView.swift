@@ -29,8 +29,9 @@ struct NewAppointmentView: View {
         var id: Self { self }
     }
 
-    init(client: Client? = nil, date: Date = Date(), start: Date? = nil) {
+    init(client: Client? = nil, date: Date = Date(), start: Date? = nil, services: [BookingService] = []) {
         initialClient = client
+        _services = State(initialValue: services)
         initialDate = BookingCalendar.calendar.startOfDay(for: start ?? date)
         initialStart = start
         _selectedClient = State(initialValue: client)

@@ -118,6 +118,54 @@ export class WorkspaceService {
       { id: string; name: string; phone: string; note: string; blocked: boolean; visitCount: number; firstVisitAt: Date | null; lastVisitAt: Date | null; visitDays: string[] }[];
     return { rows, today, settings: await this.groupSettings(masterId) };
   }
+  /**
+   * One client's card: contact and group, totals over completed visits, the usual
+   * interval and most frequent service, and the next upcoming visit. The visit list
+   * itself comes from `clientVisits`.
+   */
+  async clientCard(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    const { rows, today, settings } = await this.clientVisitRows(masterId);
+    // iOS sends UUIDs in upper case; the database returns them in lower case.
+    const row = rows.find(item => item.id === id.toLowerCase());
+    if (!row) throw new NotFoundException();
+    const { visitDays, ...client } = row;
+    const done = (await this.db.pool.query(
+      `SELECT e.ends_at AS "end",e.services FROM calendar_events e
+       WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now() ORDER BY e.starts_at`,
+      [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[] }[];
+    const totalMinor = done.reduce((sum, visit) => sum + visit.services.reduce((part, service) => part + service.priceMinor, 0), 0);
+    const counts = new Map<string, number>();
+    for (const visit of done) for (const service of visit.services) counts.set(service.name, (counts.get(service.name) ?? 0) + 1);
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    // The usual interval: first to last visit spread over the gaps, in whole weeks.
+    const intervalWeeks = done.length >= 3
+      ? Math.max(1, Math.round((done[done.length - 1]!.end.getTime() - done[0]!.end.getTime()) / (done.length - 1) / (7 * 86_400_000)))
+      : null;
+    const next = (await this.db.pool.query(
+      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' AND e.status IN ('scheduled','pending') AND e.ends_at>now()
+       ORDER BY e.starts_at,e.id LIMIT 1`, [masterId, id])).rows[0] ?? null;
+    return {
+      client: { ...client, group: client.blocked ? null : clientGroupOf(visitDays, today, settings) },
+      stats: { visitCount: done.length, totalMinor, averageMinor: done.length ? Math.round(totalMinor / done.length) : 0,
+        intervalWeeks, topService: done.length >= 3 ? top : null, firstVisitAt: client.firstVisitAt, lastVisitAt: client.lastVisitAt },
+      next,
+    };
+  }
+  /** Edits a client's name, phone and note; a phone already used by another client is a conflict. */
+  async updateClient(masterId: string, id: string, body: unknown) {
+    z.string().uuid().parse(id);
+    const input = clientSchema.omit({ id: true }).parse(body);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const taken = (await client.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND id<>$3', [masterId, input.phone, id])).rowCount;
+      if (taken) throw new ConflictException('Клиент с таким номером уже есть.');
+      const updated = await client.query('UPDATE clients SET name=$3,phone=$4,note=$5 WHERE master_id=$1 AND id=$2 RETURNING id', [masterId, id, input.name, input.phone, input.note]);
+      if (!updated.rowCount) throw new NotFoundException();
+      return { ok: true };
+    });
+  }
   async clientVisits(masterId: string, id: string) {
     z.string().uuid().parse(id);
     const items = (await this.db.pool.query(

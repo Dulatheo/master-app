@@ -82,6 +82,11 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
     fun of(group: String) = when (group) { "new" -> new; "regular" -> regular; "lapsed" -> lapsed; "blocked" -> blocked; else -> all }
 }
 @Serializable data class ClientGroupsPage(val settings: ClientGroupSettings, val defaults: ClientGroupSettings = ClientGroupSettings.Defaults, val counts: ClientGroupCounts)
+/** GET /clients/:id — totals over completed visits and the next visit. */
+@Serializable data class ClientCardStats(val visitCount: Int = 0, val totalMinor: Long = 0, val averageMinor: Long = 0, val intervalWeeks: Int? = null,
+    val topService: String? = null, val firstVisitAt: String? = null, val lastVisitAt: String? = null)
+@Serializable data class ClientCardPage(val client: ClientListItem, val stats: ClientCardStats, val next: Event? = null)
+@Serializable data class ClientUpdate(val name: String, val phone: String, val note: String)
 data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?, val counts: ClientGroupCounts?)
 @Serializable data class Event(
     val id: String, val kind: String, val clientId: String? = null, val clientName: String = "", val clientPhone: String = "",

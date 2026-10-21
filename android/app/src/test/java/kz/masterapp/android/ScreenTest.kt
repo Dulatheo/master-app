@@ -139,6 +139,26 @@ class ScreenTest {
                     groupSettings = wireJson.decodeFromString(request.body.readUtf8())
                     MockResponse().setBody(wireJson.encodeToString(ClientGroupsPage(groupSettings, ClientGroupSettings.Defaults, groupCounts(groupSettings))))
                 }
+                request.path?.matches(Regex("/v1/clients/[^/]+")) == true && request.method == "GET" -> {
+                    val id = request.path!!.split('/')[3]
+                    val person = workspace.clients.first { it.id == id }
+                    val now = java.time.Instant.now()
+                    val mine = workspace.events.filter { it.clientId == id && it.kind == "booking" }
+                    val done = mine.filter { it.status == "scheduled" && instant(it.end) <= now }.sortedBy { it.start }
+                    val total = done.sumOf { it.cost }
+                    val stats = ClientCardStats(done.size, total, if (done.isEmpty()) 0 else total / done.size,
+                        if (done.size >= 3) 3 else null, if (done.size >= 3) done.first().services.first().name else null, done.firstOrNull()?.start, done.lastOrNull()?.start)
+                    val next = mine.filter { it.active && instant(it.end) > now }.minByOrNull { it.start }
+                    val item = ClientListItem(person.id, person.name, person.phone, person.note, person.blocked, done.size, done.lastOrNull()?.end, done.firstOrNull()?.end,
+                        groupOf(visitDays(id), groupSettings))
+                    MockResponse().setBody(wireJson.encodeToString(ClientCardPage(item, stats, next)))
+                }
+                request.path?.matches(Regex("/v1/clients/[^/]+")) == true && request.method == "PUT" -> {
+                    val id = request.path!!.split('/')[3]
+                    val update = wireJson.decodeFromString<ClientUpdate>(request.body.readUtf8())
+                    workspace = workspace.copy(clients = workspace.clients.map { if (it.id == id) it.copy(name = update.name, phone = update.phone, note = update.note) else it })
+                    MockResponse().setBody("{\"ok\":true}")
+                }
                 request.path?.matches(Regex("/v1/clients/[^/]+/visits")) == true && request.method == "GET" -> {
                     val id = request.path!!.split('/')[3]
                     MockResponse().setBody(wireJson.encodeToString(EventPage(workspace.events.filter { it.clientId == id && it.kind == "booking" })))
@@ -739,16 +759,66 @@ class ScreenTest {
     @Test fun clientCanBeBlockedAndUnblockedFromDetails() {
         launch(true)
         compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("В Блок").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("В Блок").performScrollTo().performClick()
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clientCard != null }
+        // Blocking lives in the "•••" menu and asks first.
+        compose.onNodeWithContentDescription("Изменить данные").performClick()
+        compose.onNodeWithTag("menu-block").performClick()
         compose.onNodeWithText("Заблокировать клиента?").assertExists()
         compose.onAllNodesWithText("Заблокировать клиента").onLast().performClick()
         compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.clients.first().blocked }
         compose.onNodeWithText("Клиент заблокирован").assertExists()
-        compose.onNodeWithText("Разблокировать").performScrollTo().performClick()
-        compose.onAllNodesWithText("Разблокировать клиента").onLast().performClick()
+        compose.onNodeWithTag("card-status-blocked", useUnmergedTree = true).assertExists()
+        capture("04-client-card-blocked")
+        // The banner unblocks in one tap.
+        compose.onNodeWithText("Разблокировать").performClick()
         compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && !state.workspace!!.clients.first().blocked }
-        compose.onNodeWithText("В Блок").assertExists()
+        compose.onNodeWithText("Клиент разблокирован").assertExists()
+    }
+    @Test fun clientCardShowsStatsHistoryAndSavesTheNote() {
+        val visits = listOf(7L, 28L, 49L, 70L, 91L, 112L).map { d ->
+            event.copy(id = newId(), start = startAt(today().minusDays(d), 600), end = startAt(today().minusDays(d), 660))
+        }
+        val cancelled = event.copy(id = newId(), start = startAt(today().minusDays(14), 600), end = startAt(today().minusDays(14), 660), status = "cancelled")
+        val missed = event.copy(id = newId(), start = startAt(today().minusDays(21), 600), end = startAt(today().minusDays(21), 660), status = "no_show")
+        val upcoming = event.copy(id = newId(), start = startAt(today().plusDays(3), 600), end = startAt(today().plusDays(3), 690))
+        workspace = workspace.copy(events = visits + cancelled + missed + upcoming)
+        launch(true)
+        compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clientCard != null && compose.onAllNodesWithTag("card-stats").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("card-next").assertExists()
+        compose.onNodeWithText("6").assertExists()
+        compose.onNodeWithText("визитов").assertExists()
+        capture("04-client-card")
+        compose.onNodeWithTag("client-card").performScrollToNode(hasTestTag("history-more"))
+        compose.onNodeWithText("Показать все (8)").assertExists()
+        compose.onNodeWithTag("client-card").performTouchInput { swipeUp() }
+        capture("04-client-card-history")
+        compose.onNodeWithTag("history-no_show").performClick()
+        compose.onNodeWithTag("history-${missed.id}").assertExists()
+        compose.onNodeWithTag("history-cancelled").performClick()
+        compose.onNodeWithTag("history-${cancelled.id}").assertExists()
+        compose.onNodeWithTag("history-all").performClick()
+        // "Повторить" opens a new booking with the same client and services.
+        compose.onNodeWithTag("client-card").performScrollToNode(hasTestTag("repeat-${visits[0].id}"))
+        compose.onNodeWithTag("repeat-${visits[0].id}").performClick()
+        compose.waitForIdle()
+        Assert.assertEquals("booking", state.route)
+        compose.runOnUiThread { state.route = "client" }
+        // Inline note edit.
+        compose.onNodeWithTag("client-card").performScrollToNode(hasTestTag("card-note"))
+        compose.onNodeWithTag("card-note").performClick()
+        compose.onNodeWithTag("note-field").performTextReplacement("Любит кофе без сахара")
+        capture("04-client-card-note")
+        compose.onNodeWithTag("note-save").performClick()
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && workspace.clients.first().note == "Любит кофе без сахара" }
+        compose.onNodeWithText("Заметка сохранена").assertExists()
+        // "•••" → "Изменить данные".
+        compose.onNodeWithContentDescription("Изменить данные").performClick()
+        capture("04-client-card-menu")
+        compose.onAllNodesWithText("Изменить данные").onLast().performClick()
+        compose.onNodeWithTag("client-phone").assertTextContains("+7 (700) 000 - 00 - 03")
+        compose.onNodeWithTag("edit-save").assertIsEnabled()
+        capture("04-client-card-edit")
     }
     @Test fun screensMatchNewNavigationAndClientDetails() {
         launch(true)
@@ -768,7 +838,6 @@ class ScreenTest {
         compose.onNodeWithTag("clients-search").performTextClearance()
         compose.onNodeWithText(client.name).assertExists()
         compose.onNodeWithText(client.name).performClick()
-        compose.onNodeWithText("Чувствительная кожа").assertExists()
         compose.onNodeWithText("WhatsApp").assertExists()
         capture("04-client-detail")
         compose.onNodeWithTag("navigation-0").performClick()
