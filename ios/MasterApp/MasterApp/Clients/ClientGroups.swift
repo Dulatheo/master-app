@@ -28,6 +28,8 @@ struct ClientGroupsView: View {
     @State private var counts: ClientGroupCounts?
     @State private var loadFailed = false
     @State private var editing: Field?
+    /// New and long-ago limit each other; the hint goes to the one changed last.
+    @State private var conflict: Field = .lapsedDays
     @State private var saveFailed = false
 
     enum Field: String, Identifiable {
@@ -46,8 +48,10 @@ struct ClientGroupsView: View {
     private static let saveOff = Color(hex: 0xC9D6D0)
 
     private var value: ClientGroupSettings { draft ?? appState.clientGroups }
-    private var error: String? {
-        value.isValid ? nil : String(format: L("clientGroups.mustExceed"), Plural.days(value.newDays))
+    private func error(for field: Field) -> String? {
+        guard !value.isValid, field == .newDays || field == .lapsedDays else { return nil }
+        return field == .newDays ? String(format: L("clientGroups.mustBeShorter"), Plural.days(value.lapsedDays))
+            : String(format: L("clientGroups.mustExceed"), Plural.days(value.newDays))
     }
 
     var body: some View {
@@ -67,9 +71,11 @@ struct ClientGroupsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)
                 }
-                card(.new, sentence: L("clientGroups.newSentence"), fields: ["days": .newDays])
+                card(.new, sentence: L("clientGroups.newSentence"), fields: ["days": .newDays],
+                     error: conflict == .newDays ? error(for: .newDays) : nil)
                 card(.regular, sentence: L("clientGroups.regularSentence"), fields: ["visits": .regularVisits, "days": .regularDays])
-                card(.lapsed, sentence: L("clientGroups.lapsedSentence"), fields: ["days": .lapsedDays], error: error)
+                card(.lapsed, sentence: L("clientGroups.lapsedSentence"), fields: ["days": .lapsedDays],
+                     error: conflict == .lapsedDays ? error(for: .lapsedDays) : nil)
                 Button(L("clientGroups.reset")) { withAnimation(.easeInOut(duration: 0.2)) { draft = .defaults } }
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(value == .defaults ? Self.resetOff : AppColor.brand)
@@ -101,7 +107,7 @@ struct ClientGroupsView: View {
         }
         .sheet(item: $editing) { field in
             ClientGroupWheelSheet(field: field, value: bindingFor(field), count: count(for: group(of: field)),
-                                  error: field == .newDays || field == .lapsedDays ? error : nil)
+                                  error: field == conflict ? error(for: field) : nil)
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
@@ -132,7 +138,7 @@ struct ClientGroupsView: View {
                     case .word(let word):
                         Text(word).font(.system(size: 15)).foregroundColor(Self.label).frame(height: 34)
                     case .field(let field):
-                        pill(field, bad: field == .lapsedDays && error != nil)
+                        pill(field, bad: (field == .newDays || field == .lapsedDays) && error != nil)
                     }
                 }
             }
@@ -234,6 +240,7 @@ struct ClientGroupsView: View {
 
     private func bindingFor(_ field: Field) -> Binding<Int> {
         Binding(get: { get(field) }, set: { newValue in
+            if field == .newDays || field == .lapsedDays { conflict = field }
             var next = value
             switch field {
             case .newDays: next.newDays = newValue

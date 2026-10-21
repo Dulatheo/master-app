@@ -119,6 +119,11 @@ class ScreenTest {
                     val events = workspace.events.filter { dayOf(it.start).toString() == day && it.status != "cancelled" && it.status != "no_show" }
                     MockResponse().setBody(wireJson.encodeToString(DayPage(day, events, day in workspace.closedDays)))
                 }
+                request.method == "POST" && request.path == "/v1/clients" -> {
+                    val created = wireJson.decodeFromJsonElement<Client>(wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject["client"]!!)
+                    workspace = workspace.copy(clients = workspace.clients + created)
+                    MockResponse().setResponseCode(201).setBody(wireJson.encodeToString(IdResult(created.id)))
+                }
                 request.method == "GET" && request.path == "/v1/clients" -> {
                     val now = java.time.Instant.now()
                     val items = workspace.clients.map { person ->
@@ -774,6 +779,47 @@ class ScreenTest {
         compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && !state.workspace!!.clients.first().blocked }
         compose.onNodeWithText("Клиент разблокирован").assertExists()
     }
+    @Test fun clientCanBeAddedFromPhoneContacts() {
+        shadowOf(application).grantPermissions(android.Manifest.permission.READ_CONTACTS)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(android.provider.ContactsContract.AUTHORITY, object : android.content.ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: android.net.Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?) =
+                android.database.MatrixCursor(projection!!).apply { addRow(arrayOf(1L, "Динара Абенова", "8 705 812 34 56")) }
+            override fun getType(uri: android.net.Uri): String? = null
+            override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+            override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+            override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+        })
+        launch(true)
+        compose.runOnUiThread { state.tab = 2 }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clientsLoaded }
+        capture("04-clients-contacts-button")
+        compose.onNodeWithTag("clients-from-contacts").performClick()
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("Динара Абенова").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Динара Абенова").performClick()
+        // The picked contact arrives in the confirmation sheet, masked to +7.
+        compose.onNodeWithTag("contact-sheet").assertExists()
+        compose.onNodeWithTag("contact-initials", useUnmergedTree = true).assertTextEquals("ДА")
+        compose.onNodeWithTag("contact-phone").assertTextEquals("+7 (705) 812-34-56")
+        // Incomplete data: "Добавить" only highlights the problem.
+        compose.onNodeWithTag("contact-name").performTextReplacement("")
+        compose.onNodeWithTag("contact-initials", useUnmergedTree = true).assertTextEquals("?")
+        compose.onNodeWithTag("contact-add").performClick()
+        compose.onNodeWithText("Укажите имя клиента").assertExists()
+        compose.onNodeWithTag("contact-name").performTextReplacement("Динара")
+        compose.onNodeWithTag("contact-phone").performTextReplacement("+7 (705) 812")
+        compose.onNodeWithTag("contact-add").performClick()
+        compose.onNodeWithText("Номер должен содержать 10 цифр после +7").assertExists()
+        // A local number typed with 8 loses the trunk prefix.
+        compose.onNodeWithTag("contact-phone").performTextReplacement("87058123456")
+        compose.onNodeWithTag("contact-phone").assertTextEquals("+7 (705) 812-34-56")
+        compose.onNodeWithTag("contact-error").assertDoesNotExist()
+        compose.onNodeWithTag("contact-add").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && workspace.clients.any { it.name == "Динара" } }
+        Assert.assertEquals("+77058123456", workspace.clients.first { it.name == "Динара" }.phone)
+        compose.onNodeWithTag("contact-sheet").assertDoesNotExist()
+        compose.onNodeWithText("Клиент добавлен").assertExists()
+    }
     @Test fun clientCardShowsStatsHistoryAndSavesTheNote() {
         val visits = listOf(7L, 28L, 49L, 70L, 91L, 112L).map { d ->
             event.copy(id = newId(), start = startAt(today().minusDays(d), 600), end = startAt(today().minusDays(d), 660))
@@ -900,6 +946,13 @@ class ScreenTest {
         // Reset, then a valid change is previewed and saved.
         compose.onNodeWithTag("groups-reset").performClick()
         compose.onNodeWithTag("pill-NewDays").performClick()
+        // New longer than long ago: the hint speaks about the group being changed.
+        compose.onNodeWithTag("wheel").performScrollToIndex(ClientGroupSettings.NewOptions.lastIndex)
+        compose.waitForIdle()
+        compose.onNodeWithTag("wheel-90").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Должно быть меньше, чем у «Давно не были» (60 дней)").assertCountEquals(2)
+        compose.onAllNodesWithText("Должно быть больше, чем у «Новых» (90 дней)").assertCountEquals(0)
         compose.onNodeWithTag("wheel").performScrollToIndex(0)
         compose.waitForIdle()
         compose.onNodeWithText("Готово").performClick()

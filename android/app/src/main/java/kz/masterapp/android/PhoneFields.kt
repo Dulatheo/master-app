@@ -68,3 +68,28 @@ fun contactPhoneFormat(value: String): String {
         placeholder = { Text("+7 (777) 123 - 45 - 67") }, singleLine = true, trailingIcon = trailingIcon,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
 }
+
+/** Kazakhstan numbers in the "add from contacts" sheet: only the 10 digits after +7 are kept. */
+object KazakhPhone {
+    /** Digits typed into the masked field. A leading 7 or 8 is the country code (or the mask's own "+7"). */
+    fun digitsFromInput(value: String): String {
+        val digits = value.filter { it in '0'..'9' }
+        return (if (digits.firstOrNull() == '7' || digits.firstOrNull() == '8') digits.drop(1) else digits).take(10)
+    }
+    /** A number from the address book: "8 705…", "+7 705…", "7705…" or already "705…". */
+    fun digitsFromContact(value: String): String {
+        val digits = value.filter { it in '0'..'9' }
+        return if (digits.length > 10) digitsFromInput(digits) else digits.take(10)
+    }
+    /** "+7 (705", "+7 (705) 812", "+7 (705) 812-34", "+7 (705) 812-34-56". */
+    fun mask(digits: String): String {
+        if (digits.isEmpty()) return ""
+        return buildString {
+            append("+7 (").append(digits.take(3))
+            if (digits.length >= 3) append(")")
+            if (digits.length > 3) append(" ").append(digits.substring(3, minOf(6, digits.length)))
+            if (digits.length > 6) append("-").append(digits.substring(6, minOf(8, digits.length)))
+            if (digits.length > 8) append("-").append(digits.substring(8, minOf(10, digits.length)))
+        }
+    }
+}

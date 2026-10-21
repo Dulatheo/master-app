@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E148DD5B23D442C0A5D8D5C3 /* AddContactSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96DD890F4357447AAC26BD68 /* AddContactSheet.swift */; };
 		FA1200000000000000000001 /* InstallationSessionReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1200000000000000000002 /* InstallationSessionReset.swift */; };
 		7C311CF67E7A516844193AF0 /* locations.json in Resources */ = {isa = PBXBuildFile; fileRef = CED3541D4B0558808B64BBD6 /* locations.json */; };
 		48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */; };
@@ -89,6 +90,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		96DD890F4357447AAC26BD68 /* AddContactSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddContactSheet.swift; sourceTree = "<group>"; };
 		FA1200000000000000000002 /* InstallationSessionReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallationSessionReset.swift; sourceTree = "<group>"; };
 		CED3541D4B0558808B64BBD6 /* locations.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = locations.json; path = ../../localization/locations.json; sourceTree = SOURCE_ROOT; };
 		95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingShareButtons.swift; sourceTree = "<group>"; };
@@ -292,6 +294,7 @@
 				F2661052631FEB461391CABC /* ClientsListView.swift */,
 				93ECD80ACEF945ED93B4DDF4 /* ClientGroups.swift */,
 				EF079EBEFFBC458CB9649747 /* ClientGroupModels.swift */,
+				96DD890F4357447AAC26BD68 /* AddContactSheet.swift */,
 			);
 			path = Clients;
 			sourceTree = "<group>";
@@ -485,6 +488,7 @@
 				CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */,
 				E305D4DE86CC4E639D80521E /* ClientGroups.swift in Sources */,
 				590D01580F4348B3B7E2F4E8 /* ClientGroupModels.swift in Sources */,
+				E148DD5B23D442C0A5D8D5C3 /* AddContactSheet.swift in Sources */,
 				DB475FE6A57C540212722A82 /* AppButtonStyle.swift in Sources */,
 				849D944BA4A71EC9B49201A2 /* AppCalendarSheet.swift in Sources */,
 				0A002FBB870DB1843E8B1A1A /* AppointmentAdditionalInfoView.swift in Sources */,
