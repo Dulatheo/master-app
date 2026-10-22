@@ -92,6 +92,12 @@ class ScreenTest {
                     workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(status = status) else it })
                     MockResponse().setBody("""{"ok":true}""")
                 }
+                request.path?.matches(Regex("/v1/bookings/[^/]+/note")) == true && request.method == "PUT" -> {
+                    val id = request.path!!.split('/')[3]
+                    val note = wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject["note"]!!.jsonPrimitive.content
+                    workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(note = note) else it })
+                    MockResponse().setBody("""{"note":${wireJson.encodeToString(note)}}""")
+                }
                 request.path?.matches(Regex("/v1/bookings/[^/]+/restore")) == true && request.method == "PUT" -> {
                     val id = request.path!!.split('/')[3]
                     workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(status = "scheduled") else it })
@@ -834,6 +840,41 @@ class ScreenTest {
         Assert.assertEquals("+77058123456", workspace.clients.first { it.name == "Динара" }.phone)
         compose.onNodeWithTag("contact-sheet").assertDoesNotExist()
         compose.onNodeWithText("Клиент добавлен").assertExists()
+    }
+    @Test fun visitNotesAreWrittenAfterTheVisitAndShownBeforeTheNext() {
+        val today = event.copy(note = "")
+        val earlier = event.copy(id = newId(), start = startAt(today().minusDays(14), 600), end = startAt(today().minusDays(14), 660),
+            note = "Формула: 6.0 + 7.1\nВ следующий раз: чёлку короче")
+        val future = event.copy(id = newId(), start = startAt(today().plusDays(3), 600), end = startAt(today().plusDays(3), 660), note = "", customerNote = "Можно пораньше?")
+        workspace = workspace.copy(clients = listOf(client.copy(note = "Аллергия на аммиак")), events = listOf(earlier, today, future))
+        launch(true)
+        // Home: a finished visit without a note offers "+ заметка", which opens the editor directly.
+        compose.onNodeWithTag("note-chip-${today.id}").performClick()
+        compose.onNodeWithTag("visit-note-editor").assertExists()
+        compose.onNodeWithTag("chip-visitNote.chipFormula").performClick()
+        compose.onNodeWithTag("visit-note-field").performTextInput("7.1 + 8.1")
+        compose.onNodeWithTag("chip-visitNote.chipNext").performClick()
+        compose.onNodeWithTag("visit-note-field").assertTextEquals("Формула: 7.1 + 8.1\nВ следующий раз: ")
+        compose.onNodeWithTag("visit-note-save").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && workspace.events.first { it.id == today.id }.note.isNotEmpty() }
+        Assert.assertEquals("Формула: 7.1 + 8.1\nВ следующий раз:", workspace.events.first { it.id == today.id }.note)
+        compose.onNodeWithText("Заметка сохранена").assertExists()
+        compose.onNodeWithTag("visit-note").assertExists() // Back to viewing, the note in its block.
+        compose.runOnUiThread { state.banner = null }
+        // The future visit shows the client note, the last visit's note and the client's own comment.
+        compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("card-next").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("card-next").performClick()
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("visit-last-time").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("visit-about").assertExists()
+        compose.onNodeWithText("«Можно пораньше?»").assertExists()
+        compose.onNodeWithText("Пожелания клиента, детали процедуры").assertExists()
+        // "В прошлый раз" is today's visit now, the latest completed one with a note.
+        compose.onNodeWithTag("visit-last-time").performClick()
+        compose.onNodeWithTag("visit-back").assertExists()
+        compose.onNode(hasText("Формула: 7.1 + 8.1\nВ следующий раз:") and hasAnyAncestor(hasTestTag("visit-note")), useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("visit-back").performClick()
+        compose.onNodeWithTag("visit-about").assertExists()
     }
     @Test fun clientCardShowsStatsHistoryAndSavesTheNote() {
         val visits = listOf(7L, 28L, 49L, 70L, 91L, 112L).map { d ->

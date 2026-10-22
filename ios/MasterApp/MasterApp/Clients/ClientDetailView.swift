@@ -29,7 +29,7 @@ struct ClientDetailView: View {
     private static let line = Color(hex: 0xEEF2F0)
     private static let rowLine = Color(hex: 0xF1F5F3)
 
-    enum HistoryFilter { case all, cancelled, noShow }
+    enum HistoryFilter { case all, cancelled, noShow, notes }
 
     var body: some View {
         ScrollView {
@@ -392,6 +392,7 @@ struct ClientDetailView: View {
         case .all: return true
         case .cancelled: return appState.appointmentStatus(booking) == .cancelled
         case .noShow: return appState.appointmentStatus(booking) == .noShow
+        case .notes: return !booking.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 
@@ -409,15 +410,19 @@ struct ClientDetailView: View {
             .padding(.top, 10)
             .padding(.bottom, 8)
             if !all.isEmpty {
-                HStack(spacing: 6) {
-                    filterChip(.all, L("clientCard.filterAll"), all.count)
-                    filterChip(.cancelled, L("clientCard.filterCancelled"), all.filter { matches($0, .cancelled) }.count)
-                    filterChip(.noShow, L("clientCard.filterNoShow"), all.filter { matches($0, .noShow) }.count)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        filterChip(.all, L("clientCard.filterAll"), all.count)
+                        filterChip(.cancelled, L("clientCard.filterCancelled"), all.filter { matches($0, .cancelled) }.count)
+                        filterChip(.noShow, L("clientCard.filterNoShow"), all.filter { matches($0, .noShow) }.count)
+                        filterChip(.notes, L("clientCard.filterNotes"), all.filter { matches($0, .notes) }.count)
+                    }
                 }
                 .padding(.bottom, 10)
             }
             if filtered.isEmpty {
-                Text(L(historyFilter == .cancelled ? "clientCard.emptyCancelled" : historyFilter == .noShow ? "clientCard.emptyNoShow" : "clientCard.empty"))
+                Text(L(historyFilter == .cancelled ? "clientCard.emptyCancelled" : historyFilter == .noShow ? "clientCard.emptyNoShow"
+                    : historyFilter == .notes ? "clientCard.emptyNotes" : "clientCard.empty"))
                     .font(.system(size: 14))
                     .foregroundColor(Self.faint)
                     .frame(maxWidth: .infinity)
@@ -509,13 +514,22 @@ struct ClientDetailView: View {
                 .fixedSize()
             }
             .fixedSize(horizontal: false, vertical: true)
-            if !booking.note.isEmpty {
-                Text(booking.note)
-                    .font(.system(size: 12.5))
-                    .italic()
-                    .foregroundColor(AppColor.textSecondary)
-                    .lineLimit(2)
-                    .padding(.leading, 61)
+            let note = booking.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !note.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    // Icon under the date column, text aligned with the service name.
+                    Image(systemName: "note.text")
+                        .font(.system(size: 11))
+                        .foregroundColor(Self.faint)
+                        .frame(width: 71, alignment: .trailing)
+                        .padding(.trailing, 0)
+                        .offset(x: -10)
+                    Text(note)
+                        .font(.system(size: 12.5))
+                        .italic()
+                        .foregroundColor(AppColor.textSecondary)
+                        .lineLimit(2)
+                }
             }
         }
         .padding(.vertical, 12)

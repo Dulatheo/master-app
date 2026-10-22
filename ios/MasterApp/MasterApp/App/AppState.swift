@@ -183,7 +183,7 @@ final class AppState: ObservableObject {
     private var historyFilter = "all"
     private var historyGeneration = 0
     private var historyPath: String { "history?period=\(historyPeriod)&filter=\(historyFilter)&limit=20" }
-    private var clientsLoaded = false
+    private(set) var clientsLoaded = false
     /// True only until the first client list arrives. A later refresh keeps the rows.
     @Published private(set) var clientsLoading = false
     private var availabilityCache: [String: [Date]] = [:]
@@ -731,6 +731,21 @@ final class AppState: ObservableObject {
             if noShow { self.noShowAppointmentIDs.insert(id) } else { self.noShowAppointmentIDs.remove(id) }
             await self.reloadAfterSave()
         }
+    }
+
+    /// Saves the master's note on one visit; an empty note removes it.
+    @discardableResult
+    func saveBookingNote(id: UUID, note: String) async -> Bool {
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let backend else { setBookingNote(id, note); return true }
+        return await perform {
+            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/note", method: "PUT", body: ["note": note])
+            self.setBookingNote(id, note)
+        }
+    }
+
+    private func setBookingNote(_ id: UUID, _ note: String) {
+        if let index = bookings.firstIndex(where: { $0.id == id }) { bookings[index].note = note }
     }
 
     /// Brings back a cancelled booking that has not started, if its time is still free.

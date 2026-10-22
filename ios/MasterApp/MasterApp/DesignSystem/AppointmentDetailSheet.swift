@@ -139,12 +139,34 @@ struct AppointmentDetailSheet: View {
     let bookingID: UUID
     @State private var confirming = false
     @State private var saveFailed = false
+    /// "В прошлый раз" opens that visit in place; "‹ Назад к записи" returns.
+    @State private var shownID: UUID
+    @State private var editingNote: Bool
+    @State private var draft = ""
+    @State private var pendingInsert: String?
+    @State private var noteExpanded = false
+    @State private var lastExpanded = false
+    @State private var detent: PresentationDetent
+    /// The sheet opens as tall as its content, so the actions at the bottom are always visible.
+    @State private var contentHeight: CGFloat = 0
+    @FocusState private var noteFocused: Bool
+
+    init(bookingID: UUID, startEditing: Bool = false) {
+        self.bookingID = bookingID
+        _shownID = State(initialValue: bookingID)
+        _editingNote = State(initialValue: startEditing)
+        _detent = State(initialValue: startEditing ? .large : .medium)
+    }
 
     private static let label = Color(hex: 0x5B646D)
     private static let divider = Color(hex: 0xE6ECE9)
     private static let warningText = Color(hex: 0xB0532F)
     private static let warningTint = Color(hex: 0xFBEAE3)
     private static let warningFill = Color(hex: 0xD9653B)
+    private static let faint = Color(hex: 0x9AA2AA)
+    private static let secondary = Color(hex: 0x7B848D)
+    private static let chipBorder = Color(hex: 0xCFE5DA)
+    private static let darkGreen = Color(hex: 0x0B7A58)
 
     private var locale: Locale {
         let language = LocalizationManager.shared.currentLanguage
@@ -153,11 +175,15 @@ struct AppointmentDetailSheet: View {
 
     var body: some View {
         Group {
-            if let booking = appState.booking(id: bookingID) {
-                content(booking, status: appState.appointmentStatus(booking))
+            if let booking = appState.booking(id: shownID) ?? appState.booking(id: bookingID) {
+                let status = appState.appointmentStatus(booking)
+                if editingNote { noteEditor(booking, status: status) } else { content(booking, status: status) }
             }
         }
-        .presentationDetents([.medium, .large])
+        .task(id: bookingID) { await loadClientHistory() }
+        .onAppear { if editingNote { startEditing() } }
+        .presentationDetents([fitted, .large], selection: $detent)
+        .onChange(of: contentHeight) { _ in if !editingNote { detent = fitted } }
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
@@ -165,26 +191,253 @@ struct AppointmentDetailSheet: View {
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
     }
 
+    private var fitted: PresentationDetent {
+        contentHeight > 0 ? .height(contentHeight) : .medium
+    }
+
     private func content(_ booking: Booking, status: AppointmentStatus) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if shownID != bookingID {
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { shownID = bookingID; noteExpanded = false } } label: {
+                        Text("‹ " + L("visitNote.back")).font(.system(size: 13.5, weight: .semibold)).foregroundColor(AppColor.brand)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 12)
+                }
                 header(booking, status: status)
                 details(booking, status: status).padding(.top, 18)
-                if !booking.note.isEmpty {
-                    (Text(L("history.detailNote") + " ").fontWeight(.semibold).foregroundColor(AppColor.ink)
-                        + Text(booking.note).foregroundColor(Self.label))
-                        .font(.system(size: 13))
-                        .lineSpacing(3)
-                        .padding(.top, 12)
+                if booking.start > Date(), status == .upcoming || status == .pending { history(booking) }
+                if !booking.customerNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("visitNote.customerComment")).font(.system(size: 11.5, weight: .semibold)).foregroundColor(Self.faint)
+                        Text("«\(booking.customerNote.trimmingCharacters(in: .whitespacesAndNewlines))»")
+                            .font(.system(size: 13.5)).italic().lineSpacing(5).foregroundColor(Self.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 14)
                 }
+                noteBlock(booking, status: status).padding(.top, 14)
                 actions(booking, status: status).padding(.top, 18)
             }
             .padding(.horizontal, 20)
             .padding(.top, 26)
             .padding(.bottom, 24)
+            .background(GeometryReader { proxy in
+                Color.clear
+                    .onAppear { contentHeight = proxy.size.height }
+                    .onChange(of: proxy.size.height) { contentHeight = $0 }
+            })
         }
         .background(Color.white.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.2), value: confirming)
+    }
+
+    // MARK: Visit note
+
+    private func hint(for booking: Booking) -> String {
+        L(booking.start <= Date() ? "visitNote.hintAfter" : "visitNote.hintBefore")
+    }
+
+    private func eyebrow(_ text: String) -> some View {
+        Text(text.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1).foregroundColor(Self.faint)
+    }
+
+    @ViewBuilder private func noteBlock(_ booking: Booking, status: AppointmentStatus) -> some View {
+        let note = booking.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let editable = status != .cancelled
+        if !note.isEmpty {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    eyebrow(L("clientCard.note"))
+                    Spacer()
+                    if editable { Image(systemName: "pencil").font(.system(size: 13, weight: .medium)).foregroundColor(Self.faint) }
+                }
+                ExpandableText(text: note, lines: 4, expanded: $noteExpanded)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 13)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(hex: 0xE3EBE7), lineWidth: 1.5))
+            .contentShape(Rectangle())
+            .onTapGesture { if editable { startEditing() } }
+            .accessibilityIdentifier("visit-note")
+        } else if editable {
+            VStack(alignment: .leading, spacing: 10) {
+                eyebrow(L("clientCard.note"))
+                Text(hint(for: booking)).font(.system(size: 13.5)).foregroundColor(Self.faint)
+                Text(L("visitNote.add"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Self.darkGreen)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(AppColor.brandTint))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 13)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color(hex: 0xCFDAD5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            .contentShape(Rectangle())
+            .onTapGesture { startEditing() }
+            .accessibilityIdentifier("visit-note-add")
+        }
+    }
+
+    /// Future visit: the permanent note about the client and the last visit's note.
+    @ViewBuilder private func history(_ booking: Booking) -> some View {
+        let about = appState.clientNote(for: booking)
+        let last = appState.lastNotedVisit(before: booking)
+        if about != nil || last != nil {
+            VStack(spacing: 8) {
+                if let about {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(L("visitNote.aboutClient"), systemImage: "person.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(Color(hex: 0xA8691A))
+                        Text(about).font(.system(size: 13.5)).lineSpacing(5).foregroundColor(AppColor.ink).lineLimit(2)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 11)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(hex: 0xFFF7E6)))
+                }
+                if let last {
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { shownID = last.id; noteExpanded = false } } label: {
+                        HStack(alignment: .top, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                eyebrow(String(format: L("visitNote.lastTime"), shortDay(last.start)))
+                                Text(last.services.map(\.name).joined(separator: " + "))
+                                    .font(.system(size: 12.5)).foregroundColor(Self.secondary).lineLimit(1)
+                                ExpandableText(text: last.note.trimmingCharacters(in: .whitespacesAndNewlines), lines: 3, expanded: $lastExpanded, size: 13.5)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Self.faint)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 11)
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(AppColor.screenBackground))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("visit-last-time")
+                }
+            }
+            .padding(.top, 14)
+        }
+    }
+
+    private func noteEditor(_ booking: Booking, status: AppointmentStatus) -> some View {
+        let started = booking.start <= Date() && (status == .upcoming || status == .done)
+        let when = booking.start.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(booking.clientName).font(.system(size: 16, weight: .bold)).foregroundColor(AppColor.ink)
+                        Text(when.prefix(1).uppercased() + when.dropFirst() + " · " + BookingCalendar.time(booking.start))
+                            .font(.system(size: 12.5)).foregroundColor(Self.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    AppointmentStatusPill(status: status, large: true)
+                }
+                eyebrow(L("clientCard.note")).padding(.top, 18)
+                ZStack(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text(hint(for: booking)).font(.system(size: 14)).foregroundColor(Self.faint)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                    }
+                    NoteTextEditor(text: $draft, insert: $pendingInsert, focus: $noteFocused)
+                        .font(.system(size: 14))
+                        .lineSpacing(6)
+                        .scrollContentBackground(.hidden)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .frame(minHeight: 112)
+                        .accessibilityIdentifier("visit-note-field")
+                }
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xF6F9F8)))
+                .padding(.top, 8)
+                if started {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(["visitNote.chipFormula", "visitNote.chipProducts", "visitNote.chipLength", "visitNote.chipNext"], id: \.self) { key in
+                                Button { insert(L(key)) } label: {
+                                    Text(L(key))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(Self.darkGreen)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .overlay(Capsule().strokeBorder(Self.chipBorder, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.top, 10)
+                }
+                Label(L("visitNote.private"), systemImage: "lock.fill")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(Self.faint)
+                    .padding(.top, 10)
+                HStack(spacing: 8) {
+                    actionButton(L("clientCard.cancel"), foreground: Self.label, background: AppColor.screenBackground) {
+                        noteFocused = false
+                        withAnimation(.easeInOut(duration: 0.2)) { editingNote = false; detent = fitted }
+                    }
+                    actionButton(L("clientCard.save"), foreground: .white, background: AppColor.brand) { saveNote(booking) }
+                        .accessibilityIdentifier("visit-note-save")
+                }
+                .padding(.top, 16)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 26)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.never)
+        .background(Color.white.ignoresSafeArea())
+    }
+
+    private func startEditing() {
+        guard let booking = appState.booking(id: shownID) else { return }
+        draft = booking.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        detent = .large
+        withAnimation(.easeInOut(duration: 0.2)) { editingNote = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { noteFocused = true }
+    }
+
+    private func insert(_ prefix: String) { pendingInsert = prefix }
+
+    private func saveNote(_ booking: Booking) {
+        let note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let removed = note.isEmpty && !booking.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        Task {
+            if await appState.saveBookingNote(id: booking.id, note: note) {
+                noteFocused = false
+                withAnimation(.easeInOut(duration: 0.2)) { editingNote = false; detent = fitted }
+                SuccessBanner.show(L(removed ? "banner.noteDeleted" : "banner.noteSaved"))
+            } else {
+                saveFailed = true
+            }
+        }
+    }
+
+    /// A future visit's "В прошлый раз" needs the client's earlier visits.
+    private func loadClientHistory() async {
+        guard let booking = appState.booking(id: bookingID), booking.start > Date() else { return }
+        let digits = Client.phoneDigits(booking.clientPhone)
+        if !appState.clientsLoaded { await appState.loadClients() }
+        guard let client = appState.clients.first(where: { Client.phoneDigits($0.phone) == digits }) else { return }
+        await appState.loadClientVisits(client.id)
+    }
+
+    private func shortDay(_ date: Date) -> String {
+        date.formatted(BookingCalendar.formatStyle.locale(locale).day().month(.abbreviated)).replacingOccurrences(of: ".", with: "")
     }
 
     private func header(_ booking: Booking, status: AppointmentStatus) -> some View {
@@ -333,5 +586,105 @@ struct AppointmentDetailSheet: View {
         Task {
             if await action() { confirming = false; dismiss() } else { saveFailed = true }
         }
+    }
+}
+
+/// Text cut to a number of lines with "Ещё" that reveals the rest.
+struct ExpandableText: View {
+    let text: String
+    let lines: Int
+    @Binding var expanded: Bool
+    var size: CGFloat = 14
+    @State private var truncated = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(text)
+                .font(.system(size: size))
+                .lineSpacing(size * 0.4)
+                .foregroundColor(AppColor.ink)
+                .lineLimit(expanded ? nil : lines)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(GeometryReader { shown in
+                    // Measure the full text to know whether the limit cuts it.
+                    Text(text).font(.system(size: size)).lineSpacing(size * 0.4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: shown.size.width, alignment: .leading)
+                        .background(GeometryReader { full in
+                            Color.clear.onAppear { truncated = full.size.height > shown.size.height + 1 }
+                                .onChange(of: text) { _ in truncated = full.size.height > shown.size.height + 1 }
+                        })
+                        .hidden()
+                })
+            if truncated && !expanded {
+                Button(L("clientCard.more")) { withAnimation(.easeInOut(duration: 0.2)) { expanded = true } }
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(AppColor.brand)
+                    .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// The note field. A chip's text goes in at the cursor (iOS 18+; before that, at the end):
+/// on a new line unless the cursor already starts one, followed by a space.
+private struct NoteTextEditor: View {
+    @Binding var text: String
+    @Binding var insert: String?
+    var focus: FocusState<Bool>.Binding
+
+    var body: some View {
+        if #available(iOS 18.0, *) {
+            SelectionNoteEditor(text: $text, insert: $insert, focus: focus)
+        } else {
+            TextEditor(text: $text)
+                .focused(focus)
+                .onChange(of: insert) { value in
+                    guard let value else { return }
+                    insert = nil
+                    text = NoteTextEditor.inserting(value, into: text, at: text.endIndex).text
+                    NoteTextEditor.refocus(focus)
+                }
+        }
+    }
+
+    /// A tapped chip takes the text view's focus; hand it back so typing continues.
+    static func refocus(_ focus: FocusState<Bool>.Binding) {
+        focus.wrappedValue = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus.wrappedValue = true }
+    }
+
+    static func inserting(_ prefix: String, into text: String, at index: String.Index) -> (text: String, end: String.Index) {
+        var chunk = prefix + " "
+        if index > text.startIndex && text[text.index(before: index)] != "\n" { chunk = "\n" + chunk }
+        var result = text
+        let offset = text.distance(from: text.startIndex, to: index) + chunk.count
+        result.insert(contentsOf: chunk, at: index)
+        return (result, result.index(result.startIndex, offsetBy: offset))
+    }
+}
+
+@available(iOS 18.0, *)
+private struct SelectionNoteEditor: View {
+    @Binding var text: String
+    @Binding var insert: String?
+    var focus: FocusState<Bool>.Binding
+    @State private var selection: TextSelection?
+
+    var body: some View {
+        TextEditor(text: $text, selection: $selection)
+            .focused(focus)
+            // Opening the editor puts the cursor after the existing text.
+            .onAppear { selection = TextSelection(insertionPoint: text.endIndex) }
+            .onChange(of: insert) { _, value in
+                guard let value else { return }
+                insert = nil
+                var index = text.endIndex
+                if case .selection(let range) = selection?.indices, range.upperBound <= text.endIndex { index = range.upperBound }
+                let result = NoteTextEditor.inserting(value, into: text, at: index)
+                text = result.text
+                selection = TextSelection(insertionPoint: result.end)
+                NoteTextEditor.refocus(focus)
+            }
     }
 }

@@ -12,7 +12,7 @@ import { PhotoService } from './photos';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
-  e.starts_at AS start,e.ends_at AS end,e.services,concat_ws(E'\n',nullif(e.note,''),nullif(e.customer_note,'')) AS note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
+  e.starts_at AS start,e.ends_at AS end,e.services,e.note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
   e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote"`;
 
 @Injectable()
@@ -492,6 +492,16 @@ export class WorkspaceService {
       await client.query('UPDATE calendar_events SET status=$3 WHERE master_id=$1 AND id=$2', [masterId, id, noShow ? 'no_show' : 'scheduled']);
       return { ok: true };
     });
+  }
+  /** The master's note on one visit: wishes before it, what was done after. Private to the master. */
+  async setNote(masterId: string, id: string, body: unknown) {
+    z.string().uuid().parse(id);
+    const { note } = z.object({ note: z.string().trim().max(4000) }).strict().parse(body);
+    const event = (await this.db.pool.query("SELECT status FROM calendar_events WHERE master_id=$1 AND id=$2 AND kind='booking'", [masterId, id])).rows[0];
+    if (!event) throw new NotFoundException('Запись не найдена.');
+    if (event.status === 'cancelled') throw new ConflictException('У отменённой записи заметку изменить нельзя.');
+    await this.db.pool.query('UPDATE calendar_events SET note=$3 WHERE master_id=$1 AND id=$2', [masterId, id, note]);
+    return { note };
   }
   async closeDay(masterId: string, day: string, body: unknown) {
     daySchema.parse(day);

@@ -120,7 +120,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       const workspace = (await call('/workspace', 'GET', undefined, master.identity)).body;
       assert.equal(workspace.events.length, 1); assert.equal(workspace.clients.length, 1);
       assert.equal(workspace.clients[0].name, existingContact.name); assert.equal(workspace.clients[0].note, existingContact.note);
-      assert.equal(workspace.events[0].clientPhone, '+77000000002'); assert.equal(workspace.events[0].note, input.note);
+      assert.equal(workspace.events[0].clientPhone, '+77000000002'); assert.equal(workspace.events[0].note, ''); // The master's own note starts empty.
       assert.equal(workspace.events[0].customerNote, input.note); assert.ok(Date.parse(workspace.events[0].createdAt) <= Date.now()); // Request card: "From client", "5 min ago".
       const requests = (await call('/booking-requests', 'GET', undefined, master.identity)).body;
       assert.equal(requests.items.length, 1); assert.equal(requests.items[0].id, workspace.events[0].id); assert.equal(requests.items[0].status, 'pending');

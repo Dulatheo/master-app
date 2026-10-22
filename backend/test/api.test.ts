@@ -227,6 +227,25 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 409);
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
     });
+    await t.test('the visit note is edited separately from the client comment, never on cancelled visits', async () => {
+      const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 18 }).toISO()], note: 'Стрижка до плеч' }, first.token);
+      assert.equal(created.status, 201);
+      const id = created.body.ids[0];
+      await admin.query(`UPDATE ${schema}.calendar_events SET customer_note='Можно пораньше?' WHERE id=$1`, [id]);
+      const event = async () => (await call('/workspace', 'GET', undefined, first.token)).body.events.find((e: any) => e.id === id);
+      assert.equal((await event()).note, 'Стрижка до плеч'); // The client's words stay apart.
+      assert.equal((await event()).customerNote, 'Можно пораньше?');
+      const saved = await call(`/bookings/${id.toUpperCase()}/note`, 'PUT', { note: '  Формула: 7.1 + 8.1\nВ следующий раз: чёлку короче ' }, first.token);
+      assert.equal(saved.status, 200);
+      assert.equal((await event()).note, 'Формула: 7.1 + 8.1\nВ следующий раз: чёлку короче');
+      assert.equal((await call(`/bookings/${id}/note`, 'PUT', { note: 'x' }, second.token)).status, 404);
+      assert.equal((await call(`/bookings/${id}/note`, 'PUT', { note: 'x'.repeat(4001) }, first.token)).status, 400);
+      assert.equal((await call(`/bookings/${id}/note`, 'PUT', { note: '' }, first.token)).status, 200);
+      assert.equal((await event()).note, '');
+      assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
+      assert.equal((await call(`/bookings/${id}/note`, 'PUT', { note: 'x' }, first.token)).status, 409);
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
+    });
     await t.test('a cancelled future booking is restored only while its time is free', async () => {
       const slot = day.set({ hour: 17 }).toISO();
       const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot] }, first.token);

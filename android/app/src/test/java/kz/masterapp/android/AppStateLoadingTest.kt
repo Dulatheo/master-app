@@ -41,7 +41,7 @@ class AppStateLoadingTest {
                     path == "/v1/home" -> wireJson.encodeToString(HomePage(master, day = today().toString()))
                     path == "/v1/marked-days" -> "{\"days\":[]}"
                     path == "/v1/booking-requests" -> "{\"items\":[]}"
-                    path == "/v1/history" -> wireJson.encodeToString(HistoryPage(visits))
+                    request.requestUrl?.encodedPath == "/v1/history" -> wireJson.encodeToString(HistoryPage(visits)) // Paged: ?period=…&limit=…
                     path.startsWith("/v1/days/") -> wireJson.encodeToString(DayPage(path.substringAfterLast('/'), visits))
                     path == "/v1/clients" -> {
                         val snapshot = wireJson.encodeToString(ClientListPage(listOf(ClientListItem(person.id, person.name, person.phone, blocked = person.blocked))))
@@ -97,7 +97,7 @@ class AppStateLoadingTest {
         state.history = true
         state.refresh()
         until { !state.refreshing && state.workspace!!.events.any { it.id == past.id } }
-        Assert.assertTrue(paths.contains("/v1/history"))
+        Assert.assertTrue(paths.any { it.startsWith("/v1/history?") })
     }
 
     @Test fun delayedReadCannotUndoSuccessfulMutation() {

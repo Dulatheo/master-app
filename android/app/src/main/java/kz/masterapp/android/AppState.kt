@@ -573,6 +573,14 @@ class AppState @JvmOverloads constructor(
     /** Settings service changes persist immediately without leaving the list. */
     /** Marks a finished visit as a no-show, or restores it as completed. */
     fun setNoShow(id: String, noShow: Boolean, onDone: () -> Unit = {}) = mutate({ it.attendance(id, noShow) }, onDone)
+    /** Saves the master's note on one visit; lists show it right away, without a reload. */
+    fun saveBookingNote(id: String, note: String, onSaved: () -> Unit = {}) = run { api ->
+        val text = note.trim()
+        api.bookingNote(id, text)
+        workspace = workspace?.let { w -> w.copy(events = w.events.map { if (it.id == id) it.copy(note = text) else it }) }
+        historyItems = historyItems.map { if (it.id == id) it.copy(note = text) else it }
+        onSaved()
+    }
     /** Brings back a cancelled booking that has not started, if its time is still free. */
     fun restoreBooking(id: String, onDone: () -> Unit = {}) = mutate({ it.restore(id) }, onDone)
     /** [onSaved] runs after the server accepted the list (e.g. to select a new service in a booking). */
