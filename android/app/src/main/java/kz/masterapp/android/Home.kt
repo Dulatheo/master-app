@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package kz.masterapp.android
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -271,6 +273,7 @@ private enum class Phase { DONE, NOW, NEXT }
                     val highlighted = events.indexOfFirst { it.id == state.timelineHighlight }
                     list.scrollToItem(if (highlighted >= 0) highlighted else maxOf(0, focus))
                 }
+                var writing by remember { mutableStateOf(false) }
                 var shown by remember(day) { mutableIntStateOf(focus) }
                 LaunchedEffect(focus) { if (focus != shown) { shown = focus; list.animateScrollToItem(maxOf(0, focus)) } }
                 LazyColumn(Modifier.fillMaxSize().testTag("home-list"), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
@@ -288,12 +291,12 @@ private enum class Phase { DONE, NOW, NEXT }
                             val start = minuteOfDay(event.start); ((minute - start).toFloat() / event.minutes.coerceAtLeast(1)).coerceIn(0f, 1f)
                         } else 0f
                         Box(Modifier.border(2.dp, if (event.id == state.timelineHighlight) Green else Color.Transparent, RoundedCornerShape(14.dp))) {
-                            HomeRow(event, phases[index], progress) { if (event.kind == "booking") selected = event.id }
+                            HomeRow(event, phases[index], progress, onNote = { writing = true; selected = event.id }) { if (event.kind == "booking") { writing = false; selected = event.id } }
                         }
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Soft, Soft.copy(alpha = 0f)))))
-                events.firstOrNull { it.id == selected }?.let { event -> AppointmentSheet(state, event) { selected = null } }
+                events.firstOrNull { it.id == selected }?.let { event -> AppointmentSheet(state, event, startEditing = writing) { selected = null; writing = false } }
             }
         }
     }
@@ -311,7 +314,7 @@ private enum class Phase { DONE, NOW, NEXT }
 }
 
 /** A visit of the day: grey once finished, outlined with a progress bar while it runs. Breaks have a dashed border and no price. */
-@Composable private fun HomeRow(event: Event, phase: Phase, progress: Float, onClick: () -> Unit) {
+@Composable private fun HomeRow(event: Event, phase: Phase, progress: Float, onNote: () -> Unit, onClick: () -> Unit) {
     val isBreak = event.kind == "break"
     val done = phase == Phase.DONE
     val current = phase == Phase.NOW
@@ -341,9 +344,16 @@ private enum class Phase { DONE, NOW, NEXT }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (!isBreak) Text(money(event.cost), color = sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                if ((done && !isBreak) || current) Text(s(if (done) "appointment.statusDone" else "home.inProgress"),
-                    Modifier.clip(CircleShape).background(if (done) DoneTimeFill else NowTagFill).padding(horizontal = 8.dp, vertical = 2.dp).testTag(if (done) "tag-done" else "tag-now"),
-                    color = if (done) Muted else NowTag, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                val hasNote = !isBreak && event.note.isNotBlank()
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (hasNote) Icon(Icons.AutoMirrored.Rounded.Notes, s("clientCard.note"), Modifier.size(13.dp).testTag("note-icon-${event.id}"), tint = Faint)
+                    if ((done && !isBreak) || current) Text(s(if (done) "appointment.statusDone" else "home.inProgress"),
+                        Modifier.clip(CircleShape).background(if (done) DoneTimeFill else NowTagFill).padding(horizontal = 8.dp, vertical = 2.dp).testTag(if (done) "tag-done" else "tag-now"),
+                        color = if (done) Muted else NowTag, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                // A finished visit without a note: one tap opens the sheet ready to write.
+                if (done && !isBreak && !hasNote) Text(s("visitNote.homeChip"), Modifier.clip(CircleShape).border(1.dp, Color(0xFFCFE5DA), CircleShape)
+                    .clickable(onClick = onNote).padding(horizontal = 8.dp, vertical = 2.dp).testTag("note-chip-${event.id}"), color = NowTag, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         if (current && !isBreak) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(width).height(3.dp).background(Green))

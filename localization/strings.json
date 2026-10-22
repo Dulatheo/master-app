@@ -2129,5 +2129,21 @@
   "contactSheet.add": {"ru": "Добавить", "en": "Add", "kk": "Қосу"},
   "contactSheet.nameRequired": {"ru": "Укажите имя клиента", "en": "Enter the client’s name", "kk": "Клиенттің атын енгізіңіз"},
   "contactSheet.phoneRequired": {"ru": "Номер должен содержать 10 цифр после +7", "en": "The number must have 10 digits after +7", "kk": "Нөмірде +7-ден кейін 10 цифр болуы керек"},
-  "banner.clientAdded": {"ru": "Клиент добавлен", "en": "Client added", "kk": "Клиент қосылды"}
+  "banner.clientAdded": {"ru": "Клиент добавлен", "en": "Client added", "kk": "Клиент қосылды"},
+  "visitNote.add": {"ru": "+ Добавить заметку", "en": "+ Add a note", "kk": "+ Ескертпе қосу"},
+  "visitNote.hintBefore": {"ru": "Пожелания клиента, детали процедуры", "en": "Client wishes, procedure details", "kk": "Клиенттің тілектері, процедура мәліметтері"},
+  "visitNote.hintAfter": {"ru": "Что сделали? Формула, средства, что учесть в следующий раз", "en": "What was done? Formula, products, what to keep in mind next time", "kk": "Не істелді? Формула, құралдар, келесі жолы нені ескеру керек"},
+  "visitNote.private": {"ru": "Видите только вы", "en": "Only you can see this", "kk": "Тек сіз көресіз"},
+  "visitNote.chipFormula": {"ru": "Формула:", "en": "Formula:", "kk": "Формула:"},
+  "visitNote.chipProducts": {"ru": "Средства:", "en": "Products:", "kk": "Құралдар:"},
+  "visitNote.chipLength": {"ru": "Длина:", "en": "Length:", "kk": "Ұзындығы:"},
+  "visitNote.chipNext": {"ru": "В следующий раз:", "en": "Next time:", "kk": "Келесі жолы:"},
+  "visitNote.customerComment": {"ru": "Комментарий клиента", "en": "Client comment", "kk": "Клиенттің пікірі"},
+  "visitNote.aboutClient": {"ru": "О клиенте", "en": "About the client", "kk": "Клиент туралы"},
+  "visitNote.lastTime": {"ru": "В прошлый раз · %@", "en": "Last time · %@", "kk": "Өткен жолы · %@"},
+  "visitNote.back": {"ru": "Назад к записи", "en": "Back to booking", "kk": "Жазбаға оралу"},
+  "visitNote.homeChip": {"ru": "+ заметка", "en": "+ note", "kk": "+ ескертпе"},
+  "banner.noteDeleted": {"ru": "Заметка удалена", "en": "Note deleted", "kk": "Ескертпе жойылды"},
+  "clientCard.filterNotes": {"ru": "С заметками", "en": "With notes", "kk": "Ескертпелері бар"},
+  "clientCard.emptyNotes": {"ru": "Заметок к визитам пока нет", "en": "No visit notes yet", "kk": "Келу ескертпелері әзірге жоқ"}
 }

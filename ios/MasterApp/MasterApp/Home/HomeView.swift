@@ -257,7 +257,9 @@ private struct HomeItemList: View {
 /// A visit of the day: grey once finished, outlined with a progress bar while
 /// it runs. Breaks have a dashed border and no price.
 private struct HomeItemRow: View {
+    @EnvironmentObject private var appState: AppState
     let item: HomeItem
+    @State private var writingNote = false
 
     private static let doneFill = Color(hex: 0xE6EBE9)
     private static let doneTimeFill = Color(hex: 0xDAE1DE)
@@ -275,6 +277,9 @@ private struct HomeItemRow: View {
     private var entry: ScheduleEntry { item.entry }
     private var done: Bool { item.phase == .done }
     private var now: Bool { item.phase == .now }
+    private var hasNote: Bool {
+        !(appState.booking(id: entry.id)?.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -304,13 +309,34 @@ private struct HomeItemRow: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(done ? Self.doneSub : AppColor.textSecondary)
                 }
-                if (done && !entry.isBreak) || now {
-                    Text(done ? L("appointment.statusDone") : L("home.inProgress"))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(done ? Self.doneTag : Self.nowTag)
-                        .padding(.vertical, 2)
-                        .padding(.horizontal, 8)
-                        .background(Capsule().fill(done ? Self.doneTimeFill : Self.nowTagFill))
+                HStack(spacing: 5) {
+                    if hasNote && !entry.isBreak {
+                        Image(systemName: "note.text")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Color(hex: 0x9AA2AA))
+                            .accessibilityLabel(L("clientCard.note"))
+                    }
+                    if (done && !entry.isBreak) || now {
+                        Text(done ? L("appointment.statusDone") : L("home.inProgress"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(done ? Self.doneTag : Self.nowTag)
+                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .background(Capsule().fill(done ? Self.doneTimeFill : Self.nowTagFill))
+                    }
+                }
+                // A finished visit without a note: one tap opens the sheet ready to write.
+                if done && !entry.isBreak && !hasNote && appState.booking(id: entry.id) != nil {
+                    Button { writingNote = true } label: {
+                        Text(L("visitNote.homeChip"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Self.nowTag)
+                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .overlay(Capsule().strokeBorder(Color(hex: 0xCFE5DA), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("home-note-chip")
                 }
             }
             .fixedSize()
@@ -333,6 +359,9 @@ private struct HomeItemRow: View {
         .overlay(border)
         .animation(.easeInOut(duration: 0.6), value: item.phase)
         .modifier(AppointmentDetailOnTap(bookingID: entry.id, isEnabled: !entry.isBreak))
+        .sheet(isPresented: $writingNote) {
+            AppointmentDetailSheet(bookingID: entry.id, startEditing: true).environmentObject(appState)
+        }
     }
 
     @ViewBuilder private var border: some View {

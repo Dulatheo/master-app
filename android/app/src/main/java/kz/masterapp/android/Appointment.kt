@@ -1,6 +1,26 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 package kz.masterapp.android
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -135,19 +155,29 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
  * mark a finished one as a no-show, restore a cancelled future one, or return a no-show to
  * completed. Destructive actions ask for confirmation; each success closes with a banner.
  */
-@Composable fun AppointmentSheet(state: AppState, event: Event, onDismiss: () -> Unit) {
+@Composable fun AppointmentSheet(state: AppState, event: Event, startEditing: Boolean = false, onDismiss: () -> Unit) {
+    // "В прошлый раз" opens that visit in place; "‹ Назад к записи" returns.
+    var shownId by remember(event.id) { mutableStateOf(event.id) }
+    var editing by remember(event.id) { mutableStateOf(startEditing) }
+    val events = state.workspace?.events.orEmpty()
+    val shown = events.firstOrNull { it.id == shownId } ?: state.historyItems.firstOrNull { it.id == shownId } ?: event.takeIf { it.id == shownId } ?: event
+    // A future visit's "В прошлый раз" needs the client's earlier visits.
+    LaunchedEffect(event.id) { if (instant(event.start) > Instant.now()) event.clientId?.let { state.loadClientVisits(it) } }
     // Always open fully, so the action buttons at the bottom are visible without dragging.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.White, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        AppointmentDetail(state, event, onDismiss)
+        if (editing) NoteEditor(state, shown) { editing = false }
+        else AppointmentDetail(state, shown, onDismiss, back = if (shownId != event.id) ({ shownId = event.id }) else null,
+            openVisit = { shownId = it }, editNote = { editing = true })
     }
 }
 
-@Composable private fun AppointmentDetail(state: AppState, event: Event, onDone: () -> Unit) {
+@Composable private fun AppointmentDetail(state: AppState, event: Event, onDone: () -> Unit, back: (() -> Unit)?, openVisit: (String) -> Unit, editNote: () -> Unit) {
     var confirming by remember(event.id, event.status) { mutableStateOf(false) }
     val locale = Locale.forLanguageTag(LocalLanguage.current)
     val status = event.appointmentStatus()
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp).testTag("appointment-detail")) {
+        back?.let { Text("‹ " + s("visitNote.back"), Modifier.padding(bottom = 12.dp).clickable(onClick = it).testTag("visit-back"), color = Green, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(event.clientName, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
@@ -175,10 +205,14 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = if (status.off) TextDecoration.LineThrough else TextDecoration.None)
             }
         }
-        if (event.note.isNotBlank()) Text(buildAnnotatedString {
-            pushStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)); append(s("history.detailNote") + " "); pop()
-            append(event.note)
-        }, Modifier.padding(top = 12.dp), color = Label, fontSize = 13.sp, lineHeight = 19.sp)
+        if (instant(event.start) > Instant.now() && (status == AppointmentStatus.UPCOMING || status == AppointmentStatus.PENDING)) VisitHistory(state, event, openVisit)
+        event.customerNote?.trim()?.takeIf { it.isNotEmpty() }?.let { comment ->
+            Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(s("visitNote.customerComment"), color = Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("«$comment»", color = Secondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontStyle = FontStyle.Italic)
+            }
+        }
+        NoteBlock(event, status, editNote)
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val enabled = !state.busy
             when (status) {
@@ -200,6 +234,125 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 AppointmentStatus.NO_SHOW -> SheetAction(s("appointment.restoreDone"), DoneText, Mint, enabled, Modifier.testTag("appointment-restore-done")) {
                     state.setNoShow(event.id, false) { state.showBanner("banner.statusChanged"); onDone() }
                 }
+            }
+        }
+    }
+}
+
+private val Secondary = Color(0xFF7B848D)
+private val ChipBorder = Color(0xFFCFE5DA)
+
+@Composable private fun Eyebrow(text: String) =
+    Text(text.uppercase(), color = Faint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+
+@Composable private fun noteHint(event: Event) = s(if (instant(event.start) <= Instant.now()) "visitNote.hintAfter" else "visitNote.hintBefore")
+
+/** Text cut to [lines] with "Ещё" that reveals the rest. */
+@Composable private fun Expandable(text: String, lines: Int, size: Float = 14f, tag: String = "") {
+    var expanded by remember(text) { mutableStateOf(false) }
+    var cut by remember(text) { mutableStateOf(false) }
+    Text(text, Modifier.testTag(tag), color = Ink, fontSize = size.sp, lineHeight = (size * 1.4f).sp, maxLines = if (expanded) Int.MAX_VALUE else lines,
+        overflow = TextOverflow.Ellipsis, onTextLayout = { if (!expanded) cut = it.hasVisualOverflow })
+    if (cut && !expanded) Text(s("clientCard.more"), Modifier.padding(top = 4.dp).clickable { expanded = true }, color = Green, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable private fun NoteBlock(event: Event, status: AppointmentStatus, edit: () -> Unit) {
+    val note = event.note.trim()
+    val editable = status != AppointmentStatus.CANCELLED
+    val shape = RoundedCornerShape(18.dp)
+    if (note.isNotEmpty()) Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(shape).border(1.5.dp, Color(0xFFE3EBE7), shape)
+        .clickable(enabled = editable, onClick = edit).padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 14.dp).testTag("visit-note"),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Eyebrow(s("clientCard.note")) }
+            if (editable) Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = Faint)
+        }
+        Expandable(note, 4)
+    } else if (editable) Column(Modifier.padding(top = 14.dp).fillMaxWidth().dashedBorder(Color(0xFFCFDAD5), 18.dp).clip(shape).clickable(onClick = edit)
+        .padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 14.dp).testTag("visit-note-add"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Eyebrow(s("clientCard.note"))
+        Text(noteHint(event), color = Faint, fontSize = 13.5.sp)
+        Text(s("visitNote.add"), Modifier.clip(CircleShape).background(Mint).padding(horizontal = 14.dp, vertical = 8.dp), color = DoneText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Future visit: the permanent note about the client and the last completed visit's note. */
+@Composable private fun VisitHistory(state: AppState, event: Event, open: (String) -> Unit) {
+    val w = state.workspace ?: return
+    val about = w.clients.firstOrNull { it.id == event.clientId }?.note?.trim()?.takeIf { it.isNotEmpty() }
+    val last = w.events.filter { it.kind == "booking" && it.clientId == event.clientId && it.id != event.id && instant(it.start) < instant(event.start) }
+        .filter { it.appointmentStatus() == AppointmentStatus.DONE && it.note.isNotBlank() }.maxByOrNull { instant(it.start) }
+    if (about == null && last == null) return
+    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        about?.let {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFF7E6)).padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp).testTag("visit-about"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Person, null, Modifier.size(14.dp), tint = Color(0xFFA8691A))
+                    Text(s("visitNote.aboutClient"), color = Color(0xFFA8691A), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(it, color = Ink, fontSize = 13.5.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        last?.let { visit ->
+            val day = dayOf(visit.start).format(DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag(LocalLanguage.current))).replace(".", "")
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Soft).clickable { open(visit.id) }
+                .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp).testTag("visit-last-time"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Eyebrow(s("visitNote.lastTime", day))
+                    Text(visit.services.joinToString(" + ") { it.name }, color = Secondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Expandable(visit.note.trim(), 3, 13.5f)
+                }
+                Text("›", color = Faint, fontSize = 18.sp)
+            }
+        }
+    }
+}
+
+/** Writing the note replaces the sheet's content and lifts it above the keyboard. */
+@Composable private fun NoteEditor(state: AppState, event: Event, onClose: () -> Unit) {
+    val status = event.appointmentStatus()
+    val locale = Locale.forLanguageTag(LocalLanguage.current)
+    val initial = event.note.trim()
+    var value by remember(event.id) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val started = instant(event.start) <= Instant.now() && (status == AppointmentStatus.UPCOMING || status == AppointmentStatus.DONE)
+    fun insert(prefix: String) {
+        val at = value.selection.end.coerceIn(0, value.text.length)
+        val chunk = (if (at > 0 && value.text[at - 1] != '\n') "\n" else "") + prefix + " "
+        value = TextFieldValue(value.text.substring(0, at) + chunk + value.text.substring(at), TextRange(at + chunk.length))
+    }
+    Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp).testTag("visit-note-editor")) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(event.clientName, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(dayOf(event.start).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)).replaceFirstChar { it.titlecase(locale) } + " · " + timeOf(event.start),
+                    color = Secondary, fontSize = 12.5.sp)
+            }
+            AppointmentStatusPill(status, large = true)
+        }
+        Box(Modifier.padding(top = 18.dp)) { Eyebrow(s("clientCard.note")) }
+        BasicTextField(value, { value = it }, Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFFF6F9F8)).padding(horizontal = 14.dp, vertical = 12.dp).focusRequester(focus).testTag("visit-note-field"),
+            textStyle = TextStyle(color = Ink, fontSize = 14.sp, lineHeight = 20.sp), cursorBrush = SolidColor(Green),
+            decorationBox = { input -> Box { if (value.text.isEmpty()) Text(noteHint(event), color = Faint, fontSize = 14.sp, lineHeight = 20.sp); input() } })
+        if (started) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("visitNote.chipFormula", "visitNote.chipProducts", "visitNote.chipLength", "visitNote.chipNext").forEach { key ->
+                val label = s(key)
+                Text(label, Modifier.clip(CircleShape).border(1.dp, ChipBorder, CircleShape).clickable { insert(label) }.padding(horizontal = 12.dp, vertical = 7.dp).testTag("chip-$key"),
+                    color = DoneText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Lock, null, Modifier.size(12.dp), tint = Faint)
+            Text(s("visitNote.private"), color = Faint, fontSize = 11.5.sp)
+        }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetAction(s("clientCard.cancel"), Label, Soft, !state.busy, Modifier.weight(1f), onClose)
+            SheetAction(s("clientCard.save"), Color.White, Green, !state.busy, Modifier.weight(1f).testTag("visit-note-save")) {
+                val removed = value.text.isBlank() && initial.isNotEmpty()
+                state.saveBookingNote(event.id, value.text) { onClose(); state.showBanner(if (removed) "banner.noteDeleted" else "banner.noteSaved") }
             }
         }
     }

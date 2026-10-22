@@ -1,5 +1,6 @@
 package kz.masterapp.android
 
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -454,7 +455,9 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
     }.sortedByDescending { instant(it.start) }
     var filter by remember { mutableStateOf("all") }
     var showAll by remember { mutableStateOf(false) }
-    fun matches(e: Event, f: String) = when (f) { "cancelled" -> e.status == "cancelled"; "no_show" -> e.status == "no_show"; else -> true }
+    fun matches(e: Event, f: String) = when (f) {
+        "cancelled" -> e.status == "cancelled"; "no_show" -> e.status == "no_show"; "notes" -> e.note.isNotBlank(); else -> true
+    }
     val filtered = past.filter { matches(it, filter) }
     val shown = if (showAll) filtered else filtered.take(5)
     Column {
@@ -462,8 +465,9 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
             Text(s("clientCard.history"), Modifier.weight(1f), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             if (past.isNotEmpty()) Text("${past.size}", color = Faint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
-        if (past.isNotEmpty()) Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("all" to "clientCard.filterAll", "cancelled" to "clientCard.filterCancelled", "no_show" to "clientCard.filterNoShow").forEach { (key, label) ->
+        if (past.isNotEmpty()) Row(Modifier.padding(bottom = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("all" to "clientCard.filterAll", "cancelled" to "clientCard.filterCancelled", "no_show" to "clientCard.filterNoShow",
+                "notes" to "clientCard.filterNotes").forEach { (key, label) ->
                 val selected = filter == key
                 Row(Modifier.clip(CircleShape).background(if (selected) Ink else Color.White).clickable { filter = key; showAll = false }
                     .padding(horizontal = 13.dp, vertical = 7.dp).testTag("history-$key"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -473,7 +477,7 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
             }
         }
         if (filtered.isEmpty()) {
-            Text(s(when (filter) { "cancelled" -> "clientCard.emptyCancelled"; "no_show" -> "clientCard.emptyNoShow"; else -> "clientCard.empty" }),
+            Text(s(when (filter) { "cancelled" -> "clientCard.emptyCancelled"; "no_show" -> "clientCard.emptyNoShow"; "notes" -> "clientCard.emptyNotes"; else -> "clientCard.empty" }),
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(24.dp).testTag("history-empty"),
                 color = Faint, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 16.dp, vertical = 2.dp)) {
@@ -520,8 +524,14 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
                         .testTag("repeat-${event.id}"), color = Color(0xFF0B7A58), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
-        if (event.note.isNotBlank()) Text(event.note, Modifier.padding(start = 61.dp, top = 6.dp), color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
-            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        // Icon under the date column, text aligned with the service name.
+        if (event.note.isNotBlank()) Row(Modifier.padding(top = 6.dp).testTag("history-note-${event.id}"), verticalAlignment = Alignment.Top) {
+            Box(Modifier.width(61.dp).padding(top = 2.dp, end = 8.dp), contentAlignment = Alignment.TopEnd) {
+                Icon(Icons.AutoMirrored.Rounded.Notes, null, Modifier.size(13.dp), tint = Faint)
+            }
+            Text(event.note.trim(), color = Muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
 

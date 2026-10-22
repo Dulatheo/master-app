@@ -186,4 +186,20 @@ extension AppState {
         if booking.isPending { return .pending }
         return booking.end <= now ? .done : .upcoming
     }
+
+    /// The client's permanent note ("О клиенте") for a booking, matched by phone.
+    func clientNote(for booking: Booking) -> String? {
+        let digits = Client.phoneDigits(booking.clientPhone)
+        let note = clients.first { Client.phoneDigits($0.phone) == digits }?.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return note?.isEmpty == false ? note : nil
+    }
+
+    /// "В прошлый раз": the client's latest completed visit before this one that has a note.
+    func lastNotedVisit(before booking: Booking) -> Booking? {
+        let digits = Client.phoneDigits(booking.clientPhone)
+        return bookings
+            .filter { $0.id != booking.id && $0.start < booking.start && Client.phoneDigits($0.clientPhone) == digits }
+            .filter { appointmentStatus($0) == .done && !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .max { $0.start < $1.start }
+    }
 }
