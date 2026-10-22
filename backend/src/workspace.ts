@@ -497,11 +497,13 @@ export class WorkspaceService {
   async setNote(masterId: string, id: string, body: unknown) {
     z.string().uuid().parse(id);
     const { note } = z.object({ note: z.string().trim().max(4000) }).strict().parse(body);
-    const event = (await this.db.pool.query("SELECT status FROM calendar_events WHERE master_id=$1 AND id=$2 AND kind='booking'", [masterId, id])).rows[0];
-    if (!event) throw new NotFoundException('Запись не найдена.');
-    if (event.status === 'cancelled') throw new ConflictException('У отменённой записи заметку изменить нельзя.');
-    await this.db.pool.query('UPDATE calendar_events SET note=$3 WHERE master_id=$1 AND id=$2', [masterId, id, note]);
-    return { note };
+    // One conditional statement, so a cancellation committed meanwhile can't be written over.
+    const updated = await this.db.pool.query(
+      "UPDATE calendar_events SET note=$3 WHERE master_id=$1 AND id=$2 AND kind='booking' AND status<>'cancelled' RETURNING id", [masterId, id, note]);
+    if (updated.rowCount) return { note };
+    const exists = (await this.db.pool.query("SELECT 1 FROM calendar_events WHERE master_id=$1 AND id=$2 AND kind='booking'", [masterId, id])).rowCount;
+    if (!exists) throw new NotFoundException('Запись не найдена.');
+    throw new ConflictException('У отменённой записи заметку изменить нельзя.');
   }
   async closeDay(masterId: string, day: string, body: unknown) {
     daySchema.parse(day);
