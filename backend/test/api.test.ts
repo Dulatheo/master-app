@@ -227,6 +227,37 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 409);
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
     });
+    await t.test('a break after the visit blocks its time and leaves with the booking', async () => {
+      const slot = day.set({ hour: 19 });
+      const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot.toISO()], bufferMinutes: 15 }, first.token);
+      assert.equal(created.status, 201);
+      const id = created.body.ids[0];
+      const events = async () => (await call('/workspace', 'GET', undefined, first.token)).body.events;
+      const pause = (await events()).find((e: any) => e.parentId === id);
+      assert.equal(pause.kind, 'break');
+      assert.equal(Date.parse(pause.start), slot.plus({ minutes: 60 }).toMillis());
+      assert.equal(Date.parse(pause.end), slot.plus({ minutes: 75 }).toMillis());
+      // Right after the visit is taken by the break; a quarter later is free again.
+      assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot.plus({ minutes: 60 }).toISO()] }, first.token)).status, 409);
+      const starts = (await call(`/availability?day=${slot.toISODate()}&minutes=60`, 'GET', undefined, first.token)).body.starts.map((s: string) => Date.parse(s));
+      assert.ok(!starts.includes(slot.plus({ minutes: 60 }).toMillis()));
+      assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 7 }).toISO()], bufferMinutes: 7 }, first.token)).status, 400);
+      assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
+      assert.equal((await events()).filter((e: any) => e.parentId === id).length, 0);
+      // Restoring the booking brings its break back.
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 200);
+      const back = (await events()).filter((e: any) => e.parentId === id);
+      assert.equal(back.length, 1);
+      assert.equal(Date.parse(back[0].end), slot.plus({ minutes: 75 }).toMillis());
+      // If the break's time was taken meanwhile, the restore is refused as a whole.
+      assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
+      const taker = randomUUID(); // After working hours, so placed directly.
+      await admin.query(`INSERT INTO ${schema}.calendar_events(id,master_id,kind,starts_at,ends_at)
+        SELECT $1,master_id,'break',$2,$3 FROM ${schema}.calendar_events WHERE id=$4`, [taker, slot.plus({ minutes: 60 }).toISO(), slot.plus({ minutes: 70 }).toISO(), id]);
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 409);
+      assert.equal((await events()).find((e: any) => e.id === id).status, 'cancelled');
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=ANY($1)`, [[id, taker]]); // Later checks count events.
+    });
     await t.test('the visit note is edited separately from the client comment, never on cancelled visits', async () => {
       const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 18 }).toISO()], note: 'Стрижка до плеч' }, first.token);
       assert.equal(created.status, 201);

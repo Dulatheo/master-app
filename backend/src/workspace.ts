@@ -13,7 +13,7 @@ import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange
 
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
   e.starts_at AS start,e.ends_at AS end,e.services,e.note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
-  e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote"`;
+  e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote",e.parent_id AS "parentId"`;
 
 @Injectable()
 export class WorkspaceService {
@@ -425,12 +425,21 @@ export class WorkspaceService {
         }
         await this.checkSlot(client, masterId, profile, start, minutes, 'booking');
         const id = randomUUID();
-        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace)
-          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(colorServices(input.services, profile.services)), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes))]);
+        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace,buffer_minutes)
+          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(colorServices(input.services, profile.services)), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0]);
+        // The break after the visit may run past working hours; it only has to be free (409 otherwise).
+        if (input.bufferMinutes) await this.addBuffer(client, masterId, id);
         ids.push(id);
       }
       return { ids, seriesId };
     });
+  }
+  /** Puts back a booking's "Перерыв после услуги" right after it; the no-overlap constraint rejects a taken slot (409). */
+  private async addBuffer(client: PoolClient, masterId: string, id: string) {
+    await client.query(`INSERT INTO calendar_events(id,master_id,kind,starts_at,ends_at,parent_id)
+      SELECT $3,master_id,'break',ends_at,ends_at+make_interval(mins=>buffer_minutes),id FROM calendar_events
+      WHERE master_id=$1 AND id=$2 AND kind='booking' AND buffer_minutes>0
+        AND NOT EXISTS (SELECT 1 FROM calendar_events c WHERE c.master_id=$1 AND c.parent_id=$2)`, [masterId, id, randomUUID()]);
   }
   async addBreak(masterId: string, body: unknown) {
     const input = breakSchema.parse(body);
@@ -461,6 +470,7 @@ export class WorkspaceService {
       await this.lock(client, masterId);
       const result = await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2 AND kind='booking' RETURNING id", [masterId, id]);
       if (!result.rowCount) throw new NotFoundException('Запись не найдена.');
+      await client.query('DELETE FROM calendar_events WHERE master_id=$1 AND parent_id=$2', [masterId, id]); // Its break frees up too.
     });
     return { ok: true };
   }
@@ -476,6 +486,7 @@ export class WorkspaceService {
       if (new Date(event.starts_at).getTime() <= Date.now()) throw new ConflictException('Время записи уже прошло.');
       // The no-overlap constraint rejects the update if the slot was taken meanwhile (409).
       await client.query("UPDATE calendar_events SET status='scheduled' WHERE master_id=$1 AND id=$2", [masterId, id]);
+      await this.addBuffer(client, masterId, id); // Its break comes back too, and must still be free.
       return { ok: true };
     });
   }
@@ -515,9 +526,11 @@ export class WorkspaceService {
     });
     return { day, closed };
   }
-  async availability(masterId: string, day: string, rawMinutes: string) {
+  /** Free starts for a visit of [rawMinutes]; with [rawBuffer], the break after it must be free too. */
+  async availability(masterId: string, day: string, rawMinutes: string, rawBuffer?: string) {
     daySchema.parse(day);
     const minutes = z.coerce.number().int().min(5).max(720).parse(rawMinutes);
+    const buffer = z.coerce.number().int().min(0).max(120).parse(rawBuffer ?? 0);
     const master = await this.readMaster(masterId);
     const profile = profileSchema.parse(master.profile);
     if (await this.isClosed(masterId, day)) return { starts: [] };
@@ -530,13 +543,14 @@ export class WorkspaceService {
     const busy = (await this.db.pool.query(
       `SELECT starts_at AS start, ends_at AS end FROM calendar_events
        WHERE master_id=$1 AND starts_at<$3 AND ends_at>$2 AND status IN ('scheduled','pending')`,
-      [masterId, midnight.toJSDate(), midnight.plus({ days: 1 }).toJSDate()])).rows as { start: Date; end: Date }[];
+      [masterId, midnight.toJSDate(), midnight.plus({ days: 1, minutes: buffer }).toJSDate()])).rows as { start: Date; end: Date }[];
     const locations: Record<string, unknown> = {};
     for (let minute = range.start; minute + minutes <= range.end; minute += profile.workplaces !== undefined ? 1 : 15) {
       const start = midnight.plus({ minutes: minute });
       const end = start.plus({ minutes });
       if (start.toMillis() <= Date.now() || !this.inHours(profile, start, minutes, 'booking')) continue;
-      if (busy.some(e => e.start.getTime() < end.toMillis() && e.end.getTime() > start.toMillis())) continue;
+      const free = end.plus({ minutes: buffer }).toMillis();
+      if (busy.some(e => e.start.getTime() < free && e.end.getTime() > start.toMillis())) continue;
       starts.push(start.toISO()!);
       locations[start.toISO()!] = workplaceAt(profile, start, minutes);
     }

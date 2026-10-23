@@ -277,5 +277,7 @@ struct CreateBookingsRequest: Encodable {
     var starts: [String]
     var note: String
     var remindClient: Bool
+    /// "Перерыв после услуги" in minutes; 0 for none.
+    var bufferMinutes = 0
 }
 struct CreateBreakRequest: Encodable { var start: String; var minutes: Int }

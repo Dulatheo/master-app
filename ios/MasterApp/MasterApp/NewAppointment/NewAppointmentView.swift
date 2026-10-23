@@ -16,6 +16,8 @@ struct NewAppointmentView: View {
     @State private var selectedStart: Date?
     @State private var note = ""
     @State private var remindClient = true
+    /// "Перерыв после услуги": minutes kept free after the visit.
+    @State private var bufferMinutes = 0
     @State private var activeSheet: SheetKind?
     @State private var confirmDiscard = false
     @State private var errorMessage: String?
@@ -42,12 +44,12 @@ struct NewAppointmentView: View {
     private var totalMinutes: Int { services.reduce(0) { $0 + $1.minutes } }
     private var totalPrice: Int { services.reduce(0) { $0 + $1.price } }
     private var availableStarts: [Date] {
-        if appState.usesBackend { return appState.cachedStarts(on: selectedDate, minutes: totalMinutes) }
-        return appState.availableStarts(on: selectedDate, minutes: totalMinutes)
+        if appState.usesBackend { return appState.cachedStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes) }
+        return appState.availableStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
-            || selectedStart != initialStart || !note.isEmpty || !remindClient
+            || selectedStart != initialStart || !note.isEmpty || !remindClient || bufferMinutes != 0
     }
     private var validationMessage: String? {
         // A successful save occupies this slot before the sheet finishes dismissing.
@@ -84,10 +86,13 @@ struct NewAppointmentView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     clientSection
                     servicesSection
+                    bufferSection
                     dateSection
-                    Text(appointmentAddress)
-                        .font(AppFont.body).foregroundColor(AppColor.textSecondary)
+                    (Text(L("newAppointment.addressLabel") + " ").fontWeight(.semibold).foregroundColor(AppColor.ink)
+                        + Text(appointmentAddress).foregroundColor(AppColor.textSecondary))
+                        .font(AppFont.body)
                     timeSection
+                    reminderSection
                     detailsSection
                 }
                 .padding(Spacing.lg)
@@ -113,10 +118,10 @@ struct NewAppointmentView: View {
         .tint(AppColor.brand)
         // Cards use the app's fixed light palette, so system controls must
         // use the same appearance even when the device is in dark mode.
-        .task(id: "\(BackendDate.day(selectedDate))|\(totalMinutes)") {
+        .task(id: "\(BackendDate.day(selectedDate))|\(totalMinutes)|\(bufferMinutes)") {
             guard appState.usesBackend, (5...720).contains(totalMinutes) else { return }
             slotsLoading = true
-            await appState.loadAvailability(on: selectedDate, minutes: totalMinutes)
+            await appState.loadAvailability(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
             guard !Task.isCancelled else { return }
             slotsLoading = false
             revalidateTime()
@@ -179,9 +184,15 @@ struct NewAppointmentView: View {
         }
         .onChange(of: selectedDate) { _ in selectedStart = nil }
         .onChange(of: services) { _ in revalidateTime() }
+        .onChange(of: bufferMinutes) { _ in revalidateTime() }
         .onChange(of: scenePhase) { phase in
             if phase == .active { revalidateTime() }
         }
+    }
+
+    /// Section headings of the form: larger and dark, unlike the in-card field labels.
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text).font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.ink)
     }
 
     private var clientSection: some View {
@@ -203,7 +214,7 @@ struct NewAppointmentView: View {
 
     private var servicesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            EyebrowText(text: Strings.NewAppointment.servicesSectionLabel)
+            sectionTitle(Strings.NewAppointment.servicesSectionLabel)
             ForEach($services) { $service in
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
@@ -255,7 +266,7 @@ struct NewAppointmentView: View {
 
     private var dateSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            EyebrowText(text: Strings.NewAppointment.date)
+            sectionTitle(Strings.NewAppointment.date)
             Button { activeSheet = .date } label: {
                 HStack {
                     Text(selectedDate.formatted(BookingCalendar.formatStyle.weekday(.wide).day().month(.wide).year()))
@@ -264,6 +275,8 @@ struct NewAppointmentView: View {
                     Image(systemName: "calendar")
                 }
             }
+            ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(dateStripDates, id: \.self) { date in
                     let isSelected = BookingCalendar.calendar.isDate(date, inSameDayAs: selectedDate)
@@ -276,41 +289,95 @@ struct NewAppointmentView: View {
                                 .minimumScaleFactor(0.7)
                             Text(date.formatted(BookingCalendar.formatStyle.day())).font(.headline)
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 62)
+                        .frame(width: 46, height: 62)
                         .foregroundColor(isSelected ? .white : AppColor.ink)
                         .background(isSelected ? AppColor.brand : .white)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .opacity(isPast ? 0.35 : 1)
                     }
-                    .frame(maxWidth: .infinity)
                     .disabled(isPast)
+                    .id(BookingCalendar.calendar.startOfDay(for: date))
                     .accessibilityLabel(BookingCalendar.display(date, date: .complete, time: .omitted))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            }
+            .onAppear { proxy.scrollTo(BookingCalendar.calendar.startOfDay(for: selectedDate), anchor: .center) }
+            .onChange(of: selectedDate) { date in
+                withAnimation { proxy.scrollTo(BookingCalendar.calendar.startOfDay(for: date), anchor: .center) }
+            }
+            }
+        }
+    }
+
+    /// From this week's Monday through 13 weeks ahead, and always far enough to include the selected day.
+    private var dateStripDates: [Date] {
+        var calendar = BookingCalendar.calendar
+        calendar.firstWeekday = 2
+        let today = calendar.startOfDay(for: Date())
+        let first = calendar.dateInterval(of: .weekOfYear, for: min(today, selectedDate))?.start ?? today
+        let last = max(calendar.date(byAdding: .day, value: 13 * 7, to: first) ?? today, selectedDate)
+        let count = (calendar.dateComponents([.day], from: first, to: last).day ?? 0) + 7
+        return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+    }
+
+    private static let bufferOptions = [0, 10, 15, 30, 45]
+
+    private var bufferSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(L("newAppointment.bufferTitle"))
+            Card {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 6) {
+                            ForEach(Self.bufferOptions, id: \.self) { minutes in
+                                let selected = bufferMinutes == minutes
+                                Button { bufferMinutes = minutes } label: {
+                                    Text(minutes == 0 ? L("newAppointment.bufferNone") : Strings.Common.minutesShort(minutes))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                        .foregroundColor(selected ? .white : AppColor.ink)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 9)
+                                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .fill(selected ? AppColor.ink : AppColor.screenBackground))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                            }
+                    }
+                    Text(L("newAppointment.bufferHint"))
+                        .font(.caption)
+                        .foregroundColor(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
     }
 
-    private var dateStripDates: [Date] {
-        var calendar = BookingCalendar.calendar
-        calendar.firstWeekday = 2
-        let start = calendar.dateInterval(of: .weekOfYear, for: selectedDate)?.start ?? selectedDate
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-    }
-
     private var timeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                EyebrowText(text: Strings.NewAppointment.time)
+                sectionTitle(Strings.NewAppointment.time)
                 Spacer()
                 if totalMinutes > 0 {
                     Text(Strings.Common.minutesShort(totalMinutes)).font(.caption).foregroundColor(AppColor.textSecondary)
                 }
             }
             if services.isEmpty {
+                // Same dashed empty state as an empty service list.
                 Text(Strings.NewAppointment.chooseServicesHint)
-                    .font(.subheadline).foregroundColor(AppColor.textSecondary)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(AppColor.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 26)
+                    .padding(.horizontal, 20)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Radius.cardSmall, style: .continuous)
+                            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5]))
+                            .foregroundColor(AppColor.dashedBorder)
+                    )
             } else if slotsLoading {
                 ProgressView().tint(AppColor.brand)
             } else if availableStarts.isEmpty {
@@ -359,24 +426,28 @@ struct NewAppointmentView: View {
         }
     }
 
-    private var detailsSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    /// The whole row toggles: a bare Toggle in this scrolling sheet only reacted to drags, not taps.
+    private var reminderSection: some View {
+        Button { remindClient.toggle() } label: {
             Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Strings.NewAppointment.additionalInfoLabel).font(.subheadline.weight(.semibold))
-                    TextField(Strings.NewAppointment.notePlaceholder, text: $note, axis: .vertical)
-                        .focused($isEditing)
-                        .lineLimit(3...6).font(.subheadline)
-                }
+                Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient)
+                    .font(.subheadline)
+                    .foregroundColor(AppColor.ink)
+                    .allowsHitTesting(false)
             }
-            Card {
-                DisclosureGroup(Strings.NewAppointment.moreOptions) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient)
-                        Text(Strings.NewAppointment.reminderPreviewNote)
-                            .font(.caption).foregroundColor(AppColor.textSecondary)
-                    }.font(.subheadline).padding(.top, 14)
-                }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient) }
+    }
+
+    private var detailsSection: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(Strings.NewAppointment.additionalInfoLabel).font(.subheadline.weight(.semibold))
+                TextField(Strings.NewAppointment.notePlaceholder, text: $note, axis: .vertical)
+                    .focused($isEditing)
+                    .lineLimit(3...6).font(.subheadline)
             }
         }
     }
@@ -497,8 +568,9 @@ struct NewAppointmentView: View {
         Task {
             for offset in 1...60 {
                 guard let day = BookingCalendar.calendar.date(byAdding: .day, value: offset, to: selectedDate) else { continue }
-                if appState.usesBackend { await appState.loadAvailability(on: day, minutes: totalMinutes) }
-                let slots = appState.usesBackend ? appState.cachedStarts(on: day, minutes: totalMinutes) : appState.availableStarts(on: day, minutes: totalMinutes)
+                if appState.usesBackend { await appState.loadAvailability(on: day, minutes: totalMinutes, buffer: bufferMinutes) }
+                let slots = appState.usesBackend ? appState.cachedStarts(on: day, minutes: totalMinutes, buffer: bufferMinutes)
+                    : appState.availableStarts(on: day, minutes: totalMinutes, buffer: bufferMinutes)
                 if !slots.isEmpty { selectedDate = day; return }
             }
             errorMessage = Strings.NewAppointment.findNextAvailableDayNoResult
@@ -510,7 +582,7 @@ struct NewAppointmentView: View {
         isCreating = true
         Task {
             if await appState.saveBookings(client: selectedClient, services: services, starts: [selectedStart],
-                                           note: note, remindClient: remindClient) {
+                                           note: note, remindClient: remindClient, bufferMinutes: bufferMinutes) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {

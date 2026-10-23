@@ -175,6 +175,7 @@ export class CustomerBookingService {
       if (new Date(row.starts_at).getTime() <= Date.now()) throw new ConflictException('Для отмены начавшегося визита свяжитесь с мастером.');
       const kind = row.status === 'pending' ? 'request_cancelled' : row.status === 'scheduled' ? 'booking_cancelled' : null;
       await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [event.master_id, id]);
+      await client.query('DELETE FROM calendar_events WHERE master_id=$1 AND parent_id=$2', [event.master_id, id]); // The master's break after it too.
       if (kind) await this.notifications.record(client, event.master_id, id, kind);
     });
     return { ok: true };

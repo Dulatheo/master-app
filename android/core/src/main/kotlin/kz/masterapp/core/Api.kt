@@ -114,7 +114,9 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         val cursorQuery = cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, Charsets.UTF_8) } ?: ""
         return read("GET", "notifications?filter=$filter&limit=$limit$cursorQuery")
     }
-    suspend fun availability(day: String, minutes: Int): List<String> = read<Availability>("GET", "availability?day=$day&minutes=$minutes").starts
+    /** Free starts; with [buffer], the break after the visit has to be free too. */
+    suspend fun availability(day: String, minutes: Int, buffer: Int = 0): List<String> =
+        read<Availability>("GET", "availability?day=$day&minutes=$minutes" + (if (buffer > 0) "&buffer=$buffer" else "")).starts
     suspend fun previewProfile(profile: Profile): AddressPreview = read("POST", "profile/preview", profileBody(profile))
     suspend fun profile(profile: Profile, confirmationToken: String? = null): ProfileResult =
         read("PUT", "profile" + (confirmationToken?.let { "?confirmationToken=$it" } ?: ""), profileBody(profile))
@@ -147,9 +149,10 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun blockClient(id: String, blocked: Boolean): OkResult =
         read("PUT", "clients/$id/block", buildJsonObject { put("blocked", blocked) }.toString())
     suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")) })
-    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false, expectedWorkplaces: List<Workplace?>? = null): BookingResult = create("bookings", buildJsonObject {
+    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false, expectedWorkplaces: List<Workplace?>? = null, bufferMinutes: Int = 0): BookingResult = create("bookings", buildJsonObject {
         expectedWorkplaces?.let { put("expectedWorkplaces", wireJson.encodeToJsonElement(it)) }
         put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
+        if (bufferMinutes > 0) put("bufferMinutes", bufferMinutes)
     })
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
     suspend fun createCustomService(name: String): CustomService = create("custom-services", buildJsonObject { put("name", name) })
