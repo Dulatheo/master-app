@@ -767,17 +767,29 @@ final class AppState: ObservableObject {
         if let index = bookings.firstIndex(where: { $0.id == id }) { bookings[index].note = note }
     }
 
+    /// Local twin of the server's restore: the visit must not have started, and its time plus
+    /// the break after it must still be free; then both come back.
+    private func restoreLocally(_ id: UUID) -> Bool {
+        guard cancelledAppointmentIDs.contains(id) else { return true }
+        guard let booking = booking(id: id), booking.start > Date() else { return false }
+        let until = booking.end.addingTimeInterval(Double(booking.bufferMinutes * 60))
+        let busy = activeBookings.filter { $0.id != id }.map { DateInterval(start: $0.start, end: $0.end) }
+            + addedBreaks.filter { $0.parentID != id }.map(\.interval)
+        guard !busy.contains(where: { $0.start < until && $0.end > booking.start }) else {
+            lastError = Strings.NewAppointment.timeUnavailableMessage
+            return false
+        }
+        cancelledAppointmentIDs.remove(id)
+        if booking.bufferMinutes > 0, !addedBreaks.contains(where: { $0.parentID == id }) {
+            addedBreaks.append(ScheduleBreak(start: booking.end, minutes: booking.bufferMinutes, parentID: id))
+        }
+        return true
+    }
+
     /// Brings back a cancelled booking that has not started, if its time is still free.
     @discardableResult
     func restoreAppointment(id: UUID) async -> Bool {
-        guard let backend else {
-            cancelledAppointmentIDs.remove(id)
-            // The break after the visit comes back with it.
-            if let booking = booking(id: id), booking.bufferMinutes > 0, !addedBreaks.contains(where: { $0.parentID == id }) {
-                addedBreaks.append(ScheduleBreak(start: booking.end, minutes: booking.bufferMinutes, parentID: id))
-            }
-            return true
-        }
+        guard let backend else { return restoreLocally(id) }
         return await perform {
             let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/restore", method: "PUT", body: [String: String]())
             self.cancelledAppointmentIDs.remove(id)
