@@ -133,7 +133,7 @@ class PrivateController {
   @Put('bookings/:id/note') note(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setNote(req.masterId, id, body); }
   @Post('breaks') breaks(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addBreak(req.masterId, body); }
   @Put('closed-days/:day') closed(@Req() req: AuthenticatedRequest, @Param('day') day: string, @Body() body: unknown) { return this.workspace.closeDay(req.masterId, day, body); }
-  @Get('availability') availability(@Req() req: AuthenticatedRequest, @Query('day') day: string, @Query('minutes') minutes: string) { return this.workspace.availability(req.masterId, day, minutes); }
+  @Get('availability') availability(@Req() req: AuthenticatedRequest, @Query('day') day: string, @Query('minutes') minutes: string, @Query('buffer') buffer?: string) { return this.workspace.availability(req.masterId, day, minutes, buffer); }
   @Delete('auth/session') logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.sessionHash); }
 }
 

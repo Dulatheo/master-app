@@ -656,13 +656,14 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool) async -> Bool {
+    func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0) async -> Bool {
         guard let backend else { return createBookings(client: client, services: services, starts: starts, note: note, remindClient: remindClient) }
         let contact = BackendContact(client)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return await perform {
             let result: CreatedBookings = try await backend.create("bookings", body: CreateBookingsRequest(expectedWorkplaces: starts.map { self.registrationDraft.workplace(at: $0, minutes: services.reduce(0) { $0 + $1.minutes }) }, client: contact,
-                services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient))
+                services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient,
+                bufferMinutes: bufferMinutes))
             guard result.ids.count == starts.count else { throw BackendError.invalidResponse }
             if !self.addedClients.contains(where: { $0.id == contact.id }) { self.addedClients.insert(contact.client(), at: 0) }
             for (id, start) in zip(result.ids, starts) where !self.bookings.contains(where: { $0.id == id }) {
@@ -1149,15 +1150,16 @@ final class AppState: ObservableObject {
         } catch { lastError = error.localizedDescription }
     }
 
-    func cachedStarts(on date: Date, minutes: Int) -> [Date] {
-        availabilityCache["\(BackendDate.day(date))|\(minutes)"] ?? []
+    /// Free starts for a visit of [minutes]; with [buffer], the break after it has to be free too.
+    func cachedStarts(on date: Date, minutes: Int, buffer: Int = 0) -> [Date] {
+        availabilityCache["\(BackendDate.day(date))|\(minutes)|\(buffer)"] ?? []
     }
 
-    func loadAvailability(on date: Date, minutes: Int) async {
+    func loadAvailability(on date: Date, minutes: Int, buffer: Int = 0) async {
         guard usesBackend, (5...720).contains(minutes) else { return }
         do {
-            let page: AvailabilityPage = try await readPage("availability?day=\(BackendDate.day(date))&minutes=\(minutes)")
-            availabilityCache["\(BackendDate.day(date))|\(minutes)"] = page.starts
+            let page: AvailabilityPage = try await readPage("availability?day=\(BackendDate.day(date))&minutes=\(minutes)&buffer=\(buffer)")
+            availabilityCache["\(BackendDate.day(date))|\(minutes)|\(buffer)"] = page.starts
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
     }

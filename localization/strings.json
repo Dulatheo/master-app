@@ -2145,5 +2145,9 @@
   "visitNote.homeChip": {"ru": "+ заметка", "en": "+ note", "kk": "+ ескертпе"},
   "banner.noteDeleted": {"ru": "Заметка удалена", "en": "Note deleted", "kk": "Ескертпе жойылды"},
   "clientCard.filterNotes": {"ru": "С заметками", "en": "With notes", "kk": "Ескертпелері бар"},
-  "clientCard.emptyNotes": {"ru": "Заметок к визитам пока нет", "en": "No visit notes yet", "kk": "Келу ескертпелері әзірге жоқ"}
+  "clientCard.emptyNotes": {"ru": "Заметок к визитам пока нет", "en": "No visit notes yet", "kk": "Келу ескертпелері әзірге жоқ"},
+  "newAppointment.bufferTitle": {"ru": "Перерыв после услуги", "en": "Break after the service", "kk": "Қызметтен кейінгі үзіліс"},
+  "newAppointment.bufferNone": {"ru": "Нет", "en": "None", "kk": "Жоқ"},
+  "newAppointment.bufferHint": {"ru": "Время для уборки и подготовки. Клиент его не видит, онлайн-запись на это время закрыта.", "en": "Time to clean up and prepare. Clients don't see it, and online booking is closed for it.", "kk": "Тазалау мен дайындалуға арналған уақыт. Клиент оны көрмейді, бұл уақытқа онлайн-жазылу жабық."},
+  "newAppointment.addressLabel": {"ru": "Адрес:", "en": "Address:", "kk": "Мекенжай:"}
 }

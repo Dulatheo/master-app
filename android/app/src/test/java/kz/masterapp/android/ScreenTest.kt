@@ -43,6 +43,8 @@ class ScreenTest {
     private val loads = java.util.concurrent.atomic.AtomicInteger()
     private val requestLoads = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var requestedPhone: String? = null
+    @Volatile private var bookingBody: JsonObject? = null
+    private val availabilityQueries = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile private var groupSettings = ClientGroupSettings.Defaults
     /** Same rules as the server: long ago, then regular, then new; blocked clients count only as blocked. */
     private fun groupOf(visitDays: List<java.time.LocalDate>, g: ClientGroupSettings): String? {
@@ -79,6 +81,7 @@ class ScreenTest {
                 }
                 request.path == "/v1/bookings" && request.method == "POST" -> {
                     val body = wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject
+                    bookingBody = body
                     val start = body["starts"]!!.jsonArray[0].jsonPrimitive.content
                     val booked = wireJson.decodeFromJsonElement<List<Service>>(body["services"]!!)
                     val id = newId()
@@ -227,7 +230,7 @@ class ScreenTest {
                     MockResponse().setBody(wireJson.encodeToString(NotificationPage(page, if (rest.size > limit) page.last().id else null, all.count { it.readAt == null }, pending)))
                 }
                 request.path == "/v1/auth/request-code" -> { requestedPhone = wireJson.decodeFromString<RequestCode>(request.body.readUtf8()).phone; MockResponse().setBody(wireJson.encodeToString(Challenge("challenge", "2099-01-01T00:00:00Z", 60))) }
-                request.path?.startsWith("/v1/availability") == true -> MockResponse().setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
+                request.path?.startsWith("/v1/availability") == true -> MockResponse().also { availabilityQueries.add(request.path!!) }.setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
                 else -> MockResponse().setResponseCode(503).setBody("{}")
             }
         }
@@ -1080,7 +1083,23 @@ class ScreenTest {
         compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("10:00").performScrollTo().performClick()
         compose.onNodeWithText("Создать запись").assertIsEnabled()
+        // Reminder shows right away (no "Дополнительные параметры"), above the note.
+        compose.onNodeWithText("Дополнительные параметры").assertDoesNotExist()
+        compose.onNodeWithText("Напомнить клиенту за 2 часа").assertExists()
+        compose.onNodeWithTag("booking-address").assertTextContains("Адрес:", substring = true)
         capture("07-booking-filled")
+        // A break after the visit asks for times where it fits, and is sent with the booking.
+        compose.onNodeWithTag("buffer-15").performScrollTo().performClick()
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); availabilityQueries.any { it.contains("buffer=15") } }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("10:00").performScrollTo().performClick()
+        compose.onNodeWithText("Создать запись").performClick()
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }
+        Assert.assertEquals(15, bookingBody!!["bufferMinutes"]!!.jsonPrimitive.int)
+        compose.runOnUiThread { state.openBooking(client) }
+        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("10:00").performScrollTo().performClick()
         compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service.copy(minutes = 90))) }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.booking.start == null }
         compose.onNodeWithText("Создать запись").assertIsNotEnabled()

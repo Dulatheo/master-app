@@ -71,6 +71,8 @@ export const bookingSchema = z.object({
   requestId: z.string().uuid(), client: clientSchema, services: z.array(serviceSchema).min(1).max(20),
   expectedWorkplaces: z.array(workplaceSchema.nullable()).max(13).optional(),
   starts: z.array(instant).min(1).max(13), note: text(4000), remindClient: z.boolean(),
+  /** "Перерыв после услуги": minutes kept free after each visit. */
+  bufferMinutes: z.number().int().min(0).max(120).multipleOf(5).optional(),
 }).strict().refine(b => b.services.reduce((sum, item) => sum + item.minutes, 0) <= 720, 'Visit cannot exceed 12 hours');
 export const breakSchema = z.object({ requestId: z.string().uuid(), start: instant, minutes: z.number().int().min(5).max(720) }).strict();
 export const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(day => DateTime.fromISO(day).isValid, 'Invalid date');

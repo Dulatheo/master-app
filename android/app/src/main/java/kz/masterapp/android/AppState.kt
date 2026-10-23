@@ -613,4 +613,6 @@ data class BookingDraft(
     val client: Client? = null, val newClient: Client = Client(), val isNew: Boolean = false,
     val services: List<Service> = emptyList(), val day: String = today().toString(), val start: String? = null,
     val note: String = "", val remindClient: Boolean = false,
+    /** "Перерыв после услуги": minutes kept free after the visit. */
+    val bufferMinutes: Int = 0,
 )

@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package kz.masterapp.android
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,7 +37,6 @@ import java.time.LocalDate
     val draft = state.booking
     var discard by remember { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
-    var options by rememberSaveable { mutableStateOf(false) }
     var adjusting by remember { mutableStateOf<Service?>(null) }
     var addingService by remember { mutableStateOf(false) }
     var slots by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -46,12 +47,12 @@ import java.time.LocalDate
     val minutes = draft.services.sumOf { it.minutes }
     val back = { if (!state.busy) { if (picker != null) picker = null else discard = true } }
     BackHandler { back() }
-    LaunchedEffect(draft.day, minutes, reload) {
+    LaunchedEffect(draft.day, minutes, draft.bufferMinutes, reload) {
         slots = emptyList(); loadedFor = null; slotError = false
         if (minutes !in 5..720) return@LaunchedEffect
         slotLoading = true
         try {
-            slots = state.api!!.availability(draft.day, minutes)
+            slots = state.api!!.availability(draft.day, minutes, draft.bufferMinutes)
             loadedFor = draft.day to minutes
             if (state.booking.start != null && slots.none { instant(it) == instant(state.booking.start!!) }) state.booking = state.booking.copy(start = null)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { slotError = true; state.fail(e) } finally { slotLoading = false }
@@ -70,7 +71,7 @@ import java.time.LocalDate
                     Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
                 }
             }
-            SectionLabel(s("newAppointment.servicesSectionLabel"))
+            FormSection(s("newAppointment.servicesSectionLabel"))
             draft.services.forEach { service ->
                 CardBlock(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -86,8 +87,9 @@ import java.time.LocalDate
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Rounded.AddCircle, null, tint = Green); Text(s("newAppointment.chooseServicesLabel"), color = Green, fontWeight = FontWeight.SemiBold) }
             }
             if (minutes > 720) Hint(s("backend.invalidService"))
+            BufferPicker(draft.bufferMinutes) { state.booking = state.booking.copy(bufferMinutes = it) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel(s("newAppointment.date"))
+            FormSection(s("newAppointment.date"))
             DateButton(draft.day, { state.booking = state.booking.copy(day = it, start = null) })
             WeekPager(draft.day, { state.booking = state.booking.copy(day = it.toString(), start = null) }, allowPast = false, cardStyle = true)
             }
@@ -101,27 +103,28 @@ import java.time.LocalDate
                 profile.workIntervals == null -> profile.address.takeIf { it.isNotBlank() }
                 else -> null
             }
-            Hint(address ?: s("places.noInterval"))
-            SectionLabel(s("newAppointment.time"))
+            val addressLabel = s("newAppointment.addressLabel")
+            val addressText = address ?: s("places.noInterval")
+            Text(androidx.compose.ui.text.buildAnnotatedString {
+                withStyle(androidx.compose.ui.text.SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) { append("$addressLabel ") }
+                append(addressText)
+            }, Modifier.testTag("booking-address"), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            FormSection(s("newAppointment.time"))
             when {
-                !validServices -> Hint(s("newAppointment.chooseServicesHint"))
+                // Same dashed empty state as an empty service list.
+                !validServices -> Text(s("newAppointment.chooseServicesHint"), Modifier.fillMaxWidth()
+                    .dashedBorder(MaterialTheme.colorScheme.outlineVariant, 20.dp).padding(horizontal = 20.dp, vertical = 26.dp).testTag("time-empty"),
+                    color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 slotLoading -> CircularProgressIndicator(Modifier.size(24.dp))
                 slotError -> TextButton({ reload++ }) { Text(s("backend.retry")) }
                 slots.isEmpty() -> Hint(s("newAppointment.noAvailableTimesTitle"))
                 else -> slots.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { start -> FilterChip(draft.start?.let { instant(it) == instant(start) } == true, { state.booking = state.booking.copy(start = start) }, { Text(timeOf(start)) }) } } }
             }
             CardBlock(Modifier.fillMaxWidth()) {
-                Field(s("newAppointment.additionalInfoLabel"), draft.note, { state.booking = draft.copy(note = it) }, multiline = true)
-            }
-            CardBlock(Modifier.fillMaxWidth().clickable { options = !options }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(s("newAppointment.moreOptions"), Modifier.weight(1f), color = Green)
-                    Icon(if (options) Icons.Rounded.ExpandLess else Icons.Rounded.ChevronRight, null)
-                }
-            }
-            if (options) CardBlock {
                 Toggle(s("newAppointment.remindClient"), draft.remindClient) { state.booking = draft.copy(remindClient = it) }
-                Hint(s("newAppointment.reminderPreviewNote"))
+            }
+            CardBlock(Modifier.fillMaxWidth()) {
+                Field(s("newAppointment.additionalInfoLabel"), draft.note, { state.booking = draft.copy(note = it) }, multiline = true)
             }
         }
         Surface(color = androidx.compose.ui.graphics.Color.White) {
@@ -131,7 +134,8 @@ import java.time.LocalDate
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
                     var createdID: String? = null
-                    state.mutate({ createdID = it.createBooking(selected!!, draft.services, listOf(draft.start!!), draft.note, draft.remindClient, listOf(draft.start!!).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) }).ids.firstOrNull() }, {
+                    state.mutate({ createdID = it.createBooking(selected!!, draft.services, listOf(draft.start!!), draft.note, draft.remindClient, listOf(draft.start!!).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) },
+                        draft.bufferMinutes).ids.firstOrNull() }, {
                         state.refreshDayAfterSave(draft.day)
                         state.route = "main"; state.showBanner("banner.appointmentAdded", action = {
                             state.scheduleDay = draft.day
@@ -241,3 +245,25 @@ import java.time.LocalDate
         }
     }
 }
+
+/** "Перерыв после услуги": time to clean up and prepare, closed for online booking. */
+@Composable private fun BufferPicker(value: Int, onChange: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormSection(s("newAppointment.bufferTitle"))
+        CardBlock(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 10, 15, 30, 45).forEach { minutes ->
+                    val selected = value == minutes
+                    Text(if (minutes == 0) s("newAppointment.bufferNone") else s("common.minutesShort", minutes),
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (selected) Ink else Soft).clickable { onChange(minutes) }
+                            .padding(vertical = 9.dp).testTag("buffer-$minutes"),
+                        color = if (selected) Color.White else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
+                }
+            }
+            Hint(s("newAppointment.bufferHint"))
+        }
+    }
+}
+
+/** Section headings of the booking form: larger and dark, unlike the in-card field labels. */
+@Composable private fun FormSection(text: String) = Text(text, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
