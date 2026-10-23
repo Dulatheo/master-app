@@ -239,6 +239,7 @@ final class AppState: ObservableObject {
               bookings.contains(where: { $0.id == id }) || HomeMocks.todayAppointments.contains(where: { $0.id == id })
         else { return false }
         cancelledAppointmentIDs.insert(id)
+        addedBreaks.removeAll { $0.parentID == id } // Its break frees up too.
         return true
     }
 
@@ -339,6 +340,17 @@ final class AppState: ObservableObject {
         return range
     }
 
+    /// Local free starts; with [buffer], the break after the visit has to be free too (as on the server).
+    func availableStarts(on date: Date, minutes: Int, buffer: Int, now: Date = Date()) -> [Date] {
+        let starts = availableStarts(on: date, minutes: minutes, now: now)
+        guard buffer > 0 else { return starts }
+        let busy = activeBookings.map { DateInterval(start: $0.start, end: $0.end) } + addedBreaks.map(\.interval)
+        return starts.filter { start in
+            let from = start.addingTimeInterval(Double(minutes * 60)), to = from.addingTimeInterval(Double(buffer * 60))
+            return !busy.contains { $0.start < to && $0.end > from }
+        }
+    }
+
     func availableStarts(on date: Date, minutes: Int, now: Date = Date()) -> [Date] {
         guard !isDayClosed(date) else { return [] }
         let hours = bookingHours
@@ -375,21 +387,25 @@ final class AppState: ObservableObject {
     }
 
     /// Validate every occurrence before adding anything, including a new client.
-    func createBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool) -> Bool {
+    func createBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0) -> Bool {
         let minutes = services.reduce(0) { $0 + $1.minutes }
         guard !starts.isEmpty, !services.isEmpty,
               services.allSatisfy({ (5...720).contains($0.minutes) && (0...10_000_000).contains($0.price) }),
-              starts.allSatisfy({ availableStarts(on: $0, minutes: minutes).contains($0) }) else { return false }
+              starts.allSatisfy({ availableStarts(on: $0, minutes: minutes, buffer: bufferMinutes).contains($0) }) else { return false }
         let ordered = starts.sorted()
         for (first, second) in zip(ordered, ordered.dropFirst()) {
-            guard first.addingTimeInterval(Double(minutes * 60)) <= second else { return false }
+            guard first.addingTimeInterval(Double((minutes + bufferMinutes) * 60)) <= second else { return false }
         }
         if !clients.contains(where: { $0.id == client.id }) { addedClients.insert(client, at: 0) }
         let created = starts.map {
             Booking(clientName: client.name, clientPhone: client.phone, start: $0,
-                    services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient)
+                    services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient,
+                    bufferMinutes: bufferMinutes)
         }
         bookings += created
+        if bufferMinutes > 0 {
+            addedBreaks += created.map { ScheduleBreak(start: $0.end, minutes: bufferMinutes, parentID: $0.id) }
+        }
         createdAppointmentToReveal = created.first?.id
         scheduleDate = starts[0]
         appointmentNotice = L(starts.count > 1 ? "banner.appointmentsAdded" : "banner.appointmentAdded")
@@ -657,7 +673,9 @@ final class AppState: ObservableObject {
 
     @discardableResult
     func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0) async -> Bool {
-        guard let backend else { return createBookings(client: client, services: services, starts: starts, note: note, remindClient: remindClient) }
+        guard let backend else {
+            return createBookings(client: client, services: services, starts: starts, note: note, remindClient: remindClient, bufferMinutes: bufferMinutes)
+        }
         let contact = BackendContact(client)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return await perform {
@@ -752,7 +770,14 @@ final class AppState: ObservableObject {
     /// Brings back a cancelled booking that has not started, if its time is still free.
     @discardableResult
     func restoreAppointment(id: UUID) async -> Bool {
-        guard let backend else { cancelledAppointmentIDs.remove(id); return true }
+        guard let backend else {
+            cancelledAppointmentIDs.remove(id)
+            // The break after the visit comes back with it.
+            if let booking = booking(id: id), booking.bufferMinutes > 0, !addedBreaks.contains(where: { $0.parentID == id }) {
+                addedBreaks.append(ScheduleBreak(start: booking.end, minutes: booking.bufferMinutes, parentID: id))
+            }
+            return true
+        }
         return await perform {
             let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/restore", method: "PUT", body: [String: String]())
             self.cancelledAppointmentIDs.remove(id)

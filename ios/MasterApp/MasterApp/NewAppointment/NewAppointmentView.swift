@@ -45,7 +45,7 @@ struct NewAppointmentView: View {
     private var totalPrice: Int { services.reduce(0) { $0 + $1.price } }
     private var availableStarts: [Date] {
         if appState.usesBackend { return appState.cachedStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes) }
-        return appState.availableStarts(on: selectedDate, minutes: totalMinutes)
+        return appState.availableStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
@@ -570,7 +570,7 @@ struct NewAppointmentView: View {
                 guard let day = BookingCalendar.calendar.date(byAdding: .day, value: offset, to: selectedDate) else { continue }
                 if appState.usesBackend { await appState.loadAvailability(on: day, minutes: totalMinutes, buffer: bufferMinutes) }
                 let slots = appState.usesBackend ? appState.cachedStarts(on: day, minutes: totalMinutes, buffer: bufferMinutes)
-                    : appState.availableStarts(on: day, minutes: totalMinutes)
+                    : appState.availableStarts(on: day, minutes: totalMinutes, buffer: bufferMinutes)
                 if !slots.isEmpty { selectedDate = day; return }
             }
             errorMessage = Strings.NewAppointment.findNextAvailableDayNoResult

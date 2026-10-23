@@ -244,7 +244,19 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 7 }).toISO()], bufferMinutes: 7 }, first.token)).status, 400);
       assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
       assert.equal((await events()).filter((e: any) => e.parentId === id).length, 0);
-      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
+      // Restoring the booking brings its break back.
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 200);
+      const back = (await events()).filter((e: any) => e.parentId === id);
+      assert.equal(back.length, 1);
+      assert.equal(Date.parse(back[0].end), slot.plus({ minutes: 75 }).toMillis());
+      // If the break's time was taken meanwhile, the restore is refused as a whole.
+      assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
+      const taker = randomUUID(); // After working hours, so placed directly.
+      await admin.query(`INSERT INTO ${schema}.calendar_events(id,master_id,kind,starts_at,ends_at)
+        SELECT $1,master_id,'break',$2,$3 FROM ${schema}.calendar_events WHERE id=$4`, [taker, slot.plus({ minutes: 60 }).toISO(), slot.plus({ minutes: 70 }).toISO(), id]);
+      assert.equal((await call(`/bookings/${id}/restore`, 'PUT', {}, first.token)).status, 409);
+      assert.equal((await events()).find((e: any) => e.id === id).status, 'cancelled');
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=ANY($1)`, [[id, taker]]); // Later checks count events.
     });
     await t.test('the visit note is edited separately from the client comment, never on cancelled visits', async () => {
       const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 18 }).toISO()], note: 'Стрижка до плеч' }, first.token);

@@ -30,6 +30,8 @@ struct Booking: Identifiable {
     var createdAt: Date? = nil
     /// What the client wrote when requesting online ("От клиента").
     var customerNote = ""
+    /// "Перерыв после услуги" kept by the local session, so restoring a booking brings its break back.
+    var bufferMinutes = 0
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     var price: Int { services.reduce(0) { $0 + $1.price } }
@@ -71,6 +73,8 @@ struct ScheduleBreak: Identifiable {
     var id = UUID()
     let start: Date
     let minutes: Int
+    /// The booking this break follows ("Перерыв после услуги"); it leaves with that booking.
+    var parentID: UUID? = nil
 
     var interval: DateInterval {
         DateInterval(start: start, duration: Double(minutes * 60))

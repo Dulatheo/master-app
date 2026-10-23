@@ -425,15 +425,21 @@ export class WorkspaceService {
         }
         await this.checkSlot(client, masterId, profile, start, minutes, 'booking');
         const id = randomUUID();
-        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace)
-          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(colorServices(input.services, profile.services)), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes))]);
+        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace,buffer_minutes)
+          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(colorServices(input.services, profile.services)), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0]);
         // The break after the visit may run past working hours; it only has to be free (409 otherwise).
-        if (input.bufferMinutes) await client.query("INSERT INTO calendar_events(id,master_id,kind,starts_at,ends_at,parent_id) VALUES($1,$2,'break',$3,$4,$5)",
-          [randomUUID(), masterId, start.plus({ minutes }).toISO(), start.plus({ minutes: minutes + input.bufferMinutes }).toISO(), id]);
+        if (input.bufferMinutes) await this.addBuffer(client, masterId, id);
         ids.push(id);
       }
       return { ids, seriesId };
     });
+  }
+  /** Puts back a booking's "Перерыв после услуги" right after it; the no-overlap constraint rejects a taken slot (409). */
+  private async addBuffer(client: PoolClient, masterId: string, id: string) {
+    await client.query(`INSERT INTO calendar_events(id,master_id,kind,starts_at,ends_at,parent_id)
+      SELECT $3,master_id,'break',ends_at,ends_at+make_interval(mins=>buffer_minutes),id FROM calendar_events
+      WHERE master_id=$1 AND id=$2 AND kind='booking' AND buffer_minutes>0
+        AND NOT EXISTS (SELECT 1 FROM calendar_events c WHERE c.master_id=$1 AND c.parent_id=$2)`, [masterId, id, randomUUID()]);
   }
   async addBreak(masterId: string, body: unknown) {
     const input = breakSchema.parse(body);
@@ -480,6 +486,7 @@ export class WorkspaceService {
       if (new Date(event.starts_at).getTime() <= Date.now()) throw new ConflictException('Время записи уже прошло.');
       // The no-overlap constraint rejects the update if the slot was taken meanwhile (409).
       await client.query("UPDATE calendar_events SET status='scheduled' WHERE master_id=$1 AND id=$2", [masterId, id]);
+      await this.addBuffer(client, masterId, id); // Its break comes back too, and must still be free.
       return { ok: true };
     });
   }
