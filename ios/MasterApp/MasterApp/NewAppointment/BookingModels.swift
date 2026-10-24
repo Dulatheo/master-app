@@ -32,9 +32,14 @@ struct Booking: Identifiable {
     var customerNote = ""
     /// "Перерыв после услуги" kept by the local session, so restoring a booking brings its break back.
     var bufferMinutes = 0
+    /// What the booking was given; later changes to the client's discount never rewrite it.
+    var discount: BookingDiscount? = nil
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
-    var price: Int { services.reduce(0) { $0 + $1.price } }
+    /// Before the discount.
+    var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
+    /// What the client pays; every total in the app counts this.
+    var price: Int { fullPrice - (discount?.amount ?? 0) }
     var end: Date { start.addingTimeInterval(Double(minutes) * 60) }
     var serviceNames: String { services.map(\.name).joined(separator: ", ") }
 }
@@ -205,5 +210,55 @@ extension AppState {
             .filter { $0.id != booking.id && $0.start < booking.start && Client.phoneDigits($0.clientPhone) == digits }
             .filter { appointmentStatus($0) == .done && !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .max { $0.start < $1.start }
+    }
+}
+
+/// "Персональная скидка": a percent or a fixed sum (minor units, as on the server) for one client.
+struct ClientDiscount: Codable, Hashable {
+    var kind: String
+    var value: Int
+    var note: String?
+
+    var isPercent: Bool { kind == "percent" }
+    /// "−10%" or "−2 000 ₸".
+    var badge: String { isPercent ? "−\(value)%" : "−" + BookingCalendar.money(value / 100) }
+    /// Off a visit of [total] tenge, in whole tenge and never more than the visit (as the server counts).
+    func amount(of total: Int) -> Int {
+        guard total > 0 else { return 0 }
+        let raw = isPercent ? Int((Double(total) * Double(value) / 100).rounded()) : value / 100
+        return min(total, max(0, raw))
+    }
+}
+
+/// A discount kept by a booking.
+struct BookingDiscount: Decodable, Hashable {
+    var kind: String
+    var value: Int
+    /// "personal" or "custom".
+    var source: String
+    var amountMinor: Int
+    var amount: Int { amountMinor / 100 }
+    var badge: String { ClientDiscount(kind: kind, value: value).badge }
+}
+
+/// What the master picked for a new booking.
+enum BookingDiscountChoice: Hashable {
+    case personal(ClientDiscount)
+    case custom(ClientDiscount)
+
+    var discount: ClientDiscount {
+        switch self { case .personal(let value), .custom(let value): return value }
+    }
+    var request: CreateBookingsRequest.Discount {
+        switch self {
+        case .personal: return .init(source: "personal")
+        case .custom(let value): return .init(source: "custom", kind: value.kind, value: value.value)
+        }
+    }
+    func booked(total: Int) -> BookingDiscount {
+        switch self {
+        case .personal(let value): return BookingDiscount(kind: value.kind, value: value.value, source: "personal", amountMinor: value.amount(of: total) * 100)
+        case .custom(let value): return BookingDiscount(kind: value.kind, value: value.value, source: "custom", amountMinor: value.amount(of: total) * 100)
+        }
     }
 }

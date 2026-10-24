@@ -162,6 +162,8 @@ struct BackendMaster: Decodable {
 
 struct BackendContact: Codable {
     var blocked: Bool? = nil
+    /// Read only; never sent (nil is omitted when encoding).
+    var discount: ClientDiscount? = nil
     var id: UUID
     var name, phone, note: String
     init(id: UUID, name: String, phone: String, note: String) {
@@ -179,7 +181,8 @@ struct BackendContact: Codable {
         Client(id: id, name: name, phone: phone,
             initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
             segment: nil, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
-            totalSpent: "—", averageCheck: "—", upcomingVisit: upcoming, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false)
+            totalSpent: "—", averageCheck: "—", upcomingVisit: upcoming, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false,
+            discount: discount)
     }
 }
 
@@ -197,6 +200,7 @@ struct BackendEvent: Decodable {
     /// When the booking (or the client's request) was made; "5 мин назад" on request cards.
     var createdAt: Date?
     var customerNote: String?
+    var discount: BookingDiscount?
 }
 struct BackendNotification: Decodable, Identifiable {
     var id: UUID
@@ -219,6 +223,7 @@ struct ClientListItem: Decodable {
     var lastVisitAt: Date?
     /// Absent on older servers; such clients simply show no group.
     var group: ClientSegment?
+    var discount: ClientDiscount?
     func client() -> Client {
         let count = visitCount ?? 0
         let lastVisit = lastVisitAt.map { BookingCalendar.display($0, date: .abbreviated, time: .omitted) } ?? Strings.AddClient.noVisits
@@ -226,7 +231,7 @@ struct ClientListItem: Decodable {
             initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
             segment: group, visitCount: count, lastVisit: lastVisit,
             totalSpent: "—", averageCheck: "—", upcomingVisit: nil, note: note.isEmpty ? nil : note, visitHistory: [], blocked: blocked ?? false,
-            firstVisitAt: firstVisitAt, lastVisitAt: lastVisitAt)
+            firstVisitAt: firstVisitAt, lastVisitAt: lastVisitAt, discount: discount)
     }
 }
 /// GET /clients/:id — totals over completed visits and the next visit.
@@ -279,5 +284,12 @@ struct CreateBookingsRequest: Encodable {
     var remindClient: Bool
     /// "Перерыв после услуги" in minutes; 0 for none.
     var bufferMinutes = 0
+    /// Omitted: no discount.
+    var discount: Discount? = nil
+    struct Discount: Encodable, Hashable {
+        var source: String
+        var kind: String? = nil
+        var value: Int? = nil
+    }
 }
 struct CreateBreakRequest: Encodable { var start: String; var minutes: Int }

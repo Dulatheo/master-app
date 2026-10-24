@@ -330,6 +330,11 @@ class AppState @JvmOverloads constructor(
         api.updateClient(id, update)
         applyClientCard(api.clientCard(id))
     }) { onSaved(); showBanner(banner) }
+    /** Sets or removes ([discount] null) the client's "Персональная скидка"; existing bookings keep theirs. */
+    fun saveClientDiscount(id: String, discount: ClientDiscount?, onSaved: () -> Unit = {}) = mutate({ api ->
+        api.clientDiscount(id, discount)
+        applyClientCard(api.clientCard(id))
+    }) { onSaved(); showBanner(if (discount == null) "banner.discountRemoved" else "banner.discountSaved") }
     /** A past visit's services at the current catalog's duration and price; services no longer offered keep their own. */
     fun repeatServices(event: Event): List<Service> {
         val catalog = workspace?.master?.profile?.services.orEmpty()
@@ -615,4 +620,9 @@ data class BookingDraft(
     val note: String = "", val remindClient: Boolean = false,
     /** "Перерыв после услуги": minutes kept free after the visit. */
     val bufferMinutes: Int = 0,
-)
+    /** The master's choice for this visit; until made, the client's own discount applies. */
+    val discountChoice: VisitDiscount? = null, val discountTouched: Boolean = false,
+) {
+    fun discountFor(client: Client?): VisitDiscount? =
+        if (discountTouched) discountChoice else client?.discount?.let { VisitDiscount("personal", it) }
+}

@@ -219,7 +219,7 @@ final class AppState: ObservableObject {
                 segment: contact.segment, visitCount: contact.visitCount, lastVisit: contact.lastVisit,
                 totalSpent: contact.totalSpent, averageCheck: contact.averageCheck, upcomingVisit: upcomingText,
                 note: contact.note, visitHistory: contact.visitHistory, blocked: contact.blocked,
-                firstVisitAt: contact.firstVisitAt, lastVisitAt: contact.lastVisitAt)
+                firstVisitAt: contact.firstVisitAt, lastVisitAt: contact.lastVisitAt, discount: contact.discount)
         }
     }
 
@@ -303,6 +303,7 @@ final class AppState: ObservableObject {
         entries += visible.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
                           subtitle: "\($0.serviceNames) · \(Strings.Common.duration($0.minutes))", price: BookingCalendar.money($0.price),
+                          fullPrice: $0.discount == nil ? nil : BookingCalendar.money($0.fullPrice),
                           isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes, workplace: $0.workplace?.label, serviceColor: $0.services.first?.resolvedColor ?? ServicePalette.colors[0],
                           status: appointmentStatus($0),
                           details: "\(BookingCalendar.time($0.start)) – \(BookingCalendar.time($0.end)) · \($0.serviceNames)")
@@ -387,7 +388,8 @@ final class AppState: ObservableObject {
     }
 
     /// Validate every occurrence before adding anything, including a new client.
-    func createBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0) -> Bool {
+    func createBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0,
+                        discount: BookingDiscountChoice? = nil) -> Bool {
         let minutes = services.reduce(0) { $0 + $1.minutes }
         guard !starts.isEmpty, !services.isEmpty,
               services.allSatisfy({ (5...720).contains($0.minutes) && (0...10_000_000).contains($0.price) }),
@@ -400,7 +402,7 @@ final class AppState: ObservableObject {
         let created = starts.map {
             Booking(clientName: client.name, clientPhone: client.phone, start: $0,
                     services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient,
-                    bufferMinutes: bufferMinutes)
+                    bufferMinutes: bufferMinutes, discount: discount?.booked(total: services.reduce(0) { $0 + $1.price }))
         }
         bookings += created
         if bufferMinutes > 0 {
@@ -546,7 +548,7 @@ final class AppState: ObservableObject {
     private func booking(from event: BackendEvent) -> Booking {
         Booking(id: event.id, clientName: event.clientName ?? "", clientPhone: event.clientPhone ?? "", start: event.start,
             services: event.services.map(\.bookingService), note: event.note, remindClient: event.remindClient, isPending: event.status == "pending", workplace: event.workplace,
-            createdAt: event.createdAt, customerNote: event.customerNote ?? "")
+            createdAt: event.createdAt, customerNote: event.customerNote ?? "", discount: event.discount)
     }
 
     private func loadWorkspace(_ backend: BackendClient) async -> Bool {
@@ -672,21 +674,24 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0) async -> Bool {
+    func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0,
+                      discount: BookingDiscountChoice? = nil) async -> Bool {
         guard let backend else {
-            return createBookings(client: client, services: services, starts: starts, note: note, remindClient: remindClient, bufferMinutes: bufferMinutes)
+            return createBookings(client: client, services: services, starts: starts, note: note, remindClient: remindClient, bufferMinutes: bufferMinutes,
+                                  discount: discount)
         }
+        let booked = discount?.booked(total: services.reduce(0) { $0 + $1.price })
         let contact = BackendContact(client)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return await perform {
             let result: CreatedBookings = try await backend.create("bookings", body: CreateBookingsRequest(expectedWorkplaces: starts.map { self.registrationDraft.workplace(at: $0, minutes: services.reduce(0) { $0 + $1.minutes }) }, client: contact,
                 services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient,
-                bufferMinutes: bufferMinutes))
+                bufferMinutes: bufferMinutes, discount: discount?.request))
             guard result.ids.count == starts.count else { throw BackendError.invalidResponse }
             if !self.addedClients.contains(where: { $0.id == contact.id }) { self.addedClients.insert(contact.client(), at: 0) }
             for (id, start) in zip(result.ids, starts) where !self.bookings.contains(where: { $0.id == id }) {
                 self.bookings.append(Booking(id: id, clientName: contact.name, clientPhone: contact.phone, start: start,
-                    services: services, note: note, remindClient: remindClient))
+                    services: services, note: note, remindClient: remindClient, discount: booked))
             }
             self.createdAppointmentToReveal = result.ids.first
             if let first = starts.first { self.scheduleDate = first }
@@ -1105,6 +1110,25 @@ final class AppState: ObservableObject {
             if let index = addedClients.firstIndex(where: { $0.id == id }) { addedClients[index] = updated }
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
+    }
+
+    /// Sets or removes ([discount] nil) the client's "Персональная скидка"; existing bookings keep theirs.
+    func saveClientDiscount(_ client: Client, _ discount: ClientDiscount?) async -> Bool {
+        guard let backend else { setClientDiscount(client.id, discount); return true }
+        return await perform {
+            if let discount {
+                let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)/discount", method: "PUT",
+                    body: ClientDiscount(kind: discount.kind, value: discount.value, note: discount.note ?? ""))
+            } else {
+                let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)/discount", method: "DELETE", body: [String: String]())
+            }
+            self.setClientDiscount(client.id, discount)
+        }
+    }
+
+    private func setClientDiscount(_ id: UUID, _ discount: ClientDiscount?) {
+        if let index = addedClients.firstIndex(where: { $0.id == id }) { addedClients[index].discount = discount }
+        if clientCard?.client.id == id { clientCard?.client.discount = discount }
     }
 
     /// Saves a client's name, phone and note, then re-reads the card and the list.

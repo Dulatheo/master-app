@@ -50,7 +50,23 @@ function denyAccess() {
 }
 function totals() {
   const services = (profile?.services || []).filter(s => selected.has(s.id));
-  return { services, minutes: services.reduce((n,s) => n+s.minutes,0), price: services.reduce((n,s) => n+s.priceMinor,0) };
+  const price = services.reduce((n,s) => n+s.priceMinor,0);
+  const off = discountMinor(price, session ? profile?.personalDiscount : null);
+  return { services, minutes: services.reduce((n,s) => n+s.minutes,0), price, off, total: price - off };
+}
+// "Персональная скидка" the master gave this signed-in customer; the server counts it the same way.
+function discountMinor(price, discount) {
+  if (!discount || price <= 0) return 0;
+  const raw = discount.kind === 'percent' ? Math.round(price * discount.value / 100 / 100) * 100 : discount.value;
+  return Math.min(price, Math.max(0, raw));
+}
+const discountLabel = discount => discount.kind === 'percent' ? `${discount.value}%` : money(discount.value);
+/** "60 мин · 13 500 ₸" with the full price struck through when discounted. */
+function priceLine(minutes, price, off) {
+  const line = node('span', `${minutes} мин · `);
+  if (off) { line.append(node('s', money(price), 'old-price'), ' ', node('strong', money(price - off), 'discounted')); }
+  else line.append(money(price));
+  return line;
 }
 function persist() {
   if (accessBlocked) return;
@@ -88,8 +104,8 @@ function show(next, replace = false) {
   persist();
 }
 function renderSummaries() {
-  const { services, minutes, price } = totals();
-  for (const el of document.querySelectorAll('.selection-summary')) el.replaceChildren(node('strong',services.map(s=>s.name).join(' + ')), node('span',`${minutes} мин · ${money(price)}`));
+  const { services, minutes, price, off } = totals();
+  for (const el of document.querySelectorAll('.selection-summary')) el.replaceChildren(node('strong',services.map(s=>s.name).join(' + ')), priceLine(minutes, price, off));
   if (selectedStart && slotLocations[selectedStart]) for (const el of document.querySelectorAll('.selection-summary')) el.append(node('p', fullAddress(slotLocations[selectedStart])));
   $('services-next').hidden = !services.length;
   $('time-next').disabled = !selectedStart || busy;
@@ -143,10 +159,11 @@ async function loadSlots() {
   }catch(error){ if(accessBlocked||current!==generation)return; selectedStart=null; $('slots').replaceChildren(node('p',error.message));const retry=node('button','Повторить загрузку','text-button');retry.type='button';retry.onclick=loadSlots;$('slots').append(retry); }
 }
 function renderContact() {
-  const {services,minutes,price}=totals();
+  const {services,minutes,price,off}=totals();
   $('contact-title').textContent=resumeId?'Откройте вашу запись':'Подтвердите запись';
   $('contact-summary').hidden=!!resumeId;
-  $('contact-summary').replaceChildren(node('strong', services.map(s=>s.name).join(' + ')),node('p',selectedStart?dateText(selectedStart,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):''),node('span',`${minutes} мин · ${money(price)}`));
+  $('contact-summary').replaceChildren(node('strong', services.map(s=>s.name).join(' + ')),node('p',selectedStart?dateText(selectedStart,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):''),priceLine(minutes,price,off));
+  if(off&&profile?.personalDiscount)$('contact-summary').prepend(node('p',`Для вас скидка ${discountLabel(profile.personalDiscount)}`,'discount-note'));
   $('name-fields').hidden=!!resumeId;$('note-field').hidden=!!resumeId;
   $('first-name').required=!resumeId;
   if(!$('phone').value&&session)$('phone').value=MasterPhoneInput.format(session.phone);
@@ -228,17 +245,26 @@ function lock(value){busy=value;for(const id of ['contact-next','change-phone','
 async function submitBooking() {
   saveContact();
   if (!resumeId) await ensureClientAccess(session?.phone || normalizedPhone());
-  await api(publicPath);
+  // Signed in now: the profile carries this customer's personal discount, if any.
+  profile=await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
-  const {services,minutes,price}=totals();
+  const {services,minutes,total}=totals();
   if(!selectedStart||!services.length)throw new Error('Выберите услугу и время записи.');
-  const body={...(profile.workplaces ? {expectedWorkplace:slotLocations[selectedStart] || null} : {}),serviceIds:services.map(s=>s.id),start:selectedStart,name:$('first-name').value.trim(),note:$('note').value.trim(),expectedTotalMinor:price,expectedMinutes:minutes};
+  const body={...(profile.workplaces ? {expectedWorkplace:slotLocations[selectedStart] || null} : {}),serviceIds:services.map(s=>s.id),start:selectedStart,name:$('first-name').value.trim(),note:$('note').value.trim(),expectedTotalMinor:total,expectedMinutes:minutes};
   const signature=JSON.stringify({phone:session.phone,...body});
   if(!pending||pending.signature!==signature)pending={requestId:requestID(),signature};persist();
   const created=await api(`/v1/customer/masters/${encodeURIComponent(slug)}/bookings`,{method:'POST',body:JSON.stringify({...body,requestId:pending.requestId})});
   result={...created,masterName:profile.name,city:profile.city,address:profile.address,apartment:profile.apartment,floor:profile.floor,entrance:profile.entrance,additionalInfo:profile.additionalInfo,note:body.note,...(created.workplace || {}) ,id:created.id};
   pending=null;challenge=null;persist();$('notice').hidden=true;renderResult();show('result',true);
   await refreshResult(true);
+}
+/** "Стоимость и длительность": what the customer pays, with the full price and the discount when given. */
+function costRow(item){
+  const price=item.services.reduce((n,s)=>n+s.priceMinor,0),off=item.discountMinor||0,minutes=item.services.reduce((n,s)=>n+s.minutes,0);
+  const group=node('div',undefined,'detail'),value=node('dd');
+  if(off)value.append(node('s',money(price),'old-price'),' ',node('strong',money(price-off),'discounted'),` · ${minutes} мин`,node('span',`скидка ${money(off)}`,'discount-note'));
+  else value.append(`${money(price)} · ${minutes} мин`);
+  group.append(node('dt','Стоимость и длительность'),value);return group;
 }
 function detailsRow(label,value){const group=node('div',undefined,'detail');group.append(node('dt',label),node('dd',value));return group;}
 function fullAddress(item){return [item.city,item.address,item.apartment&&`Кв./кабинет ${item.apartment}`,item.floor&&`Этаж ${item.floor}`,item.entrance&&`Подъезд ${item.entrance}`].filter(Boolean).join(', ');}
@@ -247,7 +273,7 @@ function renderResult(){
   $('result-title').textContent=cancelled?'Запись отменена':pendingStatus?'Заявка отправлена':'Вы записаны!';
   $('result-icon').textContent=cancelled?'×':pendingStatus?'◷':'✓';
   $('result-description').textContent=cancelled?'Это время снова доступно для записи.':pendingStatus?'Ожидаем подтверждения мастера. Время зарезервировано за вами. Статус обновится на этой странице.':'Мастер ждёт вас в выбранное время. Сохраните ссылку на эту страницу.';
-  const list=node('dl');list.append(detailsRow('Мастер',result.masterName),detailsRow('Дата и время',dateText(result.start,{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})+' · UTC+5'),detailsRow('Услуги',result.services.map(s=>s.name).join('\n')),detailsRow('Стоимость и длительность',`${money(result.services.reduce((n,s)=>n+s.priceMinor,0))} · ${result.services.reduce((n,s)=>n+s.minutes,0)} мин`));
+  const list=node('dl');list.append(detailsRow('Мастер',result.masterName),detailsRow('Дата и время',dateText(result.start,{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})+' · UTC+5'),detailsRow('Услуги',result.services.map(s=>s.name).join('\n')),costRow(result));
   if(fullAddress(result))list.append(detailsRow('Адрес',fullAddress(result)));if(result.additionalInfo)list.append(detailsRow('Как найти мастера',result.additionalInfo));if(result.note)list.append(detailsRow('Ваш комментарий',result.note));
   $('result-details').replaceChildren(list);$('cancel-result').hidden=cancelled||new Date(result.start)<=new Date();if(cancelled||new Date(result.start)<=new Date())$('cancel-confirm').hidden=true;
 }

@@ -305,9 +305,20 @@ private struct HomeItemRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 3) {
                 if !entry.isBreak, let price = entry.price {
-                    Text(price)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(done ? Self.doneSub : AppColor.textSecondary)
+                    if let full = entry.fullPrice {
+                        // Discounted: the full price struck through, then what the client pays.
+                        Text(full).font(.system(size: 11)).strikethrough().foregroundColor(Self.doneSub)
+                        HStack(spacing: 3) {
+                            PriceTagIcon(size: 10)
+                            Text(price).font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundColor(DiscountStyle.text)
+                        .opacity(done ? 0.75 : 1)
+                    } else {
+                        Text(price)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(done ? Self.doneSub : AppColor.textSecondary)
+                    }
                 }
                 HStack(spacing: 5) {
                     if hasNote && !entry.isBreak {

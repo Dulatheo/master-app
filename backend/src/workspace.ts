@@ -9,11 +9,16 @@ import { z } from 'zod';
 import { digest } from './auth';
 import { Database } from './database';
 import { PhotoService } from './photos';
+import { clientDiscountSchema, Discount, discountMinor } from './discounts';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
   e.starts_at AS start,e.ends_at AS end,e.services,e.note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
-  e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote",e.parent_id AS "parentId"`;
+  e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote",e.parent_id AS "parentId",
+  CASE WHEN e.discount_minor>0 THEN json_build_object('kind',e.discount_kind,'value',e.discount_value,'source',e.discount_source,'amountMinor',e.discount_minor) END AS discount`;
+
+/** A client's "Персональная скидка" as JSON, or null. */
+export const clientDiscountColumn = `CASE WHEN c.discount_kind IS NOT NULL THEN json_build_object('kind',c.discount_kind,'value',c.discount_value,'note',c.discount_note) END AS discount`;
 
 @Injectable()
 export class WorkspaceService {
@@ -22,7 +27,7 @@ export class WorkspaceService {
     return this.db.transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const master = (await client.query('SELECT id,phone,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
-      const clients = (await client.query('SELECT id,name,phone,note,blocked FROM clients WHERE master_id=$1 ORDER BY created_at DESC,id', [masterId])).rows;
+      const clients = (await client.query(`SELECT c.id,c.name,c.phone,c.note,c.blocked,${clientDiscountColumn} FROM clients c WHERE c.master_id=$1 ORDER BY c.created_at DESC,c.id`, [masterId])).rows;
       const events = (await client.query(`SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id WHERE e.master_id=$1 ORDER BY e.starts_at,e.id`, [masterId])).rows;
       const closedDays = (await client.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day);
       const bookingPage = (await client.query('SELECT slug,enabled,auto_confirm AS "autoConfirm",clients_only AS "clientsOnly" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
@@ -108,14 +113,14 @@ export class WorkspaceService {
     const today = DateTime.now().setZone(zone).toISODate()!;
     const done = `e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now()`;
     const rows = (await this.db.pool.query(
-      `SELECT c.id,c.name,c.phone,c.note,c.blocked,
+      `SELECT c.id,c.name,c.phone,c.note,c.blocked,${clientDiscountColumn},
          COUNT(e.id) FILTER (WHERE ${done})::int AS "visitCount",
          MIN(e.ends_at) FILTER (WHERE ${done}) AS "firstVisitAt",
          MAX(e.ends_at) FILTER (WHERE ${done}) AS "lastVisitAt",
          COALESCE(array_agg(to_char(e.ends_at AT TIME ZONE $2,'YYYY-MM-DD')) FILTER (WHERE ${done}),'{}') AS "visitDays"
        FROM clients c LEFT JOIN calendar_events e ON e.master_id=c.master_id AND e.client_id=c.id
        WHERE c.master_id=$1 GROUP BY c.master_id,c.id ORDER BY c.created_at DESC,c.id`, [masterId, zone])).rows as
-      { id: string; name: string; phone: string; note: string; blocked: boolean; visitCount: number; firstVisitAt: Date | null; lastVisitAt: Date | null; visitDays: string[] }[];
+      { id: string; name: string; phone: string; note: string; blocked: boolean; discount: unknown; visitCount: number; firstVisitAt: Date | null; lastVisitAt: Date | null; visitDays: string[] }[];
     return { rows, today, settings: await this.groupSettings(masterId) };
   }
   /**
@@ -131,10 +136,11 @@ export class WorkspaceService {
     if (!row) throw new NotFoundException();
     const { visitDays, ...client } = row;
     const done = (await this.db.pool.query(
-      `SELECT e.ends_at AS "end",e.services FROM calendar_events e
+      `SELECT e.ends_at AS "end",e.services,e.discount_minor::int AS "discountMinor" FROM calendar_events e
        WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now() ORDER BY e.starts_at`,
-      [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[] }[];
-    const totalMinor = done.reduce((sum, visit) => sum + visit.services.reduce((part, service) => part + service.priceMinor, 0), 0);
+      [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[]; discountMinor: number }[];
+    // What the client actually paid: services minus the discount each visit was given.
+    const totalMinor = done.reduce((sum, visit) => sum + visit.services.reduce((part, service) => part + service.priceMinor, 0) - visit.discountMinor, 0);
     const counts = new Map<string, number>();
     for (const visit of done) for (const service of visit.services) counts.set(service.name, (counts.get(service.name) ?? 0) + 1);
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -200,7 +206,7 @@ export class WorkspaceService {
       `SELECT count(*) FILTER (WHERE e.status='scheduled')::int AS done,
        count(*) FILTER (WHERE e.status!='scheduled')::int AS cancelled,
        COALESCE(sum(CASE WHEN e.status='scheduled' THEN
-         (SELECT COALESCE(sum((service->>'priceMinor')::bigint),0) FROM jsonb_array_elements(e.services) service)
+         (SELECT COALESCE(sum((service->>'priceMinor')::bigint),0) FROM jsonb_array_elements(e.services) service) - e.discount_minor
          ELSE 0 END),0)::text AS revenue FROM calendar_events e WHERE ${where}`, [masterId, from])).rows[0];
     const page = rows.slice(0, limit);
     const last = page.at(-1);
@@ -366,6 +372,24 @@ export class WorkspaceService {
       return result;
     });
   }
+  /** The discount for a new booking: the client's own (it must still be set) or a one-off one. */
+  private async bookingDiscount(client: PoolClient, masterId: string, clientId: string, input: z.infer<typeof bookingSchema>['discount']) {
+    if (!input) return null;
+    if (input.source === 'custom') return { kind: input.kind, value: input.value, source: 'custom' as const };
+    const row = (await client.query('SELECT discount_kind AS kind,discount_value AS value FROM clients WHERE master_id=$1 AND id=$2', [masterId, clientId])).rows[0];
+    if (!row?.kind) throw new ConflictException('Персональная скидка клиента изменилась. Проверьте стоимость и повторите.');
+    return { kind: row.kind as Discount['kind'], value: row.value as number, source: 'personal' as const };
+  }
+  /** Sets or removes ([body] null) the client's "Персональная скидка". Existing bookings keep theirs. */
+  async setClientDiscount(masterId: string, id: string, body: unknown) {
+    z.string().uuid().parse(id);
+    const input = body === null ? null : clientDiscountSchema.parse(body);
+    const result = await this.db.pool.query(
+      'UPDATE clients SET discount_kind=$3,discount_value=$4,discount_note=$5 WHERE master_id=$1 AND id=$2 RETURNING id',
+      [masterId, id.toLowerCase(), input?.kind ?? null, input?.value ?? null, input?.note ?? '']);
+    if (!result.rowCount) throw new NotFoundException('Клиент не найден.');
+    return { discount: input };
+  }
   private async ensureClient(client: PoolClient, masterId: string, contact: z.infer<typeof clientSchema>) {
     const existing = (await client.query('SELECT id,phone FROM clients WHERE master_id=$1 AND id=$2', [masterId, contact.id])).rows[0];
     if (existing) {
@@ -417,6 +441,9 @@ export class WorkspaceService {
       const minutes = input.services.reduce((total, item) => total + item.minutes, 0);
       const seriesId = input.starts.length > 1 ? randomUUID() : null;
       await this.ensureClient(client, masterId, input.client);
+      const services = colorServices(input.services, profile.services);
+      const discount = await this.bookingDiscount(client, masterId, input.client.id, input.discount);
+      const off = discountMinor(services.reduce((sum, item) => sum + item.priceMinor, 0), discount);
       const ids: string[] = [];
       for (const [index, raw] of input.starts.entries()) {
         const start = DateTime.fromISO(raw, { setZone: true });
@@ -425,8 +452,10 @@ export class WorkspaceService {
         }
         await this.checkSlot(client, masterId, profile, start, minutes, 'booking');
         const id = randomUUID();
-        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace,buffer_minutes)
-          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(colorServices(input.services, profile.services)), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0]);
+        await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace,buffer_minutes,
+            discount_kind,discount_value,discount_source,discount_minor)
+          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(services), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0,
+            off ? discount!.kind : null, off ? discount!.value : null, off ? discount!.source : null, off]);
         // The break after the visit may run past working hours; it only has to be free (409 otherwise).
         if (input.bufferMinutes) await this.addBuffer(client, masterId, id);
         ids.push(id);

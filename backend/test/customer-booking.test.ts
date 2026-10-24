@@ -70,7 +70,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/booking-page', 'PUT', { enabled: true }, master.identity)).status, 200);
       const publicProfile = await call(url);
       assert.equal(publicProfile.status, 200);
-      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay'].sort());
+      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay','personalDiscount'].sort());
       assert.equal(JSON.stringify(publicProfile.body).includes('private'), false);
       assert.deepEqual(publicProfile.body.photos, { avatar: { id: photoId } });
       const photo = await fetch(base + url + `/photos/${photoId}`);
@@ -109,7 +109,8 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
     await t.test('availability, server prices and idempotent booking appear in master workspace', async () => {
       const available = await call(`${url}/availability?day=${day}&services=${service.id}`);
       assert.equal(available.status, 200); assert.ok(available.body.starts.includes(start));
-      assert.deepEqual(Object.keys(available.body).sort(), ['starts','minutes','totalMinor'].sort());
+      assert.deepEqual(Object.keys(available.body).sort(), ['starts','minutes','totalMinor','discountMinor','discount'].sort());
+      assert.equal(available.body.discountMinor, 0); assert.equal(available.body.discount, null); // Anonymous: no personal discount.
       assert.equal((await call(`${url}/availability?day=${day}&services=${service.id},${service.id}`)).status, 400);
       assert.equal((await call(endpoint, 'POST', { ...input, expectedTotalMinor: 1 }, customer.identity)).status, 409);
       assert.equal((await call(endpoint, 'POST', { ...input, phone: '+77000000001' }, customer.identity)).status, 400);
@@ -130,6 +131,24 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal(own.length, 1); assert.equal(own[0].note, input.note); assert.equal(JSON.stringify(own).includes('Private'), false);
       assert.equal((await call('/customer/bookings', 'GET', undefined, otherCustomer.identity)).body.bookings.length, 0);
       assert.equal((await call('/workspace', 'GET', undefined, otherMaster.identity)).body.events.length, 0);
+    });
+    await t.test('a signed-in customer sees and gets their personal discount', async () => {
+      assert.equal((await call(`/clients/${existingContact.id}/discount`, 'PUT', { kind: 'percent', value: 10, note: 'Свой клиент' }, master.identity)).status, 200);
+      const later = tomorrow.plus({ hours: 15 }).toISO()!;
+      const profile = await call(url, 'GET', undefined, customer.identity);
+      assert.deepEqual(profile.body.personalDiscount, { kind: 'percent', value: 10 }); // Not the master's private note.
+      const available = await call(`${url}/availability?day=${day}&services=${service.id}`, 'GET', undefined, customer.identity);
+      assert.equal(available.body.totalMinor, 700_000); assert.equal(available.body.discountMinor, 70_000);
+      const order = { ...input, requestId: randomUUID(), start: later };
+      assert.equal((await call(endpoint, 'POST', order, customer.identity)).status, 409); // Confirmed the full price.
+      const created = await call(endpoint, 'POST', { ...order, requestId: randomUUID(), expectedTotalMinor: 630_000 }, customer.identity);
+      assert.equal(created.status, 201); assert.equal(created.body.discountMinor, 70_000);
+      const event = (await call('/workspace', 'GET', undefined, master.identity)).body.events.find((e: any) => e.id === created.body.id);
+      assert.deepEqual(event.discount, { kind: 'percent', value: 10, source: 'personal', amountMinor: 70_000 });
+      assert.equal((await call(`/customer/bookings/${created.body.id}`, 'GET', undefined, customer.identity)).body.discountMinor, 70_000);
+      assert.equal((await call(`/clients/${existingContact.id}/discount`, 'DELETE', undefined, master.identity)).status, 200);
+      await admin.query(`DELETE FROM ${schema}.notifications WHERE event_id=$1`, [created.body.id]);
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [created.body.id]); // Later checks count events.
     });
     await t.test('calendar conflicts, closed days, past and booking horizon', async () => {
       assert.equal((await call(endpoint, 'POST', { ...input, requestId: randomUUID() }, otherCustomer.identity)).status, 409);

@@ -18,6 +18,10 @@ struct NewAppointmentView: View {
     @State private var remindClient = true
     /// "Перерыв после услуги": minutes kept free after the visit.
     @State private var bufferMinutes = 0
+    /// The client's discount by default; the master can change it for this visit only.
+    @State private var discount: BookingDiscountChoice?
+    @State private var discountTouched = false
+    @State private var editingDiscount = false
     @State private var activeSheet: SheetKind?
     @State private var confirmDiscard = false
     @State private var errorMessage: String?
@@ -37,19 +41,22 @@ struct NewAppointmentView: View {
         initialDate = BookingCalendar.calendar.startOfDay(for: start ?? date)
         initialStart = start
         _selectedClient = State(initialValue: client)
+        _discount = State(initialValue: client?.discount.map { .personal($0) })
         _selectedDate = State(initialValue: BookingCalendar.calendar.startOfDay(for: start ?? date))
         _selectedStart = State(initialValue: start)
     }
 
     private var totalMinutes: Int { services.reduce(0) { $0 + $1.minutes } }
-    private var totalPrice: Int { services.reduce(0) { $0 + $1.price } }
+    private var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
+    private var discountAmount: Int { discount?.discount.amount(of: fullPrice) ?? 0 }
+    private var totalPrice: Int { fullPrice - discountAmount }
     private var availableStarts: [Date] {
         if appState.usesBackend { return appState.cachedStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes) }
         return appState.availableStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
-            || selectedStart != initialStart || !note.isEmpty || !remindClient || bufferMinutes != 0
+            || selectedStart != initialStart || !note.isEmpty || !remindClient || bufferMinutes != 0 || discountTouched
     }
     private var validationMessage: String? {
         // A successful save occupies this slot before the sheet finishes dismissing.
@@ -86,6 +93,7 @@ struct NewAppointmentView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     clientSection
                     servicesSection
+                    if !services.isEmpty { priceSection }
                     bufferSection
                     dateSection
                     (Text(L("newAppointment.addressLabel") + " ").fontWeight(.semibold).foregroundColor(AppColor.ink)
@@ -185,6 +193,16 @@ struct NewAppointmentView: View {
         .onChange(of: selectedDate) { _ in selectedStart = nil }
         .onChange(of: services) { _ in revalidateTime() }
         .onChange(of: bufferMinutes) { _ in revalidateTime() }
+        // A new client brings their own discount, unless the master already chose one for this visit.
+        .onChange(of: selectedClient) { client in
+            if !discountTouched { discount = client?.discount.map { .personal($0) } }
+        }
+        .sheet(isPresented: $editingDiscount) {
+            VisitDiscountSheet(personal: selectedClient?.discount, total: fullPrice, current: discount) { choice in
+                discount = choice
+                discountTouched = true
+            }
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active { revalidateTime() }
         }
@@ -319,6 +337,52 @@ struct NewAppointmentView: View {
         let last = max(calendar.date(byAdding: .day, value: 13 * 7, to: first) ?? today, selectedDate)
         let count = (calendar.dateComponents([.day], from: first, to: last).day ?? 0) + 7
         return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+    }
+
+    /// "Услуги 15 000 ₸" and the discount for this visit, with "Изменить" / "Добавить".
+    private var priceSection: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(Strings.NewAppointment.servicesSectionLabel).font(.system(size: 14)).foregroundColor(AppColor.textSecondary)
+                Spacer()
+                Text(BookingCalendar.money(fullPrice)).font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundColor(AppColor.ink)
+            }
+            .padding(.vertical, 12)
+            Rectangle().fill(Color(hex: 0xEEF2F0)).frame(height: 1)
+            if let discount, discountAmount > 0 {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        DiscountBadge(text: discount.discount.badge)
+                        Text(L({ if case .personal = discount { return "discount.title" }; return "discount.custom" }()))
+                            .font(.system(size: 14, weight: .medium)).foregroundColor(AppColor.ink).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text("−" + BookingCalendar.money(discountAmount))
+                            .font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundColor(DiscountStyle.text)
+                    }
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(L("discount.changeHint")).font(.system(size: 12)).foregroundColor(Color(hex: 0x9AA2AA))
+                        Spacer(minLength: 8)
+                        Button(L("discount.change")) { editingDiscount = true }
+                            .font(.system(size: 13, weight: .semibold)).foregroundColor(AppColor.brand)
+                            .accessibilityIdentifier("booking-discount-change")
+                    }
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 13)
+            } else {
+                HStack {
+                    Text(L("discount.label")).font(.system(size: 14)).foregroundColor(AppColor.textSecondary)
+                    Text(L("discount.none")).font(.system(size: 14, weight: .medium)).foregroundColor(Color(hex: 0x9AA2AA))
+                    Spacer()
+                    Button(L("discount.add")) { editingDiscount = true }
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(AppColor.brand)
+                        .accessibilityIdentifier("booking-discount-add")
+                }
+                .padding(.vertical, 12)
+            }
+        }
+        .padding(.horizontal, 18)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
     }
 
     private static let bufferOptions = [0, 10, 15, 30, 45]
@@ -460,7 +524,12 @@ struct NewAppointmentView: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 Spacer()
-                Text(BookingCalendar.money(totalPrice)).font(.title3.weight(.bold))
+                VStack(alignment: .trailing, spacing: 1) {
+                    if discountAmount > 0 {
+                        Text(BookingCalendar.money(fullPrice)).font(.system(size: 13)).strikethrough().foregroundColor(AppColor.textMuted)
+                    }
+                    Text(BookingCalendar.money(totalPrice)).font(.title3.weight(.bold))
+                }
             }
             if let message = validationMessage {
                 Text(message).font(.caption).foregroundColor(AppColor.textSecondary)
@@ -582,7 +651,8 @@ struct NewAppointmentView: View {
         isCreating = true
         Task {
             if await appState.saveBookings(client: selectedClient, services: services, starts: [selectedStart],
-                                           note: note, remindClient: remindClient, bufferMinutes: bufferMinutes) {
+                                           note: note, remindClient: remindClient, bufferMinutes: bufferMinutes,
+                                           discount: discountAmount > 0 ? discount : nil) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {

@@ -148,11 +148,19 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     }
     suspend fun blockClient(id: String, blocked: Boolean): OkResult =
         read("PUT", "clients/$id/block", buildJsonObject { put("blocked", blocked) }.toString())
-    suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")) })
-    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false, expectedWorkplaces: List<Workplace?>? = null, bufferMinutes: Int = 0): BookingResult = create("bookings", buildJsonObject {
+    suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", contactJson(client)) })
+    /** The client as the server accepts it: no read-only fields. */
+    private fun contactJson(client: Client) = JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked" - "discount")
+    /** Sets the client's "Персональная скидка", or removes it when [discount] is null. */
+    suspend fun clientDiscount(id: String, discount: ClientDiscount?): OkResult =
+        if (discount == null) read("DELETE", "clients/$id/discount") else read("PUT", "clients/$id/discount", wireJson.encodeToString(discount))
+    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false, expectedWorkplaces: List<Workplace?>? = null, bufferMinutes: Int = 0, discount: VisitDiscount? = null): BookingResult = create("bookings", buildJsonObject {
         expectedWorkplaces?.let { put("expectedWorkplaces", wireJson.encodeToJsonElement(it)) }
-        put("client", JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked")); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
+        put("client", contactJson(client)); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
         if (bufferMinutes > 0) put("bufferMinutes", bufferMinutes)
+        discount?.let { put("discount", buildJsonObject {
+            put("source", it.source); if (it.source == "custom") { put("kind", it.discount.kind); put("value", it.discount.value) }
+        }) }
     })
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
     suspend fun createCustomService(name: String): CustomService = create("custom-services", buildJsonObject { put("name", name) })

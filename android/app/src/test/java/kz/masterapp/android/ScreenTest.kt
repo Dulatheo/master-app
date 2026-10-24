@@ -85,8 +85,14 @@ class ScreenTest {
                     val start = body["starts"]!!.jsonArray[0].jsonPrimitive.content
                     val booked = wireJson.decodeFromJsonElement<List<Service>>(body["services"]!!)
                     val id = newId()
+                    val clientId = body["client"]!!.jsonObject["id"]!!.jsonPrimitive.content
+                    val chosen = body["discount"]?.jsonObject?.let { d ->
+                        if (d["source"]!!.jsonPrimitive.content == "personal") workspace.clients.first { it.id == clientId }.discount!!.let { VisitDiscount("personal", it) }
+                        else VisitDiscount("custom", ClientDiscount(d["kind"]!!.jsonPrimitive.content, d["value"]!!.jsonPrimitive.long))
+                    }
                     workspace = workspace.copy(events = workspace.events + event.copy(id = id, start = start,
-                        end = java.time.OffsetDateTime.parse(start).plusMinutes(booked.sumOf { it.minutes }.toLong()).toString(), services = booked))
+                        end = java.time.OffsetDateTime.parse(start).plusMinutes(booked.sumOf { it.minutes }.toLong()).toString(), services = booked,
+                        discount = chosen?.booked(booked.sumOf { it.priceMinor })))
                     MockResponse().setResponseCode(201).setBody(wireJson.encodeToString(BookingResult(listOf(id))))
                 }
                 request.path?.matches(Regex("/v1/bookings/[^/]+/(cancel|confirm)")) == true && request.method == "PUT" -> {
@@ -138,7 +144,7 @@ class ScreenTest {
                     val items = workspace.clients.map { person ->
                         val visits = workspace.events.filter { it.clientId == person.id && it.kind == "booking" && it.status == "scheduled" && instant(it.end) <= now }
                         ClientListItem(person.id, person.name, person.phone, person.note, person.blocked, visits.size, visits.maxByOrNull { it.end }?.end,
-                            visits.minByOrNull { it.end }?.end, groupOf(visitDays(person.id), groupSettings))
+                            visits.minByOrNull { it.end }?.end, groupOf(visitDays(person.id), groupSettings), person.discount)
                     }
                     MockResponse().setBody(wireJson.encodeToString(ClientListPage(items, groupSettings, groupCounts(groupSettings))))
                 }
@@ -153,6 +159,12 @@ class ScreenTest {
                     groupSettings = wireJson.decodeFromString(request.body.readUtf8())
                     MockResponse().setBody(wireJson.encodeToString(ClientGroupsPage(groupSettings, ClientGroupSettings.Defaults, groupCounts(groupSettings))))
                 }
+                request.path?.matches(Regex("/v1/clients/[^/]+/discount")) == true -> {
+                    val id = request.path!!.split('/')[3]
+                    val discount = if (request.method == "DELETE") null else wireJson.decodeFromString<ClientDiscount>(request.body.readUtf8())
+                    workspace = workspace.copy(clients = workspace.clients.map { if (it.id == id) it.copy(discount = discount) else it })
+                    MockResponse().setBody("""{"discount":${if (discount == null) "null" else wireJson.encodeToString(discount)}}""")
+                }
                 request.path?.matches(Regex("/v1/clients/[^/]+")) == true && request.method == "GET" -> {
                     val id = request.path!!.split('/')[3]
                     val person = workspace.clients.first { it.id == id }
@@ -164,7 +176,7 @@ class ScreenTest {
                         if (done.size >= 3) 3 else null, if (done.size >= 3) done.first().services.first().name else null, done.firstOrNull()?.start, done.lastOrNull()?.start)
                     val next = mine.filter { it.active && instant(it.end) > now }.minByOrNull { it.start }
                     val item = ClientListItem(person.id, person.name, person.phone, person.note, person.blocked, done.size, done.lastOrNull()?.end, done.firstOrNull()?.end,
-                        groupOf(visitDays(id), groupSettings))
+                        groupOf(visitDays(id), groupSettings), person.discount)
                     MockResponse().setBody(wireJson.encodeToString(ClientCardPage(item, stats, next)))
                 }
                 request.path?.matches(Regex("/v1/clients/[^/]+")) == true && request.method == "PUT" -> {
@@ -878,6 +890,54 @@ class ScreenTest {
         compose.onNode(hasText("Формула: 7.1 + 8.1\nВ следующий раз:") and hasAnyAncestor(hasTestTag("visit-note")), useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("visit-back").performClick()
         compose.onNodeWithTag("visit-about").assertExists()
+    }
+    @Test fun personalDiscountIsSetOnTheClientAndAppliedToNewBookings() {
+        workspace = workspace.copy(events = emptyList())
+        launch(true)
+        compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clientCard != null }
+        compose.onNodeWithTag("client-discount").assertDoesNotExist()
+        // "•••" → "Добавить персональную скидку": 10% with a note.
+        compose.onNodeWithContentDescription("Изменить данные").performClick()
+        compose.onNodeWithTag("menu-discount").performClick()
+        compose.onNodeWithTag("client-discount-sheet").assertExists()
+        compose.onNodeWithTag("discount-10").performClick()
+        compose.onNodeWithTag("discount-note").performTextInput("Свой клиент")
+        capture("05-discount-sheet")
+        compose.onNodeWithTag("discount-save").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && workspace.clients.first().discount != null }
+        Assert.assertEquals(ClientDiscount("percent", 10, "Свой клиент"), workspace.clients.first().discount)
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("client-discount").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Скидка сохранена").assertExists()
+        compose.onNodeWithTag("card-discount-badge", useUnmergedTree = true).assertExists()
+        capture("05-client-card-discount")
+        // A new booking takes the personal discount: 8 000 ₸ − 800 ₸.
+        compose.runOnUiThread { state.banner = null; state.openBooking(state.workspace!!.clients.first()) }
+        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("−800 ₸").assertExists()
+        compose.onNodeWithText("7 200 ₸").assertExists()
+        capture("07-booking-discount")
+        // For this visit only: a custom 3 000 ₸.
+        compose.onNodeWithTag("booking-discount-change").performClick()
+        compose.onNodeWithTag("visit-discount-custom").performClick()
+        compose.onNodeWithTag("discount-mode-false").performClick()
+        compose.onNodeWithTag("discount-amount").performTextInput("9000")
+        compose.onNodeWithText("Сумма не может быть больше стоимости визита.").assertExists()
+        compose.onNodeWithTag("discount-amount").performTextReplacement("3000")
+        compose.onNodeWithTag("discount-amount").assertTextEquals("3 000")
+        compose.onNodeWithTag("visit-discount-apply").performClick()
+        compose.onNodeWithText("5 000 ₸").assertExists()
+        compose.onNodeWithText("10:00").performScrollTo().performClick()
+        compose.onNodeWithText("Создать запись").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }
+        val sent = bookingBody!!["discount"]!!.jsonObject
+        Assert.assertEquals("custom", sent["source"]!!.jsonPrimitive.content)
+        Assert.assertEquals(300_000L, sent["value"]!!.jsonPrimitive.long)
+        Assert.assertEquals(300_000L, workspace.events.single().discount!!.amountMinor)
+        // The details show what was given; removing the client's discount keeps it.
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.any { it.discount != null } }
+        Assert.assertEquals(500_000L, state.workspace!!.events.single().cost)
     }
     @Test fun clientCardShowsStatsHistoryAndSavesTheNote() {
         val visits = listOf(7L, 28L, 49L, 70L, 91L, 112L).map { d ->

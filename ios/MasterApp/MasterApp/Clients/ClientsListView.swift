@@ -260,8 +260,13 @@ struct ClientsListView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Inside a group every row shares it, so the pill shows only under All and Blocked.
-                if filter == .all || filter == .blocked, let status = status(client) {
-                    status
+                let status = filter == .all || filter == .blocked ? status(client) : nil
+                if status != nil || client.discount != nil {
+                    // The discount sits under the group pill, so the name keeps its width.
+                    VStack(alignment: .trailing, spacing: 4) {
+                        if let status { status }
+                        if let discount = client.discount { DiscountBadge(text: discount.badge) }
+                    }
                 }
             }
             .padding(.vertical, 11)

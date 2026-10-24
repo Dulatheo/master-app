@@ -46,6 +46,8 @@ struct Client: Identifiable, Hashable {
     var blocked = false
     var firstVisitAt: Date? = nil
     var lastVisitAt: Date? = nil
+    /// "Персональная скидка", applied to new bookings by default.
+    var discount: ClientDiscount? = nil
 
     static func == (lhs: Client, rhs: Client) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

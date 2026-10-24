@@ -59,10 +59,24 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
     @kotlinx.serialization.Transient val visitCount: Int = 0, @kotlinx.serialization.Transient val lastVisitAt: String? = null,
     /** "new" / "regular" / "lapsed", decided by the server from completed visits; null when in no group. */
     @kotlinx.serialization.Transient val group: String? = null, @kotlinx.serialization.Transient val firstVisitAt: String? = null,
+    /** "Персональная скидка"; read from the server, never sent with the client. */
+    val discount: ClientDiscount? = null,
 )
+/** A percent (1–100) or a fixed sum in minor units for one client. */
+@Serializable data class ClientDiscount(val kind: String, val value: Long, val note: String = "") {
+    val isPercent: Boolean get() = kind == "percent"
+    /** Off a visit of [totalMinor], in whole tenge and never more than the visit (as the server counts). */
+    fun amountOf(totalMinor: Long): Long {
+        if (totalMinor <= 0) return 0
+        val raw = if (isPercent) Math.round(totalMinor * value / 100.0 / 100.0) * 100 else value
+        return raw.coerceIn(0, totalMinor)
+    }
+}
+/** What a booking was given: kept even if the client's discount changes later. */
+@Serializable data class BookingDiscount(val kind: String, val value: Long, val source: String, val amountMinor: Long)
 @Serializable data class ClientListItem(val id: String, val name: String, val phone: String, val note: String = "", val blocked: Boolean = false, val visitCount: Int = 0,
-    val lastVisitAt: String? = null, val firstVisitAt: String? = null, val group: String? = null) {
-    fun asClient() = Client(id, name, phone, note, blocked, visitCount, lastVisitAt, group, firstVisitAt)
+    val lastVisitAt: String? = null, val firstVisitAt: String? = null, val group: String? = null, val discount: ClientDiscount? = null) {
+    fun asClient() = Client(id, name, phone, note, blocked, visitCount, lastVisitAt, group, firstVisitAt, discount)
 }
 /** Thresholds of the master's client groups ("Группы клиентов"). */
 @Serializable data class ClientGroupSettings(val newDays: Int = 30, val regularVisits: Int = 3, val regularDays: Int = 90, val lapsedDays: Int = 60) {
@@ -94,8 +108,12 @@ data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?,
     val status: String = "scheduled", val seriesId: String? = null, val workplace: Workplace? = null,
     /** When the booking or the client's request was made ("5 мин назад"), and what the client wrote. */
     val createdAt: String? = null, val customerNote: String? = null,
+    val discount: BookingDiscount? = null,
 ) {
-    val cost: Long get() = services.sumOf { it.priceMinor }
+    /** Before the discount. */
+    val fullCost: Long get() = services.sumOf { it.priceMinor }
+    /** What the client pays; every total in the app counts this. */
+    val cost: Long get() = fullCost - (discount?.amountMinor ?: 0)
     val minutes: Long get() = Duration.between(instant(start), instant(end)).toMinutes()
     /** Occupies time on the timeline: not cancelled and not a no-show. */
     val active: Boolean get() = status != "cancelled" && status != "no_show"
@@ -172,4 +190,9 @@ fun Profile.workplaceAt(start: String?, minutes: Int): Workplace? {
     val minute = local.hour * 60 + local.minute
     val interval = intervalsOn(local.toLocalDate()).firstOrNull { minute >= it.start && minute + minutes <= it.end }
     return workplaces?.firstOrNull { it.id == interval?.workplaceId }
+}
+
+/** The discount picked for a new booking: the client's own ("personal") or a one-off one ("custom"). */
+data class VisitDiscount(val source: String, val discount: ClientDiscount) {
+    fun booked(totalMinor: Long) = BookingDiscount(discount.kind, discount.value, source, discount.amountOf(totalMinor))
 }
