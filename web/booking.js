@@ -248,9 +248,9 @@ async function submitBooking() {
   // Signed in now: the profile carries this customer's personal discount, if any.
   profile=await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
-  const {services,minutes,total}=totals();
+  const {services,minutes,price,off}=totals();
   if(!selectedStart||!services.length)throw new Error('Выберите услугу и время записи.');
-  const body={...(profile.workplaces ? {expectedWorkplace:slotLocations[selectedStart] || null} : {}),serviceIds:services.map(s=>s.id),start:selectedStart,name:$('first-name').value.trim(),note:$('note').value.trim(),expectedTotalMinor:total,expectedMinutes:minutes};
+  const body={...(profile.workplaces ? {expectedWorkplace:slotLocations[selectedStart] || null} : {}),serviceIds:services.map(s=>s.id),start:selectedStart,name:$('first-name').value.trim(),note:$('note').value.trim(),expectedTotalMinor:price,expectedDiscountMinor:off,expectedMinutes:minutes};
   const signature=JSON.stringify({phone:session.phone,...body});
   if(!pending||pending.signature!==signature)pending={requestId:requestID(),signature};persist();
   const created=await api(`/v1/customer/masters/${encodeURIComponent(slug)}/bookings`,{method:'POST',body:JSON.stringify({...body,requestId:pending.requestId})});
@@ -292,7 +292,10 @@ function renderProfile(){
   const places=profile.workplaces || [profile];
   for(const place of places) { $('profile-address').append(node('p',fullAddress(place)||'Уточните адрес у мастера.'));if(place.additionalInfo)$('profile-address').append(node('p',place.additionalInfo)); }
 }
+const discountChanged='Ваша персональная скидка изменилась.';
 async function recover(error){
+  // Only the discount moved: refresh the price and keep the chosen time on the confirmation step.
+  if(error.status===409&&error.message?.startsWith(discountChanged)){pending=null;try{profile=await api(publicPath);renderSummaries();renderContact();show('contact',true);notify(error.message,true);}catch(e){notify(e.message,true);}persist();return;}
   if(accessBlocked)return;
   notify(error.message,true);
   if(error.status===409||error.status===400){pending=null;selectedStart=null;challenge=null;try{profile=await api(publicPath);for(const id of selected)if(!profile.services.some(s=>s.id===id))selected.delete(id);renderProfile();renderServices();renderSummaries();show(selected.size?'date':'services',true);}catch(e){notify(e.message,true);show('services',true);}persist();}

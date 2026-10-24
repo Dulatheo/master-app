@@ -384,11 +384,15 @@ export class WorkspaceService {
   async setClientDiscount(masterId: string, id: string, body: unknown) {
     z.string().uuid().parse(id);
     const input = body === null ? null : clientDiscountSchema.parse(body);
-    const result = await this.db.pool.query(
-      'UPDATE clients SET discount_kind=$3,discount_value=$4,discount_note=$5 WHERE master_id=$1 AND id=$2 RETURNING id',
-      [masterId, id.toLowerCase(), input?.kind ?? null, input?.value ?? null, input?.note ?? '']);
-    if (!result.rowCount) throw new NotFoundException('Клиент не найден.');
-    return { discount: input };
+    // Same lock as booking creation: a booking sees either the old discount or the new one, never a mix.
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const result = await client.query(
+        'UPDATE clients SET discount_kind=$3,discount_value=$4,discount_note=$5 WHERE master_id=$1 AND id=$2 RETURNING id',
+        [masterId, id.toLowerCase(), input?.kind ?? null, input?.value ?? null, input?.note ?? '']);
+      if (!result.rowCount) throw new NotFoundException('Клиент не найден.');
+      return { discount: input };
+    });
   }
   private async ensureClient(client: PoolClient, masterId: string, contact: z.infer<typeof clientSchema>) {
     const existing = (await client.query('SELECT id,phone FROM clients WHERE master_id=$1 AND id=$2', [masterId, contact.id])).rows[0];

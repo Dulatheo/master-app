@@ -140,8 +140,16 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       const available = await call(`${url}/availability?day=${day}&services=${service.id}`, 'GET', undefined, customer.identity);
       assert.equal(available.body.totalMinor, 700_000); assert.equal(available.body.discountMinor, 70_000);
       const order = { ...input, requestId: randomUUID(), start: later };
-      assert.equal((await call(endpoint, 'POST', order, customer.identity)).status, 409); // Confirmed the full price.
-      const created = await call(endpoint, 'POST', { ...order, requestId: randomUUID(), expectedTotalMinor: 630_000 }, customer.identity);
+      // Saw no discount (stale page): refused with its own message, nothing booked.
+      const stale = await call(endpoint, 'POST', order, customer.identity);
+      assert.equal(stale.status, 409); assert.match(stale.body.message, /персональная скидка изменилась/);
+      // The discount changed after the customer saw 10%: refused again.
+      assert.equal((await call(`/clients/${existingContact.id}/discount`, 'PUT', { kind: 'percent', value: 15, note: '' }, master.identity)).status, 200);
+      assert.equal((await call(endpoint, 'POST', { ...order, requestId: randomUUID(), expectedDiscountMinor: 70_000 }, customer.identity)).status, 409);
+      assert.equal((await call(`/clients/${existingContact.id}/discount`, 'PUT', { kind: 'percent', value: 10, note: '' }, master.identity)).status, 200);
+      // The full price is still checked separately.
+      assert.equal((await call(endpoint, 'POST', { ...order, requestId: randomUUID(), expectedTotalMinor: 630_000, expectedDiscountMinor: 70_000 }, customer.identity)).status, 409);
+      const created = await call(endpoint, 'POST', { ...order, requestId: randomUUID(), expectedDiscountMinor: 70_000 }, customer.identity);
       assert.equal(created.status, 201); assert.equal(created.body.discountMinor, 70_000);
       const event = (await call('/workspace', 'GET', undefined, master.identity)).body.events.find((e: any) => e.id === created.body.id);
       assert.deepEqual(event.discount, { kind: 'percent', value: 10, source: 'personal', amountMinor: 70_000 });
