@@ -343,7 +343,14 @@ private enum class Phase { DONE, NOW, NEXT }
                     color = sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (!isBreak) Text(money(event.cost), color = sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                if (!isBreak && event.discount != null) {
+                    // Discounted: the full price struck through, then what the client pays.
+                    Text(money(event.fullCost), color = DoneSub, fontSize = 11.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("home-discount-${event.id}")) {
+                        PriceTagIcon(size = 10.dp)
+                        Text(money(event.cost), color = DiscountText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else if (!isBreak) Text(money(event.cost), color = sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 val hasNote = !isBreak && event.note.isNotBlank()
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (hasNote) Icon(Icons.AutoMirrored.Rounded.Notes, s("clientCard.note"), Modifier.size(13.dp).testTag("note-icon-${event.id}"), tint = Faint)

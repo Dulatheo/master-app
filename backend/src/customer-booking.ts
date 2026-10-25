@@ -10,6 +10,10 @@ import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { daySchema, Profile, profileSchema } from './schemas';
 import { phoneSchema } from './auth';
+import { Discount, discountMinor } from './discounts';
+
+/** The customer's personal discount differs from the one they were shown; the page asks them to confirm the new price. */
+export const discountChanged = 'Ваша персональная скидка изменилась. Проверьте итоговую цену и подтвердите запись снова.';
 
 const restrictedBooking = 'К сожалению данному мастеру запись ограничена.';
 const idsSchema = z.array(z.string().uuid().transform(id => id.toLowerCase())).min(1).max(20)
@@ -19,7 +23,10 @@ const bookingInput = z.object({
   requestId: z.string().uuid(), serviceIds: idsSchema, start: z.string().datetime({ offset: true }),
   // Public booking collects only the given name, never a separate surname.
   name: z.string().trim().min(1).max(100), note: z.string().trim().max(4000),
+  /** The services' list price and length the page showed; guards against catalog changes. */
   expectedTotalMinor: z.number().int().min(0).max(20_000_000_000), expectedMinutes: z.number().int().min(5).max(720),
+  /** The personal discount the customer was shown. Only a confirmation of their screen: the server computes the real one. */
+  expectedDiscountMinor: z.number().int().min(0).max(20_000_000_000).default(0),
 }).strict();
 
 @Injectable()
@@ -43,6 +50,12 @@ export class CustomerBookingService {
     await this.assertAllowed(row.master_id, phone);
     return { autoConfirm: row.auto_confirm as boolean, masterId: row.master_id as string, profile: profileSchema.parse(row.profile) };
   }
+  /** The signed-in customer's "Персональная скидка" at this master, if the master gave one. */
+  private async personalDiscount(masterId: string, phone: string | undefined, client: Pool | PoolClient = this.db.pool): Promise<Discount | null> {
+    if (!phone) return null;
+    const row = (await client.query('SELECT discount_kind AS kind,discount_value AS value FROM clients WHERE master_id=$1 AND phone=$2 AND NOT blocked', [masterId, phone])).rows[0];
+    return row?.kind ? { kind: row.kind, value: row.value } : null;
+  }
   private dates(profile: Profile) {
     const today = DateTime.now().setZone(profile.timezone).startOf('day');
     return { minDay: today.toISODate()!, maxDay: today.plus({ days: 90 }).toISODate()! };
@@ -64,9 +77,9 @@ export class CustomerBookingService {
     return { services, minutes, totalMinor };
   }
   async publicProfile(slug: string, phone?: string) {
-    const { profile, autoConfirm } = await this.page(slug, phone);
+    const { profile, autoConfirm, masterId } = await this.page(slug, phone);
     // Only these explicitly published fields may leave the master's workspace.
-    return { name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
+    return { personalDiscount: await this.personalDiscount(masterId, phone), name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
       autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency,
       workplaces: profile.workplaces, services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null }, ...this.dates(profile) };
   }
@@ -108,7 +121,9 @@ export class CustomerBookingService {
     const changedStarts = available.starts.filter(start => changes.some(change =>
       workplaceAt(change.before_profile, DateTime.fromISO(start), minutes) !== null &&
       addressKey(workplaceAt(change.before_profile, DateTime.fromISO(start), minutes)) !== addressKey(workplaceAt(change.after_profile, DateTime.fromISO(start), minutes))));
-    return { ...available, ...(profile.workplaces !== undefined ? { changedStarts } : {}), minutes, totalMinor };
+    // The price the customer sees and confirms: services minus their personal discount.
+    const discount = await this.personalDiscount(masterId, phone);
+    return { ...available, ...(profile.workplaces !== undefined ? { changedStarts } : {}), minutes, totalMinor, discountMinor: discountMinor(totalMinor, discount), discount };
   }
   async create(slug: string, customerId: string, phone: string, body: unknown) {
     const input = bookingInput.parse(body);
@@ -123,7 +138,13 @@ export class CustomerBookingService {
       if (!page) throw new NotFoundException('Мастер временно закрыл онлайн-запись.');
       const status = page.auto_confirm ? 'scheduled' : 'pending';
       const { services, minutes, totalMinor } = this.selection(profile, input.serviceIds);
+      // Catalog prices only; the discount is never taken from the browser.
       if (minutes !== input.expectedMinutes || totalMinor !== input.expectedTotalMinor) throw new ConflictException('Стоимость или длительность изменились. Обновите страницу и проверьте услуги.');
+      // The client's current personal discount, read under the master lock that discount changes also take.
+      // The booking stores what the server applied; a price the customer did not see is refused, never booked.
+      const discount = await this.personalDiscount(masterId, phone, client);
+      const off = discountMinor(totalMinor, discount);
+      if (off !== input.expectedDiscountMinor) throw new ConflictException(discountChanged);
       const start = DateTime.fromISO(input.start, { setZone: true });
       if (profile.workplaces !== undefined && addressKey(input.expectedWorkplace ?? null) !== addressKey(workplaceAt(profile, start, minutes)))
         throw new ConflictException('Адрес приёма изменился. Выберите время заново и проверьте новый адрес.');
@@ -133,14 +154,16 @@ export class CustomerBookingService {
       if (!contact) contact = (await client.query(`INSERT INTO clients(id,master_id,name,phone,note) VALUES($1,$2,$3,$4,'') RETURNING id`, [randomUUID(), masterId, input.name, phone])).rows[0];
       const id = randomUUID();
       const end = start.plus({ minutes }).toISO()!;
-      await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status,workplace)
-        VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status, JSON.stringify(workplaceAt(profile, start, minutes))]);
+      await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status,workplace,
+          discount_kind,discount_value,discount_source,discount_minor)
+        VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status, JSON.stringify(workplaceAt(profile, start, minutes)),
+          off ? discount!.kind : null, off ? discount!.value : null, off ? 'personal' : null, off]);
       await this.notifications.record(client, masterId, id, 'booking_request');
-      return { id, start: start.toISO(), end, services, totalMinor, status, workplace: workplaceAt(profile, start, minutes) };
+      return { id, start: start.toISO(), end, services, totalMinor, discountMinor: off, status, workplace: workplaceAt(profile, start, minutes) };
     }, async client => { await this.assertAllowed(masterId, phone, client); await this.assertClientBase(masterId, phone, client); });
   }
   async bookings(customerId: string) {
-    return { bookings: (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
+    return { bookings: (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.discount_minor::int AS "discountMinor",e.status,e.customer_note AS note,
       p.slug,m.profile->>'firstName' AS "masterName",m.profile->>'timezone' AS timezone
       FROM calendar_events e JOIN masters m ON m.id=e.master_id JOIN booking_pages p ON p.master_id=e.master_id
       WHERE e.booked_by_customer_id=$1 AND NOT EXISTS (
@@ -152,7 +175,7 @@ export class CustomerBookingService {
     z.string().uuid().parse(id);
     const owner = (await this.db.pool.query('SELECT e.master_id,c.phone FROM calendar_events e JOIN customers c ON c.id=e.booked_by_customer_id WHERE e.id=$1 AND c.id=$2', [id, customerId])).rows[0];
     if (owner) await this.assertAllowed(owner.master_id, owner.phone);
-    const row = (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.status,e.customer_note AS note,
+    const row = (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.discount_minor::int AS "discountMinor",e.status,e.customer_note AS note,
       p.slug,concat_ws(' ',m.profile->>'firstName',m.profile->>'lastName') AS "masterName",m.profile->>'timezone' AS timezone,
       m.profile->>'city' AS city,m.profile->>'address' AS address,m.profile->>'apartment' AS apartment,
       m.profile->>'floor' AS floor,m.profile->>'entrance' AS entrance,m.profile->>'additionalInfo' AS "additionalInfo"

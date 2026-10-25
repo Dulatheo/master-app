@@ -227,6 +227,40 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 409);
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
     });
+    await t.test('a personal discount is set on the client and kept by each booking', async () => {
+      const discount = (body: unknown) => call(`/clients/${contact.id.toUpperCase()}/discount`, 'PUT', body, first.token);
+      assert.equal((await discount({ kind: 'percent', value: 0, note: '' })).status, 400);
+      assert.equal((await discount({ kind: 'amount', value: 150, note: '' })).status, 400); // Whole tenge only.
+      assert.equal((await call(`/clients/${randomUUID()}/discount`, 'PUT', { kind: 'percent', value: 10, note: '' }, first.token)).status, 404);
+      assert.equal((await discount({ kind: 'percent', value: 10, note: '  Свой клиент ' })).status, 200);
+      const listed = (await call('/clients', 'GET', undefined, first.token)).body.items.find((c: any) => c.id === contact.id);
+      assert.deepEqual(listed.discount, { kind: 'percent', value: 10, note: 'Свой клиент' });
+      // Personal: 10% of 7 000 ₸ = 700 ₸; a one-off sum is capped at the visit's price.
+      const other = day.plus({ days: 1 });
+      const ids: string[] = [];
+      const book = async (hour: number, extra: object) => {
+        const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [other.set({ hour }).toISO()], ...extra }, first.token);
+        assert.equal(created.status, 201);
+        ids.push(created.body.ids[0]);
+        return (await call('/workspace', 'GET', undefined, first.token)).body.events.find((e: any) => e.id === created.body.ids[0]);
+      };
+      const personal = await book(10, { discount: { source: 'personal' } });
+      assert.deepEqual(personal.discount, { kind: 'percent', value: 10, source: 'personal', amountMinor: 70_000 });
+      const capped = await book(11, { discount: { source: 'custom', kind: 'amount', value: 9_000_000 } });
+      assert.equal(capped.discount.amountMinor, 700_000);
+      assert.equal((await book(12, {})).discount, null);
+      // Removing the client's discount leaves existing bookings as they were.
+      assert.equal((await call(`/clients/${contact.id}/discount`, 'DELETE', undefined, first.token)).status, 200);
+      assert.equal((await call('/clients', 'GET', undefined, first.token)).body.items.find((c: any) => c.id === contact.id).discount, null);
+      assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [other.set({ hour: 13 }).toISO()], discount: { source: 'personal' } }, first.token)).status, 409);
+      assert.equal((await call('/workspace', 'GET', undefined, first.token)).body.events.find((e: any) => e.id === personal.id).discount.amountMinor, 70_000);
+      // Totals count what was paid: 7 000 + 7 000 + 7 000 − 700 − 7 000.
+      const before = (await call(`/clients/${contact.id}`, 'GET', undefined, first.token)).body.stats.totalMinor;
+      await admin.query(`UPDATE ${schema}.calendar_events SET starts_at=starts_at-interval '6 days',ends_at=ends_at-interval '6 days' WHERE id=ANY($1)`, [ids]);
+      const after = (await call(`/clients/${contact.id}`, 'GET', undefined, first.token)).body.stats.totalMinor;
+      assert.equal(after - before, 3 * 700_000 - 70_000 - 700_000);
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=ANY($1)`, [ids]); // Later checks count events.
+    });
     await t.test('a break after the visit blocks its time and leaves with the booking', async () => {
       const slot = day.set({ hour: 19 });
       const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot.toISO()], bufferMinutes: 15 }, first.token);

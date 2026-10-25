@@ -8,6 +8,8 @@ struct ScheduleEntry: Identifiable {
     let title: String
     let subtitle: String
     let price: String?
+    /// Before the discount, shown struck through above [price]; nil without one.
+    var fullPrice: String? = nil
     let isBreak: Bool
     let additionalInfo: String?
     var durationMinutes: Int = 30

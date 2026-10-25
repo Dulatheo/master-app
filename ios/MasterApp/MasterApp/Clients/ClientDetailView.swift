@@ -14,6 +14,7 @@ struct ClientDetailView: View {
     @State private var noteDraft = ""
     @State private var noteExpanded = false
     @State private var editingDetails = false
+    @State private var editingDiscount = false
     @State private var historyFilter: HistoryFilter = .all
     @State private var showAllHistory = false
     @FocusState private var noteFocused: Bool
@@ -39,6 +40,7 @@ struct ClientDetailView: View {
                 if client.blocked { blockedBanner }
                 upcoming
                 noteCard
+                if let discount = client.discount { discountCard(discount) }
                 if let stats = card?.stats, stats.visitCount > 0 { statsCard(stats) }
                 history
             }
@@ -67,6 +69,9 @@ struct ClientDetailView: View {
         .sheet(isPresented: $editingDetails) {
             ClientEditSheet(client: client).environmentObject(appState)
         }
+        .sheet(isPresented: $editingDiscount) {
+            ClientDiscountSheet(client: client).environmentObject(appState)
+        }
         .alert(L(client.blocked ? "clients.unblockQuestion" : "clients.blockQuestion"), isPresented: $confirmBlock) {
             Button(L(client.blocked ? "clients.unblock" : "clients.block"), role: client.blocked ? nil : .destructive) { toggleBlock() }
             Button(Strings.Registration.cancel, role: .cancel) {}
@@ -88,6 +93,9 @@ struct ClientDetailView: View {
                 Button { appState.openNewAppointment(client: client) } label: { Label(L("clientCard.bookMenu"), systemImage: "calendar.badge.plus") }
             }
             Button { editingDetails = true } label: { Label(L("clientCard.edit"), systemImage: "pencil") }
+            Button { editingDiscount = true } label: {
+                Label(L(client.discount == nil ? "discount.menuAdd" : "discount.menuEdit"), systemImage: "tag")
+            }
             if appState.usesBackend {
                 if client.blocked {
                     Button { toggleBlock() } label: { Label(L("clients.unblock"), systemImage: "lock.open") }
@@ -128,7 +136,13 @@ struct ClientDetailView: View {
                 Text(ContactPhoneFormat.format(client.phone))
                     .font(.system(size: 13))
                     .foregroundColor(AppColor.textSecondary)
-                if let pill = statusPill { pill.padding(.top, 5) }
+                if statusPill != nil || client.discount != nil {
+                    HStack(spacing: 6) {
+                        if let pill = statusPill { pill }
+                        if let discount = client.discount { DiscountBadge(text: discount.badge) }
+                    }
+                    .padding(.top, 5)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -327,6 +341,36 @@ struct ClientDetailView: View {
     }
 
     // MARK: - Stats
+
+    /// "Персональная скидка": between the note and the totals; tap to edit.
+    private func discountCard(_ discount: ClientDiscount) -> some View {
+        Button { editingDiscount = true } label: {
+            HStack(spacing: 14) {
+                Text(discount.badge)
+                    .font(.system(size: discount.badge.count <= 4 ? 21 : 15, weight: .heavy))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundColor(DiscountStyle.text)
+                    .frame(width: 64, height: 52)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(DiscountStyle.fill))
+                VStack(alignment: .leading, spacing: 2) {
+                    eyebrow(L("discount.title"))
+                    if let note = discount.note, !note.isEmpty {
+                        Text(note).font(.system(size: 14)).foregroundColor(AppColor.ink).padding(.top, 3)
+                    }
+                    Text(L("discount.allServices")).font(.system(size: 12)).foregroundColor(Self.faint)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "pencil").font(.system(size: 14, weight: .medium)).foregroundColor(Self.faint)
+            }
+            .padding(.vertical, 15)
+            .padding(.horizontal, 18)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("client-discount")
+    }
 
     private func statsCard(_ stats: ClientCardPage.Stats) -> some View {
         VStack(spacing: 0) {

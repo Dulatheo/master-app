@@ -59,6 +59,10 @@ import java.time.LocalDate
     }
     val selected = if (draft.isNew) draft.newClient.copy(phone = normalizePhone(draft.newClient.phone).orEmpty(), name = draft.newClient.name.trim()) else draft.client
     val validClient = selected?.name?.isNotBlank() == true && normalizePhone(selected.phone) != null
+    var editingDiscount by remember { mutableStateOf(false) }
+    val fullCost = draft.services.sumOf { it.priceMinor }
+    val discount = draft.discountFor(if (draft.isNew) null else draft.client)
+    val discountOff = discount?.discount?.amountOf(fullCost) ?: 0
     val validServices = draft.services.isNotEmpty() && draft.services.size <= 20 && minutes in 5..720
     val validTime = !slotLoading && !slotError && loadedFor == (draft.day to minutes) && draft.start != null && slots.any { instant(it) == instant(draft.start) }
     Column(Modifier.fillMaxSize()) {
@@ -87,6 +91,7 @@ import java.time.LocalDate
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Rounded.AddCircle, null, tint = Green); Text(s("newAppointment.chooseServicesLabel"), color = Green, fontWeight = FontWeight.SemiBold) }
             }
             if (minutes > 720) Hint(s("backend.invalidService"))
+            if (draft.services.isNotEmpty()) PriceSection(fullCost, discount, discountOff) { editingDiscount = true }
             BufferPicker(draft.bufferMinutes) { state.booking = state.booking.copy(bufferMinutes = it) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FormSection(s("newAppointment.date"))
@@ -129,13 +134,19 @@ import java.time.LocalDate
         }
         Surface(color = androidx.compose.ui.graphics.Color.White) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row { Text("$minutes ${s("home.minutes")}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Heading(money(draft.services.sumOf { it.priceMinor })) }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("$minutes ${s("home.minutes")}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (discountOff > 0) Text(money(fullCost), color = Muted, fontSize = 13.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                        Heading(money(fullCost - discountOff))
+                    }
+                }
                 val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
                     var createdID: String? = null
                     state.mutate({ createdID = it.createBooking(selected!!, draft.services, listOf(draft.start!!), draft.note, draft.remindClient, listOf(draft.start!!).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) },
-                        draft.bufferMinutes).ids.firstOrNull() }, {
+                        draft.bufferMinutes, discount?.takeIf { discountOff > 0 }).ids.firstOrNull() }, {
                         state.refreshDayAfterSave(draft.day)
                         state.route = "main"; state.showBanner("banner.appointmentAdded", action = {
                             state.scheduleDay = draft.day
@@ -198,6 +209,9 @@ import java.time.LocalDate
         }
     }
     adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> state.booking = state.booking.copy(services = state.booking.services.map { if (it.id == updated.id) updated else it }, start = null); adjusting = null } }
+    if (editingDiscount) VisitDiscountSheet(draft.client?.takeIf { !draft.isNew }?.discount, fullCost, discount, { editingDiscount = false }) {
+        state.booking = state.booking.copy(discountChoice = it, discountTouched = true)
+    }
     if (discard) Confirm(s("newAppointment.discardTitle"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) { state.booking = BookingDraft(); state.route = "main" }
 }
 @Composable fun ClientFields(client: Client, onChange: (Client) -> Unit) {
@@ -267,3 +281,30 @@ import java.time.LocalDate
 
 /** Section headings of the booking form: larger and dark, unlike the in-card field labels. */
 @Composable private fun FormSection(text: String) = Text(text, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+
+/** "Услуги 15 000 ₸" and the discount for this visit, with "Изменить" / "Добавить". */
+@Composable private fun PriceSection(fullCost: Long, discount: VisitDiscount?, off: Long, onChange: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 18.dp).testTag("booking-price")) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            Text(s("newAppointment.servicesSectionLabel"), Modifier.weight(1f), color = Muted, fontSize = 14.sp)
+            Text(money(fullCost), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        HorizontalDivider(color = Color(0xFFEEF2F0))
+        if (discount != null && off > 0) Column(Modifier.padding(top = 12.dp, bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DiscountBadge(discount.discount.badge())
+                Text(s(if (discount.source == "personal") "discount.title" else "discount.custom"), Modifier.weight(1f), color = Ink, fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1)
+                Text("−" + money(off), color = DiscountText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s("discount.changeHint"), Modifier.weight(1f), color = Color(0xFF9AA2AA), fontSize = 12.sp, lineHeight = 16.sp)
+                Text(s("discount.change"), Modifier.clickable(onClick = onChange).testTag("booking-discount-change"), color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(s("discount.label"), color = Muted, fontSize = 14.sp)
+            Text(s("discount.none"), Modifier.weight(1f), color = Color(0xFF9AA2AA), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(s("discount.add"), Modifier.clickable(onClick = onChange).testTag("booking-discount-add"), color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

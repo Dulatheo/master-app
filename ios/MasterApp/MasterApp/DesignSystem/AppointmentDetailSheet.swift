@@ -481,7 +481,22 @@ struct AppointmentDetailSheet: View {
                 divider
             }
             detailRow(L("history.detailPrice")) {
-                Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
+                if let discount = booking.discount {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(BookingCalendar.money(booking.fullPrice)).font(.system(size: 12.5)).fontWeight(.regular)
+                            .strikethrough().foregroundColor(AppColor.textMuted)
+                        Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
+                        HStack(spacing: 4) {
+                            PriceTagIcon()
+                            Text(String(format: L("discount.detail"), "−" + BookingCalendar.money(discount.amount),
+                                        L(discount.source == "personal" ? "discount.sourcePersonal" : "discount.sourceCustom")))
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(DiscountStyle.text)
+                    }
+                } else {
+                    Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
+                }
             }
         }
         .padding(.horizontal, 14)

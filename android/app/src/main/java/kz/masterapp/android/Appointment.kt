@@ -202,7 +202,17 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 HorizontalDivider(color = Color(0xFFE6ECE9))
             }
             DetailRow(s("history.detailPrice")) {
-                Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = if (status.off) TextDecoration.LineThrough else TextDecoration.None)
+                val discount = event.discount
+                if (discount != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(grouped(event.fullCost) + " ₸", color = Faint, fontSize = 12.5.sp, textDecoration = TextDecoration.LineThrough)
+                    Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = if (status.off) TextDecoration.LineThrough else TextDecoration.None)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("detail-discount")) {
+                        PriceTagIcon()
+                        Text(s("discount.detail", "−" + grouped(discount.amountMinor) + " ₸",
+                            s(if (discount.source == "personal") "discount.sourcePersonal" else "discount.sourceCustom")),
+                            color = DiscountText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                } else Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = if (status.off) TextDecoration.LineThrough else TextDecoration.None)
             }
         }
         if (instant(event.start) > Instant.now() && (status == AppointmentStatus.UPCOMING || status == AppointmentStatus.PENDING)) VisitHistory(state, event, openVisit)

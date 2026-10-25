@@ -198,15 +198,19 @@ private val ChipText = Color(0xFF5B646D)
             Text(meta, color = Muted, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         // Inside a group every row shares it, so the pill shows only under All and Blocked.
-        val status = if (client.blocked) "blocked" else client.group
-        if (showStatus && status != null) {
-            val style = groupStyle(status)
-            Row(Modifier.clip(CircleShape).background(style.fill).padding(horizontal = 9.dp, vertical = 4.dp).testTag("status-$status"),
-                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(style.dot))
-                Text(s(if (status == "blocked") "clients.blockedStatus" else "clientSegment.${if (status == "lapsed") "longTimeNoSee" else status}"),
-                    color = style.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val status = (if (client.blocked) "blocked" else client.group)?.takeIf { showStatus }
+        // The discount sits under the group pill, so the name keeps its width.
+        if (status != null || client.discount != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (status != null) {
+                val style = groupStyle(status)
+                Row(Modifier.clip(CircleShape).background(style.fill).padding(horizontal = 9.dp, vertical = 4.dp).testTag("status-$status"),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(style.dot))
+                    Text(s(if (status == "blocked") "clients.blockedStatus" else "clientSegment.${if (status == "lapsed") "longTimeNoSee" else status}"),
+                        color = style.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
+            client.discount?.let { DiscountBadge(it.badge(), Modifier.testTag("discount-badge-${client.id}")) }
         }
     }
 }
@@ -240,6 +244,7 @@ private val ChipText = Color(0xFF5B646D)
     val canBook = allowBooking && !client.blocked
     var confirmBlock by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var editingDiscount by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
     val events = state.workspace!!.events.filter { it.clientId == client.id && it.kind == "booking" }
@@ -260,6 +265,8 @@ private val ChipText = Color(0xFF5B646D)
                     if (canBook) DropdownMenuItem({ Text(s("clientCard.bookMenu")) }, { menu = false; state.openBooking(client) },
                         leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) })
                     DropdownMenuItem({ Text(s("clientCard.edit")) }, { menu = false; editing = true }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                    DropdownMenuItem({ Text(s(if (client.discount == null) "discount.menuAdd" else "discount.menuEdit"), color = DiscountText) },
+                        { menu = false; editingDiscount = true }, leadingIcon = { PriceTagIcon(size = 18.dp) }, modifier = Modifier.testTag("menu-discount"))
                     if (client.blocked) DropdownMenuItem({ Text(s("clients.unblock"), color = Color(0xFF0B7A58)) }, { menu = false; setBlocked(false) },
                         leadingIcon = { Icon(Icons.Rounded.LockOpen, null, tint = Color(0xFF0B7A58)) })
                     else DropdownMenuItem({ Text(s("clients.block"), color = BlockedRed) }, { menu = false; confirmBlock = true },
@@ -286,6 +293,7 @@ private val ChipText = Color(0xFF5B646D)
                 }
                 item { NextVisit(next, card != null, canBook, { detail = it.id }) { state.openBooking(client) } }
                 item { NoteCard(state, client, card?.client?.note ?: client.note) }
+                client.discount?.let { discount -> item { DiscountCard(discount) { editingDiscount = true } } }
                 card?.stats?.takeIf { it.visitCount > 0 }?.let { stats -> item { StatsCard(stats) } }
                 item { VisitHistory(state, events, canBook, { detail = it.id }) { state.openBooking(client, services = state.repeatServices(it)) } }
             }
@@ -295,6 +303,7 @@ private val ChipText = Color(0xFF5B646D)
         confirmBlock = false; setBlocked(true)
     }
     if (editing) ClientEditDialog(state, client) { editing = false }
+    if (editingDiscount) ClientDiscountSheet(state, client) { editingDiscount = false }
     events.firstOrNull { it.id == detail }?.let { event -> AppointmentSheet(state, event) { detail = null } }
 }
 
@@ -314,11 +323,15 @@ private val RowLine = Color(0xFFF1F5F3)
             Text(client.name, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(requestPhone(client.phone), color = Muted, fontSize = 13.sp)
             val status = if (client.blocked) "blocked" else client.group
-            if (status != null) {
-                val style = groupStyle(status)
-                Text(s(if (status == "blocked") "clients.blockedStatus" else "clientSegment.${if (status == "lapsed") "longTimeNoSee" else status}"),
-                    Modifier.padding(top = 5.dp).clip(CircleShape).background(style.fill).padding(horizontal = 10.dp, vertical = 4.dp).testTag("card-status-$status"),
-                    color = style.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            if (status != null || client.discount != null) Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (status != null) {
+                    val style = groupStyle(status)
+                    Text(s(if (status == "blocked") "clients.blockedStatus" else "clientSegment.${if (status == "lapsed") "longTimeNoSee" else status}"),
+                        Modifier.clip(CircleShape).background(style.fill).padding(horizontal = 10.dp, vertical = 4.dp).testTag("card-status-$status"),
+                        color = style.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                client.discount?.let { DiscountBadge(it.badge(), Modifier.testTag("card-discount-badge")) }
             }
         }
     }
@@ -549,5 +562,23 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { ClientFields(draft) { draft = it } }
             }
         }
+    }
+}
+
+/** "Персональная скидка" in the client card: between the note and the totals; tap to edit. */
+@Composable private fun DiscountCard(discount: kz.masterapp.core.ClientDiscount, onEdit: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).clickable(onClick = onEdit)
+        .padding(horizontal = 18.dp, vertical = 15.dp).testTag("client-discount"), horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        val badge = discount.badge()
+        Box(Modifier.size(64.dp, 52.dp).clip(RoundedCornerShape(16.dp)).background(DiscountFill), contentAlignment = Alignment.Center) {
+            Text(badge, color = DiscountText, fontSize = if (badge.length <= 4) 21.sp else 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(s("discount.title").uppercase(), color = Faint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+            if (discount.note.isNotBlank()) Text(discount.note, Modifier.padding(top = 3.dp), color = Ink, fontSize = 14.sp)
+            Text(s("discount.allServices"), color = Faint, fontSize = 12.sp)
+        }
+        Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp), tint = Faint)
     }
 }
