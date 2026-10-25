@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
 /**
- * Discounts ("Персональная скидка"; promotions come later). A discount is a percent or a fixed
+ * Discounts: a client's "Персональная скидка" and the master's "Акции". A discount is a percent or a fixed
  * sum in minor units and applies to the whole visit. The booking keeps what was applied, so
  * changing the client's discount never rewrites existing bookings.
  */
 export type DiscountKind = 'percent' | 'amount';
-export type DiscountSource = 'personal' | 'custom';
+export type DiscountSource = 'personal' | 'custom' | 'promotion';
 export interface Discount { kind: DiscountKind; value: number }
 
 export const discountSchema = z.discriminatedUnion('kind', [
@@ -25,12 +25,39 @@ export const clientDiscountSchema = z.object({
 /** What the master picked for one booking: the client's discount, a one-off one, or none (field omitted). */
 export const bookingDiscountSchema = z.discriminatedUnion('source', [
   z.object({ source: z.literal('personal') }).strict(),
+  z.object({ source: z.literal('promotion'), id: z.string().uuid() }).strict(),
   z.object({ source: z.literal('custom'), kind: z.enum(['percent', 'amount']), value: z.number().int() }).strict(),
-]).refine(input => input.source === 'personal' || discountSchema.safeParse({ kind: input.kind, value: input.value }).success, 'Invalid discount');
+]).refine(input => input.source !== 'custom' || discountSchema.safeParse({ kind: input.kind, value: input.value }).success, 'Invalid discount');
 
 /** Off the visit total, in whole tenge, never more than the total. */
 export function discountMinor(totalMinor: number, discount: Discount | null | undefined) {
   if (!discount || totalMinor <= 0) return 0;
   const raw = discount.kind === 'percent' ? Math.round(totalMinor * discount.value / 100 / 100) * 100 : discount.value;
   return Math.min(totalMinor, Math.max(0, raw));
+}
+
+/** "Новая акция": name, discount and the visit dates it covers (inclusive). */
+export const promotionSchema = z.object({
+  name: z.string().trim().min(1).max(80), kind: z.enum(['percent', 'amount']), value: z.number().int(),
+  startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+}).strict().superRefine((input, ctx) => {
+  if (!discountSchema.safeParse({ kind: input.kind, value: input.value }).success) ctx.addIssue({ code: 'custom', message: 'Invalid discount', path: ['value'] });
+  if (Number.isNaN(Date.parse(input.startsOn)) || Number.isNaN(Date.parse(input.endsOn)) || input.endsOn < input.startsOn)
+    ctx.addIssue({ code: 'custom', message: 'Invalid period', path: ['endsOn'] });
+  else if ((Date.parse(input.endsOn) - Date.parse(input.startsOn)) / 86_400_000 > 365) ctx.addIssue({ code: 'custom', message: 'At most a year', path: ['endsOn'] });
+});
+
+export interface DiscountOption extends Discount { source: DiscountSource; label?: string | null; promotionId?: string | null }
+
+/**
+ * Discounts never add up: the one taking the most off the visit wins. Ties keep the first
+ * option, so callers list the personal discount first, then promotions by start date and id.
+ */
+export function bestDiscount(totalMinor: number, options: DiscountOption[]) {
+  let best: DiscountOption | null = null, bestOff = 0;
+  for (const option of options) {
+    const off = discountMinor(totalMinor, option);
+    if (off > bestOff) { best = option; bestOff = off; }
+  }
+  return { discount: best, off: bestOff };
 }

@@ -41,7 +41,7 @@ struct NewAppointmentView: View {
         initialDate = BookingCalendar.calendar.startOfDay(for: start ?? date)
         initialStart = start
         _selectedClient = State(initialValue: client)
-        _discount = State(initialValue: client?.discount.map { .personal($0) })
+
         _selectedDate = State(initialValue: BookingCalendar.calendar.startOfDay(for: start ?? date))
         _selectedStart = State(initialValue: start)
     }
@@ -49,6 +49,14 @@ struct NewAppointmentView: View {
     private var totalMinutes: Int { services.reduce(0) { $0 + $1.minutes } }
     private var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
     private var discountAmount: Int { discount?.discount.amount(of: fullPrice) ?? 0 }
+    private var datePromotions: [Promotion] { appState.promotions(on: selectedDate) }
+    /// Until the master picks one, the best of the client's discount and the promotions on the visit date.
+    private var autoDiscount: BookingDiscountChoice? {
+        BookingDiscountChoice.best(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice)
+    }
+    private func refreshDiscount() {
+        if !discountTouched { discount = autoDiscount }
+    }
     private var totalPrice: Int { fullPrice - discountAmount }
     private var availableStarts: [Date] {
         if appState.usesBackend { return appState.cachedStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes) }
@@ -193,12 +201,15 @@ struct NewAppointmentView: View {
         .onChange(of: selectedDate) { _ in selectedStart = nil }
         .onChange(of: services) { _ in revalidateTime() }
         .onChange(of: bufferMinutes) { _ in revalidateTime() }
-        // A new client brings their own discount, unless the master already chose one for this visit.
-        .onChange(of: selectedClient) { client in
-            if !discountTouched { discount = client?.discount.map { .personal($0) } }
-        }
+        // The client, services and date decide the best discount, unless the master already chose one for this visit.
+        .onChange(of: selectedClient) { _ in refreshDiscount() }
+        .onChange(of: services) { _ in refreshDiscount() }
+        .onChange(of: selectedDate) { _ in refreshDiscount() }
+        .onChange(of: appState.promotions) { _ in refreshDiscount() }
+        .onAppear { refreshDiscount() }
+        .task { await appState.loadPromotions() }
         .sheet(isPresented: $editingDiscount) {
-            VisitDiscountSheet(personal: selectedClient?.discount, total: fullPrice, current: discount) { choice in
+            VisitDiscountSheet(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice, current: discount) { choice in
                 discount = choice
                 discountTouched = true
             }
@@ -339,6 +350,22 @@ struct NewAppointmentView: View {
         return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
     }
 
+    private func discountTitle(_ choice: BookingDiscountChoice) -> String {
+        switch choice {
+        case .personal: return L("discount.title")
+        case .promotion(let promotion): return String(format: L("promotions.label"), promotion.name)
+        case .custom: return L("discount.custom")
+        }
+    }
+
+    /// "Выбрана самая выгодная · персональная −10% не применяется" when the client's own lost to a promotion.
+    private func discountHint(_ choice: BookingDiscountChoice) -> String {
+        if case .promotion = choice, !discountTouched, let personal = selectedClient?.discount, personal.amount(of: fullPrice) > 0 {
+            return String(format: L("promotions.bestHint"), personal.badge)
+        }
+        return L("discount.changeHint")
+    }
+
     /// "Услуги 15 000 ₸" and the discount for this visit, with "Изменить" / "Добавить".
     private var priceSection: some View {
         VStack(spacing: 0) {
@@ -353,14 +380,15 @@ struct NewAppointmentView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         DiscountBadge(text: discount.discount.badge)
-                        Text(L({ if case .personal = discount { return "discount.title" }; return "discount.custom" }()))
+                        Text(discountTitle(discount))
                             .font(.system(size: 14, weight: .medium)).foregroundColor(AppColor.ink).lineLimit(1)
                         Spacer(minLength: 8)
                         Text("−" + BookingCalendar.money(discountAmount))
                             .font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundColor(DiscountStyle.text)
                     }
                     HStack(alignment: .firstTextBaseline) {
-                        Text(L("discount.changeHint")).font(.system(size: 12)).foregroundColor(Color(hex: 0x9AA2AA))
+                        Text(discountHint(discount)).font(.system(size: 12)).foregroundColor(Color(hex: 0x9AA2AA))
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Button(L("discount.change")) { editingDiscount = true }
                             .font(.system(size: 13, weight: .semibold)).foregroundColor(AppColor.brand)

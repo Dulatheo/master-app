@@ -488,8 +488,7 @@ struct AppointmentDetailSheet: View {
                         Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
                         HStack(spacing: 4) {
                             PriceTagIcon()
-                            Text(String(format: L("discount.detail"), "−" + BookingCalendar.money(discount.amount),
-                                        L(discount.source == "personal" ? "discount.sourcePersonal" : "discount.sourceCustom")))
+                            Text(String(format: L("discount.detail"), "−" + BookingCalendar.money(discount.amount), discount.sourceTitle))
                         }
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(DiscountStyle.text)

@@ -51,9 +51,19 @@ function denyAccess() {
 function totals() {
   const services = (profile?.services || []).filter(s => selected.has(s.id));
   const price = services.reduce((n,s) => n+s.priceMinor,0);
-  const off = discountMinor(price, session ? profile?.personalDiscount : null);
-  return { services, minutes: services.reduce((n,s) => n+s.minutes,0), price, off, total: price - off };
+  const best = bestDiscount(price, selectedDay);
+  return { services, minutes: services.reduce((n,s) => n+s.minutes,0), price, off: best.off, discount: best.discount, total: price - best.off };
 }
+// Promotions running on a visit day ("YYYY-MM-DD"), oldest first, as the server orders them.
+const promotionsOn = day => (profile?.promotions || []).filter(p => day && p.startsOn <= day && day <= p.endsOn);
+// Discounts never add up: the signed-in client's own or a promotion on the day, whichever takes more off (ties keep the first).
+function bestDiscount(price, day) {
+  const options = [...(session && profile?.personalDiscount ? [{ ...profile.personalDiscount, source: 'personal' }] : []), ...promotionsOn(day).map(p => ({ ...p, source: 'promotion' }))];
+  let best = null, bestOff = 0;
+  for (const option of options) { const off = discountMinor(price, option); if (off > bestOff) { best = option; bestOff = off; } }
+  return { discount: best, off: bestOff };
+}
+const todayPromotion = () => promotionsOn(profile?.minDay)[0] || null;
 // "Персональная скидка" the master gave this signed-in customer; the server counts it the same way.
 function discountMinor(price, discount) {
   if (!discount || price <= 0) return 0;
@@ -62,8 +72,8 @@ function discountMinor(price, discount) {
 }
 const discountLabel = discount => discount.kind === 'percent' ? `${discount.value}%` : money(discount.value);
 /** "60 мин · 13 500 ₸" with the full price struck through when discounted. */
-function priceLine(minutes, price, off) {
-  const line = node('span', `${minutes} мин · `);
+function priceLine(minutes, price, off, className) {
+  const line = node('span', `${minutes} мин · `, className);
   if (off) { line.append(node('s', money(price), 'old-price'), ' ', node('strong', money(price - off), 'discounted')); }
   else line.append(money(price));
   return line;
@@ -111,9 +121,14 @@ function renderSummaries() {
   $('time-next').disabled = !selectedStart || busy;
 }
 function renderServices() {
+  // A promotion running today: a banner, and list prices struck through with the promotion price.
+  const promo = todayPromotion();
+  $('promotion-banner').hidden = !promo;
+  if (promo) $('promotion-banner').replaceChildren(node('strong', `−${discountLabel(promo)} на все услуги до ${dateText(promo.endsOn + 'T12:00:00+05:00', { day: 'numeric', month: 'long' })}`),
+    node('span', `${promo.name} · для визитов ${dateText(promo.startsOn + 'T12:00:00+05:00', { day: 'numeric', month: 'long' })} – ${dateText(promo.endsOn + 'T12:00:00+05:00', { day: 'numeric', month: 'long' })}`));
   $('services').replaceChildren(...profile.services.map(service => {
     const button = node('button', undefined, 'service'); button.type = 'button'; button.setAttribute('aria-pressed', String(selected.has(service.id)));
-    const info = node('span', undefined, 'service-info'); info.append(node('span',service.name,'service-title'),node('span',`${service.minutes} мин · ${money(service.priceMinor)}`,'service-meta'));
+    const info = node('span', undefined, 'service-info'); info.append(node('span',service.name,'service-title'),priceLine(service.minutes, service.priceMinor, promo ? discountMinor(service.priceMinor, promo) : 0, 'service-meta'));
     button.append(info,node('span', selected.has(service.id)?'✓':'+','service-action'));
     button.addEventListener('click', () => {
       if (busy) return;
@@ -163,7 +178,8 @@ function renderContact() {
   $('contact-title').textContent=resumeId?'Откройте вашу запись':'Подтвердите запись';
   $('contact-summary').hidden=!!resumeId;
   $('contact-summary').replaceChildren(node('strong', services.map(s=>s.name).join(' + ')),node('p',selectedStart?dateText(selectedStart,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):''),priceLine(minutes,price,off));
-  if(off&&profile?.personalDiscount)$('contact-summary').prepend(node('p',`Для вас скидка ${discountLabel(profile.personalDiscount)}`,'discount-note'));
+  const {discount}=totals();
+  if(off&&discount)$('contact-summary').prepend(node('p',discount.source==='personal'?`Для вас скидка ${discountLabel(discount)}`:`Акция «${discount.name}»: −${discountLabel(discount)}`,'discount-note'));
   $('name-fields').hidden=!!resumeId;$('note-field').hidden=!!resumeId;
   $('first-name').required=!resumeId;
   if(!$('phone').value&&session)$('phone').value=MasterPhoneInput.format(session.phone);
@@ -292,7 +308,7 @@ function renderProfile(){
   const places=profile.workplaces || [profile];
   for(const place of places) { $('profile-address').append(node('p',fullAddress(place)||'Уточните адрес у мастера.'));if(place.additionalInfo)$('profile-address').append(node('p',place.additionalInfo)); }
 }
-const discountChanged='Ваша персональная скидка изменилась.';
+const discountChanged='Скидка на этот визит изменилась.';
 async function recover(error){
   // Only the discount moved: show the new price on the confirmation step, keep the time,
   // and send nothing until the customer confirms again (a new request id for the new price).

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		97677F691AE74338BA601A27 /* PromotionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BF23D4C37C34C2796060BF0 /* PromotionsView.swift */; };
 		687ED6D186834BEFAFD7D475 /* DiscountViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D37C5EA41C774C61828986FE /* DiscountViews.swift */; };
 		E148DD5B23D442C0A5D8D5C3 /* AddContactSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96DD890F4357447AAC26BD68 /* AddContactSheet.swift */; };
 		FA1200000000000000000001 /* InstallationSessionReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1200000000000000000002 /* InstallationSessionReset.swift */; };
@@ -91,6 +92,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		8BF23D4C37C34C2796060BF0 /* PromotionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromotionsView.swift; sourceTree = "<group>"; };
 		D37C5EA41C774C61828986FE /* DiscountViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscountViews.swift; sourceTree = "<group>"; };
 		96DD890F4357447AAC26BD68 /* AddContactSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddContactSheet.swift; sourceTree = "<group>"; };
 		FA1200000000000000000002 /* InstallationSessionReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallationSessionReset.swift; sourceTree = "<group>"; };
@@ -296,6 +298,7 @@
 				F2661052631FEB461391CABC /* ClientsListView.swift */,
 				93ECD80ACEF945ED93B4DDF4 /* ClientGroups.swift */,
 				EF079EBEFFBC458CB9649747 /* ClientGroupModels.swift */,
+				8BF23D4C37C34C2796060BF0 /* PromotionsView.swift */,
 				D37C5EA41C774C61828986FE /* DiscountViews.swift */,
 				96DD890F4357447AAC26BD68 /* AddContactSheet.swift */,
 			);
@@ -491,6 +494,7 @@
 				CB3568E0C89E94CA922AEEA7 /* ClientsListView.swift in Sources */,
 				E305D4DE86CC4E639D80521E /* ClientGroups.swift in Sources */,
 				590D01580F4348B3B7E2F4E8 /* ClientGroupModels.swift in Sources */,
+				97677F691AE74338BA601A27 /* PromotionsView.swift in Sources */,
 				687ED6D186834BEFAFD7D475 /* DiscountViews.swift in Sources */,
 				E148DD5B23D442C0A5D8D5C3 /* AddContactSheet.swift in Sources */,
 				DB475FE6A57C540212722A82 /* AppButtonStyle.swift in Sources */,

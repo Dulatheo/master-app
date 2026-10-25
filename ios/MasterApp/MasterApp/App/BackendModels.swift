@@ -288,6 +288,7 @@ struct CreateBookingsRequest: Encodable {
     var discount: Discount? = nil
     struct Discount: Encodable, Hashable {
         var source: String
+        var id: UUID? = nil
         var kind: String? = nil
         var value: Int? = nil
     }

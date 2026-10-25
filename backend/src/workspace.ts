@@ -9,13 +9,16 @@ import { z } from 'zod';
 import { digest } from './auth';
 import { Database } from './database';
 import { PhotoService } from './photos';
-import { clientDiscountSchema, Discount, discountMinor } from './discounts';
+import { clientDiscountSchema, Discount, DiscountOption, discountMinor, promotionSchema } from './discounts';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
   e.starts_at AS start,e.ends_at AS end,e.services,e.note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
   e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote",e.parent_id AS "parentId",
-  CASE WHEN e.discount_minor>0 THEN json_build_object('kind',e.discount_kind,'value',e.discount_value,'source',e.discount_source,'amountMinor',e.discount_minor) END AS discount`;
+  CASE WHEN e.discount_minor>0 THEN json_strip_nulls(json_build_object('kind',e.discount_kind,'value',e.discount_value,'source',e.discount_source,
+    'amountMinor',e.discount_minor,'label',e.discount_label)) END AS discount`;
+
+const promotionColumns = `id,name,kind,value,to_char(starts_on,'YYYY-MM-DD') AS "startsOn",to_char(ends_on,'YYYY-MM-DD') AS "endsOn",stopped_at IS NOT NULL AS stopped`;
 
 /** A client's "Персональная скидка" as JSON, or null. */
 export const clientDiscountColumn = `CASE WHEN c.discount_kind IS NOT NULL THEN json_build_object('kind',c.discount_kind,'value',c.discount_value,'note',c.discount_note) END AS discount`;
@@ -373,12 +376,65 @@ export class WorkspaceService {
     });
   }
   /** The discount for a new booking: the client's own (it must still be set) or a one-off one. */
-  private async bookingDiscount(client: PoolClient, masterId: string, clientId: string, input: z.infer<typeof bookingSchema>['discount']) {
+  private async bookingDiscount(client: PoolClient, masterId: string, clientId: string, input: z.infer<typeof bookingSchema>['discount'], days: string[]): Promise<DiscountOption | null> {
     if (!input) return null;
     if (input.source === 'custom') return { kind: input.kind, value: input.value, source: 'custom' as const };
+    if (input.source === 'promotion') {
+      // Every visit of the series has to fall within the promotion.
+      const row = (await client.query(`SELECT ${promotionColumns} FROM promotions WHERE master_id=$1 AND id=$2`, [masterId, input.id.toLowerCase()])).rows[0];
+      if (!row || row.stopped || days.some(day => day < row.startsOn || day > row.endsOn)) throw new ConflictException('Акция не действует в дату визита. Проверьте стоимость и повторите.');
+      return { kind: row.kind, value: row.value, source: 'promotion' as const, label: row.name, promotionId: row.id };
+    }
     const row = (await client.query('SELECT discount_kind AS kind,discount_value AS value FROM clients WHERE master_id=$1 AND id=$2', [masterId, clientId])).rows[0];
     if (!row?.kind) throw new ConflictException('Персональная скидка клиента изменилась. Проверьте стоимость и повторите.');
     return { kind: row.kind as Discount['kind'], value: row.value as number, source: 'personal' as const };
+  }
+  /** Promotions in effect on [day] (the master's calendar day), oldest first: the tie order of `bestDiscount`. */
+  async promotionsOn(client: PoolClient | Database['pool'], masterId: string, day: string): Promise<DiscountOption[]> {
+    return (await client.query(`SELECT id,name,kind,value FROM promotions WHERE master_id=$1 AND stopped_at IS NULL AND starts_on<=$2 AND ends_on>=$2
+      ORDER BY starts_on,id`, [masterId, day])).rows.map(row => ({ kind: row.kind, value: row.value, source: 'promotion' as const, label: row.name, promotionId: row.id }));
+  }
+  /** "Акции": every promotion with the master's today, so the apps sort them into running, planned and finished. */
+  async promotions(masterId: string) {
+    const master = await this.readMaster(masterId);
+    const items = (await this.db.pool.query(`SELECT ${promotionColumns} FROM promotions WHERE master_id=$1 ORDER BY starts_on DESC,id`, [masterId])).rows;
+    return { items, today: DateTime.now().setZone(this.zoneOf(master.profile)).toISODate() };
+  }
+  /** Creates ([id] absent) or edits a promotion. Existing bookings keep the discount they were given. */
+  async savePromotion(masterId: string, body: unknown, id?: string) {
+    if (id) z.string().uuid().parse(id);
+    const input = promotionSchema.parse(body);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const row = id
+        ? (await client.query(`UPDATE promotions SET name=$3,kind=$4,value=$5,starts_on=$6,ends_on=$7 WHERE master_id=$1 AND id=$2 RETURNING ${promotionColumns}`,
+            [masterId, id.toLowerCase(), input.name, input.kind, input.value, input.startsOn, input.endsOn])).rows[0]
+        : (await client.query(`INSERT INTO promotions(id,master_id,name,kind,value,starts_on,ends_on) VALUES($2,$1,$3,$4,$5,$6,$7) RETURNING ${promotionColumns}`,
+            [masterId, randomUUID(), input.name, input.kind, input.value, input.startsOn, input.endsOn])).rows[0];
+      if (!row) throw new NotFoundException('Акция не найдена.');
+      return row;
+    });
+  }
+  /** "Завершить акцию": stops applying to new bookings from now on. */
+  async stopPromotion(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const row = (await client.query(`UPDATE promotions SET stopped_at=COALESCE(stopped_at,now()) WHERE master_id=$1 AND id=$2 RETURNING ${promotionColumns}`,
+        [masterId, id.toLowerCase()])).rows[0];
+      if (!row) throw new NotFoundException('Акция не найдена.');
+      return row;
+    });
+  }
+  /** Deletes a promotion; bookings keep its discount and name. */
+  async deletePromotion(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const result = await client.query('DELETE FROM promotions WHERE master_id=$1 AND id=$2', [masterId, id.toLowerCase()]);
+      if (!result.rowCount) throw new NotFoundException('Акция не найдена.');
+      return { ok: true };
+    });
   }
   /** Sets or removes ([body] null) the client's "Персональная скидка". Existing bookings keep theirs. */
   async setClientDiscount(masterId: string, id: string, body: unknown) {
@@ -446,7 +502,8 @@ export class WorkspaceService {
       const seriesId = input.starts.length > 1 ? randomUUID() : null;
       await this.ensureClient(client, masterId, input.client);
       const services = colorServices(input.services, profile.services);
-      const discount = await this.bookingDiscount(client, masterId, input.client.id, input.discount);
+      const days = input.starts.map(raw => DateTime.fromISO(raw, { setZone: true }).setZone(profile.timezone).toISODate()!);
+      const discount = await this.bookingDiscount(client, masterId, input.client.id, input.discount, days);
       const off = discountMinor(services.reduce((sum, item) => sum + item.priceMinor, 0), discount);
       const ids: string[] = [];
       for (const [index, raw] of input.starts.entries()) {
@@ -457,9 +514,9 @@ export class WorkspaceService {
         await this.checkSlot(client, masterId, profile, start, minutes, 'booking');
         const id = randomUUID();
         await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace,buffer_minutes,
-            discount_kind,discount_value,discount_source,discount_minor)
-          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(services), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0,
-            off ? discount!.kind : null, off ? discount!.value : null, off ? discount!.source : null, off]);
+            discount_kind,discount_value,discount_source,discount_minor,discount_label)
+          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(services), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0,
+            off ? discount!.kind : null, off ? discount!.value : null, off ? discount!.source : null, off, off ? discount!.label ?? null : null]);
         // The break after the visit may run past working hours; it only has to be free (409 otherwise).
         if (input.bufferMinutes) await this.addBuffer(client, masterId, id);
         ids.push(id);

@@ -57,6 +57,8 @@ struct MoreView: View {
             settingsContent
                 .background(AppColor.screenBackground.ignoresSafeArea())
                 .navigationTitle(Strings.More.title)
+                // A pushed screen that hides the tab bar and presented a sheet can leave it hidden on the way back.
+                .toolbar(.visible, for: .tabBar)
                 .task { await appState.loadBookingPage() }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
@@ -279,6 +281,12 @@ struct MoreView: View {
             rowDivider
             settingsRow(.services, value: "\(draft.services.count)")
             rowDivider
+            NavigationLink { PromotionsView() } label: {
+                rowLabel(L("promotions.title"), value: appState.activePromotionCount > 0 ? "\(appState.activePromotionCount)" : nil, discountIcon: true)
+            }
+            .buttonStyle(.plain)
+            .task { await appState.loadPromotions() }
+            rowDivider
             settingsRow(.workplace, value: workplaceValue)
             rowDivider
             settingsRow(.hours, value: workScheduleValue)
@@ -313,8 +321,13 @@ struct MoreView: View {
             .buttonStyle(.plain)
     }
 
-    private func rowLabel(_ title: String, value: String?) -> some View {
+    private func rowLabel(_ title: String, value: String?, discountIcon: Bool = false) -> some View {
         HStack(spacing: 9) {
+            if discountIcon {
+                PriceTagIcon(size: 15, color: DiscountStyle.text)
+                    .frame(width: 26, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DiscountStyle.fill))
+            }
             Text(title)
                 .font(.system(size: 14.5, weight: .medium))
                 .foregroundColor(AppColor.ink)

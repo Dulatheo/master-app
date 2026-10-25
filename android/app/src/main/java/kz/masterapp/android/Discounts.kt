@@ -54,6 +54,7 @@ import kz.masterapp.core.Client
 import kz.masterapp.core.ClientDiscount
 import kz.masterapp.core.VisitDiscount
 import kz.masterapp.core.money
+import kz.masterapp.core.today
 
 /** The one discount mark used across the app: a price tag in warm orange. */
 val DiscountFill = Color(0xFFFFF1E6)
@@ -91,7 +92,7 @@ fun ClientDiscount.badge() = discountBadge(kind, value)
 }
 
 /** Percent / amount editor shared by the client's discount and a one-off visit discount. */
-@Composable private fun DiscountValueEditor(isPercent: Boolean, onPercentMode: (Boolean) -> Unit, percent: Int?, onPercent: (Int?) -> Unit,
+@Composable fun DiscountValueEditor(isPercent: Boolean, onPercentMode: (Boolean) -> Unit, percent: Int?, onPercent: (Int?) -> Unit,
                                             amount: String, onAmount: (String) -> Unit, maxAmountMinor: Long? = null, amountLabel: Boolean = true) {
     var other by remember { mutableStateOf(percent != null && percent !in listOf(5, 10, 15, 20)) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -107,7 +108,7 @@ fun ClientDiscount.badge() = discountBadge(kind, value)
                 listOf(5, 10, 15, 20).forEach { value -> Chip("$value%", !other && percent == value, Modifier.weight(1f).testTag("discount-$value")) { other = false; onPercent(value) } }
                 Chip(s("discount.other"), other, Modifier.weight(1f).testTag("discount-other")) { other = true; onPercent(null) }
             }
-            if (other) InputBox(percent?.toString() ?: "", { onPercent(it.filter(Char::isDigit).take(3).toIntOrNull()) }, s("discount.percentPlaceholder"), "%", "discount-percent")
+            if (other) InputBox(percent?.toString() ?: "", { onPercent(it.filter(Char::isDigit).take(3).toIntOrNull()?.coerceAtMost(100)) }, s("discount.percentPlaceholder"), "%", "discount-percent")
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (amountLabel) Text(s("discount.amountLabel"), color = Secondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
@@ -119,6 +120,7 @@ fun ClientDiscount.badge() = discountBadge(kind, value)
 }
 
 /** "15000" → "15 000". */
+fun groupedAmount(text: String) = grouped(text)
 private fun grouped(text: String): String {
     val value = text.filter(Char::isDigit).take(8).trimStart('0').toLongOrNull() ?: return ""
     return "%,d".format(java.util.Locale.US, value).replace(',', ' ')
@@ -195,8 +197,10 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
 }
 
 /** "Скидка для визита": the client's discount, none, or a one-off one for this booking only. */
-@Composable fun VisitDiscountSheet(personal: ClientDiscount?, totalMinor: Long, current: VisitDiscount?, onDismiss: () -> Unit, onApply: (VisitDiscount?) -> Unit) {
-    var option by remember { mutableStateOf(current?.source ?: "none") }
+@Composable fun VisitDiscountSheet(personal: ClientDiscount?, totalMinor: Long, current: VisitDiscount?, onDismiss: () -> Unit,
+                                   promotions: List<kz.masterapp.core.Promotion> = emptyList(), onApply: (VisitDiscount?) -> Unit) {
+    // "promotion:<id>" for a promotion.
+    var option by remember { mutableStateOf(current?.let { if (it.source == "promotion") "promotion:${it.promotion!!.id}" else it.source } ?: "none") }
     val custom = current?.takeIf { it.source == "custom" }?.discount
     var isPercent by remember { mutableStateOf(custom?.isPercent ?: true) }
     var percentValue by remember { mutableStateOf<Int?>(if (custom?.isPercent == true) custom.value.toInt() else 10) }
@@ -205,15 +209,22 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
     val customDiscount = if (isPercent) percentValue?.takeIf { it in 1..100 }?.let { ClientDiscount("percent", it.toLong()) }
         else amountMinor(amount)?.takeIf { it in 100..totalMinor }?.let { ClientDiscount("amount", it) }
     // null: nothing valid to apply yet; Some(null): no discount.
-    val choice: Result<VisitDiscount?>? = when (option) {
-        "personal" -> personal?.let { Result.success(VisitDiscount("personal", it)) }
-        "custom" -> customDiscount?.let { Result.success(VisitDiscount("custom", it)) }
+    val choice: Result<VisitDiscount?>? = when {
+        option == "personal" -> personal?.let { Result.success(VisitDiscount("personal", it)) }
+        option == "custom" -> customDiscount?.let { Result.success(VisitDiscount("custom", it)) }
+        option.startsWith("promotion:") -> promotions.firstOrNull { "promotion:${it.id}" == option }?.let { Result.success(VisitDiscount.promotion(it)) }
         else -> Result.success(null)
     }
     DiscountSheetFrame("visit-discount-sheet", onDismiss) {
         Text(s("discount.visitTitle"), color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(s("discount.visitSubtitle", money(totalMinor)), Modifier.padding(top = 3.dp), color = Secondary, fontSize = 13.sp)
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val best = VisitDiscount.best(personal, promotions, totalMinor)
+            promotions.forEach { promotion ->
+                val key = "promotion:${promotion.id}"
+                OptionRow(key, option, s("promotions.option", promotion.discount.badge()), s("promotions.optionHint", promotion.name, promotionDay(promotion.endsOn)),
+                    "−" + money(promotion.discount.amountOf(totalMinor)), better = personal != null && best?.promotion?.id == promotion.id) { option = key }
+            }
             personal?.let { OptionRow("personal", option, s("discount.personalOption", it.badge()), it.note.takeIf(String::isNotBlank), "−" + money(it.amountOf(totalMinor))) { option = "personal" } }
             OptionRow("none", option, s("discount.noDiscount"), null, money(0)) { option = "none" }
             OptionRow("custom", option, s("discount.custom"), if (option == "custom") null else s("discount.customHint"),
@@ -232,17 +243,38 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
     }
 }
 
-@Composable private fun OptionRow(value: String, selected: String, title: String, subtitle: String?, amount: String?, onClick: () -> Unit) {
+@Composable private fun OptionRow(value: String, selected: String, title: String, subtitle: String?, amount: String?, better: Boolean = false, onClick: () -> Unit) {
     val on = value == selected
     val shape = RoundedCornerShape(16.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(if (on) Color(0xFFF2FAF6) else Soft).border(1.5.dp, if (on) Green else Color.Transparent, shape)
         .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp).testTag("visit-discount-$value"), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(on, onClick, colors = RadioButtonDefaults.colors(selectedColor = Green))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (better) Text(s("promotions.better"), Modifier.clip(CircleShape).background(Mint).padding(horizontal = 7.dp, vertical = 2.dp),
+                    color = Color(0xFF0B7A58), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+            }
             subtitle?.let { Text(it, color = Secondary, fontSize = 12.5.sp) }
         }
         Spacer(Modifier.size(8.dp))
         amount?.let { Text(it, Modifier.padding(end = 8.dp), color = if (value == "none") Secondary else DiscountText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** "30 ноября" for a "YYYY-MM-DD" day. */
+@Composable fun promotionDay(day: String): String =
+    java.time.LocalDate.parse(day).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag(LocalLanguage.current)))
+
+/** "1–30 ноября", "24 декабря – 5 января", with the year when it isn't this one (or [year]). */
+@Composable fun promotionRange(startsOn: String, endsOn: String, year: Boolean = false): String {
+    val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
+    val start = java.time.LocalDate.parse(startsOn); val end = java.time.LocalDate.parse(endsOn)
+    val withYear = year || end.year != today().year
+    val tail = end.format(java.time.format.DateTimeFormatter.ofPattern(if (withYear) "d MMMM yyyy" else "d MMMM", locale))
+    return when {
+        start == end -> tail
+        start.year == end.year && start.month == end.month -> "${start.dayOfMonth}–$tail"
+        else -> start.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", locale)) + " – " + tail
     }
 }
