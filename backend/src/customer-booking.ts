@@ -12,6 +12,9 @@ import { daySchema, Profile, profileSchema } from './schemas';
 import { phoneSchema } from './auth';
 import { Discount, discountMinor } from './discounts';
 
+/** The customer's personal discount differs from the one they were shown; the page asks them to confirm the new price. */
+export const discountChanged = 'Ваша персональная скидка изменилась. Проверьте итоговую цену и подтвердите запись снова.';
+
 const restrictedBooking = 'К сожалению данному мастеру запись ограничена.';
 const idsSchema = z.array(z.string().uuid().transform(id => id.toLowerCase())).min(1).max(20)
   .refine(ids => new Set(ids).size === ids.length, 'Выберите каждую услугу только один раз.');
@@ -20,8 +23,10 @@ const bookingInput = z.object({
   requestId: z.string().uuid(), serviceIds: idsSchema, start: z.string().datetime({ offset: true }),
   // Public booking collects only the given name, never a separate surname.
   name: z.string().trim().min(1).max(100), note: z.string().trim().max(4000),
-  /** The services' list price and length the page showed; guards against catalog changes. Discounts are not part of it. */
+  /** The services' list price and length the page showed; guards against catalog changes. */
   expectedTotalMinor: z.number().int().min(0).max(20_000_000_000), expectedMinutes: z.number().int().min(5).max(720),
+  /** The personal discount the customer was shown. Only a confirmation of their screen: the server computes the real one. */
+  expectedDiscountMinor: z.number().int().min(0).max(20_000_000_000).default(0),
 }).strict();
 
 @Injectable()
@@ -135,10 +140,11 @@ export class CustomerBookingService {
       const { services, minutes, totalMinor } = this.selection(profile, input.serviceIds);
       // Catalog prices only; the discount is never taken from the browser.
       if (minutes !== input.expectedMinutes || totalMinor !== input.expectedTotalMinor) throw new ConflictException('Стоимость или длительность изменились. Обновите страницу и проверьте услуги.');
-      // The client's current personal discount, read under the master lock that discount changes also take;
-      // the booking stores exactly what was applied, and the response tells the page the final price.
+      // The client's current personal discount, read under the master lock that discount changes also take.
+      // The booking stores what the server applied; a price the customer did not see is refused, never booked.
       const discount = await this.personalDiscount(masterId, phone, client);
       const off = discountMinor(totalMinor, discount);
+      if (off !== input.expectedDiscountMinor) throw new ConflictException(discountChanged);
       const start = DateTime.fromISO(input.start, { setZone: true });
       if (profile.workplaces !== undefined && addressKey(input.expectedWorkplace ?? null) !== addressKey(workplaceAt(profile, start, minutes)))
         throw new ConflictException('Адрес приёма изменился. Выберите время заново и проверьте новый адрес.');
