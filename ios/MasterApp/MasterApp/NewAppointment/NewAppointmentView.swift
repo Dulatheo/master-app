@@ -55,6 +55,10 @@ struct NewAppointmentView: View {
         BookingDiscountChoice.best(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice)
     }
     private func refreshDiscount() {
+        // A promotion the master picked stops being valid when the date leaves its period: go back to the best one.
+        if discountTouched, case .promotion(let promotion) = discount, !datePromotions.contains(where: { $0.id == promotion.id }) {
+            discountTouched = false
+        }
         if !discountTouched { discount = autoDiscount }
     }
     private var totalPrice: Int { fullPrice - discountAmount }

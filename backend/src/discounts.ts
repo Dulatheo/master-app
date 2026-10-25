@@ -36,13 +36,19 @@ export function discountMinor(totalMinor: number, discount: Discount | null | un
   return Math.min(totalMinor, Math.max(0, raw));
 }
 
+/** "YYYY-MM-DD" that is a real calendar day: Date.parse would turn 2026-02-31 into March 3, the database refuses it. */
+const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(day => {
+  const date = new Date(day + 'T00:00:00Z');
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}, 'Invalid date');
+
 /** "Новая акция": name, discount and the visit dates it covers (inclusive). */
 export const promotionSchema = z.object({
   name: z.string().trim().min(1).max(80), kind: z.enum(['percent', 'amount']), value: z.number().int(),
-  startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startsOn: calendarDay, endsOn: calendarDay,
 }).strict().superRefine((input, ctx) => {
   if (!discountSchema.safeParse({ kind: input.kind, value: input.value }).success) ctx.addIssue({ code: 'custom', message: 'Invalid discount', path: ['value'] });
-  if (Number.isNaN(Date.parse(input.startsOn)) || Number.isNaN(Date.parse(input.endsOn)) || input.endsOn < input.startsOn)
+  if (input.endsOn < input.startsOn)
     ctx.addIssue({ code: 'custom', message: 'Invalid period', path: ['endsOn'] });
   else if ((Date.parse(input.endsOn) - Date.parse(input.startsOn)) / 86_400_000 > 365) ctx.addIssue({ code: 'custom', message: 'At most a year', path: ['endsOn'] });
 });

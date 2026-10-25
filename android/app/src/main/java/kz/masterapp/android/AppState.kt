@@ -655,6 +655,9 @@ data class BookingDraft(
     val discountChoice: VisitDiscount? = null, val discountTouched: Boolean = false,
 ) {
     /** Until the master picks one, the best of the client's discount and the promotions on the visit day. */
-    fun discountFor(client: Client?, promotions: List<Promotion>): VisitDiscount? =
-        if (discountTouched) discountChoice else VisitDiscount.best(client?.discount, promotions, services.sumOf { it.priceMinor })
+    fun discountFor(client: Client?, promotions: List<Promotion>): VisitDiscount? {
+        // A promotion the master picked stops being valid when the day leaves its period: back to the best one.
+        val stale = discountChoice?.promotion?.let { picked -> promotions.none { it.id == picked.id } } == true
+        return if (discountTouched && !stale) discountChoice else VisitDiscount.best(client?.discount, promotions, services.sumOf { it.priceMinor })
+    }
 }

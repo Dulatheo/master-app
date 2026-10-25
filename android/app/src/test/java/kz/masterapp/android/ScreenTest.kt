@@ -999,6 +999,13 @@ class ScreenTest {
         compose.onNodeWithText("Выгоднее").assertExists()
         capture("08-visit-discount-promotion")
         compose.onNodeWithTag("visit-discount-apply").performClick()
+        // A picked promotion is dropped when the day leaves its period: the personal 10% applies again.
+        compose.runOnUiThread { state.booking = state.booking.copy(day = today().plusDays(40).toString()) }
+        compose.waitForIdle()
+        compose.onNodeWithText("−800 ₸").assertExists()
+        compose.runOnUiThread { state.booking = state.booking.copy(day = today().plusDays(1).toString()) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("−1 200 ₸").assertExists()
         compose.onNodeWithText("10:00").performScrollTo().performClick()
         compose.onNodeWithText("Создать запись").performClick()
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }

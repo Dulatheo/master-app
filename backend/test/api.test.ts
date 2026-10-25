@@ -266,6 +266,8 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       const period = { startsOn: other.toISODate(), endsOn: other.plus({ days: 2 }).toISODate() };
       assert.equal((await call('/promotions', 'POST', { name: '', kind: 'percent', value: 15, ...period }, first.token)).status, 400);
       assert.equal((await call('/promotions', 'POST', { name: 'x', kind: 'percent', value: 15, startsOn: period.endsOn, endsOn: period.startsOn }, first.token)).status, 400);
+      assert.equal((await call('/promotions', 'POST', { name: 'x', kind: 'percent', value: 15, startsOn: '2026-02-28', endsOn: '2026-02-31' }, first.token)).status, 400);
+      assert.equal((await call('/promotions', 'POST', { name: 'x', kind: 'percent', value: 15, startsOn: '2026-13-01', endsOn: '2026-13-02' }, first.token)).status, 400);
       const created = await call('/promotions', 'POST', { name: 'Осень', kind: 'percent', value: 15, ...period }, first.token);
       assert.equal(created.status, 201);
       const id = created.body.id;
