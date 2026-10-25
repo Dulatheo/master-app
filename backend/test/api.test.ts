@@ -261,6 +261,35 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal(after - before, 3 * 700_000 - 70_000 - 700_000);
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=ANY($1)`, [ids]); // Later checks count events.
     });
+    await t.test('promotions are created, edited, stopped and deleted; bookings keep their discount', async () => {
+      const other = day.plus({ days: 1 });
+      const period = { startsOn: other.toISODate(), endsOn: other.plus({ days: 2 }).toISODate() };
+      assert.equal((await call('/promotions', 'POST', { name: '', kind: 'percent', value: 15, ...period }, first.token)).status, 400);
+      assert.equal((await call('/promotions', 'POST', { name: 'x', kind: 'percent', value: 15, startsOn: period.endsOn, endsOn: period.startsOn }, first.token)).status, 400);
+      assert.equal((await call('/promotions', 'POST', { name: 'x', kind: 'percent', value: 15, startsOn: '2026-02-28', endsOn: '2026-02-31' }, first.token)).status, 400);
+      assert.equal((await call('/promotions', 'POST', { name: 'x', kind: 'percent', value: 15, startsOn: '2026-13-01', endsOn: '2026-13-02' }, first.token)).status, 400);
+      const created = await call('/promotions', 'POST', { name: 'Осень', kind: 'percent', value: 15, ...period }, first.token);
+      assert.equal(created.status, 201);
+      const id = created.body.id;
+      assert.equal((await call(`/promotions/${id.toUpperCase()}`, 'PUT', { name: 'Осеннее предложение', kind: 'amount', value: 200_000, ...period }, first.token)).status, 200);
+      const listed = (await call('/promotions', 'GET', undefined, first.token)).body;
+      assert.ok(listed.today);
+      assert.deepEqual(listed.items[0], { id, name: 'Осеннее предложение', kind: 'amount', value: 200_000, ...period, stopped: false });
+      assert.equal((await call('/promotions', 'GET', undefined, second.token)).body.items.length, 0); // Its own promotions only.
+      // Booked with the promotion; a visit outside its dates is refused.
+      const booked = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [other.set({ hour: 10 }).toISO()], discount: { source: 'promotion', id: id.toUpperCase() } }, first.token);
+      assert.equal(booked.status, 201);
+      assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 7 }).toISO()], discount: { source: 'promotion', id } }, first.token)).status, 409);
+      const event = async () => (await call('/workspace', 'GET', undefined, first.token)).body.events.find((e: any) => e.id === booked.body.ids[0]);
+      assert.deepEqual((await event()).discount, { kind: 'amount', value: 200_000, source: 'promotion', amountMinor: 200_000, label: 'Осеннее предложение' });
+      // Stopped promotions can't be used; deleting it keeps the booking's discount.
+      assert.equal((await call(`/promotions/${id}/stop`, 'PUT', {}, first.token)).body.stopped, true);
+      assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [other.set({ hour: 12 }).toISO()], discount: { source: 'promotion', id } }, first.token)).status, 409);
+      assert.equal((await call(`/promotions/${id}`, 'DELETE', undefined, second.token)).status, 404);
+      assert.equal((await call(`/promotions/${id}`, 'DELETE', undefined, first.token)).status, 200);
+      assert.equal((await event()).discount.label, 'Осеннее предложение');
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [booked.body.ids[0]]); // Later checks count events.
+    });
     await t.test('a break after the visit blocks its time and leaves with the booking', async () => {
       const slot = day.set({ hour: 19 });
       const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot.toISO()], bufferMinutes: 15 }, first.token);

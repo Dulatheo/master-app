@@ -60,6 +60,7 @@ struct DiscountValueEditor: View {
     @Binding var amountText: String
     /// Shows "Другое" for a percent outside the presets.
     @State private var otherPercent = false
+    @State private var percentText = ""
     var maxAmount: Int? = nil
     var showAmountLabel = true
 
@@ -81,10 +82,17 @@ struct DiscountValueEditor: View {
                 }
                 if otherPercent {
                     field {
-                        TextField(L("discount.percentPlaceholder"), text: Binding(
-                            get: { percent.map(String.init) ?? "" },
-                            set: { percent = Int($0.filter(\.isNumber).prefix(3)) }))
+                        // Edited as text and cleaned up afterwards: a transforming binding doesn't redraw the field.
+                        TextField(L("discount.percentPlaceholder"), text: $percentText)
                             .keyboardType(.numberPad)
+                            .onAppear { percentText = percent.map(String.init) ?? "" }
+                            .onChange(of: percentText) { text in
+                                // Digits only, never above 100%.
+                                let value = Int(text.filter(\.isNumber).prefix(3)).map { min($0, 100) }
+                                let clean = value.map(String.init) ?? ""
+                                if clean != text { percentText = clean }
+                                percent = value
+                            }
                         Text("%").foregroundColor(AppColor.textSecondary)
                     }
                 }
@@ -94,8 +102,13 @@ struct DiscountValueEditor: View {
                         Text(L("discount.amountLabel")).font(.system(size: 11.5, weight: .medium)).foregroundColor(Color(hex: 0x7B848D))
                     }
                     field {
-                        TextField("0", text: Binding(get: { amountText }, set: { amountText = Self.grouped($0) }))
+                        // "15000" shows as "15 000" while typing.
+                        TextField("0", text: $amountText)
                             .keyboardType(.numberPad)
+                            .onChange(of: amountText) { text in
+                                let clean = Self.grouped(text)
+                                if clean != text { amountText = clean }
+                            }
                             .monospacedDigit()
                         Text("₸").foregroundColor(AppColor.textSecondary)
                     }
@@ -262,20 +275,23 @@ struct ClientDiscountSheet: View {
 struct VisitDiscountSheet: View {
     @Environment(\.dismiss) private var dismiss
     let personal: ClientDiscount?
+    /// Promotions running on the visit date.
+    var promotions: [Promotion] = []
     let total: Int
     let current: BookingDiscountChoice?
     let onApply: (BookingDiscountChoice?) -> Void
 
-    private enum Option: Hashable { case personal, none, custom }
+    private enum Option: Hashable { case personal, promotion(UUID), none, custom }
     @State private var option: Option
     @State private var isPercent: Bool
     @State private var percent: Int?
     @State private var amountText: String
 
-    init(personal: ClientDiscount?, total: Int, current: BookingDiscountChoice?, onApply: @escaping (BookingDiscountChoice?) -> Void) {
-        self.personal = personal; self.total = total; self.current = current; self.onApply = onApply
+    init(personal: ClientDiscount?, promotions: [Promotion] = [], total: Int, current: BookingDiscountChoice?, onApply: @escaping (BookingDiscountChoice?) -> Void) {
+        self.personal = personal; self.promotions = promotions; self.total = total; self.current = current; self.onApply = onApply
         switch current {
         case .personal: _option = State(initialValue: .personal)
+        case .promotion(let promotion): _option = State(initialValue: .promotion(promotion.id))
         case .custom: _option = State(initialValue: .custom)
         case nil: _option = State(initialValue: .none)
         }
@@ -297,6 +313,7 @@ struct VisitDiscountSheet: View {
     private var choice: BookingDiscountChoice?? {
         switch option {
         case .personal: return personal.map { .personal($0) }
+        case .promotion(let id): return promotions.first { $0.id == id }.map { .promotion($0) }
         case .none: return .some(nil)
         case .custom: return custom.map { .custom($0) }
         }
@@ -311,6 +328,13 @@ struct VisitDiscountSheet: View {
                         .font(.system(size: 13)).foregroundColor(Color(hex: 0x7B848D))
                 }
                 VStack(spacing: 8) {
+                    let best = BookingDiscountChoice.best(personal: personal, promotions: promotions, total: total)
+                    ForEach(promotions) { promotion in
+                        row(.promotion(promotion.id), title: String(format: L("promotions.option"), promotion.discount.badge),
+                            subtitle: String(format: L("promotions.optionHint"), promotion.name, PromotionFormat.day(promotion.end)),
+                            amount: "−" + BookingCalendar.money(promotion.discount.amount(of: total)),
+                            better: best == .promotion(promotion) && personal != nil)
+                    }
                     if let personal {
                         row(.personal, title: String(format: L("discount.personalOption"), personal.badge),
                             subtitle: personal.note?.isEmpty == false ? personal.note : nil, amount: "−" + BookingCalendar.money(personal.amount(of: total)))
@@ -355,7 +379,7 @@ struct VisitDiscountSheet: View {
         .preferredColorScheme(.light)
     }
 
-    private func row(_ value: Option, title: String, subtitle: String?, amount: String?) -> some View {
+    private func row(_ value: Option, title: String, subtitle: String?, amount: String?, better: Bool = false) -> some View {
         let selected = option == value
         return Button { option = value } label: {
             HStack(spacing: 12) {
@@ -363,7 +387,13 @@ struct VisitDiscountSheet: View {
                     .font(.system(size: 20))
                     .foregroundColor(selected ? AppColor.brand : Color(hex: 0xC3CBC7))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(AppColor.ink)
+                    HStack(spacing: 6) {
+                        Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(AppColor.ink)
+                        if better {
+                            Text(L("promotions.better")).font(.system(size: 10.5, weight: .bold)).foregroundColor(Color(hex: 0x0B7A58))
+                                .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(AppColor.brandTint))
+                        }
+                    }
                     if let subtitle { Text(subtitle).font(.system(size: 12.5)).foregroundColor(Color(hex: 0x7B848D)) }
                 }
                 Spacer(minLength: 8)

@@ -65,6 +65,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     if (state.bookingSettings) { BookingSettingsScreen(state); return }
     if (state.history) { HistoryScreen(state); return }
     if (state.groupsScreen) { ClientGroupsScreen(state); return }
+    if (state.promotionsScreen) { PromotionsScreen(state); return }
     val context = LocalContext.current
     val w = state.workspace!!
     val p = w.master.profile
@@ -77,7 +78,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     val link = page?.let { state.api!!.bookingUrl(it) }
     val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
     // "24 за октябрь": completed visits in the current calendar month.
-    LaunchedEffect(Unit) { state.loadBookingPage() }
+    LaunchedEffect(Unit) { state.loadBookingPage(); state.loadPromotions() }
     val monthVisits = state.monthDone
     val historyValue = monthVisits.takeIf { it > 0 }?.let {
         s("more.historyMonth", it, today().format(java.time.format.DateTimeFormatter.ofPattern("LLLL", locale)).lowercase(locale))
@@ -107,6 +108,9 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
             MoreGroup {
                 MoreRow(s("history.title"), historyValue) { state.history = true }; MoreDivider()
                 MoreRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(1) }; MoreDivider()
+                MoreRow(s("promotions.title"), state.activePromotionCount.takeIf { it > 0 }?.toString(), icon = {
+                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 15.dp) }
+                }) { state.promotionsScreen = true }; MoreDivider()
                 MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!state.busy) state.openProfile(2) }; MoreDivider()
                 MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!state.busy) state.openProfile(3) }; MoreDivider()
                 MoreRow(s("more.notifications")) { state.tab = 3 }; MoreDivider()
@@ -147,8 +151,9 @@ private val RowValue = Color(0xFF9AA2AA)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 18.dp, vertical = 2.dp), content = content)
 }
 @Composable private fun MoreDivider() = HorizontalDivider(color = Color(0xFFF1F5F3))
-@Composable private fun MoreRow(label: String, value: String? = null, action: () -> Unit) {
+@Composable private fun MoreRow(label: String, value: String? = null, icon: (@Composable () -> Unit)? = null, action: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.invoke()
         // Label keeps its full width; the value takes what is left and ends with "…".
         Text(label, color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         Text(value.orEmpty(), Modifier.weight(1f), color = RowValue, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)

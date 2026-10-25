@@ -70,7 +70,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/booking-page', 'PUT', { enabled: true }, master.identity)).status, 200);
       const publicProfile = await call(url);
       assert.equal(publicProfile.status, 200);
-      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay','personalDiscount'].sort());
+      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay','personalDiscount','promotions'].sort());
       assert.equal(JSON.stringify(publicProfile.body).includes('private'), false);
       assert.deepEqual(publicProfile.body.photos, { avatar: { id: photoId } });
       const photo = await fetch(base + url + `/photos/${photoId}`);
@@ -142,7 +142,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       const order = { ...input, requestId: randomUUID(), start: later };
       // Shown no discount (stale page): refused with its own message, nothing booked.
       const stale = await call(endpoint, 'POST', order, customer.identity);
-      assert.equal(stale.status, 409); assert.match(stale.body.message, /персональная скидка изменилась/);
+      assert.equal(stale.status, 409); assert.match(stale.body.message, /Скидка на этот визит изменилась/);
       // The discount changed after the customer saw 10%: refused again.
       assert.equal((await call(`/clients/${existingContact.id}/discount`, 'PUT', { kind: 'percent', value: 15, note: '' }, master.identity)).status, 200);
       assert.equal((await call(endpoint, 'POST', { ...order, requestId: randomUUID(), expectedDiscountMinor: 70_000 }, customer.identity)).status, 409);
@@ -154,6 +154,31 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       const event = (await call('/workspace', 'GET', undefined, master.identity)).body.events.find((e: any) => e.id === created.body.id);
       assert.deepEqual(event.discount, { kind: 'percent', value: 10, source: 'personal', amountMinor: 70_000 });
       assert.equal((await call(`/customer/bookings/${created.body.id}`, 'GET', undefined, customer.identity)).body.discountMinor, 70_000);
+      assert.equal((await call(`/clients/${existingContact.id}/discount`, 'DELETE', undefined, master.identity)).status, 200);
+      await admin.query(`DELETE FROM ${schema}.notifications WHERE event_id=$1`, [created.body.id]);
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [created.body.id]); // Later checks count events.
+    });
+    await t.test('a running promotion lowers the price for its days; the best discount wins', async () => {
+      const promoDay = tomorrow.plus({ days: 1 });
+      const promo = await call('/promotions', 'POST', { name: 'Осеннее предложение', kind: 'percent', value: 15, startsOn: promoDay.toISODate(), endsOn: promoDay.toISODate() }, master.identity);
+      assert.equal(promo.status, 201);
+      assert.deepEqual((await call(url)).body.promotions, [{ name: 'Осеннее предложение', kind: 'percent', value: 15, startsOn: promoDay.toISODate(), endsOn: promoDay.toISODate() }]);
+      // Anonymous on the promotion's day: 15% off; on another day: none.
+      const onDay = (await call(`${url}/availability?day=${promoDay.toISODate()}&services=${service.id}`)).body;
+      assert.equal(onDay.discountMinor, 105_000); assert.deepEqual(onDay.discount, { kind: 'percent', value: 15, source: 'promotion', label: 'Осеннее предложение' });
+      assert.equal((await call(`${url}/availability?day=${day}&services=${service.id}`)).body.discountMinor, 0);
+      // A 10% personal discount loses to the 15% promotion; the booking keeps the promotion's name.
+      assert.equal((await call(`/clients/${existingContact.id}/discount`, 'PUT', { kind: 'percent', value: 10, note: '' }, master.identity)).status, 200);
+      const order = { ...input, requestId: randomUUID(), start: promoDay.plus({ hours: 11 }).toISO()! };
+      assert.equal((await call(endpoint, 'POST', { ...order, expectedDiscountMinor: 70_000 }, customer.identity)).status, 409);
+      const created = await call(endpoint, 'POST', { ...order, requestId: randomUUID(), expectedDiscountMinor: 105_000 }, customer.identity);
+      assert.equal(created.status, 201);
+      const event = (await call('/workspace', 'GET', undefined, master.identity)).body.events.find((e: any) => e.id === created.body.id);
+      assert.deepEqual(event.discount, { kind: 'percent', value: 15, source: 'promotion', amountMinor: 105_000, label: 'Осеннее предложение' });
+      // Stopped: the page no longer advertises it and the price is back to the personal discount.
+      assert.equal((await call(`/promotions/${promo.body.id}/stop`, 'PUT', {}, master.identity)).status, 200);
+      assert.deepEqual((await call(url)).body.promotions, []);
+      assert.equal((await call(`${url}/availability?day=${promoDay.toISODate()}&services=${service.id}`, 'GET', undefined, customer.identity)).body.discountMinor, 70_000);
       assert.equal((await call(`/clients/${existingContact.id}/discount`, 'DELETE', undefined, master.identity)).status, 200);
       await admin.query(`DELETE FROM ${schema}.notifications WHERE event_id=$1`, [created.body.id]);
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [created.body.id]); // Later checks count events.

@@ -73,7 +73,19 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
     }
 }
 /** What a booking was given: kept even if the client's discount changes later. */
-@Serializable data class BookingDiscount(val kind: String, val value: Long, val source: String, val amountMinor: Long)
+@Serializable data class BookingDiscount(val kind: String, val value: Long, val source: String, val amountMinor: Long,
+    /** The promotion's name, kept even if the promotion is later deleted. */
+    val label: String? = null)
+/** "Акции": a discount for all clients on visits within [startsOn, endsOn] (inclusive, the master's days). */
+@Serializable data class Promotion(val id: String, val name: String, val kind: String, val value: Long, val startsOn: String, val endsOn: String,
+    val stopped: Boolean = false) {
+    val discount: ClientDiscount get() = ClientDiscount(kind, value)
+    /** "active", "planned" or "finished" against the master's [today]. */
+    fun status(today: String) = when { stopped || endsOn < today -> "finished"; startsOn > today -> "planned"; else -> "active" }
+    fun covers(day: String) = !stopped && startsOn <= day && day <= endsOn
+}
+@Serializable data class PromotionsPage(val items: List<Promotion>, val today: String)
+@Serializable data class PromotionInput(val name: String, val kind: String, val value: Long, val startsOn: String, val endsOn: String)
 @Serializable data class ClientListItem(val id: String, val name: String, val phone: String, val note: String = "", val blocked: Boolean = false, val visitCount: Int = 0,
     val lastVisitAt: String? = null, val firstVisitAt: String? = null, val group: String? = null, val discount: ClientDiscount? = null) {
     fun asClient() = Client(id, name, phone, note, blocked, visitCount, lastVisitAt, group, firstVisitAt, discount)
@@ -192,7 +204,17 @@ fun Profile.workplaceAt(start: String?, minutes: Int): Workplace? {
     return workplaces?.firstOrNull { it.id == interval?.workplaceId }
 }
 
-/** The discount picked for a new booking: the client's own ("personal") or a one-off one ("custom"). */
-data class VisitDiscount(val source: String, val discount: ClientDiscount) {
-    fun booked(totalMinor: Long) = BookingDiscount(discount.kind, discount.value, source, discount.amountOf(totalMinor))
+/** The discount picked for a new booking: the client's own ("personal"), a promotion, or a one-off one ("custom"). */
+data class VisitDiscount(val source: String, val discount: ClientDiscount, val promotion: Promotion? = null) {
+    fun booked(totalMinor: Long) = BookingDiscount(discount.kind, discount.value, source, discount.amountOf(totalMinor), promotion?.name)
+    companion object {
+        fun promotion(promotion: Promotion) = VisitDiscount("promotion", promotion.discount, promotion)
+        /** Discounts never add up: the one taking the most off wins; ties keep the personal discount, then the earlier promotion. */
+        fun best(personal: ClientDiscount?, promotions: List<Promotion>, totalMinor: Long): VisitDiscount? {
+            val options = listOfNotNull(personal?.let { VisitDiscount("personal", it) }) + promotions.map { promotion(it) }
+            var best: VisitDiscount? = null; var bestOff = 0L
+            for (option in options) { val off = option.discount.amountOf(totalMinor); if (off > bestOff) { best = option; bestOff = off } }
+            return best
+        }
+    }
 }

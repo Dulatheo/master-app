@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
     val icons = listOf(Icons.Rounded.Home, Icons.Rounded.CalendarMonth, Icons.Rounded.People, Icons.Rounded.Notifications, Icons.Rounded.MoreHoriz)
     Scaffold(containerColor = Soft, contentWindowInsets = WindowInsets(0,0,0,0), bottomBar = {
         // "Группы клиентов" keeps its Save button at the bottom, without the tab bar (design).
-        if (!(state.tab == 4 && state.groupsScreen)) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
+        if (!(state.tab == 4 && (state.groupsScreen || state.promotionsScreen))) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
             tabs.forEachIndexed { index, title ->
                 NavigationBarItem(
                     modifier = Modifier.testTag("navigation-$index"),
@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
                         if (index == 1 && state.tab != 1) {
                             state.scheduleDay = kz.masterapp.core.today().toString()
                         }
-                        if (index != 4) { state.bookingSettings = false; state.history = false; state.groupsScreen = false }
+                        if (index != 4) { state.bookingSettings = false; state.history = false; state.groupsScreen = false; state.promotionsScreen = false }
                         state.route = "main"
                         state.tab = index
                     },

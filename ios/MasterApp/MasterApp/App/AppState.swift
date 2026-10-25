@@ -151,6 +151,9 @@ final class AppState: ObservableObject {
     @Published private(set) var clientGroups = ClientGroupSettings.defaults
     @Published private(set) var clientGroupCounts: ClientGroupCounts?
     @Published private(set) var addedBreaks: [ScheduleBreak] = []
+    /// "Акции" and the master's today ("YYYY-MM-DD") they were sorted against.
+    @Published private(set) var promotions: [Promotion] = []
+    @Published private(set) var promotionsToday = BackendDate.day(Date())
     @Published private(set) var closedDays: Set<Date> = []
     @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
     /// Finished visits the client did not attend (server status `no_show`).
@@ -443,6 +446,7 @@ final class AppState: ObservableObject {
         incomingRequests = []
         addedClients = []
         addedBreaks = []
+        promotions = []
         closedDays = []
         cancelledAppointmentIDs = []
         noShowAppointmentIDs = []
@@ -1110,6 +1114,58 @@ final class AppState: ObservableObject {
             if let index = addedClients.firstIndex(where: { $0.id == id }) { addedClients[index] = updated }
         } catch is CancellationError {
         } catch { lastError = error.localizedDescription }
+    }
+
+    /// "Акции": all promotions and the master's today, for sorting and for the booking form.
+    func loadPromotions() async {
+        guard usesBackend else { return }
+        do {
+            let page: PromotionsPage = try await readPage("promotions")
+            promotions = page.items
+            promotionsToday = page.today
+        } catch is CancellationError {
+        } catch { lastError = error.localizedDescription }
+    }
+
+    /// Promotions a visit on [date] can use, oldest first (the server's tie order).
+    func promotions(on date: Date) -> [Promotion] {
+        let day = BackendDate.day(date)
+        return promotions.filter { $0.covers(day) }.sorted { ($0.startsOn, $0.id.uuidString) < ($1.startsOn, $1.id.uuidString) }
+    }
+
+    var activePromotionCount: Int { promotions.filter { $0.status(today: promotionsToday) == .active }.count }
+
+    /// Creates ([id] nil) or edits a promotion; existing bookings keep their discount.
+    func savePromotion(id: UUID?, _ input: PromotionInput) async -> Bool {
+        guard let backend else {
+            let saved = Promotion(id: id ?? UUID(), name: input.name, kind: input.kind, value: input.value, startsOn: input.startsOn, endsOn: input.endsOn, stopped: false)
+            promotions.removeAll { $0.id == saved.id }; promotions.append(saved); return true
+        }
+        return await perform {
+            let saved: Promotion = id == nil ? try await backend.send("promotions", method: "POST", body: input)
+                : try await backend.send("promotions/\(id!.uuidString)", method: "PUT", body: input)
+            self.promotions.removeAll { $0.id == saved.id }
+            self.promotions.append(saved)
+        }
+    }
+
+    func stopPromotion(_ id: UUID) async -> Bool {
+        guard let backend else {
+            if let index = promotions.firstIndex(where: { $0.id == id }) { promotions[index].stopped = true }
+            return true
+        }
+        return await perform {
+            let saved: Promotion = try await backend.send("promotions/\(id.uuidString)/stop", method: "PUT", body: [String: String]())
+            if let index = self.promotions.firstIndex(where: { $0.id == id }) { self.promotions[index] = saved }
+        }
+    }
+
+    func deletePromotion(_ id: UUID) async -> Bool {
+        guard let backend else { promotions.removeAll { $0.id == id }; return true }
+        return await perform {
+            try await backend.delete("promotions/\(id.uuidString)")
+            self.promotions.removeAll { $0.id == id }
+        }
     }
 
     /// Sets or removes ([discount] nil) the client's "Персональная скидка"; existing bookings keep theirs.

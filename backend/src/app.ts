@@ -121,6 +121,11 @@ class PrivateController {
   }
   @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
+  @Get('promotions') promotions(@Req() req: AuthenticatedRequest) { return this.workspace.promotions(req.masterId); }
+  @Post('promotions') createPromotion(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.savePromotion(req.masterId, body); }
+  @Put('promotions/:id') updatePromotion(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.savePromotion(req.masterId, body, id); }
+  @Put('promotions/:id/stop') stopPromotion(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.stopPromotion(req.masterId, id); }
+  @Delete('promotions/:id') deletePromotion(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.deletePromotion(req.masterId, id); }
   @Put('clients/:id/discount') setDiscount(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientDiscount(req.masterId, id, body); }
   @Delete('clients/:id/discount') removeDiscount(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.setClientDiscount(req.masterId, id, null); }
   @Put('clients/:id/block') blockClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientBlocked(req.masterId, id, body); }

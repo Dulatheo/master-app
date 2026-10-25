@@ -432,6 +432,36 @@ class AppState @JvmOverloads constructor(
     var clientGroupCounts by mutableStateOf<ClientGroupCounts?>(null); private set
     /** "Группы клиентов" in More. */
     var groupsScreen by mutableStateOf(false)
+    /** "Акции" in More, and the master's today ("YYYY-MM-DD") they are sorted against. */
+    var promotionsScreen by mutableStateOf(false)
+    var promotions by mutableStateOf<List<Promotion>>(emptyList()); private set
+    var promotionsToday by mutableStateOf(today().toString()); private set
+    val activePromotionCount: Int get() = promotions.count { it.status(promotionsToday) == "active" }
+    /** Promotions a visit on [day] can use, oldest first (the server's tie order). */
+    fun promotionsOn(day: String) = promotions.filter { it.covers(day) }.sortedWith(compareBy({ it.startsOn }, { it.id }))
+    fun loadPromotions(): kotlinx.coroutines.Job? {
+        val client = api ?: return null
+        return viewModelScope.launch {
+            try { val page = readCurrent(client, "promotions") { client.promotions() }; promotions = page.items; promotionsToday = page.today }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
+        }
+    }
+    /** Creates ([id] null) or edits a promotion; existing bookings keep their discount. */
+    fun savePromotion(id: String?, input: PromotionInput, onSaved: () -> Unit) = run { api ->
+        val saved = api.savePromotion(id, input)
+        promotions = promotions.filterNot { it.id == saved.id } + saved
+        onSaved(); showBanner("banner.promotionSaved")
+    }
+    fun stopPromotion(id: String, onDone: () -> Unit) = run { api ->
+        val saved = api.stopPromotion(id)
+        promotions = promotions.map { if (it.id == id) saved else it }
+        onDone(); showBanner("banner.promotionStopped")
+    }
+    fun deletePromotion(id: String, onDone: () -> Unit) = run { api ->
+        api.deletePromotion(id)
+        promotions = promotions.filterNot { it.id == id }
+        onDone(); showBanner("banner.promotionDeleted")
+    }
     /** Counts for the thresholds, saved or [preview]. */
     suspend fun clientGroupsPage(preview: ClientGroupSettings? = null): ClientGroupsPage {
         val client = api ?: throw ApiFailure(key = "android.serverInvalid")
@@ -501,6 +531,7 @@ class AppState @JvmOverloads constructor(
         readGenerations.clear()
         dayJob?.cancel()
         markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false; clientGroups = ClientGroupSettings.Defaults; clientGroupCounts = null; groupsScreen = false
+        promotionsScreen = false; promotions = emptyList()
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         historyGeneration++; historyItems = emptyList(); historyCursor = null; historyLoading = false; historyStats = HistoryStats(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false
     }
@@ -623,6 +654,10 @@ data class BookingDraft(
     /** The master's choice for this visit; until made, the client's own discount applies. */
     val discountChoice: VisitDiscount? = null, val discountTouched: Boolean = false,
 ) {
-    fun discountFor(client: Client?): VisitDiscount? =
-        if (discountTouched) discountChoice else client?.discount?.let { VisitDiscount("personal", it) }
+    /** Until the master picks one, the best of the client's discount and the promotions on the visit day. */
+    fun discountFor(client: Client?, promotions: List<Promotion>): VisitDiscount? {
+        // A promotion the master picked stops being valid when the day leaves its period: back to the best one.
+        val stale = discountChoice?.promotion?.let { picked -> promotions.none { it.id == picked.id } } == true
+        return if (discountTouched && !stale) discountChoice else VisitDiscount.best(client?.discount, promotions, services.sumOf { it.priceMinor })
+    }
 }

@@ -234,31 +234,100 @@ struct ClientDiscount: Codable, Hashable {
 struct BookingDiscount: Decodable, Hashable {
     var kind: String
     var value: Int
-    /// "personal" or "custom".
+    /// "personal", "custom" or "promotion".
     var source: String
     var amountMinor: Int
+    /// The promotion's name, kept even if the promotion is later deleted.
+    var label: String? = nil
     var amount: Int { amountMinor / 100 }
+    /// "персональная", "своя" or "акция «Осень»" in the booking details.
+    var sourceTitle: String {
+        switch source {
+        case "personal": return L("discount.sourcePersonal")
+        case "promotion": return String(format: L("discount.sourcePromotion"), label ?? "")
+        default: return L("discount.sourceCustom")
+        }
+    }
     var badge: String { ClientDiscount(kind: kind, value: value).badge }
 }
 
 /// What the master picked for a new booking.
 enum BookingDiscountChoice: Hashable {
     case personal(ClientDiscount)
+    case promotion(Promotion)
     case custom(ClientDiscount)
 
     var discount: ClientDiscount {
-        switch self { case .personal(let value), .custom(let value): return value }
+        switch self {
+        case .personal(let value), .custom(let value): return value
+        case .promotion(let promotion): return promotion.discount
+        }
     }
     var request: CreateBookingsRequest.Discount {
         switch self {
         case .personal: return .init(source: "personal")
+        case .promotion(let promotion): return .init(source: "promotion", id: promotion.id)
         case .custom(let value): return .init(source: "custom", kind: value.kind, value: value.value)
         }
     }
     func booked(total: Int) -> BookingDiscount {
+        let amount = discount.amount(of: total) * 100
         switch self {
-        case .personal(let value): return BookingDiscount(kind: value.kind, value: value.value, source: "personal", amountMinor: value.amount(of: total) * 100)
-        case .custom(let value): return BookingDiscount(kind: value.kind, value: value.value, source: "custom", amountMinor: value.amount(of: total) * 100)
+        case .personal(let value): return BookingDiscount(kind: value.kind, value: value.value, source: "personal", amountMinor: amount)
+        case .promotion(let promotion): return BookingDiscount(kind: promotion.kind, value: promotion.value, source: "promotion", amountMinor: amount, label: promotion.name)
+        case .custom(let value): return BookingDiscount(kind: value.kind, value: value.value, source: "custom", amountMinor: amount)
         }
     }
+
+    /// Discounts never add up: the one taking the most off wins; ties keep the personal discount,
+    /// then the earlier promotion (as the server does).
+    static func best(personal: ClientDiscount?, promotions: [Promotion], total: Int) -> BookingDiscountChoice? {
+        let options = (personal.map { [BookingDiscountChoice.personal($0)] } ?? []) + promotions.map { .promotion($0) }
+        var best: BookingDiscountChoice? = nil, bestOff = 0
+        for option in options {
+            let off = option.discount.amount(of: total)
+            if off > bestOff { best = option; bestOff = off }
+        }
+        return best
+    }
+}
+
+/// "Акции": a discount for all clients on visits within [startsOn, endsOn] (inclusive, the master's days).
+struct Promotion: Codable, Identifiable, Hashable {
+    var id: UUID
+    var name: String
+    var kind: String
+    var value: Int
+    var startsOn: String
+    var endsOn: String
+    var stopped: Bool
+
+    enum Status { case active, planned, finished }
+    var discount: ClientDiscount { ClientDiscount(kind: kind, value: value) }
+    func status(today: String) -> Status {
+        if stopped || endsOn < today { return .finished }
+        return startsOn > today ? .planned : .active
+    }
+    /// Applies to a visit on [day] ("YYYY-MM-DD").
+    func covers(_ day: String) -> Bool { !stopped && startsOn <= day && day <= endsOn }
+    var start: Date { BookingCalendar.calendar.date(from: Promotion.parts(startsOn)) ?? Date() }
+    var end: Date { BookingCalendar.calendar.date(from: Promotion.parts(endsOn)) ?? Date() }
+    static func parts(_ day: String) -> DateComponents {
+        let items = day.split(separator: "-").compactMap { Int($0) }
+        return DateComponents(year: items.first, month: items.count > 1 ? items[1] : nil, day: items.count > 2 ? items[2] : nil)
+    }
+    static func day(_ date: Date) -> String { BackendDate.day(date) }
+}
+
+struct PromotionsPage: Decodable {
+    var items: [Promotion]
+    var today: String
+}
+
+struct PromotionInput: Encodable {
+    var name: String
+    var kind: String
+    var value: Int
+    var startsOn: String
+    var endsOn: String
 }

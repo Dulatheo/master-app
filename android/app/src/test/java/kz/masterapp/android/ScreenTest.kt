@@ -44,6 +44,7 @@ class ScreenTest {
     private val requestLoads = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var requestedPhone: String? = null
     @Volatile private var bookingBody: JsonObject? = null
+    @Volatile private var promotions = listOf<Promotion>()
     private val availabilityQueries = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile private var groupSettings = ClientGroupSettings.Defaults
     /** Same rules as the server: long ago, then regular, then new; blocked clients count only as blocked. */
@@ -87,8 +88,11 @@ class ScreenTest {
                     val id = newId()
                     val clientId = body["client"]!!.jsonObject["id"]!!.jsonPrimitive.content
                     val chosen = body["discount"]?.jsonObject?.let { d ->
-                        if (d["source"]!!.jsonPrimitive.content == "personal") workspace.clients.first { it.id == clientId }.discount!!.let { VisitDiscount("personal", it) }
-                        else VisitDiscount("custom", ClientDiscount(d["kind"]!!.jsonPrimitive.content, d["value"]!!.jsonPrimitive.long))
+                        when (d["source"]!!.jsonPrimitive.content) {
+                            "personal" -> workspace.clients.first { it.id == clientId }.discount!!.let { VisitDiscount("personal", it) }
+                            "promotion" -> VisitDiscount.promotion(promotions.first { it.id == d["id"]!!.jsonPrimitive.content })
+                            else -> VisitDiscount("custom", ClientDiscount(d["kind"]!!.jsonPrimitive.content, d["value"]!!.jsonPrimitive.long))
+                        }
                     }
                     workspace = workspace.copy(events = workspace.events + event.copy(id = id, start = start,
                         end = java.time.OffsetDateTime.parse(start).plusMinutes(booked.sumOf { it.minutes }.toLong()).toString(), services = booked,
@@ -158,6 +162,23 @@ class ScreenTest {
                 request.requestUrl?.encodedPath == "/v1/client-groups" && request.method == "PUT" -> {
                     groupSettings = wireJson.decodeFromString(request.body.readUtf8())
                     MockResponse().setBody(wireJson.encodeToString(ClientGroupsPage(groupSettings, ClientGroupSettings.Defaults, groupCounts(groupSettings))))
+                }
+                request.path == "/v1/promotions" && request.method == "GET" -> MockResponse().setBody(wireJson.encodeToString(PromotionsPage(promotions, today().toString())))
+                request.path?.startsWith("/v1/promotions") == true -> {
+                    val id = request.path!!.split('/').getOrNull(3)
+                    when {
+                        request.method == "DELETE" -> { promotions = promotions.filterNot { it.id == id }; MockResponse().setBody("{\"ok\":true}") }
+                        request.path!!.endsWith("/stop") -> {
+                            promotions = promotions.map { if (it.id == id) it.copy(stopped = true) else it }
+                            MockResponse().setBody(wireJson.encodeToString(promotions.first { it.id == id }))
+                        }
+                        else -> {
+                            val input = wireJson.decodeFromString<PromotionInput>(request.body.readUtf8())
+                            val saved = Promotion(id ?: newId(), input.name, input.kind, input.value, input.startsOn, input.endsOn)
+                            promotions = promotions.filterNot { it.id == saved.id } + saved
+                            MockResponse().setResponseCode(if (id == null) 201 else 200).setBody(wireJson.encodeToString(saved))
+                        }
+                    }
                 }
                 request.path?.matches(Regex("/v1/clients/[^/]+/discount")) == true -> {
                     val id = request.path!!.split('/')[3]
@@ -912,7 +933,7 @@ class ScreenTest {
         compose.onNodeWithTag("card-discount-badge", useUnmergedTree = true).assertExists()
         capture("05-client-card-discount")
         // A new booking takes the personal discount: 8 000 ₸ − 800 ₸.
-        compose.runOnUiThread { state.banner = null; state.openBooking(state.workspace!!.clients.first()) }
+        compose.runOnUiThread { state.banner = null; state.openBooking(client.copy(discount = ClientDiscount("percent", 10, "Свой клиент"))) }
         compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("−800 ₸").assertExists()
@@ -938,6 +959,59 @@ class ScreenTest {
         // The details show what was given; removing the client's discount keeps it.
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.any { it.discount != null } }
         Assert.assertEquals(500_000L, state.workspace!!.events.single().cost)
+    }
+    @Test fun promotionsAreCreatedInMoreAndWinOverAWeakerPersonalDiscount() {
+        workspace = workspace.copy(events = emptyList(), clients = listOf(client.copy(discount = ClientDiscount("percent", 10, "Свой клиент"))))
+        launch(true)
+        compose.runOnUiThread { state.tab = 4 }
+        compose.onNodeWithText("Акции").performScrollTo().performClick()
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("promotions-empty").fetchSemanticsNodes().isNotEmpty() }
+        capture("08-promotions-empty")
+        // A 15% promotion for the next 30 days.
+        compose.onNodeWithText("+ Создать акцию").performClick()
+        compose.onNodeWithTag("promotion-name").performTextInput("Осеннее предложение")
+        // "Другое" never goes above 100%; sums are grouped by thousands.
+        compose.onNodeWithTag("discount-other").performClick()
+        compose.onNodeWithTag("discount-percent").performTextInput("150")
+        compose.onNodeWithTag("discount-percent").assertTextEquals("100")
+        compose.onNodeWithTag("discount-mode-false").performClick()
+        compose.onNodeWithTag("discount-amount").performTextInput("15000")
+        compose.onNodeWithTag("discount-amount").assertTextEquals("15 000")
+        compose.onNodeWithTag("discount-mode-true").performClick()
+        compose.onNodeWithTag("discount-15").performClick()
+        capture("08-promotion-editor")
+        compose.onNodeWithText("Сохранить").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && promotions.isNotEmpty() }
+        Assert.assertEquals(PromotionInput("Осеннее предложение", "percent", 15, today().toString(), today().plusDays(29).toString()),
+            promotions.single().let { PromotionInput(it.name, it.kind, it.value, it.startsOn, it.endsOn) })
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("promotion-${promotions.single().id}").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Идёт").assertExists()
+        capture("08-promotions-list")
+        // Booking: the promotion beats the client's 10%; 8 000 ₸ − 1 200 ₸.
+        compose.runOnUiThread { state.banner = null; state.promotionsScreen = false; state.openBooking(client.copy(discount = ClientDiscount("percent", 10, "Свой клиент"))) }
+        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Акция «Осеннее предложение»").assertExists()
+        compose.onNodeWithText("−1 200 ₸").assertExists()
+        compose.onNodeWithTag("discount-hint", useUnmergedTree = true).assertTextContains("персональная −10% не применяется", substring = true)
+        capture("08-booking-promotion")
+        compose.onNodeWithTag("booking-discount-change").performClick()
+        compose.onNodeWithText("Выгоднее").assertExists()
+        capture("08-visit-discount-promotion")
+        compose.onNodeWithTag("visit-discount-apply").performClick()
+        // A picked promotion is dropped when the day leaves its period: the personal 10% applies again.
+        compose.runOnUiThread { state.booking = state.booking.copy(day = today().plusDays(40).toString()) }
+        compose.waitForIdle()
+        compose.onNodeWithText("−800 ₸").assertExists()
+        compose.runOnUiThread { state.booking = state.booking.copy(day = today().plusDays(1).toString()) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("−1 200 ₸").assertExists()
+        compose.onNodeWithText("10:00").performScrollTo().performClick()
+        compose.onNodeWithText("Создать запись").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }
+        Assert.assertEquals("promotion", bookingBody!!["discount"]!!.jsonObject["source"]!!.jsonPrimitive.content)
+        Assert.assertEquals(promotions.single().id, bookingBody!!["discount"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        Assert.assertEquals("Осеннее предложение", workspace.events.single().discount!!.label)
     }
     @Test fun clientCardShowsStatsHistoryAndSavesTheNote() {
         val visits = listOf(7L, 28L, 49L, 70L, 91L, 112L).map { d ->

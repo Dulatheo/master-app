@@ -151,6 +151,12 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", contactJson(client)) })
     /** The client as the server accepts it: no read-only fields. */
     private fun contactJson(client: Client) = JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked" - "discount")
+    suspend fun promotions(): PromotionsPage = read("GET", "promotions")
+    /** Creates ([id] null) or edits a promotion. */
+    suspend fun savePromotion(id: String?, input: PromotionInput): Promotion =
+        if (id == null) read("POST", "promotions", wireJson.encodeToString(input)) else read("PUT", "promotions/$id", wireJson.encodeToString(input))
+    suspend fun stopPromotion(id: String): Promotion = read("PUT", "promotions/$id/stop", "{}")
+    suspend fun deletePromotion(id: String): OkResult = read("DELETE", "promotions/$id")
     /** Sets the client's "Персональная скидка", or removes it when [discount] is null. */
     suspend fun clientDiscount(id: String, discount: ClientDiscount?): OkResult =
         if (discount == null) read("DELETE", "clients/$id/discount") else read("PUT", "clients/$id/discount", wireJson.encodeToString(discount))
@@ -159,7 +165,9 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         put("client", contactJson(client)); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
         if (bufferMinutes > 0) put("bufferMinutes", bufferMinutes)
         discount?.let { put("discount", buildJsonObject {
-            put("source", it.source); if (it.source == "custom") { put("kind", it.discount.kind); put("value", it.discount.value) }
+            put("source", it.source)
+            if (it.source == "custom") { put("kind", it.discount.kind); put("value", it.discount.value) }
+            it.promotion?.let { promotion -> put("id", promotion.id) }
         }) }
     })
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
