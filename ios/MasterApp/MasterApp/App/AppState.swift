@@ -641,7 +641,14 @@ final class AppState: ObservableObject {
             if !preview.affected.isEmpty {
                 let confirmed = await withCheckedContinuation { continuation in
                     addressDecision = continuation
-                    pendingAddressChange = PendingAddressChange(preview: preview)
+                    // RootView disables presented UI while busy. Allow that
+                    // environment to re-enable before creating the alert, or
+                    // UIKit keeps its actions disabled. Reserve the decision
+                    // first so another save cannot start during this pause.
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 50_000_000)
+                        pendingAddressChange = PendingAddressChange(preview: preview)
+                    }
                 }
                 if !confirmed { profileSaveCancelled = true; return false }
             }
