@@ -40,7 +40,7 @@ test('allows ordinary words, names, services and addresses without merging adjac
     'Хуснутдинов', 'Хуан', 'Мандельштам', 'Бляхер', 'Дикарев', 'ЕРБОЛАТ ЕБИГЕЙ',
     'Маникюр с покрытием', 'Стрижка + укладка', 'Наращивание ресниц', 'Педикюр',
     'Коррекция бровей', 'ул. Ребрового 12', 'dickens', 'Суконный', 'страхуйте',
-    'по ходу', 'корабля нет', 'х у йога', 'х  у  й', '',
+    'по ходу', 'корабля нет', 'х у йога', '',
   ]) assert.equal(containsProfanity(word), false, word);
 });
 
@@ -80,6 +80,41 @@ test('detects English roots with Cyrillic lookalikes, including masking and repe
   for (const word of ['dісkens', 'shіne', 'bіtcoin', 'сustom', 'сuticle', 'Маникюр', 'Ерболат', 'Дикарев']) {
     assert.equal(containsProfanity(word), false, word);
     assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, true, word);
+  }
+});
+
+test('review regressions: legitimate words survive root and repeated-letter checks', () => {
+  for (const word of [
+    'shiitake', 'Shiitake', 'SHIITAKE', 'shііtake', 'Маска Shiitake',
+    'сигнал', 'сигнала', 'сигнальный', 'сигнализация', 'сигарета', 'сигареты', 'сигаретный',
+    'бляха', 'Бляха', 'бляхи', 'бляхе', 'бляху', 'бляхой', 'бляхою', 'бляхам', 'бляхами', 'бляхах',
+  ]) {
+    assert.equal(containsProfanity(word), false, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, true, word);
+    assert.equal(profileSchema.safeParse({ ...profile, additionalInfo: word }).success, true, word);
+  }
+  // An exception only allows that word, never another word or arbitrary suffixes.
+  for (const word of ['shiitake fuck', 'бляха хуй', 'бляяя', 'shiiit', 'shiitakefuck', 'сигу', 'сигип', 'сигемин']) {
+    assert.equal(containsProfanity(word), true, word);
+  }
+});
+
+test('review regressions: whitespace and invisible separators cannot conceal profanity', () => {
+  const masked = [
+    'х  у  й', 'х\tу\tй', 'х\nу\nй', 'х\u00a0у\u00a0й', 'х\u2003у\u2003й',
+    'f  u\tс\nk', 'q\to\tt\ta\tq',
+    ...['\u200b', '\u200c', '\u200d', '\u2060', '\ufeff'].flatMap(separator => [
+      `х${separator}уй`, `х${separator}у${separator}й`, `sh${separator}іt`,
+    ]),
+  ];
+  for (const word of masked) {
+    assert.equal(containsProfanity(word), true, JSON.stringify(word));
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, false, JSON.stringify(word));
+    assert.equal(clientSchema.safeParse({ ...client, note: word }).success, true, JSON.stringify(word));
+    assert.equal(bookingSchema.safeParse({ ...booking, note: word }).success, true, JSON.stringify(word));
+  }
+  for (const word of ['Маникюр  с  покрытием', 'Стрижка\tи\tукладка', 'х  у  йога', 'signal\nнет', 'Shiіtake\u200b']) {
+    assert.equal(containsProfanity(word), false, JSON.stringify(word));
   }
 });
 

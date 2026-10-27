@@ -8,6 +8,8 @@ const allowedWords = new Set([
   'гребень', 'ребенок', 'колеблется',
   'ербол', 'ерболат', 'ебигей', 'сукачев', 'сукачёв', 'хуснутдинов',
   'хуан', 'мандельштам', 'бляхер', 'дикарев',
+  'shiitake',
+  'бляха', 'бляхи', 'бляхе', 'бляху', 'бляхой', 'бляхою', 'бляхам', 'бляхами', 'бляхах',
 ]);
 
 const lookalikes: Record<string, string> = {
@@ -29,7 +31,9 @@ const collapse = (word: string) => word.replace(/(\p{L})\1+/gu, '$1');
 const prefix = '(?:(?:по|на|за|вы|у|от|об|под|раз|рас|с|до|про|пере|при|не)+)?';
 const russianRoots = new RegExp(`^(?:${prefix}(?:ху[йеяи]|хй|пизд|епа|еб|бля)|муд(?:[аио]к|ил)|пид[оа]р|г[ао]ндон|шлюх|залуп|дроч)`);
 const russianWholeWords = /^(?:сука|суки|манда|манды)$/;
-const kazakhRoots = /^(?:қотақ|котак|амш[ыі]қ|амшык|сіг|сік|сиг|сикт)/;
+// The ambiguous Russian spelling "сиг" requires a known Kazakh suffix (or
+// a whole-word match), so "сигнал", "сигарета" and their inflections remain valid.
+const kazakhRoots = /^(?:қотақ|котак|амш[ыі]қ|амшык|сіг|сік|сиг(?=$|у|[иі][пн]|е[мсдт])|сикт)/;
 // Explicit transliteration variants also accept mixed scripts. Do not globally
 // transliterate Latin text: broad roots such as "sig" would reject "signal".
 const kazakhLatinRoots = /^(?:[qkқк][oо0][tт][aа@][qkқк]|[aа@][mм](?:sh|ş|ш)[yıыiіи][qkқк]|[sс][iіи][gгғ](?:[uу]|[iіи][pnпн])|[sс][iіи][kк][tт])/;
@@ -40,6 +44,8 @@ function blockedWord(word: string): boolean {
   const normalized = normalize(word);
   if (allowedWords.has(normalized)) return false;
   const english = normalizeEnglish(word);
+  // Check exact exceptions before collapsing repeats: shiitake is not shitake.
+  if (allowedWords.has(english)) return false;
   return [english, collapse(english)].some(candidate => englishRoots.test(candidate) || candidate === 'dick') ||
     [word, collapse(word), normalized, collapse(normalized)].some(candidate =>
       russianRoots.test(candidate) || russianWholeWords.test(candidate) ||
@@ -47,12 +53,14 @@ function blockedWord(word: string): boolean {
 }
 
 export function containsProfanity(text: string): boolean {
-  const lower = text.toLowerCase().replace(/ё/g, 'е');
-  // Join only runs of individual letters separated by single spaces. Never join prose.
-  const spaced = lower.replace(/(?<![\p{L}\p{N}@])[\p{L}@](?: [\p{L}@])+(?![\p{L}\p{N}@])/gu,
-    run => run.replace(/ /g, ''));
+  // Invisible format controls must not split a word before tokenization.
+  const lower = text.toLowerCase().replace(/ё/g, 'е').replace(/\p{Cf}/gu, '');
+  // Join only runs of individual letters, allowing repeated spaces, tabs,
+  // newlines and Unicode whitespace. Never join ordinary adjacent words.
+  const spaced = lower.replace(/(?<![\p{L}\p{N}@])[\p{L}@](?:\s+[\p{L}@])+(?![\p{L}\p{N}@])/gu,
+    run => run.replace(/\s+/g, ''));
   // Keep the original tokens as well as variants with masking punctuation removed.
-  // Newlines, regular spaces, commas, etc. remain word boundaries.
+  // Punctuation removal itself never consumes whitespace or commas.
   return [lower, spaced, spaced.replace(/(?<=[\p{L}\p{N}@])[.*_\-]+(?=[\p{L}\p{N}@])/gu, '')]
     .some(variant => (variant.match(/[\p{L}\p{N}@]+/gu) ?? []).some(blockedWord));
 }
