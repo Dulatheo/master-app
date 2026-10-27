@@ -1,3 +1,4 @@
+import { cleanText } from './profanity';
 import { z } from 'zod';
 
 /**
@@ -44,7 +45,7 @@ const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(day => {
 
 /** "Новая акция": name, discount and the visit dates it covers (inclusive). */
 export const promotionSchema = z.object({
-  name: z.string().trim().min(1).max(80), kind: z.enum(['percent', 'amount']), value: z.number().int(),
+  name: cleanText(80).pipe(z.string().min(1)), kind: z.enum(['percent', 'amount']), value: z.number().int(),
   startsOn: calendarDay, endsOn: calendarDay,
 }).strict().superRefine((input, ctx) => {
   if (!discountSchema.safeParse({ kind: input.kind, value: input.value }).success) ctx.addIssue({ code: 'custom', message: 'Invalid discount', path: ['value'] });
