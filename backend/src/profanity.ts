@@ -16,6 +16,13 @@ const lookalikes: Record<string, string> = {
   '3': 'з', '0': 'о', '6': 'б', '@': 'а',
 };
 const normalize = (word: string) => word.replace(/[abcehkmoptxyuz306@]/g, c => lookalikes[c]!);
+// English roots need the opposite direction, including Cyrillic і (U+0456).
+// Use these variants only for the English dictionary, not Russian/Kazakh roots.
+const englishLookalikes: Record<string, string> = {
+  а: 'a', в: 'b', с: 'c', ԁ: 'd', е: 'e', һ: 'h', н: 'h', і: 'i',
+  ј: 'j', к: 'k', м: 'm', о: 'o', р: 'p', ѕ: 's', т: 't', х: 'x', у: 'y',
+};
+const normalizeEnglish = (word: string) => word.replace(/[авсԁеһніјкморѕтху]/g, c => englishLookalikes[c]!);
 const collapse = (word: string) => word.replace(/(\p{L})\1+/gu, '$1');
 
 // Anchor ambiguous roots: e.g. "корабля", "колеблется", "мандарин" are ordinary words.
@@ -32,10 +39,11 @@ function blockedWord(word: string): boolean {
   if (allowedWords.has(word)) return false;
   const normalized = normalize(word);
   if (allowedWords.has(normalized)) return false;
-  return [word, collapse(word), normalized, collapse(normalized)].some(candidate =>
-    russianRoots.test(candidate) || russianWholeWords.test(candidate) ||
-    kazakhRoots.test(candidate) || kazakhLatinRoots.test(candidate) ||
-    englishRoots.test(candidate) || candidate === 'dick');
+  const english = normalizeEnglish(word);
+  return [english, collapse(english)].some(candidate => englishRoots.test(candidate) || candidate === 'dick') ||
+    [word, collapse(word), normalized, collapse(normalized)].some(candidate =>
+      russianRoots.test(candidate) || russianWholeWords.test(candidate) ||
+      kazakhRoots.test(candidate) || kazakhLatinRoots.test(candidate));
 }
 
 export function containsProfanity(text: string): boolean {

@@ -61,6 +61,28 @@ test('detects explicit Kazakh Latin and mixed-script variants without transliter
   }
 });
 
+test('detects English roots with Cyrillic lookalikes, including masking and repeats', () => {
+  for (const word of [
+    'fuсk', 'shіt', 'FUСK', 'SHІT', 'fuсking', 'ѕһіt', 'bіtсh', 'вitch', 'сunt', 'dісk', 'ԁick',
+    'f.u.с.k', 's-h-і-t', 'f u с k', 'fuuссk', 'shііt', 'shіt услуга',
+  ]) {
+    assert.equal(containsProfanity(word), true, word);
+    const result = serviceSchema.safeParse({ ...service, name: word });
+    assert.equal(result.success, false, word);
+    if (!result.success) {
+      assert.deepEqual(result.error.issues[0]!.path, ['name']);
+      assert.equal(result.error.issues[0]!.message, 'Уберите нецензурные слова.');
+    }
+    assert.equal(clientSchema.safeParse({ ...client, name: word }).success, false, word);
+    assert.equal(clientSchema.safeParse({ ...client, note: word }).success, true, word);
+    assert.equal(bookingSchema.safeParse({ ...booking, note: word }).success, true, word);
+  }
+  for (const word of ['dісkens', 'shіne', 'bіtcoin', 'сustom', 'сuticle', 'Маникюр', 'Ерболат', 'Дикарев']) {
+    assert.equal(containsProfanity(word), false, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, true, word);
+  }
+});
+
 test('cleanText preserves the input except trimming and keeps maximum length validation', () => {
   assert.equal(cleanText(20).parse('  Ерболат  '), 'Ерболат');
   assert.equal(cleanText(2).safeParse('abc').success, false);
