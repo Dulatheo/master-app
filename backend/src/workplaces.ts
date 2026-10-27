@@ -1,9 +1,10 @@
+import { cleanText } from './profanity';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
 const text = (max: number) => z.string().trim().max(max);
 export const workplaceSchema = z.object({
-  id: z.string().uuid().transform(id => id.toLowerCase()), name: text(100), city: text(100).min(1), region: text(100).default(''),
-  address: text(300).min(1), apartment: text(50), floor: text(50), entrance: text(50), additionalInfo: text(2000),
+  id: z.string().uuid().transform(id => id.toLowerCase()), name: cleanText(100), city: cleanText(100).pipe(z.string().min(1)), region: text(100).default(''),
+  address: cleanText(300).pipe(z.string().min(1)), apartment: text(50), floor: text(50), entrance: text(50), additionalInfo: cleanText(2000),
 }).strict();
 export const intervalSchema = z.object({
   id: z.string().uuid().transform(id => id.toLowerCase()), weekday: z.number().int().min(0).max(6),
