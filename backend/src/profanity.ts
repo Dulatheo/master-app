@@ -23,6 +23,9 @@ const prefix = '(?:(?:по|на|за|вы|у|от|об|под|раз|рас|с|�
 const russianRoots = new RegExp(`^(?:${prefix}(?:ху[йеяи]|хй|пизд|епа|еб|бля)|муд(?:[аио]к|ил)|пид[оа]р|г[ао]ндон|шлюх|залуп|дроч)`);
 const russianWholeWords = /^(?:сука|суки|манда|манды)$/;
 const kazakhRoots = /^(?:қотақ|котак|амш[ыі]қ|амшык|сіг|сік|сиг|сикт)/;
+// Explicit transliteration variants also accept mixed scripts. Do not globally
+// transliterate Latin text: broad roots such as "sig" would reject "signal".
+const kazakhLatinRoots = /^(?:[qkқк][oо0][tт][aа@][qkқк]|[aа@][mм](?:sh|ş|ш)[yıыiіи][qkқк]|[sс][iіи][gгғ](?:[uу]|[iіи][pnпн])|[sс][iіи][kк][tт])/;
 const englishRoots = /^(?:fuck|shit|bitch|cunt)/;
 
 function blockedWord(word: string): boolean {
@@ -31,7 +34,8 @@ function blockedWord(word: string): boolean {
   if (allowedWords.has(normalized)) return false;
   return [word, collapse(word), normalized, collapse(normalized)].some(candidate =>
     russianRoots.test(candidate) || russianWholeWords.test(candidate) ||
-    kazakhRoots.test(candidate) || englishRoots.test(candidate) || candidate === 'dick');
+    kazakhRoots.test(candidate) || kazakhLatinRoots.test(candidate) ||
+    englishRoots.test(candidate) || candidate === 'dick');
 }
 
 export function containsProfanity(text: string): boolean {

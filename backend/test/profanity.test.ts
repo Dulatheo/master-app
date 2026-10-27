@@ -44,6 +44,23 @@ test('allows ordinary words, names, services and addresses without merging adjac
   ]) assert.equal(containsProfanity(word), false, word);
 });
 
+test('detects explicit Kazakh Latin and mixed-script variants without transliterating ordinary Latin words', () => {
+  for (const word of [
+    'qotaq', 'QOTAQ', 'kotak', 'qotaqty', 'qоtақ', 'қotаq', 'kотaк',
+    'q.o.t.a.q', 'q-o-t-a-q', 'q o t a q', 'qootaaq', 'q0t@q',
+    'amshyq', 'amshyk', 'amşıq', 'аmшyқ', 'sigu', 'sіgу', 'sigip', 'sikti', 'sіktі',
+  ]) {
+    assert.equal(containsProfanity(word), true, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, false, word);
+    assert.equal(clientSchema.safeParse({ ...client, name: word }).success, false, word);
+    assert.equal(clientSchema.safeParse({ ...client, note: word }).success, true, word);
+    assert.equal(bookingSchema.safeParse({ ...booking, note: word }).success, true, word);
+  }
+  for (const word of ['Qanat', 'Qairat', 'Qasym', 'Qostanai', 'Aqmaral', 'Almaty', 'signal', 'signature', 'sigma', 'classic']) {
+    assert.equal(containsProfanity(word), false, word);
+  }
+});
+
 test('cleanText preserves the input except trimming and keeps maximum length validation', () => {
   assert.equal(cleanText(20).parse('  Ерболат  '), 'Ерболат');
   assert.equal(cleanText(2).safeParse('abc').success, false);
