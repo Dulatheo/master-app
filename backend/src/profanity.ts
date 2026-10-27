@@ -34,11 +34,15 @@ const russianRoots = new RegExp(`^(?:${prefix}(?:ху[йеяи]|хй|пизд|е
 const russianWholeWords = /^(?:сука|суки|манда|манды)$/;
 // The ambiguous Russian spelling "сиг" requires a known Kazakh suffix (or
 // a whole-word match), so "сигнал", "сигарета" and their inflections remain valid.
-const kazakhRoots = /^(?:қотақ|котак|амш[ыі]қ|амшык|сіг|сік|сиг(?=$|у|[иі][пн]|е[мсдт])|сикт)/;
+const kazakhRoots = /^(?:боқ|қотақ|котак|амш[ыі]қ|амшык|сіг|сік|сиг(?=$|у|[иі][пн]|е[мсдт])|сикт)/;
 // Explicit transliteration variants also accept mixed scripts. Do not globally
 // transliterate Latin text: broad roots such as "sig" would reject "signal".
-const kazakhLatinRoots = /^(?:[qkқк][oо0][tт][aа@][qkқк]|[aа@][mм](?:sh|ş|ш)[yıыiіи][qkқк]|[sс][iіи][gгғ](?:[uу]|[iіи][pnпн])|[sс][iіи][kк][tт])/;
-const englishRoots = /^(?:fuck|shit|bitch|cunt)/;
+// For боқ use q/қ, not a broad bok/бок prefix that would block ordinary words.
+const kazakhLatinRoots = /^(?:[bб][oо0][qқ]|[qkқк][oо0][tт][aа@][qkқк]|[aа@][mм](?:sh|ş|ш)[yıыiіи][qkқк]|[sс][iіи][gгғ](?:[uу]|[iіи][pnпн])|[sс][iіи][kк][tт])/;
+// Common explicit insults; ambiguous ass/dick are checked as whole words below.
+// Keep the doubled s optional after repeat collapsing (asshole -> ashole).
+const englishRoots = /^(?:fuck|shit|bitch|cunt|as+hole|bastard)/;
+const englishWholeWords = /^(?:dick|a+s{2,}(?:e+s+)?)$/;
 
 function blockedWord(word: string): boolean {
   if (allowedWords.has(word)) return false;
@@ -47,7 +51,7 @@ function blockedWord(word: string): boolean {
   const english = normalizeEnglish(word);
   // Check exact exceptions before collapsing repeats: shiitake is not shitake.
   if (allowedWords.has(english)) return false;
-  return [english, collapse(english)].some(candidate => englishRoots.test(candidate) || candidate === 'dick') ||
+  return [english, collapse(english)].some(candidate => englishRoots.test(candidate) || englishWholeWords.test(candidate)) ||
     [word, collapse(word), normalized, collapse(normalized)].some(candidate =>
       russianRoots.test(candidate) || russianWholeWords.test(candidate) ||
       kazakhRoots.test(candidate) || kazakhLatinRoots.test(candidate));

@@ -141,6 +141,42 @@ test('cleanText preserves the input except trimming and keeps maximum length val
   if (!result.success) assert.equal(result.error.issues[0]!.message, 'Уберите нецензурные слова.');
 });
 
+test('English insult additions preserve ordinary words containing ass', () => {
+  for (const word of [
+    'ass', 'ASS', 'asses', 'aaassss', 'a.s.s', 'аѕѕ', 'asshole', 'assholes', 'aasshhoollee',
+    'аsshоle', 'bastard', 'bastards', 'BАSTАRD', 'bastaaard',
+  ]) {
+    assert.equal(containsProfanity(word), true, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, false, word);
+    assert.equal(clientSchema.safeParse({ ...client, name: word }).success, false, word);
+    assert.equal(clientSchema.safeParse({ ...client, note: word }).success, true, word);
+  }
+  for (const word of [
+    'as', 'assistant', 'assistance', 'assignment', 'assessment', 'assembly', 'assassin', 'asset',
+    'Assam', 'class', 'classic', 'massage', 'mass', 'password', 'bastion',
+  ]) {
+    assert.equal(containsProfanity(word), false, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, true, word);
+  }
+});
+
+test('Kazakh боқ root covers Cyrillic, Latin and mixed-script inflections', () => {
+  for (const word of [
+    'боқ', 'БОҚ', 'боқтық', 'боқты', 'боқтан', 'боқтай',
+    'boq', 'BOQ', 'boqtyq', 'boqty', 'boqtan', 'boqtai', 'бoq', 'bоq', 'boқ', 'бoқтық',
+    'b0q', 'b.o.q', 'б о қ', 'boooқ',
+  ]) {
+    assert.equal(containsProfanity(word), true, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, false, word);
+    assert.equal(profileSchema.safeParse({ ...profile, additionalInfo: word }).success, false, word);
+    assert.equal(bookingSchema.safeParse({ ...booking, note: word }).success, true, word);
+  }
+  for (const word of ['бок', 'боковой', 'бокс', 'бокал', 'book', 'books', 'booking', 'bouquet', 'Ботагоз']) {
+    assert.equal(containsProfanity(word), false, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, true, word);
+  }
+});
+
 test('service and custom service names reject profanity and still require nonempty names', () => {
   for (const name of ['хуй', '']) {
     assert.equal(serviceSchema.safeParse({ ...service, name }).success, false);
