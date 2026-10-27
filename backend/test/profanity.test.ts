@@ -141,6 +141,33 @@ test('cleanText preserves the input except trimming and keeps maximum length val
   if (!result.success) assert.equal(result.error.issues[0]!.message, 'Уберите нецензурные слова.');
 });
 
+test('slash, backslash and pipe masking is checked without joining words across spaces', () => {
+  for (const word of ['х/у/й', 'f/u/c/k', 'х\\у\\й', 'f\\u\\c\\k', 'х|у|й', 'f|u|c|k', 'q/o/t/a/q', 'х/.*_у|\\й', 'х/у/йня']) {
+    assert.equal(containsProfanity(word), true, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, false, word);
+    assert.equal(clientSchema.safeParse({ ...client, note: word }).success, true, word);
+    assert.equal(bookingSchema.safeParse({ ...booking, note: word }).success, true, word);
+  }
+  for (const word of ['Маникюр/педикюр', 'Стрижка | укладка', 'ул. Абая 12/3', 'по / ходу', 'х / у / йога']) {
+    assert.equal(containsProfanity(word), false, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, true, word);
+  }
+});
+
+test('Unicode compatibility normalization is used for comparison only', () => {
+  for (const word of ['ｆｕｃｋ', 'ＦＵＣＫ', '𝐟𝐮𝐜𝐤', 'ⓕⓤⓒⓚ', 'ｆuсk', 'ｓｈｉｔ', 'ｑｏｔａｑ', 'ｆ／ｕ／ｃ／ｋ']) {
+    assert.equal(containsProfanity(word), true, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, false, word);
+    assert.equal(clientSchema.parse({ ...client, note: word }).note, word);
+    assert.equal(bookingSchema.parse({ ...booking, note: word }).note, word);
+  }
+  for (const word of ['Ｍａｎｉｃｕｒｅ', 'ⓜⓐⓢⓢⓐⓖⓔ', 'Ｓｈｉｉｔａｋｅ', 'Студия ①', 'ａｓｓｉｓｔａｎｔ']) {
+    assert.equal(containsProfanity(word), false, word);
+    assert.equal(cleanText(100).parse(`  ${word}  `), word);
+    assert.equal(serviceSchema.parse({ ...service, name: word }).name, word);
+  }
+});
+
 test('English insult additions preserve ordinary words containing ass', () => {
   for (const word of [
     'ass', 'ASS', 'asses', 'aaassss', 'a.s.s', 'аѕѕ', 'asshole', 'assholes', 'aasshhoollee',

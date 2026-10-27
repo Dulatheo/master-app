@@ -58,15 +58,16 @@ function blockedWord(word: string): boolean {
 }
 
 export function containsProfanity(text: string): boolean {
-  // Invisible format controls must not split a word before tokenization.
-  const lower = text.toLowerCase().replace(/ё/g, 'е').replace(/\p{Cf}/gu, '');
+  // Compatibility glyphs and invisible controls must not bypass token matching.
+  // Normalize a comparison copy only; cleanText still returns the trimmed input.
+  const lower = text.normalize('NFKC').toLowerCase().replace(/ё/g, 'е').replace(/\p{Cf}/gu, '');
   // Join only runs of individual letters, allowing repeated spaces, tabs,
   // newlines and Unicode whitespace. Never join ordinary adjacent words.
   const spaced = lower.replace(/(?<![\p{L}\p{N}@])[\p{L}@](?:\s+[\p{L}@])+(?![\p{L}\p{N}@])/gu,
     run => run.replace(/\s+/g, ''));
   // Keep the original tokens as well as variants with masking punctuation removed.
-  // Punctuation removal itself never consumes whitespace or commas.
-  return [lower, spaced, spaced.replace(/(?<=[\p{L}\p{N}@])[.*_\-]+(?=[\p{L}\p{N}@])/gu, '')]
+  // Recognized masking separators: . * _ - / \ |. Never consume whitespace or commas.
+  return [lower, spaced, spaced.replace(/(?<=[\p{L}\p{N}@])[.*_\/\\|\-]+(?=[\p{L}\p{N}@])/gu, '')]
     .some(variant => (variant.match(/[\p{L}\p{N}@]+/gu) ?? []).some(blockedWord));
 }
 
