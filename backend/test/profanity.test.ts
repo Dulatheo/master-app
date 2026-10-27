@@ -118,6 +118,21 @@ test('review regressions: whitespace and invisible separators cannot conceal pro
   }
 });
 
+test('allows бляшка and its case forms as exact exceptions only', () => {
+  for (const word of [
+    'бляшка', 'бляшки', 'бляшке', 'бляшку', 'бляшкой', 'бляшкою', 'бляшек', 'бляшкам', 'бляшками', 'бляшках',
+    'Бляшка', 'БЛЯШКА', 'Металлическая бляшка', 'Работа с бляшками',
+  ]) {
+    assert.equal(containsProfanity(word), false, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, true, word);
+    assert.equal(profileSchema.safeParse({ ...profile, additionalInfo: word }).success, true, word);
+  }
+  for (const word of ['бля', 'бляяя', 'блядь', 'бляшка хуй', 'бляшки fuck', 'бляшкахуй']) {
+    assert.equal(containsProfanity(word), true, word);
+    assert.equal(serviceSchema.safeParse({ ...service, name: word }).success, false, word);
+  }
+});
+
 test('cleanText preserves the input except trimming and keeps maximum length validation', () => {
   assert.equal(cleanText(20).parse('  Ерболат  '), 'Ерболат');
   assert.equal(cleanText(2).safeParse('abc').success, false);
