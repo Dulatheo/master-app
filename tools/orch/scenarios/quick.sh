@@ -53,8 +53,20 @@ finish_prompt() { # <last round>
   prompt_file finish "$ORCH_DIR/prompts/finish.md" task
   printf '\n## Implementer summary\n\n' >> "$out"; cat "$last" >> "$out"
   printf '\n## Diff against %s\n\n```diff\n' "$BASE" >> "$out"
-  git diff "$BASE" | head -c 200000 >> "$out"
-  printf '\n```\n' >> "$out"
+  diff_excerpt >> "$out"
+  printf '```\n' >> "$out"
+}
+
+# The diff against the base, cut at 200,000 characters with a note. Cutting in the shell rather
+# than with `| head` keeps git from dying of SIGPIPE, which pipefail would turn into a failed run.
+diff_excerpt() {
+  local limit=200000 diff
+  diff=$(git diff "$BASE")
+  if [ ${#diff} -gt $limit ]; then
+    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${diff:0:$limit}" "$limit" "$BASE"
+  else
+    printf '%s\n' "$diff"
+  fi
 }
 
 # prompt_file <name> <template> [task]: the template, plus the task when asked.
@@ -66,7 +78,7 @@ prompt_file() {
 
 # The diff goes into the prompt; a very large one is cut and Codex reads the files itself.
 review_prompt() { # <round>
-  local out="$RUN_DIR/review-$1.prompt.md" limit=200000 diff
+  local out="$RUN_DIR/review-$1.prompt.md"
   prompt_file "review-$1" "$ORCH_DIR/prompts/review.md" task
   printf '\n## Base\n\n%s\n\n## Checks\n\n' "$BASE" >> "$out"
   cat "$CHECK_SUMMARY" >> "$out"
@@ -76,13 +88,8 @@ review_prompt() { # <round>
     printf '\n## Implementer notes\n\n' >> "$out"
     cat "$RUN_DIR/fix-$1.md" >> "$out"
   fi
-  diff=$(git diff "$BASE")
   printf '\n## Diff\n\n```diff\n' >> "$out"
-  if [ ${#diff} -gt $limit ]; then
-    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${diff:0:$limit}" "$limit" "$BASE" >> "$out"
-  else
-    printf '%s\n' "$diff" >> "$out"
-  fi
+  diff_excerpt >> "$out"
   printf '```\n' >> "$out"
 }
 
