@@ -1,82 +1,82 @@
-# MasterApp: iOS с настоящей базой данных
+# MasterApp: iOS with a real database
 
-## Сервер
+## Server
 
-Приложение подключается к `https://masterapp-staging.onrender.com/v1`. Адрес записан в `Info-Debug.plist` и `Info-Release.plist`, поэтому он работает в Run, Profile (Instruments) и Archive, а также при открытии приложения на телефоне без Xcode. Перед публикацией в App Store замените адрес в `Info-Release.plist` на production. Приложение принимает только HTTPS; локальный сервер на Mac не используется.
+The app connects to `https://masterapp-staging.onrender.com/v1`. The address is set in `Info-Debug.plist` and `Info-Release.plist`, so it works for Run, Profile (Instruments) and Archive, and when the app is opened on a phone without Xcode. Before publishing to the App Store, replace the address in `Info-Release.plist` with production. The app accepts HTTPS only; a local server on the Mac is not used.
 
-Для входа мастера используйте `+77000000001`, для клиента сайта — `+77000000002`. После запроса кода выполните `backend/staging/read-code.sql` в SQL Editor Supabase. SMS не отправляется; доступ номеров действует 7 дней с настройки Hook. [Инструкция staging](../backend/STAGING.md).
+Use `+77000000001` to sign in as a master and `+77000000002` as a booking-site client. After requesting a code, run `backend/staging/read-code.sql` in the Supabase SQL Editor. No SMS is sent; the numbers' access lasts 7 days from when the Hook was configured. [Staging guide](../backend/STAGING.md).
 
-Ссылки и QR мастера ведут на Render. Если первый запрос зависает после простоя, откройте [health](https://masterapp-staging.onrender.com/v1/health), дождитесь ответа и повторите вход.
+The master's links and QR codes point to Render. If the first request hangs after idling, open [health](https://masterapp-staging.onrender.com/v1/health), wait for a response and sign in again.
 
-## 1. Запустите приложение в Xcode
+## 1. Run the app in Xcode
 
-1. Откройте `ios/MasterApp/MasterApp.xcodeproj`.
-2. Вверху Xcode выберите схему **MasterApp** и симулятор iPhone, например **iPhone 17 Pro Max**, или подключённый iPhone.
-3. Нажмите **▶ Run** или **Command+R**. Обычный запуск использует конфигурацию Debug.
-4. Дождитесь экрана ввода телефона.
+1. Open `ios/MasterApp/MasterApp.xcodeproj`.
+2. At the top of Xcode, choose the **MasterApp** scheme and an iPhone simulator, e.g. **iPhone 17 Pro Max**, or a connected iPhone.
+3. Press **▶ Run** or **Command+R**. A normal run uses the Debug configuration.
+4. Wait for the phone entry screen.
 
-## 2. Войдите с тестовым номером
+## 2. Sign in with a test number
 
-1. На экране уже есть префикс **+7**. Введите оставшиеся **7000000001** — полный номер получится **+77000000001**.
-2. Нажмите **«Получить код»**.
-3. Выполните `backend/staging/read-code.sql` в SQL Editor Supabase и найдите код для этого номера.
-4. Введите шесть цифр в приложении и подтвердите вход.
+1. The screen already shows the **+7** prefix. Enter the remaining **7000000001** — the full number is **+77000000001**.
+2. Tap **«Получить код»** ("Get code").
+3. Run `backend/staging/read-code.sql` in the Supabase SQL Editor and find the code for this number.
+4. Enter the six digits in the app and confirm.
 
-Каждый запрос входа действует 5 минут; повторный запрос доступен через 60 секунд. Код проверяет настоящий GoTrue, SMS не отправляются. После пяти неверных попыток нужен новый код; есть и часовые ограничения частоты запросов.
+Each sign-in request is valid for 5 minutes; a new request is available after 60 seconds. The code is checked by a real GoTrue; no SMS is sent. After five wrong attempts a new code is required, and there are hourly rate limits too.
 
-SMS и Telegram сейчас ничего не отправляют. Разрешены только два тестовых номера: **+77000000001** и **+77000000002**. Реальный номер пока не подойдёт.
+SMS and Telegram currently send nothing. Only two test numbers are allowed: **+77000000001** and **+77000000002**. A real number will not work yet.
 
-## 3. Настройте профиль и сохраните первую запись
+## 3. Set up the profile and save the first booking
 
-1. При первом входе пройдите настройку профиля. Укажите имя; можно использовать вымышленные сведения для проверки.
-2. Добавьте услугу, например «Маникюр», **60 минут**, **7 000 ₸**.
-3. Выберите рабочие дни и часы. Регулярный перерыв должен находиться внутри рабочего дня.
-4. На последнем шаге нажмите **«Готово»**. Приложение дождётся подтверждения сервера.
-5. В разделе **«Клиенты»** добавьте тестового клиента, например «Тестовый клиент» и номер **+77000000003**. Это контакт клиента, сообщения на него не отправляются.
-6. Создайте запись: выберите клиента, услугу, будущий рабочий день и свободное время, затем сохраните.
-7. Проверьте запись в расписании и карточке клиента. Главная показывает только записи на сегодня, поэтому завтрашнего визита там не будет.
+1. On first sign-in, complete the profile setup. Enter a name; made-up details are fine for testing.
+2. Add a service, e.g. «Маникюр» (manicure), **60 minutes**, **7 000 ₸**.
+3. Choose working days and hours. A regular break must fall inside the working day.
+4. On the last step tap **«Готово»** ("Done"). The app waits for the server to confirm.
+5. In **«Клиенты»** (Clients), add a test client, e.g. "Test client" with the number **+77000000003**. This is the client's contact; no messages are sent to it.
+6. Create a booking: choose the client, a service, a future working day and a free time, then save.
+7. Check the booking in the schedule and on the client card. Home shows only today's bookings, so tomorrow's visit will not be there.
 
-Для проверки хранения завершите приложение в симуляторе, затем запустите его снова. Повторный код не потребуется: сессия хранится в Keychain, защищённом хранилище iOS. Клиенты, профиль и записи загрузятся с сервера.
+To check persistence, quit the app in the simulator and launch it again. No new code is needed: the session is stored in Keychain, iOS's secure storage. Clients, profile and bookings load from the server.
 
-Кнопка выхода из аккаунта отзывает текущую сессию, но не удаляет клиентов или записи. После выхода для нового входа потребуется новый код. Сессия действует 30 дней с момента входа, автоматического продления пока нет.
+The sign-out button revokes the current session but does not delete clients or bookings. After signing out, a new code is required to sign in. A session lasts 30 days from sign-in; there is no automatic renewal yet.
 
-## 4. Что ещё можно проверить
+## 4. What else to check
 
-- **Фотографии:** в «Ещё» откройте редактирование профиля, выберите аватар и добавьте до шести работ. Нажмите сохранение, перезапустите приложение — фото должны загрузиться снова. Чтобы удалить аватар, нажмите «Удалить фото», а для работы — крестик на её карточке; затем сохраните профиль. Если закрыть редактирование без сохранения, изменения фотографий не отправятся на сервер.
-- **Отмена:** отмените один визит и подтвердите действие. Он исчезнет из активного расписания, время освободится; в карточке клиента останется отметка отмены. Остальные визиты серии сохранятся.
-- **Перерыв:** добавьте разовый перерыв. В его время сервер не разрешит записать клиента.
-- **Закрытие дня:** закройте дату. Новые записи станут недоступны, уже созданные останутся видны. Откройте дату снова.
-- **Изменение графика:** сдвиньте начало работы или уберите рабочий день, на который уже есть запись. Сохранённый визит останется виден в таймлайне; новые записи должны соответствовать обновлённому графику.
-- **Ошибка связи:** отключите интернет на устройстве или Mac и попробуйте добавить клиента. Приложение покажет ошибку; незавершённое сохранение не должно выглядеть успешным. Включите интернет и повторите действие.
-- **Сохранено, но обновление не удалось:** если запись уже подтверждена сервером, а последующая загрузка не прошла, появится уведомление с кнопкой повторного обновления. Повторно создавать запись не нужно.
+- **Photos:** in «Ещё» (More), open profile editing, choose an avatar and add up to six work photos. Save, restart the app — the photos should load again. To delete the avatar tap «Удалить фото» ("Delete photo"), and for a work photo tap the cross on its card; then save the profile. If you close editing without saving, photo changes are not sent to the server.
+- **Cancellation:** cancel one visit and confirm. It disappears from the active schedule and the time frees up; the client card keeps a cancellation mark. The other visits of a series remain.
+- **Break:** add a one-off break. The server will not allow booking a client during it.
+- **Closing a day:** close a date. New bookings become unavailable, existing ones stay visible. Open the date again.
+- **Changing the schedule:** move the start of work or remove a working day that already has a booking. The saved visit stays visible on the timeline; new bookings must match the updated schedule.
+- **Connection error:** turn off the internet on the device or Mac and try to add a client. The app shows an error; an unfinished save must not look successful. Turn the internet back on and retry.
+- **Saved, but refresh failed:** if the server already confirmed a booking but the follow-up load failed, a notice with a refresh button appears. There is no need to create the booking again.
 
-Рабочее время в этой версии всегда рассчитывается по **Asia/Almaty**, даже если часовой пояс телефона другой. Цены отображаются в тенге. Доступность рассчитывается по загруженному расписанию, а сервер повторно проверяет её при сохранении — другой запрос мог успеть занять окно.
+In this version, working time is always computed in **Asia/Almaty**, even if the phone's time zone is different. Prices are shown in tenge. Availability is computed from the loaded schedule, and the server checks it again on save — another request may have taken the slot.
 
-## 5. Ограничения текущего этапа
+## 5. Current limitations
 
-- Фотографии сохраняются вместе с профилем и загружаются после входа. Оригиналы сжимаются до 1600 пикселей по длинной стороне; это изображения для приложения, а не архив исходных фото. Если фото не загрузилось, удерживайте его и выберите повторную загрузку. Такая ошибка не удаляет фото из профиля.
-- Клиентская веб-запись работает: в «Ещё» включите «Онлайн-запись», затем скопируйте ссылку или покажите QR-код. [Пошаговая проверка](../backend/README.md#клиентская-запись-по-ссылке).
-- Веб-заявки по умолчанию требуют подтверждения: обновите главную или «Уведомления» и нажмите «Подтвердить» / «Отменить запись». Заявки резервируют время и помечаются в расписании. В настройках онлайн-записи переключатель «Без подтверждения мастера» включает автоматическое подтверждение только новых заявок.
-- В редактировании профиля, разделе «Моя работа», фотографии разделены на работы, дипломы и место приёма (до 6 суммарно). Они отображаются на отдельной странице профиля мастера по нажатию на имя/аватар сайта.
-- Нет реальных SMS, Telegram-кодов, напоминаний, push-уведомлений и платежей. Новые заявки видны после обновления данных приложения.
-- Настройки уведомлений пока локальные, в текущем сеансе. Уведомления не отправляются.
-- Список визитов клиента берётся из базы, но завершение визита и учёт оплат ещё не реализованы. Демонстрационные суммы и история в обычном приложении скрыты. Категории постоянных и давно не приходивших клиентов пока не рассчитываются.
-- Без связи с API нельзя сохранить новые изменения. Очереди для последующей отправки и постоянной копии клиентской базы на устройстве пока нет.
-- Для выпуска нужен production HTTPS-адрес и реальная доставка кодов.
+- Photos are saved with the profile and loaded after sign-in. Originals are downscaled to 1600 pixels on the long side; these are images for the app, not an archive of source photos. If a photo failed to upload, long-press it and choose retry. Such an error does not remove the photo from the profile.
+- Client web booking works: in «Ещё» (More) enable «Онлайн-запись» (Online booking), then copy the link or show the QR code. [Step-by-step check](../backend/README.md#client-booking-by-link).
+- Web requests require confirmation by default: refresh Home or «Уведомления» (Notifications) and tap «Подтвердить» / «Отменить запись» (Confirm / Cancel booking). Requests reserve the time and are marked in the schedule. In the online booking settings, the «Без подтверждения мастера» ("Without master confirmation") switch enables automatic confirmation for new requests only.
+- In profile editing, under «Моя работа» (My work), photos are split into work, diplomas and workplace (up to 6 in total). They are shown on a separate master profile page when the name/avatar on the site is tapped.
+- No real SMS, Telegram codes, reminders, push notifications or payments. New requests appear after the app refreshes its data.
+- Notification settings are local, for the current session only. Notifications are not sent.
+- A client's visit list comes from the database, but completing a visit and recording payments are not implemented yet. Demo totals and history are hidden in the normal app. The "regular" and "long time no see" client categories are not computed yet.
+- New changes cannot be saved without a connection to the API. There is no queue for sending later and no persistent on-device copy of the client base yet.
+- A release needs a production HTTPS address and real code delivery.
 
-## Для разработчика
+## For developers
 
-`App/BackendClient.swift` отвечает за запросы, Keychain и повторение запросов с тем же идентификатором после неопределённой сетевой ошибки. `App/BackendModels.swift` преобразует модели API в модели экранов. `App/AppState.swift` сохраняет изменения через API и обновляет состояние интерфейса.
+`App/BackendClient.swift` handles requests, Keychain, and retrying requests with the same identifier after an ambiguous network error. `App/BackendModels.swift` maps API models to screen models. `App/AppState.swift` saves changes through the API and updates UI state. It is being split into feature modules — see [architecture](../docs/architecture.md).
 
-Адрес сервера можно задать переменной запуска `MASTERAPP_API_URL` либо строкой `MasterAppAPIURL` в Info.plist; адрес должен быть HTTPS и включать `/v1`. Если адрес не задан, приложение покажет ошибку настройки. HTTP допускается только для loopback-серверов тестов `npm run test:ios` (флаг DEBUG); в самом приложении его блокирует App Transport Security.
+The server address can be set with the `MASTERAPP_API_URL` launch variable or the `MasterAppAPIURL` string in Info.plist; it must be HTTPS and include `/v1`. If no address is set, the app shows a configuration error. HTTP is allowed only for the loopback servers of `npm run test:ios` tests (DEBUG flag); in the app itself App Transport Security blocks it.
 
-Демонстрационный `AppState()` остаётся для SwiftUI Preview и старых проверок. Обычный `RootView()` всегда создаёт состояние с `BackendClient`; произвольный код входа его не обходит.
+The demo `AppState()` remains for SwiftUI Previews and older checks. The normal `RootView()` always creates the state with a `BackendClient`; an arbitrary sign-in code does not bypass it.
 
-Из папки `backend`:
+From the `backend` folder:
 
 ```sh
 npm test
 npm run test:ios
 ```
 
-Первая команда проверяет сервер. Вторая на macOS компилирует настоящий код состояния iOS, запускает отдельный API с временной схемой PostgreSQL и проверяет взаимодействие, ошибки сети и существующую логику расписания. Пользовательские таблицы не очищаются. Сам интерфейс проверяется отдельно в симуляторе.
+The first command tests the server. The second, on macOS, compiles the real iOS state code, starts a separate API with a temporary PostgreSQL schema and checks the interaction, network errors and existing schedule logic. User tables are not cleared. The UI itself is checked separately in the simulator.

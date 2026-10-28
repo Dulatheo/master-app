@@ -1,50 +1,50 @@
-# MasterApp: локальный сервер и PostgreSQL
+# MasterApp: local server and PostgreSQL
 
-Для отдельного облачного стенда используйте [инструкцию Supabase + Render](STAGING.md). Настройки локального запуска ниже менять для этого не нужно.
+For a separate cloud environment, see the [Supabase + Render guide](STAGING.md). The local setup below does not need to change for it.
 
-Для раздачи тестовых сборок staging поддерживает `STAGING_AUTH_MODE=fixed-code`: любой корректный международный номер и код `000000`, без SMS и вызовов GoTrue. Режим ограничен выделенным staging-проектом; локальная авторизация ниже не меняется. Это тестовые аккаунты без подтверждения владения номером.
+To distribute test builds, staging supports `STAGING_AUTH_MODE=fixed-code`: any valid international number and the code `000000`, with no SMS and no GoTrue calls. The mode is restricted to the dedicated staging project; local sign-in below is unchanged. These are test accounts without proof of number ownership.
 
-Регистрация мастера состоит из четырёх шагов: «О вас», «Мои услуги», «Место работы», «График работы». Каталог подсказок рассчитан на специалистов салона красоты; собственные названия услуг разрешены. Поля `specialization` и `experienceIndex` больше не собираются и необязательны в API, но принимаются от старых приложений для совместимости. Публичный профиль больше не публикует старую специализацию. Фотографии работ, дипломов и рабочего места редактируются вместе с местом работы. Миграция базы не требуется: структура профиля JSONB и таблица фотографий сохраняются.
+Master registration has four steps: «О вас» (About you), «Мои услуги» (My services), «Место работы» (Workplace), «График работы» (Working hours). The suggestion catalog targets beauty-salon specialists; custom service names are allowed. The `specialization` and `experienceIndex` fields are no longer collected and are optional in the API, but are still accepted from older apps for compatibility. The public profile no longer publishes the old specialization. Work, diploma and workplace photos are edited together with the workplace. No DB migration is needed: the JSONB profile structure and the photos table are kept.
 
-Первый рабочий этап серверной части для Казахстана. Здесь уже есть API и постоянное хранение данных. Сервер запускается на вашем Mac; покупать хостинг и домен для этого этапа не нужно.
+This is the first working stage of the backend for Kazakhstan. It already has an API and persistent storage. The server runs on your Mac; no hosting or domain is needed for this stage.
 
-**iOS подключён к этому серверу.** Вход, профиль и фотографии, услуги, график, клиенты, записи, отмена, разовые перерывы и закрытые дни используют API и PostgreSQL. Для проверки в симуляторе есть [пошаговая инструкция](../ios/README.md). Клиентская веб-запись также работает через этот сервер. Настоящие SMS, Telegram, платежи и отправка напоминаний ещё не подключены.
+**iOS is connected to this server.** Sign-in, profile and photos, services, schedule, clients, bookings, cancellation, one-off breaks and closed days use the API and PostgreSQL. There is a [step-by-step guide](../ios/README.md) for checking in the simulator. Client web booking also works through this server. Real SMS, Telegram, payments and reminder delivery are not connected yet.
 
-## 1. Что такое PostgreSQL
+## 1. What PostgreSQL is
 
-PostgreSQL — программа, которая хранит данные на диске и позволяет находить и менять их. Представьте несколько связанных таблиц:
+PostgreSQL is a program that stores data on disk and lets you find and change it. Think of several related tables:
 
-- `masters` — аккаунты мастеров и их рабочие профили.
-- `clients` — клиенты каждого мастера.
-- `calendar_events` — записи и разовые перерывы.
-- `closed_days` — дни, закрытые для новых записей.
-- `auth_challenges` — привязка запроса входа к номеру и типу аккаунта; код проверяет GoTrue.
-- `sessions` — действующие сессии входа.
-- `profile_photos` — сжатые фотографии профиля и работ.
-- `booking_pages` — постоянная ссылка мастера и разрешение онлайн-записи.
-- `customers`, `customer_sessions` — отдельные аккаунты и сессии посетителей сайта.
+- `masters` — master accounts and their work profiles.
+- `clients` — each master's clients.
+- `calendar_events` — bookings and one-off breaks.
+- `closed_days` — days closed for new bookings.
+- `auth_challenges` — binds a sign-in request to a number and account type; GoTrue checks the code.
+- `sessions` — active sign-in sessions.
+- `profile_photos` — compressed profile and work photos.
+- `booking_pages` — the master's permanent link and online booking permission.
+- `customers`, `customer_sessions` — separate accounts and sessions for booking-site visitors.
 
-Одна строка в `clients` — один клиент у конкретного мастера. `id` — постоянный уникальный идентификатор строки. `master_id` связывает клиента с его мастером. Поэтому два мастера могут иметь одного человека в своих списках, а их заметки и записи будут отдельными.
+One row in `clients` is one client of a specific master. `id` is the row's permanent unique identifier. `master_id` links the client to their master. That is why two masters can have the same person in their lists while their notes and bookings stay separate.
 
-Схема работы: **iOS или веб → наш API → PostgreSQL**. Приложение отправляет запрос серверу. Сервер проверяет, кто вошёл, проверяет данные и выполняет запрос к базе. Приложение не получает пароль базы и не подключается к ней напрямую.
+The flow: **iOS or web → our API → PostgreSQL**. The app sends a request to the server. The server checks who is signed in, validates the data and runs the database query. The app never receives the database password and never connects to it directly.
 
-SQL — язык запросов к базе. Вам не нужно знать его, чтобы запустить проект. Ниже есть два безопасных примера чтения, чтобы увидеть таблицы своими глазами.
+SQL is the database query language. You do not need to know it to run the project. Below are two safe read-only examples so you can see the tables yourself.
 
-Закрытие приложения или остановка API не удаляет базу. Сейчас её файлы лежат в `backend/.local/postgres`. Это локальная разработка: пока нет резервного копирования вне вашего Mac.
+Closing the app or stopping the API does not delete the database. Its files are currently in `backend/.local/postgres`. This is local development: there are no backups outside your Mac yet.
 
-## 2. Что уже подготовлено на этом Mac
+## 2. What is already set up on this Mac
 
-- PostgreSQL 17 установлен через Homebrew.
-- Создана отдельная база `masterapp` на `127.0.0.1:54329`.
-- Сервер написан на TypeScript и NestJS.
-- В `.env` созданы случайные локальные пароли. Файл исключён из Git.
-- Созданы таблицы и ограничения пересечения записей.
+- PostgreSQL 17 installed via Homebrew.
+- A separate `masterapp` database on `127.0.0.1:54329`.
+- The server is written in TypeScript and NestJS.
+- `.env` contains random local passwords. The file is excluded from Git.
+- Tables and booking-overlap constraints are created.
 
-`127.0.0.1` означает «этот компьютер». Порт — номер входа в конкретную программу: API использует `3000`, PostgreSQL — `54329`.
+`127.0.0.1` means "this computer". A port is the entry number of a specific program: the API uses `3000`, PostgreSQL uses `54329`.
 
-## 3. Запуск API и Supabase Auth
+## 3. Running the API and Supabase Auth
 
-При первом переходе на эту ветку выполните из папки `backend`:
+The first time you switch to this branch, run from the `backend` folder:
 
 ```sh
 npm run db:start
@@ -53,80 +53,80 @@ npm run db:migrate
 npm run auth:setup
 ```
 
-`auth:setup` устанавливает закреплённую версию **Supabase Auth v2.197.0** с проверкой SHA-256 и создаёт отдельную базу `masterapp_auth` с отдельным пользователем без прав администратора. Автоустановка рассчитана на Apple Silicon. Для другой платформы нужен официальный бинарный файл той же версии и переменная `GOTRUE_BINARY`.
+`auth:setup` installs a pinned **Supabase Auth v2.197.0** with SHA-256 verification and creates a separate `masterapp_auth` database with its own non-admin user. Automatic installation targets Apple Silicon. Other platforms need the official binary of the same version and the `GOTRUE_BINARY` variable.
 
-Миграция не удаляет профили, клиентов или записи. Старые сессии больше не принимаются: нужно заново подтвердить тот же телефон, чтобы связать существующий аккаунт с GoTrue. Ссылка мастера и идентификаторы данных сохраняются.
+The migration does not delete profiles, clients or bookings. Old sessions are no longer accepted: confirm the same phone again to link the existing account to GoTrue. The master's link and data identifiers are preserved.
 
-При обычном запуске в первом окне Terminal:
+For a normal run, in the first Terminal window:
 
 ```sh
 npm run db:start
 npm run auth:start
 ```
 
-Оставьте окно открытым: здесь GoTrue показывает тестовые номера и коды для текущего запуска. Во втором окне, также из `backend`:
+Leave this window open: GoTrue shows the test numbers and codes for the current run here. In a second window, also from `backend`:
 
 ```sh
 npm start
-# Для физического iPhone вместо npm start: npm run start:lan
+# For a physical iPhone, instead of npm start: npm run start:lan
 ```
 
-`npm start` сначала собирает TypeScript, проверяет доступность GoTrue и запускает API. GoTrue слушает только `127.0.0.1:9999`; iPhone обращается к API на порту 3000. Публиковать порт Auth для локальной проверки не нужно.
+`npm start` builds the TypeScript first, checks that GoTrue is reachable and starts the API. GoTrue listens only on `127.0.0.1:9999`; the iPhone talks to the API on port 3000. The Auth port does not need to be exposed for local testing.
 
-Откройте [проверку сервера](http://127.0.0.1:3000/v1/health). Ожидается:
+Open the [server health check](http://127.0.0.1:3000/v1/health). Expected:
 
 ```json
 {"status":"ok","database":"connected","authDelivery":"supabase","environment":"local"}
 ```
 
-Проверка теперь подтверждает доступность и PostgreSQL, и GoTrue. При недоступном Auth возвращается 503, вход не переключается на старую заглушку.
+The check now confirms that both PostgreSQL and GoTrue are reachable. If Auth is down it returns 503; sign-in does not fall back to the old stub.
 
-## 4. Первая проверка без знания SQL: третье окно
+## 4. A first check without SQL: the third window
 
-Откройте третье окно Terminal:
+Open a third Terminal window:
 
 ```sh
 cd /Users/dulatheo/Desktop/APPS/MastersApp/master-app/backend
 npm run demo
 ```
 
-Дальше:
+Then:
 
-1. Команда запросит код для отдельного тестового мастера `+77000000002`.
-2. В окне `npm run auth:start` найдите строку `+77000000002 → ...` с шестизначным кодом.
-3. Скопируйте только шесть цифр в окно демонстрации и нажмите Enter.
-4. Скрипт сохранит тестовый профиль в Алматы, услугу «Маникюр» за 7 000 ₸, клиента и запись в ближайшее подходящее окно, начиная с завтрашнего дня.
-5. Скрипт ещё раз запросит данные у API и покажет число клиентов и событий.
+1. The command requests a code for a separate test master `+77000000002`.
+2. In the `npm run auth:start` window, find the line `+77000000002 → ...` with a six-digit code.
+3. Copy just the six digits into the demo window and press Enter.
+4. The script saves a test profile in Almaty, a «Маникюр» (manicure) service for 7 000 ₸, a client and a booking in the nearest suitable slot starting tomorrow.
+5. The script queries the API again and shows the number of clients and events.
 
-Второй запуск читает уже созданные данные этого примера. Он не перезаписывает существующий профиль и не создаёт ещё одну демонстрационную запись, если прежняя уже есть.
+A second run reads the data this example already created. It does not overwrite an existing profile or create another demo booking if one already exists.
 
-Чтобы проверить постоянное хранение: остановите API в его окне сочетанием **Control+C**, снова выполните `npm start`, затем повторите `npm run demo` в окне демонстрации. Данные останутся. Между запросами нового кода должно пройти не менее 60 секунд.
+To check persistence: stop the API in its window with **Control+C**, run `npm start` again, then repeat `npm run demo` in the demo window. The data will still be there. At least 60 seconds must pass between code requests.
 
-Номер `+77000000001` предназначен для iOS и ручных экспериментов через Postman. На оба номера сообщения **не отправляются**; используются только локальные тестовые аккаунты. После демонстрации скрипт отзывает свою сессию, поэтому при новом запуске снова нужен код. iOS сохраняет сессию в защищённом хранилище Keychain: повторный код нужен после выхода, отзыва или истечения сессии (30 дней).
+The number `+77000000001` is meant for iOS and manual experiments in Postman. No messages are **sent** to either number; only local test accounts are used. After the demo the script revokes its session, so a new run needs a code again. iOS keeps the session in the secure Keychain store: a new code is needed after sign-out, revocation or session expiry (30 days).
 
-## 5. Посмотреть данные непосредственно в PostgreSQL
+## 5. Looking at the data directly in PostgreSQL
 
-В отдельном окне Terminal из папки `backend`:
+In a separate Terminal window, from the `backend` folder:
 
 ```sh
 npm run db:shell
 ```
 
-Вы увидите приглашение `masterapp=#`. Теперь вводите команды SQL; завершайте запрос точкой с запятой.
+You will see the `masterapp=#` prompt. Now type SQL commands; end each query with a semicolon.
 
-Показать таблицы:
+Show tables:
 
 ```sql
 \dt
 ```
 
-Показать созданных клиентов:
+Show the created clients:
 
 ```sql
 SELECT name, phone, note FROM clients ORDER BY created_at DESC;
 ```
 
-Показать события календаря во времени Алматы:
+Show calendar events in Almaty time:
 
 ```sql
 SELECT kind, starts_at AT TIME ZONE 'Asia/Almaty' AS almaty_time, status
@@ -134,142 +134,142 @@ FROM calendar_events
 ORDER BY starts_at;
 ```
 
-Выйти из оболочки базы:
+Leave the database shell:
 
 ```sql
 \q
 ```
 
-Здесь вы смотрите на базу как локальный разработчик и видите данные всех тестовых мастеров. В API доступ ограничен аккаунтом вошедшего мастера.
+Here you look at the database as a local developer and see the data of every test master. Through the API, access is limited to the signed-in master's account.
 
-## 6. Ручная проверка через Postman
+## 6. Manual testing with Postman
 
-Импортируйте `MasterApp.local.postman_collection.json` из этой папки через **Import**. В коллекции уже заполнены примеры запросов.
+Import `MasterApp.local.postman_collection.json` from this folder via **Import**. The collection already contains sample requests.
 
-1. Выполните «01 — Запросить код».
-2. Прочитайте код в окне `npm run auth:start`. В Variables коллекции впишите его в `code`.
-3. Выполните «02 — Проверить код». Токен запишется в переменную коллекции автоматически.
-4. Последовательно выполните запросы профиля, клиента, свободного времени и создания записи. Для свободного времени укажите будущую дату в `day` в формате `2026-09-20`, заменив пример на актуальный день.
-5. «07 — Прочитать сохранённые данные» покажет профиль, клиентов и календарь.
+1. Run «01 — Запросить код» (Request code).
+2. Read the code in the `npm run auth:start` window. Enter it into `code` in the collection's Variables.
+3. Run «02 — Проверить код» (Verify code). The token is saved to a collection variable automatically.
+4. Run the profile, client, availability and booking-creation requests in order. For availability, set a future date in `day` in the `2026-09-20` format, replacing the example with a real day.
+5. «07 — Прочитать сохранённые данные» (Read saved data) shows the profile, clients and calendar.
 
-Если времени нет, запрос доступности вернёт пустой список. Выберите другой день. Повтор создания записи с тем же `requestId` и теми же данными возвращает прежний результат. При редактировании данных для новой записи сначала снова запросите свободное время — коллекция выдаст новый идентификатор запроса.
+If there is no free time, the availability request returns an empty list. Choose another day. Repeating a booking creation with the same `requestId` and the same data returns the previous result. When editing the data for a new booking, request availability again first — the collection will issue a new request ID.
 
-Токен — временный ключ доступа к аккаунту. Не отправляйте экспорт коллекции с заполненным токеном другим людям. В файле из репозитория токен пустой.
+The token is a temporary access key to the account. Do not send an export of the collection with a filled-in token to other people. The token in the repository file is empty.
 
-## 7. Вход через Supabase Auth (GoTrue)
+## 7. Sign-in via Supabase Auth (GoTrue)
 
-- `POST /v1/auth/request-code` принимает номер из `DEV_PHONE_ALLOWLIST` и вызывает GoTrue `/otp`. В ответ API код не попадает.
-- `POST /v1/auth/verify` передаёт код в GoTrue `/verify`. Наш API самостоятельно коды не генерирует и не проверяет.
-- API сохраняет короткоживущий JWT и refresh token GoTrue зашифрованными AES-256-GCM. Ключ получается из `AUTH_SECRET`, шифротекст привязан к конкретной сессии и её типу. Не меняйте `AUTH_SECRET` без плана повторного входа пользователей.
-- iOS получает непрозрачный ключ сессии для Keychain. Сайт получает HttpOnly cookie и отдельную защиту CSRF. JWT/refresh token GoTrue не выдаются браузеру и не попадают в localStorage.
-- Каждый защищённый запрос проверяется через GoTrue `/user`. Перед истечением JWT сервер обновляет его через `/token`; блокировка строки PostgreSQL предотвращает одновременное использование refresh token.
-- Сессия приложения действует максимум 30 дней. Обновление JWT этот срок не продлевает. При сбое GoTrue возвращается 503 и сессия сохраняется; при недействительной сессии — 401 и нужен повторный вход.
-- `DELETE /v1/auth/session` и `DELETE /v1/customer/session` удаляют текущую сессию приложения и вызывают GoTrue `/logout?scope=local`. Если GoTrue недоступен, локальная сессия всё равно удаляется; удалённый отзыв не гарантируется до истечения JWT/политик GoTrue.
-- Проверка номера привязана к типу аккаунта: код запроса клиента нельзя обменять на сессию мастера. Сессии тоже разделены. Новый запрос кода для того же телефона отменяет предыдущий независимо от типа аккаунта.
-- Ограничения API: 60 секунд между запросами на один телефон, максимум 10 запросов на телефон и 50 на IP в час, 5 неверных попыток на запрос. Запрос истекает через 5 минут. GoTrue дополнительно применяет собственные ограничения.
+- `POST /v1/auth/request-code` accepts a number from `DEV_PHONE_ALLOWLIST` and calls GoTrue `/otp`. The code is never included in the API response.
+- `POST /v1/auth/verify` passes the code to GoTrue `/verify`. Our API neither generates nor checks codes itself.
+- The API stores GoTrue's short-lived JWT and refresh token encrypted with AES-256-GCM. The key is derived from `AUTH_SECRET`, and the ciphertext is bound to a specific session and its type. Do not change `AUTH_SECRET` without a plan for users to sign in again.
+- iOS receives an opaque session key for Keychain. The site receives an HttpOnly cookie and separate CSRF protection. GoTrue's JWT/refresh token are never given to the browser and never reach localStorage.
+- Every protected request is checked through GoTrue `/user`. Before the JWT expires the server refreshes it through `/token`; a PostgreSQL row lock prevents concurrent use of the refresh token.
+- An app session lasts at most 30 days. Refreshing the JWT does not extend this. If GoTrue fails, 503 is returned and the session is kept; for an invalid session, 401 and a new sign-in is required.
+- `DELETE /v1/auth/session` and `DELETE /v1/customer/session` delete the current app session and call GoTrue `/logout?scope=local`. If GoTrue is unavailable, the local session is still deleted; remote revocation is not guaranteed until the JWT/GoTrue policies expire.
+- Number verification is bound to the account type: a client's request code cannot be exchanged for a master session. Sessions are separated too. A new code request for the same phone cancels the previous one regardless of account type.
+- API limits: 60 seconds between requests for one phone, at most 10 requests per phone and 50 per IP per hour, 5 wrong attempts per request. A request expires after 5 minutes. GoTrue applies its own limits on top.
 
-**Локальные коды:** `auth:start` использует официальный механизм GoTrue `GOTRUE_SMS_TEST_OTP`. Для каждого разрешённого телефона код случайно выбирается при запуске Auth и остаётся тем же до перезапуска, максимум 24 часа. Для каждой проверки сначала нажимайте «Получить код» — один запрос нельзя подтвердить дважды. SMS не отправляются. Статические тестовые коды нельзя использовать в публичной версии.
+**Local codes:** `auth:start` uses GoTrue's official `GOTRUE_SMS_TEST_OTP` mechanism. For each allowed phone a code is chosen at random when Auth starts and stays the same until restart, at most 24 hours. Tap «Получить код» (Get code) before each check — one request cannot be confirmed twice. No SMS is sent. Static test codes must not be used in a public version.
 
-**Данные:** аккаунты и токены GoTrue находятся в отдельной базе `masterapp_auth`; данные приложения — в `masterapp`. API обращается к Auth только по HTTP, а не к его таблицам. `SUPABASE_AUTH_URL` по умолчанию равен `http://127.0.0.1:9999`. Для Supabase с API-шлюзом используется URL с `/auth/v1` и `SUPABASE_PUBLISHABLE_KEY`; ключ администратора не нужен. Смена проекта Auth требует отдельной миграции привязок пользователей.
+**Data:** GoTrue accounts and tokens live in the separate `masterapp_auth` database; app data lives in `masterapp`. The API talks to Auth only over HTTP, never to its tables. `SUPABASE_AUTH_URL` defaults to `http://127.0.0.1:9999`. For Supabase behind an API gateway, use the URL with `/auth/v1` and `SUPABASE_PUBLISHABLE_KEY`; the admin key is not needed. Switching the Auth project requires a separate migration of user bindings.
 
-**Размещение в Казахстане:** сервис Auth и обе базы можно перенести на собственную инфраструктуру в КЗ. Эта ветка реализует локальную интеграцию; production по-прежнему заблокирован. Для публичного запуска отдельно подключаем SMS-провайдера, отключаем тестовые номера/коды, настраиваем HTTPS, секреты, ограничения и обновления GoTrue. Покупать облачный проект Supabase для локального запуска не нужно.
+**Hosting in Kazakhstan:** the Auth service and both databases can move to our own infrastructure in KZ. This branch implements the local integration; production is still blocked. For a public launch we separately connect an SMS provider, disable test numbers/codes, and set up HTTPS, secrets, limits and GoTrue updates. A cloud Supabase project is not needed for the local setup.
 
-Официальные источники: [Supabase Auth](https://github.com/supabase/auth), [архитектура](https://supabase.com/docs/guides/auth/architecture), [самостоятельное размещение](https://supabase.com/docs/guides/self-hosting).
+Official sources: [Supabase Auth](https://github.com/supabase/auth), [architecture](https://supabase.com/docs/guides/auth/architecture), [self-hosting](https://supabase.com/docs/guides/self-hosting).
 
-## 8. API и правила хранения
+## 8. API and storage rules
 
-Доступные маршруты после входа:
+Routes available after sign-in:
 
-- `GET /v1/workspace` — полный снимок. Приложения больше не запрашивают его при входе.
-- `GET /v1/home` — первый экран: мастер, сегодняшние запланированные записи и перерывы, закрыт ли этот день. Ответ: `{ master, events, closed, day }`.
-- `GET /v1/marked-days` — даты, на которых есть запланированная запись: `{ days }`. Календарь рисует точки из сохранённого списка и заменяет его этим ответом.
-- `GET /v1/days/YYYY-MM-DD` — записи, ожидающие заявки и перерывы одного дня, плюс `closed`.
-- `GET /v1/clients` — список клиентов с `visitCount` и `lastVisitAt` для фильтров. `GET /v1/clients/:id/visits` — визиты одного клиента.
-- `GET /v1/history?period=week|month|all&filter=all|done|cancelled|no_show&limit=20&cursor=...` — прошлые визиты страницами (1–50, по умолчанию 20), `nextCursor`, `monthDone` и `stats` за весь период: `done`, `cancelled` (включая неявки), `revenue` в минимальных денежных единицах. Сортировка по времени визита и ID по убыванию. `GET /v1/booking-page` — страница записи и `monthDone`. `GET /v1/custom-services` и `GET /v1/closed-days` — когда открывается соответствующий экран.
-- `GET /v1/booking-requests` — только заявки, которые ещё ждут решения мастера. Главная запрашивает их отдельно. Ответ: `{ items }`, те же поля события, что в `workspace.events`, по времени визита.
-- `GET /v1/availability` считает свободное время по записям выбранного дня, а не по всему календарю.
-- `GET /v1/notifications?filter=all|requests|cancellations&limit=20&cursor=` — лента действий клиента: заявка, отмена заявки, отмена записи. Страницы идут по времени события. `nextCursor` пустой на последней странице. `unreadCount` — число непрочитанных у этого мастера. `pendingCount` — число заявок, которые ещё ждут решения. Первый ответ отдаёт новые строки непрочитанными и после этого помечает их прочитанными: повторный запрос уже возвращает `readAt`.
-- `PUT /v1/profile` — сохранить текстовые поля профиля, услуги и график.
-- `GET /v1/photos/:id` — получить фото текущего мастера после входа.
-- `POST /v1/clients` — создать клиента.
-- `GET /v1/availability?day=YYYY-MM-DD&minutes=60` — получить свободное время.
-- `POST /v1/bookings` — создать визит или несколько визитов одной операцией.
-- `PUT /v1/bookings/:id/cancel` — отменить одну запись.
-- `POST /v1/breaks` — добавить разовый перерыв.
-- `PUT /v1/closed-days/YYYY-MM-DD` — закрыть или открыть день; тело `{"closed":true}` или `{"closed":false}`.
+- `GET /v1/workspace` — a full snapshot. The apps no longer request it on sign-in.
+- `GET /v1/home` — the first screen: the master, today's scheduled bookings and breaks, whether the day is closed. Response: `{ master, events, closed, day }`.
+- `GET /v1/marked-days` — dates that have a scheduled booking: `{ days }`. The calendar draws dots from the saved list and replaces it with this response.
+- `GET /v1/days/YYYY-MM-DD` — one day's bookings, pending requests and breaks, plus `closed`.
+- `GET /v1/clients` — the client list with `visitCount` and `lastVisitAt` for filters. `GET /v1/clients/:id/visits` — one client's visits.
+- `GET /v1/history?period=week|month|all&filter=all|done|cancelled|no_show&limit=20&cursor=...` — past visits in pages (1–50, default 20), `nextCursor`, `monthDone` and `stats` for the whole period: `done`, `cancelled` (including no-shows), `revenue` in minor currency units. Sorted by visit time and ID, descending. `GET /v1/booking-page` — the booking page and `monthDone`. `GET /v1/custom-services` and `GET /v1/closed-days` — when the corresponding screen opens.
+- `GET /v1/booking-requests` — only requests still awaiting the master's decision. Home requests them separately. Response: `{ items }`, with the same event fields as `workspace.events`, by visit time.
+- `GET /v1/availability` computes free time from the selected day's bookings, not the whole calendar.
+- `GET /v1/notifications?filter=all|requests|cancellations&limit=20&cursor=` — the feed of client actions: a request, a request cancellation, a booking cancellation. Pages go by event time. `nextCursor` is empty on the last page. `unreadCount` is the number of unread items for this master. `pendingCount` is the number of requests still awaiting a decision. The first response returns new rows as unread and then marks them read: a repeated request already returns `readAt`.
+- `PUT /v1/profile` — save the profile text fields, services and schedule.
+- `GET /v1/photos/:id` — get the current master's photo after sign-in.
+- `POST /v1/clients` — create a client.
+- `GET /v1/availability?day=YYYY-MM-DD&minutes=60` — get free time.
+- `POST /v1/bookings` — create a visit or several visits in one operation.
+- `PUT /v1/bookings/:id/cancel` — cancel one booking.
+- `POST /v1/breaks` — add a one-off break.
+- `PUT /v1/closed-days/YYYY-MM-DD` — close or open a day; body `{"closed":true}` or `{"closed":false}`.
 
-Формы основных запросов есть в коллекции Postman и в `src/schemas.ts`. Перерыв принимает `requestId`, `start` с часовым поясом и `minutes`.
+Request shapes for the main requests are in the Postman collection and in `src/schemas.ts`. A break takes a `requestId`, a `start` with a time zone, and `minutes`.
 
-День недели: понедельник = 0, воскресенье = 6. Рабочие часы задаются минутами с полуночи: 10:00 = 600. Пока поддерживаются `Asia/Almaty` и `KZT`; для выхода в другие регионы нужно расширить и проверить настройки времени и валют.
+Weekday: Monday = 0, Sunday = 6. Working hours are set in minutes since midnight: 10:00 = 600. Only `Asia/Almaty` and `KZT` are supported for now; other regions would need time and currency settings extended and tested.
 
-Цена `priceMinor` хранится целым числом в тиынах: **7 000 ₸ = 700 000 тиынов**. Даты событий хранятся как `timestamptz`, а рабочие часы рассчитываются по часовому поясу мастера. Цена, длительность и название услуги копируются в запись: изменение каталога услуг не переписывает старый визит.
+The `priceMinor` price is stored as an integer in tiyn: **7 000 ₸ = 700 000 tiyn**. Event dates are stored as `timestamptz`, and working hours are computed in the master's time zone. The service's price, duration and name are copied into the booking: changing the service catalog does not rewrite an old visit.
 
-Сервер проверяет рабочие дни, перерыв, закрытые даты и занятость. Начало записи выбирается с шагом 15 минут от начала рабочего дня. Серия создаётся целиком или не создаётся совсем. Для серии каждые 4 недели приложение должно прислать рассчитанный список дат; сервер проверит каждый визит. Максимум — 13 визитов за запрос.
+The server checks working days, the break, closed dates and occupancy. A booking start is chosen in 15-minute steps from the start of the working day. A series is created entirely or not at all. For a series every 4 weeks, the app must send the computed list of dates; the server checks each visit. At most 13 visits per request.
 
-Транзакция — несколько изменений, которые сохраняются вместе. Например, если один визит серии конфликтует, остальные визиты и новый клиент из этого запроса не сохраняются частично. Ограничение PostgreSQL дополнительно защищает календарь от пересечений при одновременных запросах.
+A transaction is several changes saved together. For example, if one visit of a series conflicts, the other visits and the new client from that request are not partially saved. A PostgreSQL constraint additionally protects the calendar from overlaps under concurrent requests.
 
-Отмена сохраняет событие со статусом `cancelled` и освобождает время. Закрытие дня запрещает новые записи, сохраняя уже созданные события. Просмотр свободного времени не резервирует окно: при создании сервер повторно проверяет доступность.
+Cancellation keeps the event with status `cancelled` and frees the time. Closing a day forbids new bookings while keeping already created events. Viewing free time does not reserve a slot: on creation the server checks availability again.
 
-`remindClient` пока только сохраняет пожелание о напоминании; отправки нет. Прошедшая запись ещё не означает подтверждённое посещение или полученную оплату.
+`remindClient` currently only stores the reminder preference; nothing is sent. A past booking does not yet mean a confirmed visit or a received payment.
 
-### Фотографии
+### Photos
 
-В профиль можно добавить один аватар и до шести фотографий работ. В `PUT /v1/profile` поле `photos` имеет вид `{"avatar":{"id":"UUID","data":"BASE64"},"portfolio":[{"id":"UUID","data":"BASE64"}]}`. Новому изображению нужен новый UUID. При повторном сохранении уже загруженного фото достаточно `{"id":"UUID"}`. Для удаления аватара передайте `"avatar":null`; для очистки портфолио — пустой массив. Если поле `photos` вообще отсутствует, существующие фото сохраняются — это нужно для совместимости со старым приложением и демонстрационным скриптом.
+A profile can have one avatar and up to six work photos. In `PUT /v1/profile` the `photos` field looks like `{"avatar":{"id":"UUID","data":"BASE64"},"portfolio":[{"id":"UUID","data":"BASE64"}]}`. A new image needs a new UUID. When re-saving an already uploaded photo, `{"id":"UUID"}` is enough. To delete the avatar, send `"avatar":null`; to clear the portfolio, an empty array. If the `photos` field is missing altogether, existing photos are kept — this is needed for compatibility with the old app and the demo script.
 
-iOS уменьшает изображение до 1600 пикселей по длинной стороне и сжимает его в JPEG не более 1 МиБ. API принимает JPEG/PNG не более 1 МиБ на файл, проверяет декодирование, повторно уменьшает изображение и удаляет исходные метаданные, включая EXIF. Ответы `workspace` и `profile` содержат только идентификаторы; сами картинки загружаются отдельными запросами с токеном мастера. Фото другого аккаунта недоступно даже по известному ID. На устройстве используется только кэш в памяти текущей сессии.
+iOS downscales an image to 1600 pixels on the long side and compresses it to a JPEG of at most 1 MiB. The API accepts JPEG/PNG of at most 1 MiB per file, verifies it decodes, downscales it again and strips the original metadata, including EXIF. The `workspace` and `profile` responses contain only identifiers; the images themselves are loaded by separate requests with the master's token. Another account's photo is not accessible even with a known ID. The device uses only an in-memory cache for the current session.
 
-Фото и остальные поля профиля сохраняются одной транзакцией. Ошибка любого изображения отменяет всё сохранение, а успешное удаление убирает и байты из таблицы. Повтор того же запроса после потери ответа не создаёт копий. Изменение содержимого под прежним ID запрещено; для замены нужен новый ID.
+Photos and the other profile fields are saved in one transaction. An error in any image cancels the whole save, and a successful deletion also removes the bytes from the table. Repeating the same request after a lost response does not create copies. Changing content under an existing ID is forbidden; a replacement needs a new ID.
 
-На локальном этапе сжатые изображения находятся в PostgreSQL (`bytea`), поэтому входят в `npm run db:backup`. Максимум — семь изображений по 1 МиБ на мастера. Перед масштабированием можно перенести байты в объектное хранилище в нужном регионе, сохранив идентификаторы и проверку доступа. Восстановление старой резервной копии также восстановит изображения, существовавшие на момент её создания.
+At the local stage, compressed images live in PostgreSQL (`bytea`), so they are included in `npm run db:backup`. At most seven 1 MiB images per master. Before scaling, the bytes can move to object storage in the right region while keeping identifiers and access checks. Restoring an old backup also restores the images that existed when it was made.
 
-## 9. Изменение таблиц, проверки и резервная копия
+## 9. Changing tables, tests and backups
 
-Миграция — сохранённый в проекте набор изменений структуры базы. Первый файл — `migrations/001_initial.sql`; `002_profile_photos.sql` добавляет фотографии, `003_customer_booking.sql` — клиентскую запись, `004_booking_approval.sql` — ручное подтверждение заявок. Для последующих изменений добавляем новый файл со следующим номером, а не переписываем уже применённый. Запуск:
+A migration is a set of database structure changes saved in the project. The first file is `migrations/001_initial.sql`; `002_profile_photos.sql` adds photos, `003_customer_booking.sql` client booking, `004_booking_approval.sql` manual request confirmation. For later changes we add a new file with the next number instead of rewriting an applied one. To run:
 
 ```sh
 npm run db:migrate
 ```
 
-Повторный запуск пропускает применённые миграции и не очищает данные.
+A repeated run skips applied migrations and does not clear data.
 
-Автоматические проверки с настоящим PostgreSQL:
+Automated tests against a real PostgreSQL:
 
 ```sh
 npm test
 ```
 
-Тесты создают отдельную временную схему, проверяют вход, разделение аккаунтов, пересечения записей, отмену, серию, закрытые дни, повторные запросы и сохранение после перезапуска API. Ваши таблицы не очищаются.
+The tests create a separate temporary schema and check sign-in, account separation, booking overlaps, cancellation, series, closed days, repeated requests and persistence after an API restart. Your tables are not cleared.
 
-На Mac с Xcode дополнительно проверьте взаимодействие кода iOS с настоящим API и PostgreSQL:
+On a Mac with Xcode, also check how the iOS code works with the real API and PostgreSQL:
 
 ```sh
 npm run test:ios
 ```
 
-Команда сама запускает отдельный тестовый API и временную схему базы. Она проверяет восстановление сессии, сохранение данных, отмену одной записи серии, разделение аккаунтов, ошибки сети, повторение запроса после потери ответа и расчёт времени Алматы. Также запускает проверки существующей логики расписания. Проверки не управляют экранами симулятора; их нужно проверить отдельно по инструкции iOS.
+The command starts its own test API and a temporary database schema. It checks session restore, data persistence, cancelling one booking of a series, account separation, network errors, retrying a request after a lost response and Almaty time calculations. It also runs the existing schedule logic checks. The checks do not drive simulator screens; those need to be checked separately following the iOS guide.
 
-Создать локальную резервную копию:
+Create a local backup:
 
 ```sh
 npm run db:backup
 npm run auth:backup
 ```
 
-Путь к файлу `.dump` появится в консоли. Копии лежат в `.local/backups`. Для защиты от потери Mac позднее настроим отдельное хранилище резервных копий.
+The path to the `.dump` file appears in the console. Backups are kept in `.local/backups`. Separate backup storage to protect against losing the Mac will be set up later.
 
-Остановить базу, предварительно остановив API:
+Stop the database, after stopping the API:
 
 ```sh
 npm run db:stop
 ```
 
-Сохраняйте обе базы, `.env` и `.local/gotrue.json`: последний содержит пароль базы Auth и ключ подписи токенов. Эти файлы с секретами нельзя публиковать.
+Keep both databases, `.env` and `.local/gotrue.json`: the latter contains the Auth database password and the token signing key. These files hold secrets and must never be published.
 
-Не удаляйте `.local`, если хотите сохранить локальные данные. Эта папка, `.env` и резервные копии не отправляются в Git.
+Do not delete `.local` if you want to keep local data. This folder, `.env` and backups are not sent to Git.
 
-## 10. Установка на другом Mac
+## 10. Installing on another Mac
 
-Нужны Homebrew и Node.js 22.12 или новее. Из папки `backend`:
+You need Homebrew and Node.js 22.12 or newer. From the `backend` folder:
 
 ```sh
 brew install postgresql@17
@@ -277,103 +277,103 @@ npm ci
 npm run setup
 npm run auth:setup
 npm run auth:start
-# Во втором окне: npm start
+# In a second window: npm start
 ```
 
-`setup` создаёт `.env` со случайными локальными паролями, отдельную базу и таблицы. Повторный запуск сохраняет существующие данные. Если PostgreSQL установлен нестандартно, задайте переменную `PG_BIN` с путём к папке его программ.
+`setup` creates `.env` with random local passwords, a separate database and tables. Running it again keeps existing data. If PostgreSQL is installed in a non-standard location, set the `PG_BIN` variable to the folder with its programs.
 
-Для тех, кто уже использует Docker, предусмотрен `compose.yaml`: он запускает только PostgreSQL на том же порту. Сначала создайте `.env` на основе примера и замените пароли; затем `docker compose up -d db` и `npm run db:migrate`. Нативную базу и Docker одновременно на одном порту не запускают. Docker на этом Mac для текущего варианта не нужен.
+For those who already use Docker there is `compose.yaml`: it runs only PostgreSQL on the same port. First create `.env` from the example and replace the passwords; then `docker compose up -d db` and `npm run db:migrate`. Do not run the native database and Docker on the same port at once. Docker is not needed on this Mac for the current setup.
 
-## 11. Если что-то не запускается
+## 11. If something does not start
 
-- **`ECONNREFUSED`, порт 54329:** выполните `npm run db:start`.
-- **`ECONNREFUSED`, порт 3000:** выполните `npm start` и оставьте окно открытым.
-- **`EADDRINUSE`, порт 3000:** вероятно, API уже запущен в другом окне. Проверьте `/v1/health`.
-- **429 при запросе кода:** подождите минимум 60 секунд; при часовом лимите — до его истечения.
-- **503 / сервис входа недоступен:** запустите `npm run auth:start` в отдельном окне. После 24 часов перезапустите его, чтобы получить новые тестовые коды.
-- **401:** проверьте код, срок его действия или снова войдите для получения сессии.
-- **409 при записи:** время занято, день закрыт, выбран нерабочий час либо повторно использован идентификатор запроса с другими данными. Текст ответа уточняет причину.
-- **Ошибка локальной конфигурации:** используйте `.env`, созданный `npm run setup`; локальный тестовый режим не запускается в production.
+- **`ECONNREFUSED`, port 54329:** run `npm run db:start`.
+- **`ECONNREFUSED`, port 3000:** run `npm start` and leave the window open.
+- **`EADDRINUSE`, port 3000:** the API is probably already running in another window. Check `/v1/health`.
+- **429 when requesting a code:** wait at least 60 seconds; for the hourly limit, until it expires.
+- **503 / sign-in service unavailable:** run `npm run auth:start` in a separate window. After 24 hours, restart it to get new test codes.
+- **401:** check the code and its expiry, or sign in again to get a session.
+- **409 when booking:** the time is taken, the day is closed, a non-working hour is selected, or a request ID was reused with different data. The response text gives the reason.
+- **Local configuration error:** use the `.env` created by `npm run setup`; the local test mode does not start in production.
 
-## 12. Что делать после этого этапа
+## 12. What comes after this stage
 
-Подключение iOS выполнено: запрос кода → проверка → сохранение токена в Keychain → загрузка `workspace`. Данные отображаются после подтверждения сервера. При потере связи приложение показывает ошибку; подтверждённое сохранение не теряется, если следующее обновление экрана не удалось. Локальной очереди изменений без интернета пока нет.
+The iOS connection is done: request code → verify → store the token in Keychain → load `workspace`. Data is shown after the server confirms. When the connection is lost the app shows an error; a confirmed save is not lost if the next screen refresh fails. There is no offline change queue yet.
 
-Затем — редактирование клиентов, завершение визита, настоящий провайдер кодов, тестовый сервер в Казахстане, HTTPS и резервное копирование. Текущий сервер рассчитан на локальную проверку: публичный запуск потребует этих доработок. Покупка сервера сама по себе их не заменяет.
+Next — client editing, completing a visit, a real code provider, a test server in Kazakhstan, HTTPS and backups. The current server is designed for local testing: a public launch needs these improvements. Buying a server does not replace them by itself.
 
-Справка: [учебник PostgreSQL](https://www.postgresql.org/docs/17/tutorial.html), [введение в NestJS](https://docs.nestjs.com/first-steps).
-
-
-## Клиентская запись по ссылке
-
-Веб-страница находится в `web/` и обслуживается тем же сервером, что и API. Отдельная установка зависимостей или запуск веб-сервера не нужны.
-
-### Как проверить
-
-1. В папке `backend` запустите `npm run db:start` и `npm run db:migrate`. В отдельном окне выполните `npm run auth:start`, затем ещё в одном окне — `npm start` (или `npm run start:lan` для физического iPhone). Миграции добавляют таблицы, сохраняя имеющиеся данные.
-2. В актуальной сборке iOS зайдите в **«Ещё» → «Онлайн-запись»** и включите переключатель. До включения страница недоступна. У мастера должны быть сохранены профиль и хотя бы одна услуга.
-3. При обычном запуске скопируйте ссылку вида `http://localhost:3000/book/m-…` и откройте в браузере **на том же Mac**. Это ссылка на локальный сервер, Для физического iPhone используйте `npm run start:lan` и адрес Mac по [инструкции iOS](../ios/README.md#проверка-на-физическом-iphone-по-wi-fi).
-4. На первом экране выберите услугу: автоматически откроется календарь. Нажмите дату, выберите время и нажмите «Далее». Для нескольких услуг вернитесь через «Изменить или добавить услугу».
-5. Укажите телефон **+77000000002**, имя, фамилию и при желании комментарий. После «Далее» откроется отдельный экран кода. Найдите код в окне `npm run auth:start` и подтвердите его: заявка сохранится, откроется страница её состояния. Если этот телефон уже подтверждён в браузере, повторный код не нужен.
-6. По умолчанию заявка **ожидает подтверждения мастера** и резервирует время. Обновите главную или «Уведомления» в iOS: карточка заявки содержит «Подтвердить» и «Отменить запись». После решения статус на клиентской странице обновляется автоматически раз в 15 секунд, пока она открыта. Есть и кнопка ручного обновления.
-7. В «Ещё» / настройках страницы записи переключатель **«Без подтверждения мастера»** включает автоматическое подтверждение новых веб-записей. Он не изменяет уже ожидающие заявки. Подтверждённые ранее визиты после миграции сохраняют свой статус.
-8. На странице результата клиент может отменить свой будущий визит после подтверждения действия. Ссылка вида `/book/m-…#booking/…` позволяет вернуться к конкретной записи после обновления страницы; для доступа нужен тот же подтверждённый телефон. История посещений на сайте не показывается.
-
-Нажатие на компактные имя и аватар открывает отдельный профиль мастера: адрес, указания как найти мастера, работы, дипломы и фотографии места приёма. В iOS категории фотографий выбираются в разделе «Место работы»; лимит — 6 фото суммарно. На стартовом экране эти подробности не показываются.
-
-После выключения онлайн-записи новые посетители не видят профиль и фотографии и не могут записаться. Ранее записавшиеся клиенты всё ещё могут открыть сохранённую ссылку на конкретный визит и отменить его. Ссылка мастера остаётся той же.
-
-### Что реализовано
-
-- Публикуются только имя, специализация, город, адрес и сведения о месте приёма, фото, услуги и свободные окна. Email, дата рождения, частные заметки, телефоны и база клиентов не выдаются посетителям.
-- Запись на ближайшие 90 дней с учётом рабочего графика, регулярных/разовых перерывов, закрытых дней и занятых окон. Цены и длительности проверяются по актуальным услугам на сервере.
-- Повтор одного запроса после сетевой ошибки не создаёт дубль. Две одновременные записи на пересекающееся время не проходят.
-- Клиент связывается с существующим контактом мастера по подтверждённому телефону; личные заметки и имя в базе мастера не перезаписываются. Пожелание клиента попадает в карточку визита.
-- Авторизация клиентов отделена от мастеров. Вход сохраняется на 30 дней в HttpOnly cookie; удаление cookie, другой браузер, выход или истечение срока потребуют нового кода. Сессия не продлевается автоматически.
-- Cookie нельзя прочитать через JavaScript; изменения дополнительно проверяют источник запроса и CSRF-токен. Токены не хранятся в localStorage. Ключи сессий приложения сохраняются в виде хешей; токены GoTrue зашифрованы на сервере.
-- На сайте есть только страница конкретной записи с состоянием `pending`, `scheduled` или `cancelled`. Доступ к чужой записи закрыт. Прошедшее время визита не считается подтверждённым посещением.
-- Заявки и подтверждённые визиты одинаково блокируют время для iOS и веба. Отмена освобождает окно. Нельзя подтвердить отменённую или уже начавшуюся заявку. Push-уведомлений пока нет; приложение обновляет данные при возвращении на экран приложения или вручную.
-- Веб-интерфейс этого этапа на русском. iOS-переключатель переведён на русский, казахский и английский.
-
-### Маршруты
-
-- `PUT /v1/booking-page` с `{ "enabled": true }` — публикация мастером (Bearer-сессия); `GET /v1/workspace` возвращает `bookingPage: { slug, enabled, autoConfirm }`. Тот же PUT принимает `{ "autoConfirm": true }` независимо от публикации.
-- `GET /v1/public/masters/:slug` — открытый профиль; `/photos/:id` — опубликованное фото; `/availability?day=YYYY-MM-DD&services=id1,id2` — свободное время.
-- `POST /v1/customer/auth/request-code`, `/verify` — отдельный вход клиента. Verify устанавливает cookie и возвращает телефон, срок сессии и `csrfToken`.
-- `GET /v1/customer/session` — восстановление входа и CSRF-токена; `DELETE` — выход.
-- `POST /v1/customer/masters/:slug/bookings` — запись. Поля: `requestId`, `serviceIds`, `start`, `name`, `note`, `expectedTotalMinor`, `expectedMinutes`. Итоги должны совпадать с сервером, иначе 409 и повторная проверка услуг.
-- `GET /v1/customer/bookings/:id` — состояние конкретного своего визита; `PUT /v1/customer/bookings/:id/cancel` — отмена одного будущего визита.
-- `PUT /v1/bookings/:id/confirm` — подтверждение ожидающей заявки мастером; `/cancel` — отказ. Оба маршрута требуют Bearer-сессию мастера.
-
-Изменяющие клиентские запросы принимают JSON; после входа обязателен заголовок `X-CSRF-Token`. Все клиентские маршруты сайта используют тот же origin, что и API.
-
-Это локальная версия с тестовыми номерами. До общего доступа нужны реальная доставка кодов, HTTPS и размещение сервера; текущая конфигурация намеренно запрещает публичный запуск с тестовыми кодами GoTrue. Режим `start:lan` предназначен только для доверенной частной сети и не заменяет публичное размещение.
+References: [PostgreSQL tutorial](https://www.postgresql.org/docs/17/tutorial.html), [NestJS first steps](https://docs.nestjs.com/first-steps).
 
 
-## Сервер для проверки с физического iPhone
+## Client booking by link
 
-Остановите обычный сервер через Control+C и из папки `backend` выполните `npm run start:lan`. Команда включает доступ с частных и link-local адресов локальной сети (включая `169.254.x.x`) только на время этого запуска и выводит адрес Mac для Xcode и Safari. PostgreSQL остаётся на loopback; его настройки не меняются. Проверка номера и разрешённые тестовые телефоны сохраняются. Ключи сессий и коды не выдаются посторонним HTTP-запросам.
+The web page lives in `web/` and is served by the same server as the API. No separate dependency install or web server is needed.
 
-Если Safari или приложение показывают `Local development network only.`, соединение дошло до сервера, но адрес телефона отклонён фильтром. В терминале сервера строка `[LAN] Blocked non-local connection from …` показывает отклонённый адрес. После изменения серверного кода перезапустите `npm run start:lan`: уже работающий процесс не подхватывает изменения автоматически.
+### How to check
 
-Режим требует `NODE_ENV=development`. В production запрещён даже с `DEV_ALLOW_LAN=true`; обычный запуск с `HOST=0.0.0.0` без этого явного флага также запрещён. Не публикуйте порт через роутер или туннель. Для возвращения к проверке только на Mac остановите процесс и выполните `npm start`.
+1. In the `backend` folder run `npm run db:start` and `npm run db:migrate`. In a separate window run `npm run auth:start`, then in yet another window `npm start` (or `npm run start:lan` for a physical iPhone). Migrations add tables while keeping existing data.
+2. In a current iOS build, go to **«Ещё» → «Онлайн-запись»** (More → Online booking) and turn on the switch. Until then the page is unavailable. The master must have a saved profile and at least one service.
+3. With a normal run, copy a link like `http://localhost:3000/book/m-…` and open it in a browser **on the same Mac**. It points to the local server. For a physical iPhone, use `npm run start:lan` and the Mac's address (see [Server for testing from a physical iPhone](#server-for-testing-from-a-physical-iphone)).
+4. On the first screen, choose a service: the calendar opens automatically. Tap a date, choose a time and tap «Далее» (Next). For several services, go back via «Изменить или добавить услугу» (Change or add a service).
+5. Enter the phone **+77000000002**, first name, last name and optionally a comment. After «Далее» (Next) a separate code screen opens. Find the code in the `npm run auth:start` window and confirm it: the request is saved and its status page opens. If this phone is already verified in the browser, no new code is needed.
+6. By default the request **awaits the master's confirmation** and reserves the time. Refresh Home or «Уведомления» (Notifications) on iOS: the request card has «Подтвердить» (Confirm) and «Отменить запись» (Cancel booking). After the decision, the status on the client page refreshes automatically every 15 seconds while it is open. There is also a manual refresh button.
+7. In «Ещё» (More) / booking page settings, the **«Без подтверждения мастера»** ("Without master confirmation") switch enables automatic confirmation of new web bookings. It does not change requests already pending. Visits confirmed earlier keep their status after the migration.
+8. On the result page, the client can cancel their future visit after confirming the action. A link like `/book/m-…#booking/…` returns to a specific booking after a page reload; access requires the same verified phone. Visit history is not shown on the site.
 
-### Несколько мест работы
+Tapping the compact name and avatar opens a separate master profile: the address, directions to find the master, work, diplomas and workplace photos. On iOS, photo categories are chosen under «Место работы» (Workplace); the limit is 6 photos in total. These details are not shown on the start screen.
 
-Миграция `009_workplaces.sql` переносит текущий адрес заполненного профиля в первый адрес по умолчанию, а рабочие часы — в интервалы, сохраняя перерывы и индивидуальные часы по дням. Существующие записи получают снимок прежнего адреса. На staging миграция выполняется через обычный `start:staging`; локально — `npm run db:migrate`. Эти команды не запускаются при сборке мобильных приложений.
+After online booking is turned off, new visitors cannot see the profile and photos or book. Clients who booked earlier can still open a saved link to a specific visit and cancel it. The master's link stays the same.
 
-В профиле появились `workplaces`, `defaultWorkplaceId`, `workIntervals`. Интервал содержит день недели либо конкретную дату, минуты начала/окончания и `workplaceId`. Интервалы конкретной даты полностью заменяют недельный график для неё. Выходной на отдельную дату задаётся существующей функцией закрытия дня. Пересечения запрещены; запись целиком должна помещаться в один интервал. Адрес выбирается по времени, независимо от услуги.
+### What is implemented
 
-`POST /v1/profile/preview` возвращает список затронутых будущих записей и токен подтверждения. `PUT /v1/profile?confirmationToken=…` повторно проверяет список под блокировкой мастера и одной транзакцией сохраняет профиль и новые адреса записей. Если между просмотром и сохранением пришла новая запись, старое подтверждение отклоняется: список нужно просмотреть заново. Прошедшие записи сохраняют свой адрес. Единственный адрес удалять нельзя, а удаляемый адрес нужно заменить в интервалах. Нельзя убрать интервал, оставив существующую запись без адреса.
+- Only the name, specialization, city, address and workplace details, photos, services and free slots are published. Email, date of birth, private notes, phone numbers and the client base are never shown to visitors.
+- Booking for the next 90 days, taking into account the working schedule, regular/one-off breaks, closed days and occupied slots. Prices and durations are checked against the current services on the server.
+- Repeating one request after a network error does not create a duplicate. Two concurrent bookings for overlapping times do not both go through.
+- A client is linked to the master's existing contact by verified phone; the personal notes and name in the master's base are not overwritten. The client's wish goes into the visit card.
+- Client authentication is separate from masters. Sign-in is kept for 30 days in an HttpOnly cookie; deleting the cookie, another browser, sign-out or expiry require a new code. The session is not extended automatically.
+- The cookie cannot be read from JavaScript; changes additionally check the request origin and the CSRF token. Tokens are not stored in localStorage. App session keys are stored as hashes; GoTrue tokens are encrypted on the server.
+- The site has only a page for a specific booking with the status `pending`, `scheduled` or `cancelled`. Access to someone else's booking is closed. A past visit time does not count as a confirmed visit.
+- Requests and confirmed visits block time equally for iOS and web. Cancellation frees the slot. A cancelled or already started request cannot be confirmed. There are no push notifications yet; the app refreshes data when returning to the app screen or manually.
+- The web UI at this stage is in Russian. The iOS switch is translated into Russian, Kazakh and English.
 
-`calendar_events.workplace` хранит снимок адреса визита. `workplace_changes` хранит только адреса и интервалы до/после изменения для предупреждения на вебе. Баннер показывается для затронутых времён в течение 7 дней после изменения, не при первом заполнении профиля. Ответ availability содержит `locations` по времени начала и, для веба, `changedStarts`. Создание записи проверяет ожидаемый адрес (`expectedWorkplace` на вебе, `expectedWorkplaces` для серии мастера), чтобы изменение графика во время заполнения формы не прошло незаметно.
+### Routes
 
-Рекомендуемый порядок выкладки: backend с миграцией → новые iOS/Android сборки. Старые клиенты могут читать профиль, но изменение ими прежнего адреса или графика после перехода на несколько мест отклоняется с просьбой обновить приложение.
+- `PUT /v1/booking-page` with `{ "enabled": true }` — publishing by the master (Bearer session); `GET /v1/workspace` returns `bookingPage: { slug, enabled, autoConfirm }`. The same PUT accepts `{ "autoConfirm": true }` regardless of publication.
+- `GET /v1/public/masters/:slug` — the public profile; `/photos/:id` — a published photo; `/availability?day=YYYY-MM-DD&services=id1,id2` — free time.
+- `POST /v1/customer/auth/request-code`, `/verify` — separate client sign-in. Verify sets the cookie and returns the phone, session expiry and `csrfToken`.
+- `GET /v1/customer/session` — restore the sign-in and CSRF token; `DELETE` — sign out.
+- `POST /v1/customer/masters/:slug/bookings` — booking. Fields: `requestId`, `serviceIds`, `start`, `name`, `note`, `expectedTotalMinor`, `expectedMinutes`. Totals must match the server, otherwise 409 and the services are checked again.
+- `GET /v1/customer/bookings/:id` — the status of one's own specific visit; `PUT /v1/customer/bookings/:id/cancel` — cancel one future visit.
+- `PUT /v1/bookings/:id/confirm` — the master confirms a pending request; `/cancel` — declines. Both routes require the master's Bearer session.
 
-### Цвета услуг
+Mutating client requests accept JSON; after sign-in the `X-CSRF-Token` header is required. All client routes of the site use the same origin as the API.
 
-Услуга в профиле и в снимке записи содержит `color` в формате `#RRGGBB`. Сервер проверяет формат и приводит цвет к верхнему регистру. iOS и Android предлагают одинаковую палитру из восьми цветов. При отсутствии цвета сервер сохраняет прежний цвет услуги либо назначает стабильный цвет по первым двум шестнадцатеричным символам её ID. Старые версии приложения, не отправляющие поле, не сбрасывают сохранённый цвет.
+This is a local version with test numbers. Before general access we need real code delivery, HTTPS and server hosting; the current configuration deliberately forbids a public launch with GoTrue test codes. The `start:lan` mode is meant only for a trusted private network and does not replace public hosting.
 
-Миграция `010_service_colors.sql` назначает цвета существующим услугам и снимкам записей. Для услуги, удалённой из каталога, используется тот же стабильный алгоритм. Цена, название, порядок и продолжительность не меняются. Новые записи с веба получают цвет из каталога мастера. Записи хранят снимок цвета: последующее изменение цвета услуги применяется к новым записям. Если услуг несколько, карточка и таймлайн используют цвет первой; перерывы остаются нейтральными.
 
-Порядок выкладки: backend с миграцией, затем мобильные сборки. До обновления сервера старый строгий API отклонит новое поле `color`.
+## Server for testing from a physical iPhone
+
+Stop the normal server with Control+C and run `npm run start:lan` from the `backend` folder. The command allows access from private and link-local addresses of the local network (including `169.254.x.x`) only for this run and prints the Mac's address for Xcode and Safari. PostgreSQL stays on loopback; its settings do not change. Number verification and allowed test phones are kept. Session keys and codes are not given out to stray HTTP requests.
+
+If Safari or the app shows `Local development network only.`, the connection reached the server but the phone's address was rejected by the filter. In the server terminal, the line `[LAN] Blocked non-local connection from …` shows the rejected address. After changing server code, restart `npm run start:lan`: a running process does not pick up changes automatically.
+
+The mode requires `NODE_ENV=development`. In production it is forbidden even with `DEV_ALLOW_LAN=true`; a normal run with `HOST=0.0.0.0` without this explicit flag is also forbidden. Do not expose the port through a router or tunnel. To return to testing on the Mac only, stop the process and run `npm start`.
+
+### Multiple workplaces
+
+The `009_workplaces.sql` migration moves the current address of a completed profile into the first, default address, and working hours into intervals, keeping breaks and per-day individual hours. Existing bookings get a snapshot of the previous address. On staging the migration runs through the normal `start:staging`; locally — `npm run db:migrate`. These commands do not run when building the mobile apps.
+
+The profile now has `workplaces`, `defaultWorkplaceId`, `workIntervals`. An interval contains either a weekday or a specific date, start/end minutes and a `workplaceId`. Intervals for a specific date fully replace the weekly schedule for that date. A day off on a single date is set with the existing day-closing feature. Overlaps are forbidden; a booking must fit entirely within one interval. The address is chosen by time, regardless of the service.
+
+`POST /v1/profile/preview` returns the list of affected future bookings and a confirmation token. `PUT /v1/profile?confirmationToken=…` re-checks the list under the master's lock and saves the profile and the bookings' new addresses in one transaction. If a new booking arrives between the preview and the save, the old confirmation is rejected: the list must be reviewed again. Past bookings keep their address. The only address cannot be deleted, and an address being deleted must be replaced in the intervals. An interval cannot be removed if it would leave an existing booking without an address.
+
+`calendar_events.workplace` stores a snapshot of the visit's address. `workplace_changes` stores only the addresses and intervals before/after a change, for the warning on the web. The banner is shown for affected times for 7 days after the change, not on the first profile fill-in. The availability response contains `locations` by start time and, for the web, `changedStarts`. Booking creation checks the expected address (`expectedWorkplace` on the web, `expectedWorkplaces` for a master's series) so that a schedule change while the form is being filled in does not go unnoticed.
+
+Recommended rollout order: backend with the migration → new iOS/Android builds. Old clients can read the profile, but their changes to the old address or schedule after the switch to multiple workplaces are rejected with a request to update the app.
+
+### Service colors
+
+A service in the profile and in a booking snapshot contains `color` in the `#RRGGBB` format. The server checks the format and converts the color to upper case. iOS and Android offer the same eight-color palette. If the color is missing, the server keeps the service's previous color or assigns a stable color from the first two hex characters of its ID. Old app versions that do not send the field do not reset the saved color.
+
+The `010_service_colors.sql` migration assigns colors to existing services and booking snapshots. For a service removed from the catalog, the same stable algorithm is used. Price, name, order and duration do not change. New web bookings get the color from the master's catalog. Bookings store a snapshot of the color: a later change of the service color applies to new bookings. If there are several services, the card and timeline use the color of the first; breaks stay neutral.
+
+Rollout order: backend with the migration, then mobile builds. Until the server is updated, the old strict API will reject the new `color` field.
