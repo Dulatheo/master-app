@@ -31,12 +31,13 @@ final class ClientGroupsViewModel: ObservableObject {
         } catch { loadFailed = true }
     }
 
-    /// Live counts: each change previews with the unsaved values.
+    /// Live counts: each change previews with the unsaved values. The view restarts this task on every
+    /// draft change, so the pause debounces: a cancelled preview sends no request.
     func previewDraft() async {
         guard let draft, draft.isValid else { return }
         countsGeneration += 1
         let generation = countsGeneration
-        try? await Task.sleep(nanoseconds: 250_000_000)
+        do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
         guard generation == countsGeneration, let page = try? await store.loadGroups(preview: draft),
               generation == countsGeneration, self.draft == draft else { return }
         counts = page.counts
