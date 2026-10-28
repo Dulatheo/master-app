@@ -1,4 +1,7 @@
 # Commit, push and pull request. The commit and PR text come from Claude (prompts/finish.md).
+# ORCH_GH points at another executable in tests.
+
+ORCH_GH=${ORCH_GH:-gh}
 
 # commit_change <finish-json>: commits everything the run changed.
 commit_change() {
@@ -34,11 +37,11 @@ open_pr() {
     echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
   } > "$body"
   git push -q -u origin "$BRANCH"
-  url=$(gh pr create --base "$base" --head "$BRANCH" --title "$(jq -r '.pr_title' "$finish")" --body-file "$body")
+  url=$("$ORCH_GH" pr create --base "$base" --head "$BRANCH" --title "$(jq -r '.pr_title' "$finish")" --body-file "$body")
   log "opened $url"
-  gh pr edit "$url" --add-reviewer @copilot >/dev/null 2>&1 \
-    || log "warning: could not request a Copilot review; request it on the PR page"
   PR_URL=$url
+  # The final review must not undo a finished run: a Copilot failure is only a warning.
+  copilot_review_pr "${url##*/}" || log "warning: the Copilot review did not run; run tools/orch/orch review-pr ${url##*/} later"
 }
 
 # One line per finding the last review left open.

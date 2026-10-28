@@ -40,7 +40,28 @@ else
   jq -n '{verdict: "approve", summary: "fine", findings: []}' > "$out"
 fi
 EOF
-chmod +x "$work/claude" "$work/codex"
+# Stub Copilot: wraps its JSON in prose and a code fence, as a chat model may.
+cat > "$work/copilot" <<'EOF'
+#!/usr/bin/env bash
+printf 'Here is the review:\n```json\n%s\n```\n' '{"verdict": "changes", "summary": "two notes",
+  "findings": [{"severity": "medium", "file": "greeting.txt", "line": 1, "title": "Inline note", "detail": "On a line."},
+               {"severity": "low", "file": "README.md", "line": null, "title": "General note", "detail": "Not on a line."}]}'
+EOF
+
+# Stub gh: prints a PR diff and stores each posted review; STUB_REJECT_LINES=1 rejects line comments.
+cat > "$work/gh" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "pr diff") printf 'diff --git a/greeting.txt b/greeting.txt\n+hello\n' ;;
+  "api repos/{owner}/{repo}/pulls/7/reviews")
+    while [ $# -gt 0 ]; do [ "$1" = --input ] && input=$2; shift; done
+    n=$(ls "$STUB_DIR" | grep -c posted)
+    cp "$input" "$STUB_DIR/posted-$n.json"
+    if [ "${STUB_REJECT_LINES:-0}" = 1 ] && jq -e '(.comments // []) | length > 0' "$input" >/dev/null; then exit 1; fi ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$work/claude" "$work/codex" "$work/copilot" "$work/gh"
 
 new_repo() { # <name>: a repository with one commit on main
   local repo="$work/$1"
@@ -86,5 +107,21 @@ echo change >> "$repo/README.md"
 set +e; run_orch "$repo" fix-once 2> "$work/dirty.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'uncommitted changes' "$work/dirty.log" || fail "a dirty tree was not refused"
 [ ! -e "$repo.stub/claude-calls" ] || fail "an agent ran on a dirty tree"
+
+# 4. review-pr posts Copilot's findings: line comments where possible, the rest in the body.
+review_pr() { # <name> [env...]
+  local repo; repo=$(new_repo "$1"); shift
+  mkdir -p "$repo.stub"
+  (cd "$repo" && env STUB_DIR="$repo.stub" ORCH_COPILOT="$work/copilot" ORCH_GH="$work/gh" "$@" \
+    "$ORCH" review-pr 7) 2> "$work/review.log" || { cat "$work/review.log" >&2; fail "review-pr failed"; }
+  echo "$repo.stub"
+}
+stub=$(review_pr review)
+jq -e '.event == "COMMENT" and (.comments | length == 1) and .comments[0].path == "greeting.txt"
+  and .comments[0].line == 1 and (.body | contains("General note")) and (.body | contains("Inline note") | not)' \
+  "$stub/posted-0.json" >/dev/null || fail "the review was not split into a line comment and a body"
+stub=$(review_pr rejected STUB_REJECT_LINES=1)
+jq -e '(.comments == null) and (.body | contains("Inline note")) and (.body | contains("greeting.txt:1"))' \
+  "$stub/posted-1.json" >/dev/null || fail "a rejected line comment did not fall back to the body"
 
 echo "PASS orch smoke test"

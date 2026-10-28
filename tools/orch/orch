@@ -9,14 +9,19 @@ ORCH_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$ORCH_DIR/lib/agents.sh"
 . "$ORCH_DIR/lib/checks.sh"
 . "$ORCH_DIR/lib/pr.sh"
+. "$ORCH_DIR/lib/copilot.sh"
 . "$ORCH_DIR/scenarios/quick.sh"
 
 usage() {
   cat <<'EOF'
 Usage: orch <scenario> "<task>" [options]
+       orch review-pr <number>
 
 Scenarios:
   quick       a small, clear change: implement, check, review, fix, PR
+
+Commands:
+  review-pr   a Copilot review of an open PR, posted on the PR (runs after every orch PR)
 
 Options:
   --base <ref>    branch to start from and open the PR against (default: main)
@@ -26,14 +31,18 @@ Options:
   -h, --help      show this help
 
 Environment:
-  ORCH_CLAUDE_MODEL, ORCH_CODEX_MODEL   models to use instead of the CLI defaults
+  ORCH_CLAUDE_MODEL, ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL
+                                        models to use instead of the CLI defaults
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
 EOF
 }
 
 main() {
   [ $# -ge 1 ] || { usage; exit 1; }
-  case "$1" in -h|--help|help) usage; exit 0 ;; esac
+  case "$1" in
+    -h|--help|help) usage; exit 0 ;;
+    review-pr) review_pr "${2:-}"; exit 0 ;;
+  esac
   SCENARIO=$1; shift
   [ "$SCENARIO" = quick ] || die "unknown scenario: $SCENARIO (try --help)"
   [ $# -ge 1 ] || die "a task is required"
@@ -57,6 +66,13 @@ main() {
   git switch -q -c "$BRANCH" "$BASE"
   log "run $RUN_ID on branch $BRANCH (from $BASE)"
   "scenario_$SCENARIO"
+}
+
+review_pr() { # <number>
+  case "$1" in ''|*[!0-9]*) die "review-pr needs a PR number" ;; esac
+  need jq; need "$ORCH_GH"
+  start_run review-pr "$1"
+  copilot_review_pr "$1" || die "the Copilot review of PR #$1 failed; logs in $RUN_DIR"
 }
 
 main "$@"

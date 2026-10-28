@@ -6,6 +6,7 @@ and the result becomes a commit and a pull request.
 
 ```bash
 tools/orch/orch quick "Show the client's phone on the booking card"
+tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on the PR
 ```
 
 ## Roles
@@ -15,9 +16,15 @@ tools/orch/orch quick "Show the client's phone on the booking card"
 | Implement, fix, commit and PR text | Claude (`claude -p`) | read and edit files; no commands, commits or pushes |
 | Checks | the script | the build and test commands from `AGENTS.md` for the changed areas |
 | Review | Codex (`codex exec`) | read only; answers in JSON (`schemas/review.json`) |
-| Commit, push, PR, Copilot request | the script | push only after your yes |
+| Commit, push, PR | the script | push only after your yes |
+| Final PR review | Copilot CLI (`copilot -p`) | read only, no GitHub tools; the script posts its findings as a PR review from your account |
 
-The reviewer is never the author: Claude writes, Codex reviews.
+The reviewer is never the author: Claude writes, Codex and Copilot review.
+
+Copilot runs after the PR opens. Findings on a line become line comments; the rest, or all of
+them when GitHub rejects a line outside the diff, go into the review body. A Copilot failure
+(not installed, not logged in, out of free-plan requests) is only a warning: run
+`orch review-pr <number>` later.
 
 ## Scenarios
 
@@ -56,7 +63,11 @@ Medium and low findings that are still open do not stop the run; they are listed
 --yes            do not ask before pushing
 ```
 
-`ORCH_CLAUDE_MODEL` and `ORCH_CODEX_MODEL` pick models; otherwise each CLI uses its default.
+`ORCH_CLAUDE_MODEL`, `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` pick models; otherwise each
+CLI uses its default.
+
+Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once. Copilot CLI is
+`npm install -g @github/copilot`; trust this folder when it asks.
 
 ## Run logs
 
@@ -66,7 +77,7 @@ the commit message and the PR body. `costs` holds the Claude cost of each call.
 
 ## Tests
 
-`tools/orch/test/smoke.sh` runs the whole `quick` flow in a throwaway repository with stub
-agents: no network, no tokens.
+`tools/orch/test/smoke.sh` runs the whole `quick` flow and `review-pr` in a throwaway
+repository with stub agents and a stub `gh`: no network, no tokens.
 
 The script targets the macOS system Bash (3.2), so it avoids associative arrays and `mapfile`.
