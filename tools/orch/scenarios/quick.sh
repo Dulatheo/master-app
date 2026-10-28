@@ -32,9 +32,8 @@ scenario_quick() {
     stop "a high-severity finding is still open after $round fix round(s); see $REVIEW. The changes are uncommitted on $BRANCH."
   fi
 
-  prompt_file finish "$ORCH_DIR/prompts/finish.md"
-  claude_run finish "$RUN_DIR/finish.prompt.md" "$ORCH_DIR/schemas/finish.json"
-  jq '.structured_output' "$RUN_DIR/finish.json" > "$RUN_DIR/finish.out.json"
+  finish_prompt "$round"
+  claude_answer finish "$RUN_DIR/finish.prompt.md" "$ORCH_DIR/schemas/finish.json"
   commit_change "$RUN_DIR/finish.out.json"
 
   if [ "$OPEN_PR" = 1 ]; then
@@ -44,7 +43,30 @@ scenario_quick() {
       log "not pushed; the commit stays on $BRANCH"
     fi
   fi
-  log "done: branch $BRANCH${PR_URL:+, $PR_URL}; about \$$(total_cost) of Claude usage; logs in $RUN_DIR"
+  log "done: branch $BRANCH${PR_URL:+, $PR_URL}; Claude at API prices: \$$(total_cost); logs in $RUN_DIR"
+}
+
+# The task, the implementer's summary and the diff: all the commit text is written from.
+finish_prompt() { # <last round>
+  local out="$RUN_DIR/finish.prompt.md" last="$RUN_DIR/implement.md"
+  if [ "$1" -gt 0 ]; then last="$RUN_DIR/fix-$1.md"; fi
+  prompt_file finish "$ORCH_DIR/prompts/finish.md" task
+  printf '\n## Implementer summary\n\n' >> "$out"; cat "$last" >> "$out"
+  printf '\n## Diff against %s\n\n```diff\n' "$BASE" >> "$out"
+  diff_excerpt >> "$out"
+  printf '```\n' >> "$out"
+}
+
+# The diff against the base, cut at 200,000 characters with a note. Cutting in the shell rather
+# than with `| head` keeps git from dying of SIGPIPE, which pipefail would turn into a failed run.
+diff_excerpt() {
+  local limit=200000 diff
+  diff=$(git diff "$BASE")
+  if [ ${#diff} -gt $limit ]; then
+    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${diff:0:$limit}" "$limit" "$BASE"
+  else
+    printf '%s\n' "$diff"
+  fi
 }
 
 # prompt_file <name> <template> [task]: the template, plus the task when asked.
@@ -56,7 +78,7 @@ prompt_file() {
 
 # The diff goes into the prompt; a very large one is cut and Codex reads the files itself.
 review_prompt() { # <round>
-  local out="$RUN_DIR/review-$1.prompt.md" limit=200000 diff
+  local out="$RUN_DIR/review-$1.prompt.md"
   prompt_file "review-$1" "$ORCH_DIR/prompts/review.md" task
   printf '\n## Base\n\n%s\n\n## Checks\n\n' "$BASE" >> "$out"
   cat "$CHECK_SUMMARY" >> "$out"
@@ -66,13 +88,8 @@ review_prompt() { # <round>
     printf '\n## Implementer notes\n\n' >> "$out"
     cat "$RUN_DIR/fix-$1.md" >> "$out"
   fi
-  diff=$(git diff "$BASE")
   printf '\n## Diff\n\n```diff\n' >> "$out"
-  if [ ${#diff} -gt $limit ]; then
-    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${diff:0:$limit}" "$limit" "$BASE" >> "$out"
-  else
-    printf '%s\n' "$diff" >> "$out"
-  fi
+  diff_excerpt >> "$out"
   printf '```\n' >> "$out"
 }
 

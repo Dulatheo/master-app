@@ -13,7 +13,8 @@ tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on th
 
 | Step | Who | Can |
 |---|---|---|
-| Implement, fix, commit and PR text | Claude (`claude -p`) | read and edit files; no commands, commits or pushes |
+| Implement, fix | Claude (`claude -p`, Sonnet) | read and edit files; no commands, commits or pushes |
+| Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summary and the diff |
 | Checks | the script | the build and test commands from `AGENTS.md` for the changed areas |
 | Review | Codex (`codex exec`) | read only; answers in JSON (`schemas/review.json`) |
 | Commit, push, PR | the script | push only after your yes |
@@ -63,8 +64,14 @@ Medium and low findings that are still open do not stop the run; they are listed
 --yes            do not ask before pushing
 ```
 
-`ORCH_CLAUDE_MODEL`, `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` pick models; otherwise each
-CLI uses its default.
+Models: `ORCH_CLAUDE_MODEL` (implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
+and PR text, default `haiku`), `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` (CLI defaults).
+For a large `quick` task, `ORCH_CLAUDE_MODEL=opus` is worth it.
+
+Cost: orch prints Claude's cost at API prices. With a claude.ai subscription nothing is billed per
+dollar; a run uses the subscription's usage limits instead. The commit text step once cost more
+than the code ($0.64): resuming the implementation session with a schema missed the prompt cache.
+As a fresh Haiku call with no tools it costs about $0.002.
 
 Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once. Copilot CLI is
 `npm install -g @github/copilot`; trust this folder when it asks.
@@ -73,7 +80,7 @@ Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once. Copi
 
 Every run writes to `.orch/runs/<id>/` (excluded from git through `.git/info/exclude`):
 each step's prompt (`*.prompt.md`), answer (`*.json`, `*.md`), check output (`checks-N.log`),
-the commit message and the PR body. `costs` holds the Claude cost of each call.
+the commit message and the PR body. `costs` holds the Claude cost of each call at API prices.
 
 ## Tests
 

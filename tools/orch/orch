@@ -31,8 +31,9 @@ Options:
   -h, --help      show this help
 
 Environment:
-  ORCH_CLAUDE_MODEL, ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL
-                                        models to use instead of the CLI defaults
+  ORCH_CLAUDE_MODEL                     implement and fix (default: sonnet)
+  ORCH_FINISH_MODEL                     commit and PR text (default: haiku)
+  ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
 EOF
 }

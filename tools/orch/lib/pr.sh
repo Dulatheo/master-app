@@ -28,7 +28,7 @@ open_pr() {
     jq -r '.pr_body' "$finish"
     echo
     echo "## Orchestrator run"
-    echo "- Run: \`$RUN_ID\`, $rounds fix round(s), about \$$(total_cost) of Claude usage"
+    echo "- Run: \`$RUN_ID\`, $rounds fix round(s); Claude at API prices: \$$(total_cost) (a subscription is not billed per dollar)"
     echo "- Checks:"
     sed 's/^/  - /' "$CHECK_SUMMARY"
     echo "- Codex review: $(jq -r '.verdict' "$REVIEW")"

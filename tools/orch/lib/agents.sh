@@ -4,17 +4,19 @@
 ORCH_CLAUDE=${ORCH_CLAUDE:-claude}
 ORCH_CODEX=${ORCH_CODEX:-codex}
 
-# claude_run <step> <prompt-file> [schema-file]
+# Implement and fix default to Sonnet; the commit and PR text needs no more than Haiku.
+ORCH_CLAUDE_MODEL=${ORCH_CLAUDE_MODEL:-sonnet}
+ORCH_FINISH_MODEL=${ORCH_FINISH_MODEL:-haiku}
+
+# claude_run <step> <prompt-file>
 # Every call after the first resumes the run's session, so fixes keep the implementation context.
 # Claude may read and edit files and look at git state, but cannot run commands, commit or push.
 claude_run() {
-  local step=$1 prompt=$2 schema=${3:-} out="$RUN_DIR/$1.json"
-  local args=(-p --permission-mode acceptEdits
+  local step=$1 prompt=$2 out="$RUN_DIR/$1.json"
+  local args=(-p --model "$ORCH_CLAUDE_MODEL" --permission-mode acceptEdits
     --allowedTools Read Edit Write Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)"
     --output-format json)
   if [ -s "$RUN_DIR/claude-session" ]; then args+=(--resume "$(cat "$RUN_DIR/claude-session")"); fi
-  if [ -n "$schema" ]; then args+=(--json-schema "$(cat "$schema")"); fi
-  if [ -n "${ORCH_CLAUDE_MODEL:-}" ]; then args+=(--model "$ORCH_CLAUDE_MODEL"); fi
   log "claude: $step"
   "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
@@ -23,6 +25,22 @@ claude_run() {
   jq -r '.session_id' "$out" > "$RUN_DIR/claude-session"
   jq -r '.total_cost_usd // 0' "$out" >> "$RUN_DIR/costs"
   jq -r '.result // ""' "$out" > "$RUN_DIR/$step.md"
+}
+
+# claude_answer <step> <prompt-file> <schema-file>
+# A fresh session with no tools and ORCH_FINISH_MODEL: everything it needs is in the prompt.
+# Resuming the implementation session here cost more than the implementation itself, because a
+# call with a schema missed the prompt cache and rewrote the whole conversation.
+claude_answer() {
+  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json"
+  log "claude: $step"
+  "$ORCH_CLAUDE" -p --model "$ORCH_FINISH_MODEL" --tools "" --json-schema "$(cat "$schema")" \
+    --output-format json < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
+    || die "claude failed at $step (see $RUN_DIR/$step.err)"
+  jq -e '.is_error == false and .structured_output != null' "$out" >/dev/null 2>&1 \
+    || die "claude gave no structured answer at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
+  jq -r '.total_cost_usd // 0' "$out" >> "$RUN_DIR/costs"
+  jq '.structured_output' "$out" > "$RUN_DIR/$step.out.json"
 }
 
 # codex_run <step> <prompt-file> <schema-file>
