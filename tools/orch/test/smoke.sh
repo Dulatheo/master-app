@@ -90,6 +90,11 @@ git log -1 --format=%B | grep -q '^Co-Authored-By: Claude' || fail "the commit h
 [ -z "$(git status --porcelain)" ] || fail "the run left uncommitted changes"
 [ "$(grep -c "^CALL" "$repo.stub/claude-calls")" = 3 ] || fail "expected implement, fix and finish calls"
 grep '^CALL' "$repo.stub/claude-calls" | sed -n 2p | grep -q -- '--resume stub-session' || fail "the fix did not resume the session"
+grep '^CALL' "$repo.stub/claude-calls" | sed -n 1p | grep -q -- '--model sonnet' || fail "implement does not default to Sonnet"
+finish_call=$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 3p)
+case "$finish_call" in *--resume*) fail "the commit text resumed the implementation session" ;; esac
+case "$finish_call" in *"--model haiku"*) ;; *) fail "the commit text does not use Haiku" ;; esac
+grep -q '^+hello' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no diff"
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
 cd "$work"

@@ -32,9 +32,8 @@ scenario_quick() {
     stop "a high-severity finding is still open after $round fix round(s); see $REVIEW. The changes are uncommitted on $BRANCH."
   fi
 
-  prompt_file finish "$ORCH_DIR/prompts/finish.md"
-  claude_run finish "$RUN_DIR/finish.prompt.md" "$ORCH_DIR/schemas/finish.json"
-  jq '.structured_output' "$RUN_DIR/finish.json" > "$RUN_DIR/finish.out.json"
+  finish_prompt "$round"
+  claude_answer finish "$RUN_DIR/finish.prompt.md" "$ORCH_DIR/schemas/finish.json"
   commit_change "$RUN_DIR/finish.out.json"
 
   if [ "$OPEN_PR" = 1 ]; then
@@ -44,7 +43,18 @@ scenario_quick() {
       log "not pushed; the commit stays on $BRANCH"
     fi
   fi
-  log "done: branch $BRANCH${PR_URL:+, $PR_URL}; about \$$(total_cost) of Claude usage; logs in $RUN_DIR"
+  log "done: branch $BRANCH${PR_URL:+, $PR_URL}; Claude at API prices: \$$(total_cost); logs in $RUN_DIR"
+}
+
+# The task, the implementer's summary and the diff: all the commit text is written from.
+finish_prompt() { # <last round>
+  local out="$RUN_DIR/finish.prompt.md" last="$RUN_DIR/implement.md"
+  if [ "$1" -gt 0 ]; then last="$RUN_DIR/fix-$1.md"; fi
+  prompt_file finish "$ORCH_DIR/prompts/finish.md" task
+  printf '\n## Implementer summary\n\n' >> "$out"; cat "$last" >> "$out"
+  printf '\n## Diff against %s\n\n```diff\n' "$BASE" >> "$out"
+  git diff "$BASE" | head -c 200000 >> "$out"
+  printf '\n```\n' >> "$out"
 }
 
 # prompt_file <name> <template> [task]: the template, plus the task when asked.

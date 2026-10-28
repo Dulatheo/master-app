@@ -1,5 +1,5 @@
-The change passed the pipeline. Write the commit message and the pull request text for the
-whole change (git diff against the base branch). English only.
+The change below passed the pipeline. Write the commit message and the pull request text for
+the whole change, from the task, the implementer's summary and the diff. English only.
 
 - commit_title: imperative mood, at most 72 characters, no trailing period.
 - commit_body: what changed and why, wrapped at 72 columns; empty for a trivial change.
