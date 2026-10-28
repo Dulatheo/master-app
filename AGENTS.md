@@ -1,0 +1,44 @@
+# MasterApp — rules for AI agents
+
+An app for beauty-salon professionals ("masters") in Kazakhstan: schedule, clients, online booking.
+Monorepo, one API for every client.
+
+| Folder | What it is | Stack |
+|---|---|---|
+| `backend/` | API + serves the booking web page | Node 22, NestJS, PostgreSQL (`pg`, raw SQL), zod, Supabase Auth (GoTrue) |
+| `ios/` | Master's app | SwiftUI, iOS 16.4+, no third-party dependencies |
+| `android/` | Master's app | Kotlin, Jetpack Compose, Material 3; `core/` — API and models, `app/` — UI |
+| `web/` | Client-facing booking page | Plain HTML/CSS/JS, served by the backend |
+| `localization/` | UI copy for every platform | `strings.json` (ru/en/kk) — the single source |
+
+Details: [architecture](docs/architecture.md), [code style](docs/code-style.md), [security](docs/security.md).
+Read `docs/architecture.md` before changing code structure or adding a dependency.
+
+## Commands
+
+- **Backend:** `cd backend && npm run build` (type check), `npm test` (needs the local DB: `npm run db:start`, `npm run auth:start`).
+- **iOS:** `cd ios/MasterApp && xcodebuild -project MasterApp.xcodeproj -scheme MasterApp -destination 'generic/platform=iOS Simulator' build -quiet`.
+  The Xcode project lists files explicitly: add every new or moved `.swift` file to `project.pbxproj`, or it will not be compiled.
+  There is no XCTest target: tests in `ios/MasterApp/Tests/` are standalone programs with `@main`, compiled by `swiftc` together with the sources they need. `backend/scripts/test-ios.mjs` (`npm run test:ios`) builds and runs the integration test against the real API; update its source list when you move files.
+- **Android:** `cd android && ./gradlew test` (unit tests), `./gradlew assembleDebug` (build).
+- **Copy:** edit `localization/strings.json`, then run `python3 tools/gen_localizable_xcstrings.py`. Android reads the JSON at build time.
+
+Run the checks for the part you changed. If a check cannot run (no DB, no simulator), say so in your report instead of claiming tests passed.
+
+## Core rules
+
+1. **Do not add code to `AppState`** (iOS `App/AppState.swift`, Android `AppState.kt`). It is a legacy god object being split into modules. New logic goes into the feature's module, following the target architecture in `docs/architecture.md`.
+2. **Every SQL query on a master's data is scoped to their `master_id`.** No exceptions: this is what keeps one master from seeing another's clients.
+3. **Client input is validated with a zod schema** (`body: unknown` → `schema.parse`). Parameterized SQL only (`$1`), never string concatenation.
+4. **No secrets in code or logs.** Configuration goes through `backend/.env` (only `.env.example` is in git). Do not log phone numbers, codes or tokens.
+5. **UI copy only through `localization/strings.json`** and the `Strings.*` wrappers (iOS). No user-facing strings inline in code.
+6. **The DB schema changes only through a new migration** `backend/migrations/NNN_name.sql`. Never edit existing migrations.
+7. **iOS and Android behave the same.** If you change a business rule on one platform, note that it must be repeated on the other.
+8. **Do not add dependencies** (npm, SPM, Gradle) unless explicitly asked.
+9. **Do not change** `render.yaml`, `backend/staging/`, `Info-*.plist`, keys or certificates unless explicitly asked.
+10. **English only** for code, comments, commit messages and documentation. Russian and Kazakh appear only as UI copy in `localization/` and as test data.
+
+## Handing in work
+
+- Small changes in one area. Refactoring separate from behavior changes.
+- At the end: what was done, which checks ran and their results, what was not verified.

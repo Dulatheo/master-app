@@ -1,82 +1,82 @@
-# MasterApp для Android
+# MasterApp for Android
 
-Нативное приложение на Kotlin + Jetpack Compose, подключённое к тому же NestJS API и PostgreSQL, что и iOS. Новый сервер и новая база не нужны. При входе с тем же номером на один и тот же сервер вы увидите общий профиль, услуги, клиентов и записи.
+A native Kotlin + Jetpack Compose app connected to the same NestJS API and PostgreSQL as iOS. No new server or database is needed. Signing in with the same number on the same server shows the shared profile, services, clients and bookings.
 
-Минимальная версия: Android 8.0 (API 26). Сборка: Android SDK 36, JDK 21, Gradle 8.13 (wrapper уже в репозитории). Интерфейс светлый, с зелёными акцентами; строки на русском, казахском и английском.
+Minimum version: Android 8.0 (API 26). Build: Android SDK 36, JDK 21, Gradle 8.13 (the wrapper is in the repository). The UI is light with green accents; copy is in Russian, Kazakh and English.
 
-## Сервер
+## Server
 
-Debug-сборка использует `https://masterapp-staging.onrender.com/v1`. Откройте папку `master-app/android` в Android Studio, дождитесь Gradle Sync и нажмите Run — на эмуляторе или на телефоне с включённой отладкой по USB. Другой HTTPS-адрес можно задать через `MASTERAPP_DEBUG_API_URL` в `local.properties` или параметром Gradle; HTTP и локальные адреса приложение не принимает.
+The debug build uses `https://masterapp-staging.onrender.com/v1`. Open the `master-app/android` folder in Android Studio, wait for Gradle Sync and press Run — on an emulator or on a phone with USB debugging enabled. Another HTTPS address can be set via `MASTERAPP_DEBUG_API_URL` in `local.properties` or as a Gradle parameter; the app rejects HTTP and local addresses.
 
-Тестовые номера: `+77000000001` (мастер) и `+77000000002` (клиент сайта). После запроса кода выполните `backend/staging/read-code.sql` в SQL Editor Supabase. Коды не приходят по SMS; доступ номеров действует 7 дней с настройки Hook. [Полная инструкция](../backend/STAGING.md).
+Test numbers: `+77000000001` (master) and `+77000000002` (booking-site client). After requesting a code, run `backend/staging/read-code.sql` in the Supabase SQL Editor. Codes are not sent by SMS; the numbers' access lasts 7 days from when the Hook was configured. [Full guide](../backend/STAGING.md).
 
-Бесплатный Render засыпает: откройте [health](https://masterapp-staging.onrender.com/v1/health), дождитесь ответа и повторите запрос в приложении. Ссылки и QR из профиля ведут на Render. Сессии разделены по адресу API, поэтому при его смене может понадобиться повторный вход.
+Free Render goes to sleep: open [health](https://masterapp-staging.onrender.com/v1/health), wait for a response and retry the request in the app. Links and QR codes from the profile point to Render. Sessions are separated by API address, so changing it may require signing in again.
 
-## Что реализовано
+## What is implemented
 
-- Вход по коду через существующий API/GoTrue; восстановление сессии; выход с отзывом сессии на сервере.
-- Настройка и редактирование профиля: имя, специализация, стаж, аватар, до шести фото работ/дипломов/места приёма, услуги, цены, адрес, рабочие дни и перерыв. Фото уменьшаются перед отправкой.
-- Главная: записи на сегодня, стоимость запланированных услуг, ближайший визит, заявки с подтверждением и отменой.
-- Расписание: месяц и неделя, список и временная шкала, свободные интервалы, разовые перерывы, закрытие и открытие дня. Пересекающиеся события отображаются в отдельных колонках.
-- Запись существующего или нового клиента, несколько услуг, отдельная цена и длительность визита, серверные свободные интервалы, примечание, серия раз в четыре недели (до 13 визитов).
-- Клиенты: поиск, категории, создание отдельно от записи, карточка, заметки, ближайшие и прошедшие визиты, звонок и WhatsApp.
-- Онлайн-запись: включение публикации, ссылка и QR, переключатель автоматического подтверждения. Заявки из существующего веб-приложения видны в Android.
-- Раздел уведомлений показывает реальные ожидающие заявки и отмены. Обновление — свайпом вниз или при возврате в приложение. Галочка отмечает уведомления прочитанными на этом устройстве, не подтверждая заявки.
-- Русский, казахский и английский; выбор языка и вида расписания сохраняется.
+- Sign-in by code through the existing API/GoTrue; session restore; sign-out with server-side session revocation.
+- Profile setup and editing: name, specialization, experience, avatar, up to six work/diploma/workplace photos, services, prices, address, working days and break. Photos are downscaled before upload.
+- Home: today's bookings, value of scheduled services, the next visit, requests with confirmation and cancellation.
+- Schedule: month and week, list and timeline, free intervals, one-off breaks, closing and opening a day. Overlapping events are shown in separate columns.
+- Booking an existing or new client, multiple services, a custom price and duration per visit, server-side free intervals, a note, a series every four weeks (up to 13 visits).
+- Clients: search, categories, creation separate from booking, client card, notes, upcoming and past visits, call and WhatsApp.
+- Online booking: enabling publication, link and QR, an auto-confirmation switch. Requests from the existing web app are visible on Android.
+- The notifications section shows real pending requests and cancellations. Refresh by swiping down or when returning to the app. The check mark marks notifications as read on this device without confirming requests.
+- Russian, Kazakh and English; the chosen language and schedule view are saved.
 
-Рабочие даты рассчитываются в UTC+5, как в текущем API Казахстана, независимо от часового пояса телефона и версии его базы часовых поясов.
+Working dates are computed in UTC+5, as in the current Kazakhstan API, regardless of the phone's time zone and its time zone database version.
 
-История и суммы рассчитываются по серверным записям. Это стоимость визитов, а не подтверждённые оплаты. «Новый» клиент — меньше двух прошедших визитов, «Постоянный» — от двух; «Давно не приходил» — последний прошедший визит более 90 дней назад.
+History and totals are computed from server bookings. These are visit values, not confirmed payments. A "new" client has fewer than two past visits, a "regular" one has two or more; "long time no see" means the last past visit was more than 90 days ago.
 
-Android сохраняет рабочие сценарии и фирменные цвета MasterApp, но использует привычные компоненты Material 3: NavigationBar, TopAppBar, OutlinedTextField, SegmentedButton, DatePickerDialog, ListItem, Card, Switch и стандартные кнопки. iOS-скриншоты служат ориентиром по содержимому и логике, а не шаблоном оформления. Календарь расписания и таймлайн — специализированные элементы приложения; форму записи сохраняем на одном экране. Push, реальные SMS, отправка напоминаний, платежи и подписка ещё не подключены — это общие ограничения текущего продукта. Для записи клиент по-прежнему использует веб-ссылку; Android-приложение предназначено мастеру.
+Android keeps MasterApp's workflows and brand colors but uses standard Material 3 components: NavigationBar, TopAppBar, OutlinedTextField, SegmentedButton, DatePickerDialog, ListItem, Card, Switch and standard buttons. iOS screenshots serve as a reference for content and logic, not as a visual template. The schedule calendar and timeline are specialized app elements; the booking form stays on one screen. Push, real SMS, reminders, payments and subscriptions are not connected yet — these are shared limitations of the current product. Clients still book through the web link; the Android app is for masters.
 
-## Проверка с iOS и вебом
+## Checking with iOS and web
 
-1. Войдите в iOS и Android с одним номером на одном сервере.
-2. Создайте клиента и запись на Android; обновите главную в iOS. Данные должны совпасть.
-3. В Android откройте «Ещё» и включите онлайн-запись с ручным подтверждением.
-4. Откройте ссылку в браузере, запишитесь как клиент с другим разрешённым тестовым номером.
-5. Обновите Android: заявка появится на главной и в уведомлениях. Подтвердите её.
-6. Проверьте отмену, освобождение времени, серию, перерыв и закрытый день.
-7. Закройте и откройте Android-приложение: повторный код не потребуется, пока сессия действительна.
+1. Sign in on iOS and Android with the same number on the same server.
+2. Create a client and a booking on Android; refresh Home on iOS. The data should match.
+3. On Android, open «Ещё» (More) and enable online booking with manual confirmation.
+4. Open the link in a browser and book as a client with another allowed test number.
+5. Refresh Android: the request appears on Home and in notifications. Confirm it.
+6. Check cancellation, freeing up time, series, breaks and closed days.
+7. Close and reopen the Android app: no new code is needed while the session is valid.
 
-## Сборка и тесты
+## Build and tests
 
-Из папки `android`:
+From the `android` folder:
 
 ```sh
 ./gradlew :app:assembleDebug :app:lintDebug :core:test :app:testDebugUnitTest
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`. Его также можно скопировать на телефон и установить вручную, разрешив установку из выбранного источника.
+APK: `app/build/outputs/apk/debug/app-debug.apk`. It can also be copied to a phone and installed manually after allowing installs from that source.
 
-- `core:test`: тесты URL, денег, часового пояса, повторов, пересечений, сериализации, повторной отправки и изоляции сессий.
-- `app:testDebugUnitTest`: Robolectric + Compose — локальные тесты экранов и навигации, без эмулятора. Изображения тестовых экранов: `app/build/screenshots/`.
-- `app:lintDebug`: проверка Android. HTTP запрещён во всех сборках.
+- `core:test`: tests for URLs, money, time zone, retries, overlaps, serialization, resubmission and session isolation.
+- `app:testDebugUnitTest`: Robolectric + Compose — local screen and navigation tests, no emulator. Test screen images: `app/build/screenshots/`.
+- `app:lintDebug`: Android lint. HTTP is forbidden in all builds.
 
-Для сквозной проверки с настоящими PostgreSQL, GoTrue и NestJS, из папки `backend`:
+For an end-to-end check with real PostgreSQL, GoTrue and NestJS, from the `backend` folder:
 
 ```sh
 npm run test:android
 ```
 
-Нужны работающий локальный PostgreSQL и установленный бинарник GoTrue (`npm run auth:setup`), а основной API запускать необязательно. Тест создаёт случайную схему и отдельную временную auth-базу, запускает API и GoTrue на свободных портах, проверяет Kotlin-клиент и удаляет только собственные тестовые данные после завершения. Тестирует в том числе заявки веб-клиента, ручное и автоматическое подтверждение. Без этой команды live-тест пропускается в обычном `core:test`.
+This needs a running local PostgreSQL and an installed GoTrue binary (`npm run auth:setup`); the main API does not need to be running. The test creates a random schema and a separate temporary auth database, starts the API and GoTrue on free ports, checks the Kotlin client and removes only its own test data when done. It also covers web-client requests and manual and automatic confirmation. Without this command the live test is skipped in a normal `core:test`.
 
-## Структура
+## Structure
 
-- `app/` — Compose-экраны, Android Keystore, загрузка фото, настройки устройства.
-- `core/` — Kotlin-модели, API, проверка адресов, время и расчёты; JVM-тесты без Android.
-- `../localization/strings.json` — общие строки iOS/Android, копируются в assets при сборке.
-- `app/src/main/assets/android-strings.json` — дополнительные тексты Android и актуальные пояснения к серверным функциям.
+- `app/` — Compose screens, Android Keystore, photo upload, device settings.
+- `core/` — Kotlin models, API, address validation, time and calculations; JVM tests without Android.
+- `../localization/strings.json` — strings shared by iOS/Android, copied into assets at build time.
+- `app/src/main/assets/android-strings.json` — additional Android copy and current explanations of server features.
 
-Токен хранится зашифрованным AES-GCM с ключом Android Keystore, привязан к адресу API, исключён из backup/переноса устройства. Пароли PostgreSQL, ключ GoTrue и SMS-секреты в приложении отсутствуют. Ошибка сети не сбрасывает вход; 401 от защищённого API требует войти снова. После подтверждённого сервером сохранения ошибка обновления показывается отдельно от ошибки самого сохранения.
+The token is stored encrypted with AES-GCM using an Android Keystore key, bound to the API address and excluded from backup/device transfer. PostgreSQL passwords, the GoTrue key and SMS secrets are not in the app. A network error does not drop the sign-in; a 401 from the protected API requires signing in again. After a server-confirmed save, a refresh error is shown separately from an error in the save itself.
 
-## Перед публикацией
+## Before publishing
 
-Release требует HTTPS. Адрес передаётся при сборке:
+Release requires HTTPS. The address is passed at build time:
 
 ```sh
 ./gradlew :app:bundleRelease -PMASTERAPP_API_URL=https://YOUR-API-DOMAIN/v1
 ```
 
-Это только пример — нужно подставить реальный домен. Адрес сервера задаётся при сборке и не показывается на экране входа. Подпись релиза/Play Console, production API, SMS-провайдер, документы и удаление аккаунта — отдельные задачи до публикации. Debug APK можно тестировать сейчас; он не является готовой публикацией в Google Play.
+This is only an example — substitute the real domain. The server address is set at build time and is not shown on the sign-in screen. Release signing/Play Console, the production API, an SMS provider, legal documents and account deletion are separate tasks before publishing. The debug APK can be tested now; it is not a finished Google Play release.
