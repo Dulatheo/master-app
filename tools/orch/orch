@@ -102,6 +102,7 @@ resume_run() { # <run-id> [options]
   RUN_ID=${1%/}; RUN_ID=${RUN_ID##*/}; shift
   RUN_DIR="$REPO_ROOT/.orch/runs/$RUN_ID"
   [ -f "$RUN_DIR/state.env" ] || { RUN_DIR=; die "no resumable run $RUN_ID in .orch/runs/"; }
+  ORCH_YES=${ORCH_YES:-0}; APPROVE_PLAN=0
   . "$RUN_DIR/state.env"
   parse_options "$@"
   if [ "$(git branch --show-current)" != "$BRANCH" ]; then

@@ -45,7 +45,7 @@ EOF
 
 # Stub Codex: answers by the schema it is given. Reviews: STUB_REVIEW=fix-once asks for one
 # change, then approves; always-high never approves. Architecture reviews: STUB_ARCH=changes-once
-# asks for one change. Prompts and -i images are kept for the assertions.
+# asks for one change; high always reports a high finding. Prompts and -i images are kept for the assertions.
 cat > "$work/codex" <<'EOF'
 #!/usr/bin/env bash
 prompt=$(cat)
@@ -64,7 +64,9 @@ case "$schema" in
     jq -n '{summary: "Codex thinks: greet twice", approach: "Edit greeting.txt", risks: ["none"], questions: []}' > "$out" ;;
   arch-review)
     printf '%s' "$prompt" > "$STUB_DIR/codex-arch-prompt-$calls"
-    if [ "${STUB_ARCH:-approve}" = changes-once ] && [ "$calls" = 1 ]; then
+    if [ "${STUB_ARCH:-approve}" = high ]; then
+      jq -n '{verdict: "changes", summary: "broken", findings: [{severity: "high", title: "Wrong layer", detail: "Not in AppState."}]}' > "$out"
+    elif [ "${STUB_ARCH:-approve}" = changes-once ] && [ "$calls" = 1 ]; then
       jq -n '{verdict: "changes", summary: "gap", findings: [{severity: "medium", title: "Missing test", detail: "Add a test."}]}' > "$out"
     else
       jq -n '{verdict: "approve", summary: "fine", findings: []}' > "$out"
@@ -242,5 +244,24 @@ EOF
 set +e; orch_in "$repo" feature "Add a greeting screen" --design "$work/evil.zip" --no-pr 2> "$work/evil.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'outside its own folder' "$work/evil.log" || { cat "$work/evil.log"; fail "an unsafe zip was not refused"; }
 [ -z "$(find "$repo/.orch" -name evil.png)" ] || fail "an unsafe zip entry was unpacked"
+
+# 9. A zip that declares more than the size limit is refused before anything is written.
+repo=$(new_repo bomb)
+python3 - "$work/bomb.zip" <<'EOF'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("huge.png", b"\0" * (60 * 1024 * 1024))
+EOF
+set +e; orch_in "$repo" feature "Add a greeting screen" --design "$work/bomb.zip" --no-pr 2> "$work/bomb.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'would unpack to' "$work/bomb.log" || { cat "$work/bomb.log"; fail "an oversized zip was not refused"; }
+[ -z "$(find "$repo/.orch" -name huge.png)" ] || fail "an oversized zip was unpacked"
+
+# 10. --approve-plan applies to one invocation: after it stops on a high finding, resume asks again.
+repo=$(new_repo high)
+set +e; STUB_ARCH=high orch_in "$repo" feature "Add a greeting" --no-design --approve-plan --no-pr 2> "$work/high.log"; status=$?; set -e
+[ $status = 2 ] || { cat "$work/high.log"; fail "--approve-plan did not stop on a high finding"; }
+set +e; STUB_ARCH=high orch_in "$repo" resume "$(run_id "$repo")" 2> "$work/high2.log"; status=$?; set -e
+[ $status = 3 ] && grep -q 'waiting for plan approval' "$work/high2.log" \
+  || { cat "$work/high2.log"; fail "--approve-plan was kept for the resumed run"; }
 
 echo "PASS orch smoke test"

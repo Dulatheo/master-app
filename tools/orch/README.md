@@ -67,7 +67,8 @@ tools/orch/orch resume <run-id> --design ~/Downloads/design.zip
 
 orch unpacks the zip or copies the folder into `.orch/runs/<id>/design/`, and only takes
 `png jpg jpeg webp pdf html css svg json md`. It refuses a zip with absolute or `..` paths or
-symbolic links, and anything over 50 MB, skips `__MACOSX`, runs nothing, and lists the files
+symbolic links, and anything over 50 MB (the sizes a zip declares are checked before
+unpacking, the real size again after), skips `__MACOSX`, runs nothing, and lists the files
 for your yes. Claude reads the images while planning and implementing; Codex gets them with
 `-i` for the architecture review.
 
@@ -80,7 +81,9 @@ for your yes. Claude reads the images while planning and implementing; Codex get
 | 2 | needs a human: checks still fail or a high finding is still open after the last round, Claude made no changes, or you rejected the plan. The changes stay uncommitted on the run's branch: fix them by hand and `orch resume <run-id>`. |
 | 3 | paused: waiting for a design, a plan approval or a push approval with no terminal to ask in. `orch resume <run-id>` with what it asks for (`--design`, `--approve-plan`, `--yes`). |
 
-Every finished step is recorded in `.orch/runs/<id>/state.env`, so `resume` skips it. A resumed
+`--yes` and `--approve-plan` apply only to the invocation that passes them; they are not saved,
+so a resume after a stop asks again. Every finished step is recorded in
+`.orch/runs/<id>/state.env`, so `resume` skips it. A resumed
 review starts again from round 0 on the current working tree.
 
 Medium and low findings that are still open do not stop the run; they are listed in the PR.
@@ -118,7 +121,9 @@ than the code ($0.64): resuming the implementation session with a schema missed 
 As a fresh Haiku call with no tools it costs about $0.002.
 
 Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once. Copilot CLI is
-`npm install -g @github/copilot`; trust this folder when it asks.
+`npm install -g @github/copilot`; trust this folder when it asks. orch runs each npm-installed
+CLI with the Node it was installed under, so another Node first in `PATH` (an older nvm version)
+does not break it.
 
 ## Run logs
 

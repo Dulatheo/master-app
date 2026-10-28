@@ -21,6 +21,12 @@ import_design() {
     if unzip -Z1 "$src" | grep -Eq '^/|(^|/)\.\.(/|$)'; then
       rm -rf "$dest"; die "$src has paths outside its own folder (absolute or ..); not unpacking it"
     fi
+    # The sizes the zip declares, checked before anything is written; the size of what was
+    # actually unpacked is checked again below.
+    size=$(unzip -l "$src" | tail -n 1 | awk '{ print int($1 / 1024) }')
+    if [ "$size" -gt $DESIGN_MAX_KB ]; then
+      rm -rf "$dest"; die "$src would unpack to ${size} KB, over the $DESIGN_MAX_KB KB limit; not unpacking it"
+    fi
     for ext in $DESIGN_TYPES; do patterns="$patterns *.$ext"; done
     # -C: patterns ignore case. Exit code 11 only means no file matched a pattern.
     set -f

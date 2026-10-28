@@ -26,6 +26,15 @@ stop() { log "stopped: $*"; exit 2; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed"; }
 
+# with_own_node <cli> <args...>: runs an npm-installed CLI with the Node it was installed under.
+# The agent CLIs start with `#!/usr/bin/env node`; when another Node comes first in PATH (an nvm
+# version picked by a project or shell), Copilot CLI fails with "no platform package found".
+with_own_node() {
+  local dir
+  dir=$(dirname "$(command -v "$1")")
+  if [ -x "$dir/node" ]; then PATH="$dir:$PATH" "$@"; else "$@"; fi
+}
+
 # Lowercase ASCII words joined by dashes; empty for a task with no Latin letters or digits.
 slug() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' \

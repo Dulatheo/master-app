@@ -101,7 +101,7 @@ step_approve_plan() {
   while :; do
     high=$(jq '[.findings[] | select(.severity == "high")] | length' "$ARCH_REVIEW")
     if [ "$APPROVE_PLAN" = 1 ]; then
-      [ "$high" = 0 ] || stop "the plan has an open high finding, so --approve-plan does not apply; see $ARCH_REVIEW"
+      [ "$high" = 0 ] || stop "the plan has an open high finding, so --approve-plan does not apply; see $ARCH_REVIEW. Resume without it to answer the plan with feedback: tools/orch/orch resume $RUN_ID"
       log "plan v$PLAN_VERSION approved by --approve-plan"
       return
     fi

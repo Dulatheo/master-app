@@ -22,7 +22,7 @@ claude_run() {
   args+=(--output-format json)
   if [ -s "$RUN_DIR/claude-session" ]; then args+=(--resume "$(cat "$RUN_DIR/claude-session")"); fi
   log "claude: $step"
-  "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
+  with_own_node "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
   jq -e '.is_error == false' "$out" >/dev/null 2>&1 \
     || die "claude reported an error at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
@@ -38,7 +38,7 @@ claude_run() {
 claude_answer() {
   local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json"
   log "claude: $step"
-  "$ORCH_CLAUDE" -p --model "$ORCH_FINISH_MODEL" --tools "" --json-schema "$(cat "$schema")" \
+  with_own_node "$ORCH_CLAUDE" -p --model "$ORCH_FINISH_MODEL" --tools "" --json-schema "$(cat "$schema")" \
     --output-format json < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
   jq -e '.is_error == false and .structured_output != null' "$out" >/dev/null 2>&1 \
@@ -58,7 +58,7 @@ codex_run() {
   args+=(-s read-only --ephemeral --output-schema "$schema" -o "$out")
   if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
   log "codex: $step"
-  "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1 \
+  with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1 \
     || die "codex failed at $step (see $RUN_DIR/$step.log)"
   jq -e . "$out" >/dev/null 2>&1 || die "codex returned no valid JSON at $step (see $RUN_DIR/$step.log)"
 }
