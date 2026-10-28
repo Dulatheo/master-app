@@ -16,7 +16,7 @@ tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on th
 | Step | Who | Can |
 |---|---|---|
 | Opinion (feature) | Codex | read only; JSON (`schemas/opinion.json`) |
-| Opinion, design brief, plan (feature) | Claude (Sonnet) | read only: edits are denied |
+| Opinion, design brief, plan (feature) | Claude (Opus) | read only: edits are denied |
 | Architecture review of the plan (feature) | Codex | read only; JSON (`schemas/arch-review.json`); gets the design images |
 | Implement, fix | Claude (`claude -p`, Sonnet) | read and edit files; no commands, commits or pushes |
 | Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summary and the diff |
@@ -111,7 +111,8 @@ Medium and low findings that are still open do not stop the run; they are listed
 --approve-plan   feature: approve the plan unless a high finding is open
 ```
 
-Models: `ORCH_CLAUDE_MODEL` (opinion, plan, implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
+Models: `ORCH_PLAN_MODEL` (opinion, design brief and plan, default `opus`), `ORCH_CLAUDE_MODEL`
+(implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
 and PR text, default `haiku`), `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` (CLI defaults).
 For a large task, `ORCH_CLAUDE_MODEL=opus` is worth it.
 

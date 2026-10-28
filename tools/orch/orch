@@ -44,7 +44,8 @@ Options:
 Exit codes: 0 done, 1 error, 2 stopped for a human (fix and resume), 3 paused (resume).
 
 Environment:
-  ORCH_CLAUDE_MODEL                     opinions, plan, implement and fix (default: sonnet)
+  ORCH_PLAN_MODEL                       opinion, design brief and plan (default: opus)
+  ORCH_CLAUDE_MODEL                     implement and fix (default: sonnet)
   ORCH_FINISH_MODEL                     commit and PR text (default: haiku)
   ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)

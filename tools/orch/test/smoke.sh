@@ -199,6 +199,8 @@ grep -q 'Codex thinks: greet twice' "$repo.stub/claude-opinion-prompt" || fail "
 [ "$(grep -c '^CALL' "$repo.stub/claude-calls")" = 6 ] || fail "expected opinion, plan, revision, implement, fix and finish calls"
 opinion_call=$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 1p)
 case "$opinion_call" in *"--permission-mode default"*) ;; *) fail "the opinion step may edit files" ;; esac
+case "$opinion_call" in *"--model opus"*) ;; *) fail "the opinion step does not default to Opus" ;; esac
+grep '^CALL' "$repo.stub/claude-calls" | sed -n 4p | grep -q -- '--model sonnet' || fail "implementing the plan does not use Sonnet"
 case "$opinion_call" in *--resume*) fail "the opinion step resumed a session" ;; esac
 grep '^CALL' "$repo.stub/claude-calls" | sed -n 4p | grep -q -- '--permission-mode acceptEdits.*--resume stub-session' \
   || fail "implementing the plan does not edit in the same session"

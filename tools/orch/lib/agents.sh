@@ -4,19 +4,23 @@
 ORCH_CLAUDE=${ORCH_CLAUDE:-claude}
 ORCH_CODEX=${ORCH_CODEX:-codex}
 
-# Implement and fix default to Sonnet; the commit and PR text needs no more than Haiku.
+# Opinions, design brief and plan run on Opus: the plan is what a human approves and every later
+# step builds on, and these steps only read. Implement and fix run on Sonnet; the commit and PR
+# text needs no more than Haiku.
+ORCH_PLAN_MODEL=${ORCH_PLAN_MODEL:-opus}
 ORCH_CLAUDE_MODEL=${ORCH_CLAUDE_MODEL:-sonnet}
 ORCH_FINISH_MODEL=${ORCH_FINISH_MODEL:-haiku}
 
 # claude_run <step> <prompt-file> [read]
 # Every call after the first resumes the run's session, so later steps keep the earlier context.
 # Claude may read and edit files and look at git state, but cannot run commands, commit or push.
-# With "read" (opinions, design brief, plan) edits are denied too. The tool list stays the same
-# either way: changing it would miss the prompt cache of the resumed session.
+# With "read" (opinions, design brief, plan) edits are denied too, and ORCH_PLAN_MODEL answers.
+# The tool list stays the same either way: changing it would miss the prompt cache of the resumed
+# session. Switching from the plan model to the implementation model misses it once per run.
 claude_run() {
-  local step=$1 prompt=$2 out="$RUN_DIR/$1.json" mode=acceptEdits
-  if [ "${3:-}" = read ]; then mode=default; fi
-  local args=(-p --model "$ORCH_CLAUDE_MODEL" --permission-mode "$mode"
+  local step=$1 prompt=$2 out="$RUN_DIR/$1.json" mode=acceptEdits model=$ORCH_CLAUDE_MODEL
+  if [ "${3:-}" = read ]; then mode=default; model=$ORCH_PLAN_MODEL; fi
+  local args=(-p --model "$model" --permission-mode "$mode"
     --allowedTools Read Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)")
   if [ "$mode" = acceptEdits ]; then args+=(Edit Write); fi
   args+=(--output-format json)
