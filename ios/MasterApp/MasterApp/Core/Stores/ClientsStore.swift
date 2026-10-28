@@ -20,7 +20,9 @@ final class ClientsStore: ObservableObject {
     private unowned let requests: RequestCoordinator
     /// The mock session's seeded rows, restored on sign-out.
     private let seed: [Client]
-    private var generation = 0
+    /// Bumped by every roster or card read and by sign-out; an answer from an older one is dropped.
+    private var rosterGeneration = 0
+    private var cardGeneration = 0
 
     init(repository: ClientsRepository, requests: RequestCoordinator, isRemote: Bool, seed: [Client] = []) {
         self.repository = repository
@@ -38,12 +40,14 @@ final class ClientsStore: ObservableObject {
 
     func load() async {
         guard isRemote else { return }
-        generation += 1
-        let generation = generation
+        rosterGeneration += 1
+        let generation = rosterGeneration
         if !isLoaded { isLoading = true }
-        defer { if generation == self.generation { isLoading = false } }
+        defer { if generation == rosterGeneration { isLoading = false } }
         do {
-            apply(try await repository.roster(duringSave: false))
+            let roster = try await repository.roster(duringSave: false)
+            guard generation == rosterGeneration else { return }
+            apply(roster)
             isLoaded = true
         } catch is CancellationError {
         } catch { requests.report(error) }
@@ -51,9 +55,12 @@ final class ClientsStore: ObservableObject {
 
     func loadCard(_ id: UUID) async {
         guard isRemote else { return }
+        cardGeneration += 1
+        let generation = cardGeneration
         if card?.client.id != id { card = nil }
         do {
             let page = try await repository.card(id, duringSave: false)
+            guard generation == cardGeneration else { return }
             card = page
             replace(page.client.client())
         } catch is CancellationError {
@@ -83,6 +90,7 @@ final class ClientsStore: ObservableObject {
         await requests.write {
             try await repository.update(client.id, name: name, phone: phone, note: note)
             let page = try await repository.card(client.id, duringSave: true)
+            cardGeneration += 1
             card = page
             replace(page.client.client())
         }
@@ -130,7 +138,10 @@ final class ClientsStore: ObservableObject {
     }
 
     func reset() {
+        rosterGeneration += 1
+        cardGeneration += 1
         clients = seed
+        card = nil
         isLoaded = false
         isLoading = false
     }

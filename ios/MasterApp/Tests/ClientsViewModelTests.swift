@@ -70,6 +70,41 @@ struct ClientsViewModelTests {
         check(await groups.save(), "Thresholds save")
         check(groups.draft == nil && store.groups.newDays == 14 && groups.value.newDays == 14, "The saved thresholds replace the draft")
 
+        // Stale answers: a slower, older read never replaces a newer one.
+        repository.delays = [200_000_000, 0]
+        let slowRoster = Task { await store.load() }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        repository.add(ClientListItem(id: UUID(), name: "Late Arrival", phone: "+77000000010", note: ""))
+        await store.load()
+        await slowRoster.value
+        check(store.clients.contains { $0.name == "Late Arrival" }, "An older roster does not replace a newer one")
+
+        repository.delays = [200_000_000]
+        let signedOut = Task { await store.load() }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        store.reset()
+        await signedOut.value
+        check(store.clients.isEmpty && !store.isLoaded, "A roster that arrives after sign-out is dropped")
+        await store.load()
+
+        let mira = store.clients.first { $0.name == "Mira Ten" }!
+        repository.delays = [200_000_000, 0]
+        let slowCard = Task { await store.loadCard(aigerim.id) }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        await store.loadCard(mira.id)
+        await slowCard.value
+        check(store.card?.client.id == mira.id, "An older client's card does not replace the open one")
+
+        let preview = ClientGroupsViewModel(store: store)
+        preview.draft = ClientGroupSettings(newDays: 20, regularVisits: 4, regularDays: 60, lapsedDays: 45)
+        repository.delays = [300_000_000, 0]
+        let slowPreview = Task { await preview.previewDraft() }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        preview.draft = ClientGroupSettings(newDays: 21, regularVisits: 4, regularDays: 60, lapsedDays: 45)
+        await preview.previewDraft()
+        await slowPreview.value
+        check(preview.counts?.new == 21, "An older draft's counts do not replace the current draft's")
+
         // Mock session: duplicates are rejected, sign-out restores the seed.
         let mockStore = ClientsStore(repository: MockClientsRepository(), requests: requests, isRemote: false, seed: ClientMocks.all)
         let existing = ClientMocks.all[0]
@@ -79,7 +114,7 @@ struct ClientsViewModelTests {
         mockStore.reset()
         check(mockStore.clients.count == ClientMocks.all.count && !mockStore.isLoaded, "Sign-out restores the seeded roster")
 
-        print("Clients: roster, filters, counts, saves, card, discount and groups passed")
+        print("Clients: roster, filters, counts, saves, card, discount, groups and stale answers passed")
     }
 }
 
@@ -90,6 +125,8 @@ private final class FakeClientsRepository: ClientsRepository {
     var fails = false
     var counts: ClientGroupCounts?
     var lastUpdate: [String] = []
+    /// Each read takes the next delay, so a test can make an earlier read answer last.
+    var delays: [UInt64] = []
     private var settings = ClientGroupSettings.defaults
     private var items: [ClientListItem] = [
         ClientListItem(id: UUID(), name: "Aigerim Bekova", phone: "+77000000001", note: "Prefers mornings", visitCount: 1,
@@ -100,17 +137,27 @@ private final class FakeClientsRepository: ClientsRepository {
         ClientListItem(id: UUID(), name: "Blocked Person", phone: "+77000000004", note: "", blocked: true),
     ]
 
+    func add(_ item: ClientListItem) { items.insert(item, at: 0) }
+
+    private func answer<T>(_ value: T) async -> T {
+        let delay = delays.isEmpty ? 0 : delays.removeFirst()
+        if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+        return value
+    }
+
     func roster(duringSave: Bool) async throws -> ClientRoster {
-        ClientRoster(clients: items.map { $0.client() }, groups: settings, counts: counts)
+        await answer(ClientRoster(clients: items.map { $0.client() }, groups: settings, counts: counts))
     }
 
     func card(_ id: UUID, duringSave: Bool) async throws -> ClientCardPage {
         let item = items.first { $0.id == id }!
-        return ClientCardPage(client: item, stats: .init(visitCount: item.visitCount ?? 0, totalMinor: 0, averageMinor: 0), next: nil)
+        return await answer(ClientCardPage(client: item, stats: .init(visitCount: item.visitCount ?? 0, totalMinor: 0, averageMinor: 0), next: nil))
     }
 
+    /// A preview's "new" count echoes its newDays, so a test can tell which draft answered.
     func groups(preview: ClientGroupSettings?) async throws -> ClientGroupsPage {
-        ClientGroupsPage(settings: preview ?? settings, defaults: .defaults, counts: ClientGroupCounts(all: 3, new: 1, regular: 1, lapsed: 0, blocked: 1))
+        await answer(ClientGroupsPage(settings: preview ?? settings, defaults: .defaults,
+                                      counts: ClientGroupCounts(all: 3, new: preview?.newDays ?? 1, regular: 1, lapsed: 0, blocked: 1)))
     }
 
     func saveGroups(_ settings: ClientGroupSettings) async throws -> ClientGroupSettings {

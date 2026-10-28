@@ -9,6 +9,8 @@ final class ClientGroupsViewModel: ObservableObject {
     @Published private(set) var loadFailed = false
     private let store: ClientsStore
     private var storeChanges: AnyCancellable?
+    /// Bumped by every counts request; only the latest one may show its counts.
+    private var countsGeneration = 0
 
     init(store: ClientsStore) {
         self.store = store
@@ -18,8 +20,11 @@ final class ClientGroupsViewModel: ObservableObject {
     var value: ClientGroupSettings { draft ?? store.groups }
 
     func reload() async {
+        countsGeneration += 1
+        let generation = countsGeneration
         do {
             let page = try await store.loadGroups(preview: draft)
+            guard generation == countsGeneration else { return }
             if draft == nil { counts = page.counts } else if let draft, draft.isValid { counts = page.counts }
             loadFailed = false
         } catch is CancellationError {
@@ -29,8 +34,12 @@ final class ClientGroupsViewModel: ObservableObject {
     /// Live counts: each change previews with the unsaved values.
     func previewDraft() async {
         guard let draft, draft.isValid else { return }
+        countsGeneration += 1
+        let generation = countsGeneration
         try? await Task.sleep(nanoseconds: 250_000_000)
-        if let page = try? await store.loadGroups(preview: draft) { counts = page.counts }
+        guard generation == countsGeneration, let page = try? await store.loadGroups(preview: draft),
+              generation == countsGeneration, self.draft == draft else { return }
+        counts = page.counts
     }
 
     func save() async -> Bool {
