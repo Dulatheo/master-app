@@ -417,5 +417,5 @@ private struct ServiceCatalogPicker: View {
 }
 
 #Preview {
-    AddServiceView().environmentObject(AppState())
+    AddServiceView().appEnvironment(AppState())
 }

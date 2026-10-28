@@ -11,6 +11,7 @@ struct ContactDraft: Identifiable {
 /// Name and phone can be corrected; "Добавить" stays pale until both are valid.
 struct AddContactSheet: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var clients: ClientsStore
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var phoneText: String
@@ -34,7 +35,7 @@ struct AddContactSheet: View {
     private var digits: String { KazakhPhone.digits(fromInput: phoneText) }
     private var nameValid: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var duplicate: Client? {
-        digits.count == 10 ? appState.clients.first { Client.phoneDigits($0.phone) == "7" + digits } : nil
+        digits.count == 10 ? clients.client(withPhoneDigits: "7" + digits) : nil
     }
     private var phoneValid: Bool { digits.count == 10 && duplicate == nil }
     private var valid: Bool { nameValid && phoneValid }
@@ -143,7 +144,7 @@ struct AddContactSheet: View {
         guard !saving else { return }
         saving = true
         Task {
-            let ok = await appState.saveClient(id: clientID, name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            let ok = await clients.create(id: clientID, name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                                                phone: "+7" + digits, note: "")
             saving = false
             if ok {

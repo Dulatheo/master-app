@@ -530,5 +530,5 @@ private struct NotificationVisual {
 }
 
 #Preview {
-    NotificationsView().environmentObject(AppState())
+    NotificationsView().appEnvironment(AppState())
 }

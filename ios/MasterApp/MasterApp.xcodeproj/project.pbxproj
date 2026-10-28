@@ -7,6 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		33A7EC0F61B59E8A21FAC806 /* ClientGroupsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BD693BEE579B8492F32373C /* ClientGroupsViewModel.swift */; };
+		0B265B7F339E7F49CD55B721 /* ClientDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5D306C24CAC9936335B253 /* ClientDetailViewModel.swift */; };
+		815644507EA6B67D7786E361 /* ClientsListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCEDEA163407D79AB6EEFBCE /* ClientsListViewModel.swift */; };
+		B22FB2A6A7C5A975E5495208 /* MockClientsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A1C431CB5BFFB452B53881 /* MockClientsRepository.swift */; };
+		7A06645A4D9ED3EF9729AA14 /* ClientsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A64F5CE0DB36AD690103C406 /* ClientsRepository.swift */; };
+		FE7ABB55783ED8551136C0E4 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E598B2088E770DE64382F04 /* AppEnvironment.swift */; };
+		A6998A8C4CFEC9D20672444A /* ClientsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14C0EED34D529E7C324B7D63 /* ClientsStore.swift */; };
+		F927EC46BC59338FB60EBE34 /* RequestCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */; };
 		C10BCA2B79A204015BC1FB35 /* PhoneFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B428F4F04A6FBE9A4B07F584 /* PhoneFormat.swift */; };
 		32B2ACE22713F3EFA64F0332 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = 464CBB561E668B126D582C56 /* Client.swift */; };
 		00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */; };
@@ -94,6 +102,14 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		4BD693BEE579B8492F32373C /* ClientGroupsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientGroupsViewModel.swift; sourceTree = "<group>"; };
+		5F5D306C24CAC9936335B253 /* ClientDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientDetailViewModel.swift; sourceTree = "<group>"; };
+		CCEDEA163407D79AB6EEFBCE /* ClientsListViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsListViewModel.swift; sourceTree = "<group>"; };
+		F9A1C431CB5BFFB452B53881 /* MockClientsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockClientsRepository.swift; sourceTree = "<group>"; };
+		A64F5CE0DB36AD690103C406 /* ClientsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsRepository.swift; sourceTree = "<group>"; };
+		5E598B2088E770DE64382F04 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
+		14C0EED34D529E7C324B7D63 /* ClientsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsStore.swift; sourceTree = "<group>"; };
+		A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestCoordinator.swift; sourceTree = "<group>"; };
 		B428F4F04A6FBE9A4B07F584 /* PhoneFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneFormat.swift; sourceTree = "<group>"; };
 		464CBB561E668B126D582C56 /* Client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Client.swift; sourceTree = "<group>"; };
 		0043F8FB5158DBA97EC6063B /* ProgressDots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressDots.swift; sourceTree = "<group>"; };
@@ -193,6 +209,31 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		F4D5EDE386EEC18DC79297E1 /* Stores */ = {
+			isa = PBXGroup;
+			children = (
+				14C0EED34D529E7C324B7D63 /* ClientsStore.swift */,
+			);
+			path = Stores;
+			sourceTree = "<group>";
+		};
+		BA01BFA45F7F49CE9C920319 /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		612BFE30B8F12EA06BC01130 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				BA01BFA45F7F49CE9C920319 /* Networking */,
+				F4D5EDE386EEC18DC79297E1 /* Stores */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
 		FCDDB16F9DE88400B33C7EC8 /* Models */ = {
 			isa = PBXGroup;
 			children = (
@@ -233,6 +274,7 @@
 				8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */,
 				250DEBDDC3C0E28349B1BDE3 /* RegistrationDraft.swift */,
 				4D4CCFBDE1F69B12F9796726 /* RootView.swift */,
+				5E598B2088E770DE64382F04 /* AppEnvironment.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -269,6 +311,7 @@
 				52B0CA5238A8880EC14961ED /* Resources */,
 				EF42C67C786BC879E4B0E181 /* Schedule */,
 				D698EAB406FE3B130D574AE4 /* Features */,
+				612BFE30B8F12EA06BC01130 /* Core */,
 			);
 			path = MasterApp;
 			sourceTree = "<group>";
@@ -331,6 +374,11 @@
 				D37C5EA41C774C61828986FE /* DiscountViews.swift */,
 				96DD890F4357447AAC26BD68 /* AddContactSheet.swift */,
 				FCDDB16F9DE88400B33C7EC8 /* Models */,
+				A64F5CE0DB36AD690103C406 /* ClientsRepository.swift */,
+				F9A1C431CB5BFFB452B53881 /* MockClientsRepository.swift */,
+				CCEDEA163407D79AB6EEFBCE /* ClientsListViewModel.swift */,
+				5F5D306C24CAC9936335B253 /* ClientDetailViewModel.swift */,
+				4BD693BEE579B8492F32373C /* ClientGroupsViewModel.swift */,
 			);
 			path = Clients;
 			sourceTree = "<group>";
@@ -502,6 +550,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				33A7EC0F61B59E8A21FAC806 /* ClientGroupsViewModel.swift in Sources */,
+				0B265B7F339E7F49CD55B721 /* ClientDetailViewModel.swift in Sources */,
+				815644507EA6B67D7786E361 /* ClientsListViewModel.swift in Sources */,
+				B22FB2A6A7C5A975E5495208 /* MockClientsRepository.swift in Sources */,
+				7A06645A4D9ED3EF9729AA14 /* ClientsRepository.swift in Sources */,
+				FE7ABB55783ED8551136C0E4 /* AppEnvironment.swift in Sources */,
+				A6998A8C4CFEC9D20672444A /* ClientsStore.swift in Sources */,
+				F927EC46BC59338FB60EBE34 /* RequestCoordinator.swift in Sources */,
 				C10BCA2B79A204015BC1FB35 /* PhoneFormat.swift in Sources */,
 				32B2ACE22713F3EFA64F0332 /* Client.swift in Sources */,
 				48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */,

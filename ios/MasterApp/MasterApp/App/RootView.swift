@@ -70,7 +70,7 @@ struct RootView: View {
         // Our palette is deliberately light; system chrome must match it.
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .environmentObject(appState)
+        .appEnvironment(appState)
         .environment(\.calendar, BookingCalendar.calendar)
         .environment(\.timeZone, BookingCalendar.calendar.timeZone)
         .disabled(appState.isBusy)

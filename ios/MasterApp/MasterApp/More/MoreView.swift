@@ -297,7 +297,7 @@ struct MoreView: View {
             rowDivider
             settingsRow(.bookingPage)
             rowDivider
-            NavigationLink { ClientGroupsView() } label: { rowLabel(L("more.clientGroups"), value: nil) }
+            NavigationLink { ClientGroupsView(store: appState.clientsStore) } label: { rowLabel(L("more.clientGroups"), value: nil) }
                 .buttonStyle(.plain)
         }
     }
@@ -655,7 +655,7 @@ private struct SettingsDetailSheet: View {
 }
 
 #Preview {
-    MoreView().environmentObject(AppState())
+    MoreView().appEnvironment(AppState())
 }
 
 /// Publication is explicit: a saved private profile does not publish a page.
@@ -718,8 +718,8 @@ private struct AddressChangeReviewView: View {
             VStack {
                     List(preview.affected) { item in
                         VStack(alignment:.leading,spacing:8) {
-                            if let client=source.clients.first(where:{$0.id==item.clientId}) {
-                                NavigationLink(item.clientName) { ClientDetailView(client:client, allowBooking:false).environmentObject(source) }
+                            if let client=source.clientsStore.clients.first(where:{$0.id==item.clientId}) {
+                                NavigationLink(item.clientName) { ClientDetailView(client:client, store:source.clientsStore, allowBooking:false).appEnvironment(source) }
                             } else { Text(item.clientName) }
                             Text(BookingCalendar.display(item.start,date:.abbreviated,time:.shortened))
                             Text(L("places.old")+": "+(item.oldWorkplace?.label ?? ""))

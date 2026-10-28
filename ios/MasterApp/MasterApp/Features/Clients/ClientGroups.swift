@@ -24,9 +24,7 @@ struct ClientGroupStyle {
 
 struct ClientGroupsView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var draft: ClientGroupSettings?
-    @State private var counts: ClientGroupCounts?
-    @State private var loadFailed = false
+    @StateObject private var viewModel: ClientGroupsViewModel
     @State private var editing: Field?
     /// New and long-ago limit each other; the hint goes to the one changed last.
     @State private var conflict: Field = .lapsedDays
@@ -47,7 +45,11 @@ struct ClientGroupsView: View {
     private static let resetOff = Color(hex: 0xB8C0C6)
     private static let saveOff = Color(hex: 0xC9D6D0)
 
-    private var value: ClientGroupSettings { draft ?? appState.clientGroups }
+    init(store: ClientsStore) {
+        _viewModel = StateObject(wrappedValue: ClientGroupsViewModel(store: store))
+    }
+
+    private var value: ClientGroupSettings { viewModel.value }
     private func error(for field: Field) -> String? {
         guard !value.isValid, field == .newDays || field == .lapsedDays else { return nil }
         return field == .newDays ? String(format: L("clientGroups.mustBeShorter"), Plural.days(value.lapsedDays))
@@ -64,7 +66,7 @@ struct ClientGroupsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
                     .padding(.bottom, 4)
-                if loadFailed {
+                if viewModel.loadFailed {
                     Text(L("clientGroups.loadFailed"))
                         .font(.system(size: 13))
                         .foregroundColor(Self.errorText)
@@ -76,7 +78,7 @@ struct ClientGroupsView: View {
                 card(.regular, sentence: L("clientGroups.regularSentence"), fields: ["visits": .regularVisits, "days": .regularDays])
                 card(.lapsed, sentence: L("clientGroups.lapsedSentence"), fields: ["days": .lapsedDays],
                      error: conflict == .lapsedDays ? error(for: .lapsedDays) : nil)
-                Button(L("clientGroups.reset")) { withAnimation(.easeInOut(duration: 0.2)) { draft = .defaults } }
+                Button(L("clientGroups.reset")) { withAnimation(.easeInOut(duration: 0.2)) { viewModel.draft = .defaults } }
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(value == .defaults ? Self.resetOff : AppColor.brand)
                     .disabled(value == .defaults)
@@ -97,14 +99,9 @@ struct ClientGroupsView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) { saveBar }
-        .refreshable { await reload() }
-        .task { await reload() }
-        // Live counts: each change previews with the unsaved values.
-        .task(id: draft) {
-            guard let draft, draft.isValid else { return }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if let page = try? await appState.loadClientGroups(preview: draft) { counts = page.counts }
-        }
+        .refreshable { await viewModel.reload() }
+        .task { await viewModel.reload() }
+        .task(id: viewModel.draft) { await viewModel.previewDraft() }
         .sheet(item: $editing) { field in
             ClientGroupWheelSheet(field: field, value: bindingFor(field), count: count(for: group(of: field)),
                                   error: field == conflict ? error(for: field) : nil)
@@ -112,15 +109,6 @@ struct ClientGroupsView: View {
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
-    }
-
-    private func reload() async {
-        do {
-            let page = try await appState.loadClientGroups(preview: draft)
-            if draft == nil { counts = page.counts } else if let draft, draft.isValid { counts = page.counts }
-            loadFailed = false
-        } catch is CancellationError {
-        } catch { loadFailed = true }
     }
 
     // MARK: Card
@@ -204,10 +192,9 @@ struct ClientGroupsView: View {
         let enabled = value.isValid && !appState.isBusy
         return Button {
             Task {
-                if await appState.saveClientGroups(value) {
-                    draft = nil
+                if await viewModel.save() {
                     SuccessBanner.show(L("banner.settingsSaved"))
-                    await reload()
+                    await viewModel.reload()
                 } else { saveFailed = true }
             }
         } label: {
@@ -248,7 +235,7 @@ struct ClientGroupsView: View {
             case .regularDays: next.regularDays = newValue
             case .lapsedDays: next.lapsedDays = newValue
             }
-            draft = next
+            viewModel.draft = next
         })
     }
 
@@ -261,7 +248,7 @@ struct ClientGroupsView: View {
     }
 
     /// Unsaved invalid values have no preview; the saved counts stand in.
-    private func count(for group: ClientSegment) -> Int? { counts?.count(group) }
+    private func count(for group: ClientSegment) -> Int? { viewModel.counts?.count(group) }
 
     func label(_ field: Field, value: Int) -> String {
         field == .regularVisits ? Plural.visits(value) : Plural.days(value)

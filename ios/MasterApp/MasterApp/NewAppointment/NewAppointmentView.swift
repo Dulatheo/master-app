@@ -620,7 +620,7 @@ struct NewAppointmentView: View {
         .background(AppColor.screenBackground)
         // Same editor as "My services" in More; the new service is saved and selected.
         .sheet(isPresented: $isAddingService, onDismiss: saveAddedService) {
-            AddServiceView().environmentObject(appState).appSheetStyle(showDragIndicator: false)
+            AddServiceView().appEnvironment(appState).appSheetStyle(showDragIndicator: false)
         }
         .navigationTitle(Strings.NewAppointment.chooseServicesTitle)
     }
@@ -697,5 +697,5 @@ struct NewAppointmentView: View {
 }
 
 #Preview {
-    NewAppointmentView().environmentObject(AppState())
+    NewAppointmentView().appEnvironment(AppState())
 }

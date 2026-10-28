@@ -18,3 +18,10 @@ Mocks/ScheduleMocks.swift
 Mocks/ClientMocks.swift
 Mocks/RegistrationMocks.swift
 Mocks/NewAppointmentMocks.swift
+Core/Networking/RequestCoordinator.swift
+Core/Stores/ClientsStore.swift
+Features/Clients/ClientsRepository.swift
+Features/Clients/MockClientsRepository.swift
+Features/Clients/ClientsListViewModel.swift
+Features/Clients/ClientDetailViewModel.swift
+Features/Clients/ClientGroupsViewModel.swift

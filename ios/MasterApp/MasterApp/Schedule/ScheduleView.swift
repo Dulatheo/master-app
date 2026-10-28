@@ -41,5 +41,5 @@ struct ScheduleView: View {
 }
 
 #Preview {
-    ScheduleView().environmentObject(AppState())
+    ScheduleView().appEnvironment(AppState())
 }

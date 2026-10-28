@@ -121,7 +121,7 @@ struct AppointmentDetailOnTap: ViewModifier {
                 .accessibilityAddTraits(.isButton)
                 .sheet(isPresented: $isPresented) {
                     AppointmentDetailSheet(bookingID: bookingID)
-                        .environmentObject(appState)
+                        .appEnvironment(appState)
                 }
         } else {
             content
@@ -431,8 +431,9 @@ struct AppointmentDetailSheet: View {
     private func loadClientHistory() async {
         guard let booking = appState.booking(id: bookingID), booking.start > Date() else { return }
         let digits = Client.phoneDigits(booking.clientPhone)
-        if !appState.clientsLoaded { await appState.loadClients() }
-        guard let client = appState.clients.first(where: { Client.phoneDigits($0.phone) == digits }) else { return }
+        let clients = appState.clientsStore
+        if !clients.isLoaded { await clients.load() }
+        guard let client = clients.client(withPhoneDigits: digits) else { return }
         await appState.loadClientVisits(client.id)
     }
 

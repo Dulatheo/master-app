@@ -109,5 +109,5 @@ struct OnboardingView: View {
 }
 
 #Preview {
-    OnboardingView().environmentObject(AppState())
+    OnboardingView().appEnvironment(AppState())
 }

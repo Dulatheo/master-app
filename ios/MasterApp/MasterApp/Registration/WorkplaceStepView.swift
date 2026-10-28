@@ -106,7 +106,7 @@ struct AddressFieldsStepView: View {
 }
 
 #Preview {
-    WorkplaceStepView().environmentObject(AppState())
+    WorkplaceStepView().appEnvironment(AppState())
 }
 
 struct WorkplaceStepView: View {

@@ -193,5 +193,5 @@ private struct CheckShape: Shape {
 }
 
 #Preview {
-    RegistrationDoneView().environmentObject(AppState())
+    RegistrationDoneView().appEnvironment(AppState())
 }

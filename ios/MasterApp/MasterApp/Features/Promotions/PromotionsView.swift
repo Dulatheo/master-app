@@ -51,8 +51,8 @@ struct PromotionsView: View {
         }
         .task { await appState.loadPromotions() }
         .refreshable { await appState.loadPromotions() }
-        .sheet(isPresented: $creating) { PromotionEditor(promotion: nil).environmentObject(appState) }
-        .sheet(item: $editing) { PromotionEditor(promotion: $0).environmentObject(appState) }
+        .sheet(isPresented: $creating) { PromotionEditor(promotion: nil).appEnvironment(appState) }
+        .sheet(item: $editing) { PromotionEditor(promotion: $0).appEnvironment(appState) }
     }
 
     private var empty: some View {

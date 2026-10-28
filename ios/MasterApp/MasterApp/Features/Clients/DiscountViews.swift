@@ -160,7 +160,8 @@ struct DiscountValueEditor: View {
 struct ClientDiscountSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    let client: Client
+    @ObservedObject var viewModel: ClientDetailViewModel
+    private var client: Client { viewModel.client }
     @State private var isPercent: Bool
     @State private var percent: Int?
     @State private var amountText: String
@@ -168,9 +169,9 @@ struct ClientDiscountSheet: View {
     @State private var confirmRemove = false
     @State private var saveFailed = false
 
-    init(client: Client) {
-        self.client = client
-        let current = client.discount
+    init(viewModel: ClientDetailViewModel) {
+        self.viewModel = viewModel
+        let current = viewModel.client.discount
         _isPercent = State(initialValue: current?.isPercent ?? true)
         _percent = State(initialValue: current?.isPercent == true ? current?.value : 10)
         _amountText = State(initialValue: current?.isPercent == false ? DiscountValueEditor.grouped(String((current?.value ?? 0) / 100)) : "")
@@ -249,7 +250,7 @@ struct ClientDiscountSheet: View {
 
     private func save(_ discount: ClientDiscount?) {
         Task {
-            if await appState.saveClientDiscount(client, discount) {
+            if await viewModel.saveDiscount(discount) {
                 dismiss()
                 SuccessBanner.show(L(discount == nil ? "banner.discountRemoved" : "banner.discountSaved"))
             } else {

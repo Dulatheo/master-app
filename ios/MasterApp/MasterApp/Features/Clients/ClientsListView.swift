@@ -1,64 +1,35 @@
 import SwiftUI
 
-/// What the chips filter by: everyone not blocked, one group, or the blocked clients.
-enum ClientFilter: Hashable {
-    case all, group(ClientSegment), blocked
-}
-
 /// Searchable client roster (design "Клиенты"): group chips with counts, the
 /// selected group's rule, and rows with each client's group. The navigation bar
 /// and search field keep the app's native style.
 struct ClientsListView: View {
-    @EnvironmentObject private var appState: AppState
-    @State private var filter: ClientFilter = .all
-    @State private var searchText = ""
+    @StateObject private var viewModel: ClientsListViewModel
     @State private var isAddingClient = false
     @State private var pickingContact = false
     @State private var pickedContact: ContactDraft?
     @State private var confirmingContact: ContactDraft?
 
-    private var active: [Client] { appState.clients.filter { !$0.blocked } }
-
-    private var filteredClients: [Client] {
-        appState.clients.filter { client in
-            let inFilter: Bool
-            switch filter {
-            case .all: inFilter = !client.blocked
-            case .group(let group): inFilter = !client.blocked && client.segment == group
-            case .blocked: inFilter = client.blocked
-            }
-            return inFilter && client.matches(search: searchText)
-        }
+    init(store: ClientsStore) {
+        _viewModel = StateObject(wrappedValue: ClientsListViewModel(store: store))
     }
 
-    /// The server's counts when it sent them; otherwise counted here (previews).
-    private func count(_ filter: ClientFilter) -> Int {
-        let counts = appState.clientGroupCounts
-        switch filter {
-        case .all: return counts?.all ?? active.count
-        case .group(let group): return counts?.count(group) ?? active.filter { $0.segment == group }.count
-        case .blocked: return counts?.blocked ?? appState.clients.filter(\.blocked).count
-        }
-    }
-
-    private var showsNoClients: Bool {
-        appState.clients.isEmpty && filter == .all && searchText.trimmingCharacters(in: .whitespaces).isEmpty
-    }
+    private var filter: ClientFilter { viewModel.filter }
 
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
             ScrollView {
-                if appState.clientsLoading {
+                if viewModel.isLoading {
                     ProgressView()
                         .tint(AppColor.brand)
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-                } else if showsNoClients {
+                } else if viewModel.showsNoClients {
                     noClientsState
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(String(format: L("clients.subtitle"), Plural.clients(count(.all)), count(.group(.new))))
+                    Text(String(format: L("clients.subtitle"), Plural.clients(viewModel.count(.all)), viewModel.count(.group(.new))))
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(AppColor.textSecondary)
                         .padding(.horizontal, Spacing.lg)
@@ -71,10 +42,10 @@ struct ClientsListView: View {
                     }
 
                     LazyVStack(spacing: 7) {
-                        ForEach(filteredClients) { client in
+                        ForEach(viewModel.filteredClients) { client in
                             clientRow(client)
                         }
-                        if filteredClients.isEmpty {
+                        if viewModel.filteredClients.isEmpty {
                             emptyState
                         }
                     }
@@ -86,8 +57,8 @@ struct ClientsListView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .refreshable { await appState.loadClients() }
-            .task { await appState.loadClients() }
+            .refreshable { await viewModel.load() }
+            .task { await viewModel.load() }
             }
             .background(AppColor.screenBackground.ignoresSafeArea())
             .navigationTitle(Strings.Clients.title)
@@ -105,10 +76,10 @@ struct ClientsListView: View {
                     .accessibilityLabel(Strings.AddClient.title)
                 }
             }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
+            .searchable(text: $viewModel.searchText, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: Strings.Clients.searchPlaceholder)
             .navigationDestination(for: Client.self) { client in
-                ClientDetailView(client: client)
+                ClientDetailView(client: client, store: viewModel.store)
             }
             // The picker closes first; the confirmation sheet opens once it is gone.
             .sheet(isPresented: $pickingContact, onDismiss: {
@@ -121,17 +92,10 @@ struct ClientsListView: View {
                 }, onCancel: { pickingContact = false })
             }
             .background(Color.clear.sheet(item: $confirmingContact) { draft in
-                AddContactSheet(draft: draft) {
-                    searchText = ""
-                    filter = .all
-                }
+                AddContactSheet(draft: draft) { viewModel.showAll() }
             })
             .sheet(isPresented: $isAddingClient) {
-                AddClientView {
-                    // Keep the newly added row visible even after a filtered search.
-                    searchText = ""
-                    filter = .all
-                }
+                AddClientView { viewModel.showAll() }
             }
         }
         .tint(AppColor.brand)
@@ -184,12 +148,12 @@ struct ClientsListView: View {
     private func chip(_ value: ClientFilter, title: String, dot: Color?) -> some View {
         let selected = filter == value
         return Button {
-            withAnimation(.easeInOut(duration: 0.2)) { filter = value }
+            withAnimation(.easeInOut(duration: 0.2)) { viewModel.filter = value }
         } label: {
             HStack(spacing: 7) {
                 if let dot { Circle().fill(selected ? .white : dot).frame(width: 7, height: 7) }
                 Text(title)
-                Text("\(count(value))").opacity(0.7).monospacedDigit()
+                Text("\(viewModel.count(value))").opacity(0.7).monospacedDigit()
             }
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundColor(selected ? .white : Self.chipText)
@@ -205,7 +169,7 @@ struct ClientsListView: View {
 
     /// The selected group's rule from the saved thresholds, with a link to change them.
     private var ruleStrip: AnyView? {
-        let groups = appState.clientGroups
+        let groups = viewModel.groups
         let text: String
         let style: ClientGroupStyle
         switch filter {
@@ -225,7 +189,7 @@ struct ClientsListView: View {
                 .foregroundColor(style.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if filter != .blocked {
-                NavigationLink { ClientGroupsView() } label: {
+                NavigationLink { ClientGroupsView(store: viewModel.store) } label: {
                     Text(L("clients.ruleEdit"))
                         .font(.system(size: 12.5, weight: .semibold))
                         .underline()
@@ -253,7 +217,7 @@ struct ClientsListView: View {
                     Text(client.name)
                         .font(.system(size: 14.5, weight: .semibold))
                         .foregroundColor(client.blocked ? AppColor.textSecondary : AppColor.ink)
-                    Text(meta(client))
+                    Text(viewModel.meta(client))
                         .font(.system(size: 12.5))
                         .foregroundColor(AppColor.textSecondary)
                 }
@@ -294,24 +258,9 @@ struct ClientsListView: View {
         .background(Capsule().fill(style.fill))
         .fixedSize())
     }
-
-    /// "14 визитов · последний 21 авг", "1 визит · первый визит 1 сент", or the phone before any visit.
-    private func meta(_ client: Client) -> String {
-        guard appState.usesBackend else { return "\(client.visitCount) \(Strings.Clients.visits) · \(client.lastVisit)" }
-        guard client.visitCount > 0, let last = client.lastVisitAt else { return L("clients.noVisitsYet") }
-        let visits = Plural.visits(client.visitCount)
-        if client.visitCount == 1 { return String(format: L("clients.metaFirst"), visits, Self.shortDate(client.firstVisitAt ?? last)) }
-        return String(format: L("clients.metaLast"), visits, Self.shortDate(last))
-    }
-
-    /// "21 авг": day and short month, without the period.
-    static func shortDate(_ date: Date) -> String {
-        let language = LocalizationManager.shared.currentLanguage
-        let locale = language == .system ? Locale.current : Locale(identifier: language.rawValue)
-        return date.formatted(BookingCalendar.formatStyle.locale(locale).day().month(.abbreviated)).replacingOccurrences(of: ".", with: "")
-    }
 }
 
 #Preview {
-    ClientsListView().environmentObject(AppState())
+    let state = AppState()
+    return ClientsListView(store: state.clientsStore).appEnvironment(state)
 }
