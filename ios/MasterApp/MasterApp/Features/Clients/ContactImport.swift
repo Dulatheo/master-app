@@ -93,7 +93,7 @@ private actor DeviceContactLoader {
                 rows.append(contentsOf: DevicePhone.rows(from: contact))
             }
             #if DEBUG
-            print("[DeviceContacts] Loaded \(rows.count) phone rows; limited=\(limited); mainThread=\(Thread.isMainThread)")
+            print("[DeviceContacts] Loaded \(rows.count) phone rows; limited=\(limited); mainThread=\(pthread_main_np() != 0)")
             #endif
             return Snapshot(rows: rows, allowed: true, limited: limited)
         }.value
