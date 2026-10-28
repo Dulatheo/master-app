@@ -1,0 +1,50 @@
+# Commit, push and pull request. The commit and PR text come from Claude (prompts/finish.md).
+# ORCH_GH points at another executable in tests.
+
+ORCH_GH=${ORCH_GH:-gh}
+
+# commit_change <finish-json>: commits everything the run changed.
+commit_change() {
+  local finish=$1 body
+  body=$(jq -r '.commit_body' "$finish")
+  {
+    jq -r '.commit_title' "$finish"
+    if [ -n "$body" ]; then echo; echo "$body"; fi
+    # Claude often adds its own co-author line; add one only when it did not.
+    if ! printf '%s\n' "$body" | grep -qi '^Co-Authored-By: Claude'; then
+      echo
+      echo "Co-Authored-By: Claude <noreply@anthropic.com>"
+    fi
+  } > "$RUN_DIR/commit-message.txt"
+  git add -A
+  git commit -q -F "$RUN_DIR/commit-message.txt"
+  log "committed $(git rev-parse --short HEAD): $(jq -r '.commit_title' "$finish")"
+}
+
+# open_pr <finish-json> <rounds>: pushes the branch and opens a PR against the base branch.
+open_pr() {
+  local finish=$1 rounds=$2 base=${BASE#origin/} body="$RUN_DIR/pr-body.md" url
+  {
+    jq -r '.pr_body' "$finish"
+    echo
+    echo "## Orchestrator run"
+    echo "- Run: \`$RUN_ID\`, $rounds fix round(s), about \$$(total_cost) of Claude usage"
+    echo "- Checks:"
+    sed 's/^/  - /' "$CHECK_SUMMARY"
+    echo "- Codex review: $(jq -r '.verdict' "$REVIEW")"
+    open_findings | sed 's/^/  - /'
+    echo
+    echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+  } > "$body"
+  git push -q -u origin "$BRANCH"
+  url=$("$ORCH_GH" pr create --base "$base" --head "$BRANCH" --title "$(jq -r '.pr_title' "$finish")" --body-file "$body")
+  log "opened $url"
+  PR_URL=$url
+  # The final review must not undo a finished run: a Copilot failure is only a warning.
+  copilot_review_pr "${url##*/}" || log "warning: the Copilot review did not run; run tools/orch/orch review-pr ${url##*/} later"
+}
+
+# One line per finding the last review left open.
+open_findings() {
+  jq -r '.findings[] | "\(.severity): \(.file)\(if .line then ":\(.line)" else "" end) \(.title)"' "$REVIEW"
+}
