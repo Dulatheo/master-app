@@ -80,6 +80,14 @@ struct ClientsViewModelTests {
         check(store.clients.contains { $0.name == "Late Arrival" }, "An older roster does not replace a newer one")
 
         repository.delays = [200_000_000]
+        let beforeSave = Task { await store.load() }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        repository.add(ClientListItem(id: UUID(), name: "Saved Meanwhile", phone: "+77000000011", note: ""))
+        check(await store.saveGroups(store.groups), "Thresholds save during a load")
+        await beforeSave.value
+        check(store.clients.contains { $0.name == "Saved Meanwhile" } && !store.isLoading, "A roster read before a save does not replace the one the save read")
+
+        repository.delays = [200_000_000]
         let signedOut = Task { await store.load() }
         try? await Task.sleep(nanoseconds: 20_000_000)
         store.reset()

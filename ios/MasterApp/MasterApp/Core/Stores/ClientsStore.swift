@@ -47,7 +47,7 @@ final class ClientsStore: ObservableObject {
         do {
             let roster = try await repository.roster(duringSave: false)
             guard generation == rosterGeneration else { return }
-            apply(roster)
+            set(roster)
             isLoaded = true
         } catch is CancellationError {
         } catch { requests.report(error) }
@@ -123,14 +123,25 @@ final class ClientsStore: ObservableObject {
     // MARK: Updates from AppState
     // TODO(arch): AppState calls these until BookingsStore and Session leave it (modules 6 and 8).
 
+    /// A roster read by a save replaces the roster and wins over reads still in flight.
     func apply(_ roster: ClientRoster) {
+        rosterGeneration += 1
+        isLoading = false
+        set(roster)
+    }
+
+    /// The full workspace snapshot replaces the roster.
+    func replaceAll(_ clients: [Client]) {
+        rosterGeneration += 1
+        isLoading = false
+        self.clients = clients
+    }
+
+    private func set(_ roster: ClientRoster) {
         clients = roster.clients
         if let groups = roster.groups { self.groups = groups }
         groupCounts = roster.counts
     }
-
-    /// The full workspace snapshot replaces the roster.
-    func replaceAll(_ clients: [Client]) { self.clients = clients }
 
     /// A client created by a booking joins the roster.
     func insert(_ client: Client) {
