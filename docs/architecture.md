@@ -59,18 +59,21 @@ The problem: any feature change touches the shared object, screens cannot be tes
 MasterApp/
   App/                       entry point, RootView, dependency assembly
     AppDependencies.swift    creates repositories (real or mock) once
+    AppEnvironment.swift     `.appEnvironment(state)` injects AppState and the shared stores
   Core/
-    Networking/              BackendClient, BackendModels, BackendError
+    Networking/              BackendClient, BackendModels, BackendError,
+                             RequestCoordinator — the shared request rules (busy lock, errors, 401, stale reads)
     Session/                 AuthSession — who is signed in, sign-in/out (formerly part of AppState)
     Navigation/              AppRouter — root screen and cross-feature navigation
-    Stores/                  data shared by several features (BookingsStore — bookings)
+    Stores/                  data shared by several features (ClientsStore — clients; BookingsStore — bookings)
   DesignSystem/              unchanged
   Features/
     Clients/
       ClientsListView.swift
       ClientDetailView.swift
-      ClientsViewModel.swift         screen state and actions
+      ClientsListViewModel.swift     screen state and actions
       ClientDetailViewModel.swift
+      ClientGroupsViewModel.swift
       ClientsRepository.swift        protocol + BackendClientsRepository
       MockClientsRepository.swift    for previews and tests
       Models/                        feature models, if needed
@@ -117,7 +120,10 @@ Rules during the migration:
 - No new code in `AppState`.
 - Before moving logic, pin its behavior with a test (in `ios/MasterApp/Tests/`) if there is none.
 - Until modules 6–8 are extracted, new ViewModels may temporarily get what they lack from `AppState`. Mark those spots with `// TODO(arch): ...` so they can be found later.
-- When you move a file, update `project.pbxproj` and the file list in `backend/scripts/test-ios.mjs`.
+- Requests keep the `AppState` rules (busy lock, `lastError`, sign-out on 401, dropping stale reads) by going through `RequestCoordinator`. `AppState` implements it until module 8 (`TODO(arch)`); repositories and stores take it in `init`.
+- Data that other features also read (the client roster) lives in a `Core/Stores` store, not in the feature's ViewModel. `AppState` keeps a reference to it and forwards its `objectWillChange`, so legacy views that still observe `AppState` redraw.
+- Views may still read cross-cutting `AppState` state (`isBusy`, `lastError`, bookings, navigation) until modules 6–8. Small sheets that only save may call the shared store directly instead of a ViewModel.
+- When you move a file, update `project.pbxproj` and `ios/MasterApp/Tests/host-test-sources.txt` (read by both test runners).
 
 A module is done when: its properties and methods are removed from `AppState`; its Views talk only to their ViewModel; a `Mock...Repository` exists and previews work; the build and tests pass.
 
