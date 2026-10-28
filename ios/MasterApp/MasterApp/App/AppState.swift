@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Top-level destinations that own a place in `RootView`'s switch.
@@ -53,6 +54,16 @@ final class AppState: ObservableObject {
         isRestoringSession = backend != nil
         hasPendingRequest = backend == nil
     }
+
+    /// TODO(arch): created here until AppDependencies assembles stores (module 8).
+    /// Its changes also redraw screens that still observe AppState, as before the split.
+    private(set) lazy var clientsStore: ClientsStore = {
+        let store = backend.map { ClientsStore(repository: BackendClientsRepository(backend: $0, requests: self), requests: self, isRemote: true) }
+            ?? ClientsStore(repository: MockClientsRepository(), requests: self, isRemote: false, seed: ClientMocks.all)
+        clientsChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        return store
+    }()
+    private var clientsChanges: AnyCancellable?
 
     @Published var screen: Screen = .auth
     /// Set before opening More so the appointment-settings sheet appears.
@@ -138,18 +149,12 @@ final class AppState: ObservableObject {
     @Published var newAppointmentStart: Date?
     /// "Повторить" in a client's history: the visit's services at today's catalog prices.
     @Published var newAppointmentServices: [BookingService] = []
-    /// The open client card's totals; nil until it arrives.
-    @Published private(set) var clientCard: ClientCardPage?
     @Published var scheduleDate = Date()
     @Published var appointmentNotice: String?
     var createdAppointmentToReveal: UUID?
 
     // Loaded server data in the app; previews use their own in-memory values.
     @Published private(set) var bookings: [Booking] = []
-    @Published private(set) var addedClients: [Client] = []
-    /// The master's group thresholds and the chip counts that came with the client list.
-    @Published private(set) var clientGroups = ClientGroupSettings.defaults
-    @Published private(set) var clientGroupCounts: ClientGroupCounts?
     @Published private(set) var addedBreaks: [ScheduleBreak] = []
     /// "Акции" and the master's today ("YYYY-MM-DD") they were sorted against.
     @Published private(set) var promotions: [Promotion] = []
@@ -175,7 +180,6 @@ final class AppState: ObservableObject {
     private var daysToRefresh: Set<String> = []
     private var sessionEpoch = 0
     private var readGenerations: [String: Int] = [:]
-    private var clientsGeneration = 0
     private var homeExtrasTask: Task<Void, Never>?
     private var historyLoaded = false
     @Published private(set) var historyIDs: [UUID] = []
@@ -186,9 +190,6 @@ final class AppState: ObservableObject {
     private var historyFilter = "all"
     private var historyGeneration = 0
     private var historyPath: String { "history?period=\(historyPeriod)&filter=\(historyFilter)&limit=20" }
-    private(set) var clientsLoaded = false
-    /// True only until the first client list arrives. A later refresh keeps the rows.
-    @Published private(set) var clientsLoading = false
     private var availabilityCache: [String: [Date]] = [:]
     /// Service names this master added to the catalog; never shared with others.
     @Published private(set) var customServices: [BackendCustomService] = []
@@ -213,19 +214,6 @@ final class AppState: ObservableObject {
         return true
     }
 
-    var clients: [Client] {
-        guard usesBackend else { return addedClients + ClientMocks.all }
-        return addedClients.map { contact in
-            let upcoming = activeBookings.filter { $0.clientPhone == contact.phone && $0.start >= Date() }.min { $0.start < $1.start }
-            let upcomingText = upcoming.map { "\(BookingCalendar.display($0.start, date: .abbreviated, time: .shortened)) · \($0.serviceNames)" }
-            return Client(id: contact.id, name: contact.name, phone: contact.phone, initials: contact.initials,
-                segment: contact.segment, visitCount: contact.visitCount, lastVisit: contact.lastVisit,
-                totalSpent: contact.totalSpent, averageCheck: contact.averageCheck, upcomingVisit: upcomingText,
-                note: contact.note, visitHistory: contact.visitHistory, blocked: contact.blocked,
-                firstVisitAt: contact.firstVisitAt, lastVisitAt: contact.lastVisitAt, discount: contact.discount)
-        }
-    }
-
     private var activeBookings: [Booking] {
         bookings.filter { !cancelledAppointmentIDs.contains($0.id) }
     }
@@ -243,25 +231,6 @@ final class AppState: ObservableObject {
         else { return false }
         cancelledAppointmentIDs.insert(id)
         addedBreaks.removeAll { $0.parentID == id } // Its break frees up too.
-        return true
-    }
-
-    /// Creates only a client in the mock session; no appointment is added.
-    @discardableResult
-    func addClient(name: String, phone: String, note: String) -> Bool {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let digits = Client.phoneDigits(phone)
-        guard !name.isEmpty, (7...15).contains(digits.count), !phone.contains(where: \.isLetter),
-              !clients.contains(where: { Client.phoneDigits($0.phone) == digits }) else { return false }
-        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let client = Client(
-            name: name, phone: phone.trimmingCharacters(in: .whitespacesAndNewlines),
-            initials: name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first).map(String.init).joined().uppercased(),
-            segment: nil, visitCount: 0, lastVisit: Strings.AddClient.noVisits,
-            totalSpent: "0 ₸", averageCheck: "—", upcomingVisit: nil,
-            note: note.isEmpty ? nil : note, visitHistory: []
-        )
-        addedClients.insert(client, at: 0)
         return true
     }
 
@@ -401,7 +370,7 @@ final class AppState: ObservableObject {
         for (first, second) in zip(ordered, ordered.dropFirst()) {
             guard first.addingTimeInterval(Double((minutes + bufferMinutes) * 60)) <= second else { return false }
         }
-        if !clients.contains(where: { $0.id == client.id }) { addedClients.insert(client, at: 0) }
+        clientsStore.insert(client)
         let created = starts.map {
             Booking(clientName: client.name, clientPhone: client.phone, start: $0,
                     services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient,
@@ -444,7 +413,6 @@ final class AppState: ObservableObject {
         openBookingSettings = false
         bookings = []
         incomingRequests = []
-        addedClients = []
         addedBreaks = []
         promotions = []
         closedDays = []
@@ -465,8 +433,7 @@ final class AppState: ObservableObject {
         dayGeneration += 1
         historyLoaded = false
         historyGeneration += 1; historyIDs = []; historyCursor = nil; historyLoading = false
-        clientsLoaded = false
-        clientsLoading = false
+        clientsStore.reset()
         availabilityCache = [:]
         notificationsRead = false
         hasPendingRequest = !usesBackend
@@ -665,26 +632,6 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func setClientBlocked(_ client: Client, blocked: Bool) async -> Bool {
-        guard let backend else { return false }
-        return await perform {
-            let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)/block", method: "PUT", body: ["blocked": blocked])
-            await self.reloadAfterSave()
-        }
-    }
-
-    @discardableResult
-    func saveClient(id: UUID, name: String, phone: String, note: String) async -> Bool {
-        guard let backend else { return addClient(name: name, phone: phone, note: note) }
-        let contact = BackendContact(id: id, name: name, phone: phone, note: note)
-        return await perform {
-            let _: CreatedID = try await backend.create("clients", body: CreateContactRequest(client: contact))
-            if !self.addedClients.contains(where: { $0.id == contact.id }) { self.addedClients.insert(contact.client(), at: 0) }
-            await self.reloadAfterSave()
-        }
-    }
-
-    @discardableResult
     func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0,
                       discount: BookingDiscountChoice? = nil) async -> Bool {
         guard let backend else {
@@ -699,7 +646,7 @@ final class AppState: ObservableObject {
                 services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient,
                 bufferMinutes: bufferMinutes, discount: discount?.request))
             guard result.ids.count == starts.count else { throw BackendError.invalidResponse }
-            if !self.addedClients.contains(where: { $0.id == contact.id }) { self.addedClients.insert(contact.client(), at: 0) }
+            self.clientsStore.insert(contact.client())
             for (id, start) in zip(result.ids, starts) where !self.bookings.contains(where: { $0.id == id }) {
                 self.bookings.append(Booking(id: id, clientName: contact.name, clientPhone: contact.phone, start: start,
                     services: services, note: note, remindClient: remindClient, discount: booked))
@@ -993,10 +940,10 @@ final class AppState: ObservableObject {
             try check()
             applyDay(one)
         }
-        if clientsLoaded {
+        if clientsStore.isLoaded {
             let list: ClientListPage = try await readPage("clients", duringWrite: duringWrite)
             try check()
-            applyClients(list)
+            clientsStore.apply(ClientRoster(list))
         }
         if historyLoaded {
             historyGeneration += 1
@@ -1069,60 +1016,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    func loadClients() async {
-        guard usesBackend else { return }
-        clientsGeneration += 1
-        let generation = clientsGeneration
-        if !clientsLoaded { clientsLoading = true }
-        defer { if generation == clientsGeneration { clientsLoading = false } }
-        do {
-            let page: ClientListPage = try await readPage("clients")
-            applyClients(page)
-            clientsLoaded = true
-        } catch is CancellationError {
-        } catch { lastError = error.localizedDescription }
-    }
-
-    private func applyClients(_ page: ClientListPage) {
-        addedClients = page.items.map { $0.client() }
-        if let groups = page.groups { clientGroups = groups }
-        clientGroupCounts = page.counts
-    }
-
-    /// Thresholds plus counts; a draft previews the counts without saving.
-    func loadClientGroups(preview draft: ClientGroupSettings? = nil) async throws -> ClientGroupsPage {
-        let query = draft.map { "?newDays=\($0.newDays)&regularVisits=\($0.regularVisits)&regularDays=\($0.regularDays)&lapsedDays=\($0.lapsedDays)" } ?? ""
-        let page: ClientGroupsPage = try await readPage("client-groups" + query)
-        if draft == nil { clientGroups = page.settings }
-        return page
-    }
-
-    /// Saves the thresholds; the client list is re-read so its groups follow.
-    func saveClientGroups(_ settings: ClientGroupSettings) async -> Bool {
-        guard let backend else { clientGroups = settings; return true }
-        return await perform {
-            let page: ClientGroupsPage = try await backend.send("client-groups", method: "PUT", body: settings)
-            self.clientGroups = page.settings
-            if self.clientsLoaded {
-                let list: ClientListPage = try await backend.get("clients")
-                self.applyClients(list)
-            }
-        }
-    }
-
-    /// The client card: contact, group, totals and the next visit.
-    func loadClientCard(_ id: UUID) async {
-        guard usesBackend else { return }
-        if clientCard?.client.id != id { clientCard = nil }
-        do {
-            let page: ClientCardPage = try await readPage("clients/\(id.uuidString)")
-            clientCard = page
-            let updated = page.client.client()
-            if let index = addedClients.firstIndex(where: { $0.id == id }) { addedClients[index] = updated }
-        } catch is CancellationError {
-        } catch { lastError = error.localizedDescription }
-    }
-
     /// "Акции": all promotions and the master's today, for sorting and for the booking form.
     func loadPromotions() async {
         guard usesBackend else { return }
@@ -1172,36 +1065,6 @@ final class AppState: ObservableObject {
         return await perform {
             try await backend.delete("promotions/\(id.uuidString)")
             self.promotions.removeAll { $0.id == id }
-        }
-    }
-
-    /// Sets or removes ([discount] nil) the client's "Персональная скидка"; existing bookings keep theirs.
-    func saveClientDiscount(_ client: Client, _ discount: ClientDiscount?) async -> Bool {
-        guard let backend else { setClientDiscount(client.id, discount); return true }
-        return await perform {
-            if let discount {
-                let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)/discount", method: "PUT",
-                    body: ClientDiscount(kind: discount.kind, value: discount.value, note: discount.note ?? ""))
-            } else {
-                let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)/discount", method: "DELETE", body: [String: String]())
-            }
-            self.setClientDiscount(client.id, discount)
-        }
-    }
-
-    private func setClientDiscount(_ id: UUID, _ discount: ClientDiscount?) {
-        if let index = addedClients.firstIndex(where: { $0.id == id }) { addedClients[index].discount = discount }
-        if clientCard?.client.id == id { clientCard?.client.discount = discount }
-    }
-
-    /// Saves a client's name, phone and note, then re-reads the card and the list.
-    func updateClient(_ client: Client, name: String, phone: String, note: String) async -> Bool {
-        guard let backend else { return false }
-        return await perform {
-            let _: EmptyResponse = try await backend.send("clients/\(client.id.uuidString)", method: "PUT", body: ClientUpdate(name: name, phone: phone, note: note))
-            let card: ClientCardPage = try await backend.get("clients/\(client.id.uuidString)")
-            self.clientCard = card
-            if let index = self.addedClients.firstIndex(where: { $0.id == client.id }) { self.addedClients[index] = card.client.client() }
         }
     }
 
@@ -1364,7 +1227,7 @@ final class AppState: ObservableObject {
         masterPhone = workspace.master.phone
         bookingPage = workspace.bookingPage
         if let profile = workspace.master.profile { registrationDraft = profile.applying(to: registrationDraft) }
-        addedClients = workspace.clients.map { $0.client() }
+        clientsStore.replaceAll(workspace.clients.map { $0.client() })
         bookings = workspace.events.filter { $0.kind == "booking" }.map { booking(from: $0) }
         addedBreaks = workspace.events.filter { $0.kind == "break" && $0.status == "scheduled" }.map {
             ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))
@@ -1375,4 +1238,12 @@ final class AppState: ObservableObject {
         customServices = workspace.customServices ?? []
         hasPendingRequest = !pendingBookings.isEmpty
     }
+}
+
+// TODO(arch): the request rules move to Core with Session (module 8).
+extension AppState: RequestCoordinator {
+    func read<T: Decodable>(_ path: String) async throws -> T { try await readPage(path) }
+    func write(_ work: () async throws -> Void) async -> Bool { await perform(work) }
+    func refreshAfterSave() async { await reloadAfterSave() }
+    func report(_ error: Error) { lastError = error.localizedDescription }
 }

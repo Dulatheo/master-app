@@ -26,5 +26,5 @@ struct AuthView: View {
 }
 
 #Preview {
-    AuthView().environmentObject(AppState())
+    AuthView().appEnvironment(AppState())
 }

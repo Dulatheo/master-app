@@ -144,5 +144,5 @@ private struct FeatureBullet: View {
 }
 
 #Preview {
-    PhoneEntryStepView().environmentObject(AppState())
+    PhoneEntryStepView().appEnvironment(AppState())
 }

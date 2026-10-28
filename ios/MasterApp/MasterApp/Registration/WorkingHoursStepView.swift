@@ -287,5 +287,5 @@ struct WorkingHoursStepView: View {
 }
 
 #Preview {
-    WorkingHoursStepView().environmentObject(AppState())
+    WorkingHoursStepView().appEnvironment(AppState())
 }

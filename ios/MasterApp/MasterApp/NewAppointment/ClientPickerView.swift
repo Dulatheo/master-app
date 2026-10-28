@@ -4,7 +4,9 @@ import SwiftUI
 /// search, plus an inline form for a new client. Shared by New Appointment and
 /// the timeline's quick-create sheet. Calls `onPick` with the chosen client.
 struct ClientPickerView: View {
+    // TODO(arch): "recently booked" ordering reads AppState bookings until BookingsStore (module 6).
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var clients: ClientsStore
     var selectedID: UUID?
     let onPick: (Client) -> Void
 
@@ -15,7 +17,7 @@ struct ClientPickerView: View {
 
     private var orderedClients: [Client] {
         let phones = appState.bookings.reversed().map(\.clientPhone)
-        let all = appState.clients.sorted {
+        let all = clients.clients.sorted {
             (phones.firstIndex(of: $0.phone) ?? Int.max) < (phones.firstIndex(of: $1.phone) ?? Int.max)
         }
         return all.filter { $0.matches(search: search) }
@@ -48,7 +50,7 @@ struct ClientPickerView: View {
             }
             .listRowBackground(AppColor.cardBackground)
             Section(search.isEmpty && !appState.bookings.isEmpty ? Strings.NewAppointment.recentlyBookedSection : Strings.Clients.title) {
-                if appState.clientsLoading {
+                if clients.isLoading {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if orderedClients.isEmpty {
                     Text(Strings.NewAppointment.noClientsFoundHint).foregroundColor(AppColor.textSecondary)
@@ -72,16 +74,16 @@ struct ClientPickerView: View {
         .background(AppColor.screenBackground)
         .searchable(text: $search, prompt: Strings.NewAppointment.searchPrompt)
         .navigationTitle(Strings.NewAppointment.chooseClientTitle)
-        .task { await appState.loadClients() }
+        .task { await clients.load() }
     }
 
     private var duplicateClient: Client? {
         let digits = newClientPhone.filter(\.isNumber)
         guard !digits.isEmpty else { return nil }
-        if appState.usesBackend {
-            return appState.clients.first { BackendContact.normalizedPhone($0.phone) == BackendContact.normalizedPhone(newClientPhone) }
+        if clients.isRemote {
+            return clients.clients.first { BackendContact.normalizedPhone($0.phone) == BackendContact.normalizedPhone(newClientPhone) }
         }
-        return appState.clients.first { $0.phone.filter(\.isNumber) == digits }
+        return clients.clients.first { $0.phone.filter(\.isNumber) == digits }
     }
 
     private func chooseNewClient() {

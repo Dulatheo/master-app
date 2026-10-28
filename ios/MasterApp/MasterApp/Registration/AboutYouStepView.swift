@@ -184,5 +184,5 @@ private struct BirthDateSheet: View {
 }
 
 #Preview {
-    AboutYouStepView().environmentObject(AppState())
+    AboutYouStepView().appEnvironment(AppState())
 }

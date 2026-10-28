@@ -160,7 +160,7 @@ struct HistoryView: View {
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: Binding(get: { selectedID != nil }, set: { if !$0 { selectedID = nil } })) {
             if let selectedID {
-                AppointmentDetailSheet(bookingID: selectedID).environmentObject(appState)
+                AppointmentDetailSheet(bookingID: selectedID).appEnvironment(appState)
             }
         }
     }
@@ -271,5 +271,5 @@ struct HistoryView: View {
 }
 
 #Preview {
-    NavigationStack { HistoryView().environmentObject(AppState()) }
+    NavigationStack { HistoryView().appEnvironment(AppState()) }
 }

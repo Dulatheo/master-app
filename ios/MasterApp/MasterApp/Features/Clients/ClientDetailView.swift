@@ -5,7 +5,9 @@ import SwiftUI
 /// "Repeat". The navigation bar keeps the app's native style; "•••" opens the
 /// system menu. Pushed onto `ClientsListView`'s `NavigationStack`.
 struct ClientDetailView: View {
+    // TODO(arch): visits, the next booking and "Repeat" read AppState until BookingsStore (module 6).
     @EnvironmentObject private var appState: AppState
+    @StateObject private var viewModel: ClientDetailViewModel
     @Environment(\.openURL) private var openURL
     @State private var contactUnavailable = false
     @State private var confirmBlock = false
@@ -18,11 +20,13 @@ struct ClientDetailView: View {
     @State private var historyFilter: HistoryFilter = .all
     @State private var showAllHistory = false
     @FocusState private var noteFocused: Bool
-    private let initialClient: Client
     private let allowBooking: Bool
-    init(client: Client, allowBooking: Bool = true) { initialClient = client; self.allowBooking = allowBooking }
-    private var client: Client { appState.clients.first { $0.id == initialClient.id } ?? initialClient }
-    private var card: ClientCardPage? { appState.clientCard?.client.id == client.id ? appState.clientCard : nil }
+    init(client: Client, store: ClientsStore, allowBooking: Bool = true) {
+        _viewModel = StateObject(wrappedValue: ClientDetailViewModel(client: client, store: store))
+        self.allowBooking = allowBooking
+    }
+    private var client: Client { viewModel.client }
+    private var card: ClientCardPage? { viewModel.card }
     private var canBook: Bool { allowBooking && !client.blocked }
 
     private static let label = Color(hex: 0x5B646D)
@@ -55,22 +59,22 @@ struct ClientDetailView: View {
             ToolbarItem(placement: .primaryAction) { menu }
         }
         .task(id: client.id) {
-            async let card: Void = appState.loadClientCard(client.id)
+            async let card: Void = viewModel.loadCard()
             async let visits: Void = appState.loadClientVisits(client.id)
             _ = await (card, visits)
         }
         .refreshable {
-            async let card: Void = appState.loadClientCard(client.id)
+            async let card: Void = viewModel.loadCard()
             async let visits: Void = appState.loadClientVisits(client.id)
             _ = await (card, visits)
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
         .sheet(isPresented: $editingDetails) {
-            ClientEditSheet(client: client).environmentObject(appState)
+            ClientEditSheet(viewModel: viewModel).appEnvironment(appState)
         }
         .sheet(isPresented: $editingDiscount) {
-            ClientDiscountSheet(client: client).environmentObject(appState)
+            ClientDiscountSheet(viewModel: viewModel).appEnvironment(appState)
         }
         .alert(L(client.blocked ? "clients.unblockQuestion" : "clients.blockQuestion"), isPresented: $confirmBlock) {
             Button(L(client.blocked ? "clients.unblock" : "clients.block"), role: client.blocked ? nil : .destructive) { toggleBlock() }
@@ -96,7 +100,7 @@ struct ClientDetailView: View {
             Button { editingDiscount = true } label: {
                 Label(L(client.discount == nil ? "discount.menuAdd" : "discount.menuEdit"), systemImage: "tag")
             }
-            if appState.usesBackend {
+            if viewModel.canEdit {
                 if client.blocked {
                     Button { toggleBlock() } label: { Label(L("clients.unblock"), systemImage: "lock.open") }
                 } else {
@@ -112,9 +116,9 @@ struct ClientDetailView: View {
     private func toggleBlock() {
         let blocking = !client.blocked
         Task {
-            if await appState.setClientBlocked(client, blocked: blocking) {
+            if await viewModel.setBlocked(blocking) {
                 SuccessBanner.show(L(blocking ? "banner.clientBlocked" : "banner.clientUnblocked"))
-                await appState.loadClientCard(client.id)
+                await viewModel.loadCard()
             } else { actionFailed = true }
         }
     }
@@ -245,7 +249,7 @@ struct ClientDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
             .modifier(AppointmentDetailOnTap(bookingID: booking.id))
-        } else if card != nil || !appState.usesBackend {
+        } else if card != nil || !viewModel.canEdit {
             HStack(spacing: 12) {
                 Text(L("clientCard.noUpcoming")).font(.system(size: 14)).foregroundColor(AppColor.textSecondary)
                 Spacer(minLength: 0)
@@ -269,7 +273,7 @@ struct ClientDetailView: View {
 
     // MARK: - Note
 
-    private var note: String { (card?.client.note ?? client.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var note: String { viewModel.note }
 
     private var noteCard: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -322,7 +326,7 @@ struct ClientDetailView: View {
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(AppColor.cardBackground))
         .contentShape(Rectangle())
         .onTapGesture {
-            guard !editingNote, appState.usesBackend else { return }
+            guard !editingNote, viewModel.canEdit else { return }
             noteDraft = note
             withAnimation(.easeInOut(duration: 0.2)) { editingNote = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { noteFocused = true }
@@ -332,7 +336,7 @@ struct ClientDetailView: View {
     private func saveNote() {
         let text = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
-            if await appState.updateClient(client, name: client.name, phone: client.phone, note: text) {
+            if await viewModel.saveNote(text) {
                 noteFocused = false
                 withAnimation(.easeInOut(duration: 0.2)) { editingNote = false }
                 SuccessBanner.show(L("banner.noteSaved"))
@@ -638,14 +642,15 @@ struct ClientDetailView: View {
 private struct ClientEditSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    let client: Client
+    @ObservedObject var viewModel: ClientDetailViewModel
     @State private var name: String
     @State private var phone: String
     @State private var note: String
     @State private var failed = false
 
-    init(client: Client) {
-        self.client = client
+    init(viewModel: ClientDetailViewModel) {
+        self.viewModel = viewModel
+        let client = viewModel.client
         _name = State(initialValue: client.name)
         _phone = State(initialValue: ContactPhoneFormat.format(client.phone))
         _note = State(initialValue: client.note ?? "")
@@ -682,9 +687,7 @@ private struct ClientEditSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("clientCard.save")) {
                         Task {
-                            let number = BackendContact.normalizedPhone(phone)
-                            if await appState.updateClient(client, name: name.trimmingCharacters(in: .whitespacesAndNewlines), phone: number,
-                                                           note: note.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                            if await viewModel.saveDetails(name: name, phone: phone, note: note) {
                                 dismiss()
                                 SuccessBanner.show(L("banner.clientUpdated"))
                             } else { failed = true }
@@ -703,5 +706,6 @@ private struct ClientEditSheet: View {
 }
 
 #Preview {
-    NavigationStack { ClientDetailView(client: ClientMocks.all[0]).environmentObject(AppState()) }
+    let state = AppState()
+    return NavigationStack { ClientDetailView(client: ClientMocks.all[0], store: state.clientsStore).appEnvironment(state) }
 }

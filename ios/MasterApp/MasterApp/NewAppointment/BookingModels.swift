@@ -199,7 +199,7 @@ extension AppState {
     /// The client's permanent note ("О клиенте") for a booking, matched by phone.
     func clientNote(for booking: Booking) -> String? {
         let digits = Client.phoneDigits(booking.clientPhone)
-        let note = clients.first { Client.phoneDigits($0.phone) == digits }?.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = clientsStore.client(withPhoneDigits: digits)?.note?.trimmingCharacters(in: .whitespacesAndNewlines)
         return note?.isEmpty == false ? note : nil
     }
 

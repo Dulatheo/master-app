@@ -23,7 +23,7 @@ struct BackendIntegrationTests {
         let state = AppState(backend: api)
         await state.restoreSession()
         check(state.screen == .auth && !state.isRestoringSession, "A new install opens phone entry")
-        check(state.clients.isEmpty && state.todayAppointments.isEmpty, "Live mode must not leak demo records")
+        check(state.clientsStore.clients.isEmpty && state.todayAppointments.isEmpty, "Live mode must not leak demo records")
         check(await state.requestCode(phone: "+77000000001"), state.lastError ?? "Request code failed")
         let codes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: codePath)))
         check(await state.verifyCode(codes["+77000000001"]!), state.lastError ?? "Verify failed")
@@ -62,10 +62,10 @@ struct BackendIntegrationTests {
         draft = state.registrationDraft // Subsequent text-only saves send photo IDs, not bytes.
 
         let clientID = UUID()
-        check(await state.saveClient(id: clientID, name: "Клиент Swift", phone: "8 (700) 000-00-03", note: "Важная заметка"), state.lastError ?? "Client failed")
-        let client = state.clients.first!
+        check(await state.clientsStore.create(id: clientID, name: "Клиент Swift", phone: "8 (700) 000-00-03", note: "Важная заметка"), state.lastError ?? "Client failed")
+        let client = state.clientsStore.clients.first!
         check(client.id == clientID && client.phone == "+77000000003", "Client ID is stable and phone is canonical")
-        check(state.clients.count == 1, "No demo contacts are added")
+        check(state.clientsStore.clients.count == 1, "No demo contacts are added")
         let tomorrow = BookingCalendar.calendar.date(byAdding: .day, value: 2, to: Date())!
         let start = BookingCalendar.date(on: tomorrow, minute: 600)!
         let later = BookingCalendar.calendar.date(byAdding: .day, value: 28, to: start)!
@@ -74,7 +74,8 @@ struct BackendIntegrationTests {
             check(await state.saveBookings(client: client, services: [service], starts: [date], note: "Заметка визита", remindClient: false), state.lastError ?? "Booking failed")
         }
         check(state.bookings.count == 2 && state.scheduleEntries(on: start).count == 1, "Independent appointments appear in the schedule")
-        check(state.clients.first?.upcomingVisit != nil, "Client card has a real upcoming visit")
+        await state.clientsStore.loadCard(client.id)
+        check(state.clientsStore.card?.next != nil, "Client card has a real upcoming visit")
         check(!state.availableStarts(on: start, minutes: 60).contains(start), "Saved appointment occupies its slot")
         let firstID = state.bookings.first { $0.start == start }!.id
 
@@ -84,8 +85,8 @@ struct BackendIntegrationTests {
         await restored.loadDay(later)
         await restored.loadDay(start)
         check(restored.bookings.contains { $0.id == firstID }, "Appointments survive rebuilding app state")
-        await restored.loadClients()
-        check(restored.registrationDraft.firstName == "Swift" && restored.clients.first?.id == clientID, "Profile and clients reload")
+        await restored.clientsStore.load()
+        check(restored.registrationDraft.firstName == "Swift" && restored.clientsStore.clients.first?.id == clientID, "Profile and clients reload")
         check(restored.registrationDraft.photos.avatar?.id == avatar.id, "Saved photos survive rebuilding app state")
         check(restored.registrationDraft.dayHours.keys.sorted() == [saturday], "Per-day hours survive rebuilding app state")
         let restoredImage = try await restored.backend!.photoData(restored.registrationDraft.photos.avatar!)
@@ -176,7 +177,7 @@ struct BackendIntegrationTests {
         check(await other.requestCode(phone: "+77000000003"), other.lastError ?? "Second login failed")
         let updatedCodes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: codePath)))
         check(await other.verifyCode(updatedCodes["+77000000003"]!), other.lastError ?? "Second verify failed")
-        check(other.clients.isEmpty && other.bookings.isEmpty, "Another master cannot see the first master's workspace")
+        check(other.clientsStore.clients.isEmpty && other.bookings.isEmpty, "Another master cannot see the first master's workspace")
         check(other.customServices.isEmpty, "Custom services are private to their master")
         _ = await other.deleteCustomService(custom)
         check(await restored.refreshWorkspace() && restored.customServices == [custom], "Another master cannot delete someone else's custom service")
@@ -233,7 +234,7 @@ struct BackendIntegrationTests {
         check(expired.screen == .auth && expiredStore.value == nil, "Expired local session is removed")
         let token = store.value!.token
         check(await restored.signOut(), restored.lastError ?? "Logout failed")
-        check(store.value == nil && restored.screen == .auth && restored.clients.isEmpty, "Logout clears credentials and private UI state")
+        check(store.value == nil && restored.screen == .auth && restored.clientsStore.clients.isEmpty, "Logout clears credentials and private UI state")
         var revokedRequest = URLRequest(url: url.appendingPathComponent("workspace"))
         revokedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (_, response) = try await URLSession.shared.data(for: revokedRequest)

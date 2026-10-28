@@ -124,5 +124,5 @@ struct MyServicesStepView: View {
 }
 
 #Preview {
-    MyServicesStepView().environmentObject(AppState())
+    MyServicesStepView().appEnvironment(AppState())
 }

@@ -113,17 +113,17 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue(path: "booking-requests", [.failure])
         ScriptedProtocol.enqueue([.response(200, try home())])
         await state.restoreSession()
-        check(!state.isRestoringSession && state.clients.isEmpty && state.startupError == nil, "Home opens without waiting for optional startup requests")
+        check(!state.isRestoringSession && state.clientsStore.clients.isEmpty && state.startupError == nil, "Home opens without waiting for optional startup requests")
         // Let optional startup failures finish before the mutation assertions.
         try await Task.sleep(nanoseconds: 100_000_000)
 
         ScriptedProtocol.enqueue([.failure])
-        check(!(await state.saveClient(id: id, name: "Retry client", phone: "+77000000003", note: "")), "Transport failure is not shown as saved")
-        check(state.clients.isEmpty, "Failed writes do not optimistically enter the roster")
+        check(!(await state.clientsStore.create(id: id, name: "Retry client", phone: "+77000000003", note: "")), "Transport failure is not shown as saved")
+        check(state.clientsStore.clients.isEmpty, "Failed writes do not optimistically enter the roster")
         let created = try JSONSerialization.data(withJSONObject: ["id": id.uuidString])
         ScriptedProtocol.enqueue([.response(201, created), .failure])
-        check(await state.saveClient(id: id, name: "Retry client", phone: "+77000000003", note: ""), "Confirmed write succeeds even if the following refresh fails")
-        check(state.clients.count == 1 && state.syncWarning != nil, "Confirmed data stays visible with a refresh warning")
+        check(await state.clientsStore.create(id: id, name: "Retry client", phone: "+77000000003", note: ""), "Confirmed write succeeds even if the following refresh fails")
+        check(state.clientsStore.clients.count == 1 && state.syncWarning != nil, "Confirmed data stays visible with a refresh warning")
         let writes = ScriptedProtocol.requests().filter { $0.httpMethod == "POST" && $0.url?.lastPathComponent == "clients" }
         check(writes.count == 2, "Exactly two attempts were made")
         let first = try JSONSerialization.jsonObject(with: writes[0].httpBody!) as! [String: Any]
@@ -131,42 +131,42 @@ struct BackendTransportTests {
         check(first["requestId"] as? String == second["requestId"] as? String, "Unchanged retries reuse their idempotency key")
         ScriptedProtocol.enqueue([.response(200, try home())])
         check(await state.refreshWorkspace(), "Manual refresh succeeds")
-        check(state.syncWarning == nil && state.clients.count == 1, "Refresh clears the warning without duplicate clients")
+        check(state.syncWarning == nil && state.clientsStore.clients.count == 1, "Refresh clears the warning without duplicate clients")
 
         ScriptedProtocol.enqueue([.response(409, Data(#"{"message":"Conflict"}"#.utf8))])
-        check(!(await state.saveClient(id: UUID(), name: "Rejected", phone: "+77000000004", note: "")), "Server conflicts are surfaced")
-        check(state.clients.count == 1, "Rejected writes do not alter existing data")
+        check(!(await state.clientsStore.create(id: UUID(), name: "Rejected", phone: "+77000000004", note: "")), "Server conflicts are surfaced")
+        check(state.clientsStore.clients.count == 1, "Rejected writes do not alter existing data")
         let unblocked = try JSONSerialization.data(withJSONObject: ["items": [contact]])
         var blockedContact = contact
         blockedContact["blocked"] = true
         let blocked = try JSONSerialization.data(withJSONObject: ["items": [blockedContact]])
         ScriptedProtocol.enqueue(path: "clients", [.response(200, unblocked)])
-        await state.loadClients()
-        check(state.clients.count == 1, "A picker can load clients without opening the Clients tab")
+        await state.clientsStore.load()
+        check(state.clientsStore.clients.count == 1, "A picker can load clients without opening the Clients tab")
 
         ScriptedProtocol.enqueue(path: "clients", [.held(200, unblocked), .response(200, blocked)])
-        let oldRead = Task { await state.loadClients() }
+        let oldRead = Task { await state.clientsStore.load() }
         for _ in 0..<100 {
             if ScriptedProtocol.hasHeldResponse { break }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         check(ScriptedProtocol.hasHeldResponse, "The old response is held before the state changes")
         ScriptedProtocol.enqueue([.response(200, Data(#"{"ok":true}"#.utf8)), .response(200, try home())])
-        check(await state.setClientBlocked(state.clients[0], blocked: true), "Block succeeds while an old client read is delayed")
+        check(await state.clientsStore.setBlocked(state.clientsStore.clients[0], true), "Block succeeds while an old client read is delayed")
         ScriptedProtocol.releaseHeld()
         await oldRead.value
-        check(state.clients[0].blocked, "The delayed pre-write read cannot undo the block")
+        check(state.clientsStore.clients[0].blocked, "The delayed pre-write read cannot undo the block")
 
         for offset in 1...8 { await state.loadDay(BookingCalendar.calendar.date(byAdding: .day, value: offset, to: Date())!) }
         let beforeSave = ScriptedProtocol.requests().count
         ScriptedProtocol.enqueue(path: "clients", [.response(200, blocked)])
         ScriptedProtocol.enqueue([.response(200, Data(#"{"ok":true}"#.utf8)), .response(200, try home())])
-        check(await state.setClientBlocked(state.clients[0], blocked: true), "Save after browsing many dates")
+        check(await state.clientsStore.setBlocked(state.clientsStore.clients[0], true), "Save after browsing many dates")
         let refreshedDays = ScriptedProtocol.requests().dropFirst(beforeSave).filter { $0.url!.path.contains("/days/") }
         check(refreshedDays.count == 1, "A save refreshes the visible day, not all visited dates")
 
         ScriptedProtocol.enqueue(path: "clients", [.held(200, blocked)])
-        let previousSessionRead = Task { await state.loadClients() }
+        let previousSessionRead = Task { await state.clientsStore.load() }
         for _ in 0..<100 {
             if ScriptedProtocol.hasHeldResponse { break }
             try await Task.sleep(nanoseconds: 10_000_000)
@@ -176,7 +176,7 @@ struct BackendTransportTests {
         check(!(await state.refreshWorkspace()), "Expired server session is detected")
         ScriptedProtocol.releaseHeld()
         await previousSessionRead.value
-        check(store.value == nil && state.screen == .auth && state.clients.isEmpty, "Expired credentials and private state stay cleared after delayed responses")
+        check(store.value == nil && state.screen == .auth && state.clientsStore.clients.isEmpty, "Expired credentials and private state stay cleared after delayed responses")
 
         let instant = BackendDate.parse("2026-09-15T22:30:00.000Z")!
         check(BackendDate.day(instant) == "2026-09-16" && BookingCalendar.minuteOfDay(instant) == 210, "Business dates use Almaty regardless of the device timezone")

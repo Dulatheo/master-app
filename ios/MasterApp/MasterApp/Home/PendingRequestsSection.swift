@@ -88,7 +88,7 @@ struct PendingRequestsSection: View {
         }
         .onChange(of: requests.count) { count in withAnimation(Self.settle) { page = min(page, max(0, count - 1)) } }
         .sheet(item: $opened) { booking in
-            PendingRequestSheet(booking: booking).environmentObject(appState)
+            PendingRequestSheet(booking: booking).appEnvironment(appState)
         }
     }
 

@@ -61,7 +61,7 @@ struct HomeView: View {
 }
 
 #Preview {
-    HomeView().environmentObject(AppState())
+    HomeView().appEnvironment(AppState())
 }
 
 /// The selected day's title, count and total over its appointment list.
@@ -371,7 +371,7 @@ private struct HomeItemRow: View {
         .animation(.easeInOut(duration: 0.6), value: item.phase)
         .modifier(AppointmentDetailOnTap(bookingID: entry.id, isEnabled: !entry.isBreak))
         .sheet(isPresented: $writingNote) {
-            AppointmentDetailSheet(bookingID: entry.id, startEditing: true).environmentObject(appState)
+            AppointmentDetailSheet(bookingID: entry.id, startEditing: true).appEnvironment(appState)
         }
     }
 

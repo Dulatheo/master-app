@@ -116,5 +116,5 @@ struct VerificationCodeStepView: View {
 }
 
 #Preview {
-    VerificationCodeStepView().environmentObject(AppState())
+    VerificationCodeStepView().appEnvironment(AppState())
 }

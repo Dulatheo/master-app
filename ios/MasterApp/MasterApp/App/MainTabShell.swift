@@ -20,7 +20,7 @@ struct MainTabShell: View {
             case .schedule:
                 ScheduleView()
             case .clients:
-                ClientsListView()
+                ClientsListView(store: appState.clientsStore)
             case .notifications:
                 NotificationsView()
             case .more:
@@ -59,5 +59,5 @@ struct MainTabShell: View {
 }
 
 #Preview {
-    MainTabShell().environmentObject(AppState())
+    MainTabShell().appEnvironment(AppState())
 }

@@ -3,6 +3,7 @@ import SwiftUI
 /// Standalone client creation. The draft enters the roster after saving succeeds.
 struct AddClientView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var clients: ClientsStore
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
     @State private var name = ""
@@ -29,7 +30,7 @@ struct AddClientView: View {
         if !(7...15).contains(digits.count) || phone.contains(where: \.isLetter) {
             return Strings.AddClient.phoneRequired
         }
-        if let existing = appState.clients.first(where: { Client.phoneDigits($0.phone) == digits }) {
+        if let existing = clients.client(withPhoneDigits: digits) {
             return Strings.AddClient.duplicatePhone(existing.name)
         }
         return nil
@@ -135,7 +136,7 @@ struct AddClientView: View {
         guard validationMessage == nil, !isSaving else { return }
         isSaving = true
         Task {
-            if await appState.saveClient(id: clientID, name: name, phone: phone, note: note) {
+            if await clients.create(id: clientID, name: name, phone: phone, note: note) {
                 onCreate()
                 dismiss()
             } else {
@@ -147,5 +148,5 @@ struct AddClientView: View {
 }
 
 #Preview {
-    AddClientView().environmentObject(AppState())
+    AddClientView().appEnvironment(AppState())
 }

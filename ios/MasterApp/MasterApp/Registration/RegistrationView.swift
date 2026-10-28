@@ -135,5 +135,5 @@ struct RegistrationView: View {
 }
 
 #Preview {
-    RegistrationView().environmentObject(AppState())
+    RegistrationView().appEnvironment(AppState())
 }
