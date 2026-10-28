@@ -7,8 +7,11 @@ commit_change() {
   {
     jq -r '.commit_title' "$finish"
     if [ -n "$body" ]; then echo; echo "$body"; fi
-    echo
-    echo "Co-Authored-By: Claude <noreply@anthropic.com>"
+    # Claude often adds its own co-author line; add one only when it did not.
+    if ! printf '%s\n' "$body" | grep -qi '^Co-Authored-By: Claude'; then
+      echo
+      echo "Co-Authored-By: Claude <noreply@anthropic.com>"
+    fi
   } > "$RUN_DIR/commit-message.txt"
   git add -A
   git commit -q -F "$RUN_DIR/commit-message.txt"

@@ -1,0 +1,72 @@
+# orch — the agent pipeline
+
+`tools/orch/orch` runs a task through the same steps a human would drive by hand:
+Claude writes the code, the checks from `AGENTS.md` run, Codex reviews, Claude fixes,
+and the result becomes a commit and a pull request.
+
+```bash
+tools/orch/orch quick "Show the client's phone on the booking card"
+```
+
+## Roles
+
+| Step | Who | Can |
+|---|---|---|
+| Implement, fix, commit and PR text | Claude (`claude -p`) | read and edit files; no commands, commits or pushes |
+| Checks | the script | the build and test commands from `AGENTS.md` for the changed areas |
+| Review | Codex (`codex exec`) | read only; answers in JSON (`schemas/review.json`) |
+| Commit, push, PR, Copilot request | the script | push only after your yes |
+
+The reviewer is never the author: Claude writes, Codex reviews.
+
+## Scenarios
+
+- `quick` — a small, clear change. Implement → checks → review → up to `--rounds` (default 2)
+  fix rounds → commit → PR after a yes.
+
+`feature`, `bug`, `design` and `refactor` come next.
+
+## When it stops
+
+| Exit | Meaning |
+|---|---|
+| 0 | committed (and a PR opened, if you agreed) |
+| 1 | could not start or an agent failed: a dirty working tree, a missing tool, a CLI error |
+| 2 | needs a human: checks still fail or a high finding is still open after the last round, or Claude made no changes. The changes stay uncommitted on the run's branch. |
+
+Medium and low findings that are still open do not stop the run; they are listed in the PR.
+
+## Checks per area
+
+| Changed | Checks |
+|---|---|
+| `backend/` | `npm run build`; `npm test` only with `ORCH_BACKEND_TESTS=1` (needs the local DB and auth) |
+| `ios/` | `xcodebuild` build, `ios/MasterApp/Tests/run-host-tests.sh` |
+| `android/`, `localization/` | `./gradlew test` |
+| `localization/strings.json` | `tools/gen_localizable_xcstrings.py` first |
+| `tools/orch/` | `tools/orch/test/smoke.sh` |
+| only `*.md` | none |
+
+## Options and settings
+
+```
+--base <ref>     start from and open the PR against this branch (default: main)
+--rounds <n>     fix rounds after the first review (default: 2)
+--no-pr          stop after the commit
+--yes            do not ask before pushing
+```
+
+`ORCH_CLAUDE_MODEL` and `ORCH_CODEX_MODEL` pick models; otherwise each CLI uses its default.
+
+## Run logs
+
+Every run writes to `.orch/runs/<id>/` (excluded from git through `.git/info/exclude`):
+each step's prompt (`*.prompt.md`), answer (`*.json`, `*.md`), check output (`checks-N.log`),
+the commit message and the PR body. `costs` holds the Claude cost of each call.
+
+## Tests
+
+`tools/orch/test/smoke.sh` runs the whole `quick` flow in a throwaway repository with stub
+agents: no network, no tokens.
+
+The script targets the macOS system Bash (3.2), so it avoids associative arrays and `mapfile`.

@@ -3,8 +3,9 @@
 # ORCH_CHECKS_CMD replaces all of them with one command (used by tests).
 
 # Files that differ from the base, committed or not, including new files.
+# Markdown never needs a build, so a docs-only change runs no checks.
 changed_files() {
-  { git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } | sort -u
+  { git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } | grep -v '\.md$' | sort -u || true
 }
 
 touches() { printf '%s\n' "$CHANGED" | grep -q "^$1"; }

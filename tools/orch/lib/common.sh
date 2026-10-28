@@ -20,7 +20,7 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed"; }
 # Lowercase ASCII words joined by dashes; empty for a task with no Latin letters or digits.
 slug() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' \
-    | LC_ALL=C sed -e 's/[^a-z0-9]/-/g' -e 's/--*/-/g' -e 's/^-//' | cut -c1-40 | sed 's/-$//'
+    | LC_ALL=C sed -e 's/[^a-z0-9]/-/g' -e 's/--*/-/g' -e 's/^-//' | cut -c1-30 | sed 's/-$//'
 }
 
 preflight() {
