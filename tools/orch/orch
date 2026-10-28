@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Runs a task through the agent pipeline: Claude writes the code, the checks from AGENTS.md
+# run, Codex reviews, Claude fixes; then a commit and, after a yes, a pull request.
+# Usage: tools/orch/orch <scenario> "<task>" [options]. See tools/orch/README.md.
+set -euo pipefail
+
+ORCH_DIR=$(cd "$(dirname "$0")" && pwd)
+. "$ORCH_DIR/lib/common.sh"
+. "$ORCH_DIR/lib/agents.sh"
+. "$ORCH_DIR/lib/checks.sh"
+. "$ORCH_DIR/lib/pr.sh"
+. "$ORCH_DIR/scenarios/quick.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: orch <scenario> "<task>" [options]
+
+Scenarios:
+  quick       a small, clear change: implement, check, review, fix, PR
+
+Options:
+  --base <ref>    branch to start from and open the PR against (default: main)
+  --rounds <n>    review-and-fix rounds after the first review (default: 2)
+  --no-pr         stop after the commit
+  --yes           do not ask before pushing
+  -h, --help      show this help
+
+Environment:
+  ORCH_CLAUDE_MODEL, ORCH_CODEX_MODEL   models to use instead of the CLI defaults
+  ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
+EOF
+}
+
+main() {
+  [ $# -ge 1 ] || { usage; exit 1; }
+  case "$1" in -h|--help|help) usage; exit 0 ;; esac
+  SCENARIO=$1; shift
+  [ "$SCENARIO" = quick ] || die "unknown scenario: $SCENARIO (try --help)"
+  [ $# -ge 1 ] || die "a task is required"
+  TASK=$1; shift
+  [ -n "$TASK" ] || die "the task is empty"
+
+  BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; ORCH_YES=${ORCH_YES:-0}
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --base) BASE=${2:?--base needs a value}; shift 2 ;;
+      --rounds) MAX_ROUNDS=${2:?--rounds needs a value}; shift 2 ;;
+      --no-pr) OPEN_PR=0; shift ;;
+      --yes) ORCH_YES=1; shift ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  case "$MAX_ROUNDS" in ''|*[!0-9]*) die "--rounds must be a number" ;; esac
+
+  preflight
+  start_run "$SCENARIO" "$TASK"
+  git switch -q -c "$BRANCH" "$BASE"
+  log "run $RUN_ID on branch $BRANCH (from $BASE)"
+  "scenario_$SCENARIO"
+}
+
+main "$@"
