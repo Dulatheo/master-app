@@ -33,6 +33,11 @@ open_pr() {
     sed 's/^/  - /' "$CHECK_SUMMARY"
     echo "- Codex review: $(jq -r '.verdict' "$REVIEW")"
     open_findings | sed 's/^/  - /'
+    if [ -f "$RUN_DIR/plan.md" ]; then
+      printf '\n<details><summary>Approved plan (v%s)</summary>\n\n' "$PLAN_VERSION"
+      cat "$RUN_DIR/plan.md"
+      printf '\n</details>\n'
+    fi
     echo
     echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
   } > "$body"

@@ -8,14 +8,18 @@ ORCH_CODEX=${ORCH_CODEX:-codex}
 ORCH_CLAUDE_MODEL=${ORCH_CLAUDE_MODEL:-sonnet}
 ORCH_FINISH_MODEL=${ORCH_FINISH_MODEL:-haiku}
 
-# claude_run <step> <prompt-file>
-# Every call after the first resumes the run's session, so fixes keep the implementation context.
+# claude_run <step> <prompt-file> [read]
+# Every call after the first resumes the run's session, so later steps keep the earlier context.
 # Claude may read and edit files and look at git state, but cannot run commands, commit or push.
+# With "read" (opinions, design brief, plan) edits are denied too. The tool list stays the same
+# either way: changing it would miss the prompt cache of the resumed session.
 claude_run() {
-  local step=$1 prompt=$2 out="$RUN_DIR/$1.json"
-  local args=(-p --model "$ORCH_CLAUDE_MODEL" --permission-mode acceptEdits
-    --allowedTools Read Edit Write Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)"
-    --output-format json)
+  local step=$1 prompt=$2 out="$RUN_DIR/$1.json" mode=acceptEdits
+  if [ "${3:-}" = read ]; then mode=default; fi
+  local args=(-p --model "$ORCH_CLAUDE_MODEL" --permission-mode "$mode"
+    --allowedTools Read Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)")
+  if [ "$mode" = acceptEdits ]; then args+=(Edit Write); fi
+  args+=(--output-format json)
   if [ -s "$RUN_DIR/claude-session" ]; then args+=(--resume "$(cat "$RUN_DIR/claude-session")"); fi
   log "claude: $step"
   "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
@@ -43,11 +47,15 @@ claude_answer() {
   jq '.structured_output' "$out" > "$RUN_DIR/$step.out.json"
 }
 
-# codex_run <step> <prompt-file> <schema-file>
+# codex_run <step> <prompt-file> <schema-file> [image...]
 # Read-only sandbox; the answer must match the schema and lands in <step>.json.
 codex_run() {
-  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json"
-  local args=(exec -s read-only --ephemeral --output-schema "$schema" -o "$out")
+  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" image
+  shift 3
+  local args=(exec)
+  # -i takes several values; the options after it end the list before the "-" prompt argument.
+  for image in "$@"; do args+=(-i "$image"); done
+  args+=(-s read-only --ephemeral --output-schema "$schema" -o "$out")
   if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
   log "codex: $step"
   "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1 \

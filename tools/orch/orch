@@ -6,36 +6,70 @@ set -euo pipefail
 
 ORCH_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$ORCH_DIR/lib/common.sh"
+. "$ORCH_DIR/lib/state.sh"
 . "$ORCH_DIR/lib/agents.sh"
 . "$ORCH_DIR/lib/checks.sh"
+. "$ORCH_DIR/lib/design.sh"
+. "$ORCH_DIR/lib/pipeline.sh"
 . "$ORCH_DIR/lib/pr.sh"
 . "$ORCH_DIR/lib/copilot.sh"
 . "$ORCH_DIR/scenarios/quick.sh"
+. "$ORCH_DIR/scenarios/feature.sh"
 
 usage() {
-  cat <<'EOF'
+  cat <<'USAGE'
 Usage: orch <scenario> "<task>" [options]
+       orch resume <run-id> [options]
        orch review-pr <number>
 
 Scenarios:
   quick       a small, clear change: implement, check, review, fix, PR
+  feature     opinions from Codex and Claude, an optional design, a plan with an architecture
+              review and your approval, then implement, check, review, fix, PR
 
 Commands:
+  resume      continue a paused or stopped run (run ids are the folders in .orch/runs/)
   review-pr   a Copilot review of an open PR, posted on the PR (runs after every orch PR)
 
 Options:
-  --base <ref>    branch to start from and open the PR against (default: main)
-  --rounds <n>    review-and-fix rounds after the first review (default: 2)
-  --no-pr         stop after the commit
-  --yes           do not ask before pushing
-  -h, --help      show this help
+  --base <ref>         branch to start from and open the PR against (default: main)
+  --rounds <n>         review-and-fix rounds after the first review (default: 2)
+  --no-pr              stop after the commit
+  --yes                do not ask before pushing
+  --design [<path>]    feature: a design is needed (pause for it), or here it is (zip or folder)
+  --no-design          feature: no design
+  --approve-plan       feature: approve the plan without asking, unless a high finding is open
+  -h, --help           show this help
+
+Exit codes: 0 done, 1 error, 2 stopped for a human (fix and resume), 3 paused (resume).
 
 Environment:
-  ORCH_CLAUDE_MODEL                     implement and fix (default: sonnet)
+  ORCH_CLAUDE_MODEL                     opinions, plan, implement and fix (default: sonnet)
   ORCH_FINISH_MODEL                     commit and PR text (default: haiku)
   ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
-EOF
+USAGE
+}
+
+parse_options() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --base) BASE=${2:?--base needs a value}; shift 2 ;;
+      --rounds) MAX_ROUNDS=${2:?--rounds needs a value}; shift 2 ;;
+      --no-pr) OPEN_PR=0; shift ;;
+      --yes) ORCH_YES=1; shift ;;
+      --design)
+        if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then DESIGN_SRC=$(abs_path "$2"); shift 2
+        else DESIGN_MODE=force; shift; fi ;;
+      --no-design) DESIGN_MODE=skip; shift ;;
+      --approve-plan) APPROVE_PLAN=1; shift ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  case "$MAX_ROUNDS" in ''|*[!0-9]*) die "--rounds must be a number" ;; esac
+  if [ "$SCENARIO" = quick ] && { [ "$DESIGN_MODE" != auto ] || [ -n "$DESIGN_SRC" ] || [ "$APPROVE_PLAN" = 1 ]; }; then
+    die "--design, --no-design and --approve-plan are for the feature scenario"
+  fi
 }
 
 main() {
@@ -43,29 +77,39 @@ main() {
   case "$1" in
     -h|--help|help) usage; exit 0 ;;
     review-pr) review_pr "${2:-}"; exit 0 ;;
+    resume) shift; resume_run "$@"; exit 0 ;;
+    quick|feature) ;;
+    *) die "unknown scenario: $1 (try --help)" ;;
   esac
   SCENARIO=$1; shift
-  [ "$SCENARIO" = quick ] || die "unknown scenario: $SCENARIO (try --help)"
-  [ $# -ge 1 ] || die "a task is required"
+  [ $# -ge 1 ] && [ -n "$1" ] || die "a task is required"
   TASK=$1; shift
-  [ -n "$TASK" ] || die "the task is empty"
 
   BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; ORCH_YES=${ORCH_YES:-0}
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --base) BASE=${2:?--base needs a value}; shift 2 ;;
-      --rounds) MAX_ROUNDS=${2:?--rounds needs a value}; shift 2 ;;
-      --no-pr) OPEN_PR=0; shift ;;
-      --yes) ORCH_YES=1; shift ;;
-      *) die "unknown option: $1" ;;
-    esac
-  done
-  case "$MAX_ROUNDS" in ''|*[!0-9]*) die "--rounds must be a number" ;; esac
+  DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; LAST_ROUND=0; DONE_STEPS=
+  parse_options "$@"
 
   preflight
   start_run "$SCENARIO" "$TASK"
   git switch -q -c "$BRANCH" "$BASE"
+  save_state
   log "run $RUN_ID on branch $BRANCH (from $BASE)"
+  "scenario_$SCENARIO"
+}
+
+resume_run() { # <run-id> [options]
+  [ $# -ge 1 ] || die "resume needs a run id (a folder in .orch/runs/)"
+  RUN_ID=${1%/}; RUN_ID=${RUN_ID##*/}; shift
+  RUN_DIR="$REPO_ROOT/.orch/runs/$RUN_ID"
+  [ -f "$RUN_DIR/state.env" ] || { RUN_DIR=; die "no resumable run $RUN_ID in .orch/runs/"; }
+  . "$RUN_DIR/state.env"
+  parse_options "$@"
+  if [ "$(git branch --show-current)" != "$BRANCH" ]; then
+    [ -z "$(git status --porcelain)" ] || die "the working tree has uncommitted changes; switch to $BRANCH yourself"
+    git switch -q "$BRANCH"
+  fi
+  save_state
+  log "resuming $RUN_ID on $BRANCH (done:${DONE_STEPS:- nothing yet})"
   "scenario_$SCENARIO"
 }
 

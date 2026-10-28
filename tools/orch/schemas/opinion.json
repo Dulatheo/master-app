@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "approach", "risks", "questions"],
+  "properties": {
+    "summary": { "type": "string" },
+    "approach": { "type": "string" },
+    "risks": { "type": "array", "items": { "type": "string" } },
+    "questions": { "type": "array", "items": { "type": "string" } }
+  }
+}
