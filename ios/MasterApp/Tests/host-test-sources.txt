@@ -1,0 +1,20 @@
+# App sources compiled into every host test (paths relative to ios/MasterApp/MasterApp).
+# Shared by backend/scripts/test-ios.mjs and ios/MasterApp/Tests/run-host-tests.sh.
+App/AppState.swift
+App/InstallationSessionReset.swift
+App/BackendClient.swift
+App/BackendModels.swift
+App/RegistrationDraft.swift
+App/LocalizationManager.swift
+App/Bundle+Language.swift
+App/HTTPDebugLog.swift
+NewAppointment/BookingModels.swift
+Features/Clients/ClientGroupModels.swift
+Features/Clients/Models/Client.swift
+Features/Clients/Models/PhoneFormat.swift
+Resources/Strings.swift
+Mocks/HomeMocks.swift
+Mocks/ScheduleMocks.swift
+Mocks/ClientMocks.swift
+Mocks/RegistrationMocks.swift
+Mocks/NewAppointmentMocks.swift

@@ -36,9 +36,8 @@ try {
   const binary = resolve(bundle, 'MacOS/MasterAppTests');
   const photoPath = resolve(work, 'photo.jpg');
   await sharp({ create: { width: 40, height: 30, channels: 3, background: '#5da282' } }).jpeg().toFile(photoPath);
-  const files = ['App/AppState.swift', 'App/InstallationSessionReset.swift', 'App/BackendClient.swift', 'App/BackendModels.swift', 'App/RegistrationDraft.swift',
-    'App/LocalizationManager.swift', 'App/Bundle+Language.swift', 'App/HTTPDebugLog.swift',
-    'NewAppointment/BookingModels.swift', 'Clients/ClientGroupModels.swift', 'Resources/Strings.swift', 'Mocks/HomeMocks.swift', 'Mocks/ScheduleMocks.swift', 'Mocks/ClientMocks.swift', 'Mocks/RegistrationMocks.swift', 'Mocks/NewAppointmentMocks.swift'];
+  const files = (await readFile(resolve(root, 'ios/MasterApp/Tests/host-test-sources.txt'), 'utf8')).split('
+').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
   await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`), 'ios/MasterApp/Tests/Support/SuccessBanner.swift', 'ios/MasterApp/Tests/BackendIntegrationTests.swift', '-o', binary]);
   await admin.query(`CREATE SCHEMA ${schema}`);
   createdSchema = true;
