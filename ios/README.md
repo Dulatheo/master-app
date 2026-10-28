@@ -80,3 +80,15 @@ npm run test:ios
 ```
 
 The first command tests the server. The second, on macOS, compiles the real iOS state code, starts a separate API with a temporary PostgreSQL schema and checks the interaction, network errors and existing schedule logic. User tables are not cleared. The UI itself is checked separately in the simulator.
+
+### Host tests without a server
+
+The tests in `MasterApp/Tests/` are standalone programs with `@main`; there is no XCTest target. To run the ones that need no database, API or simulator, on macOS:
+
+```sh
+ios/MasterApp/Tests/run-host-tests.sh
+```
+
+The script can be started from any folder. It compiles each test with `swiftc` together with the app sources it needs, runs it and prints `PASS <name>`; on a failure it prints the test's output and `FAIL <name>` and stops. `BackendIntegrationTests` needs a real API and runs only through `npm run test:ios`.
+
+`MasterApp/Tests/host-test-sources.txt` lists the app files compiled into every host test, one per line, relative to `MasterApp/MasterApp`. It is shared by `run-host-tests.sh` and `backend/scripts/test-ios.mjs`. When you add, move or rename a file that the tests use, update this list as well as `project.pbxproj`.
