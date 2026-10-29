@@ -190,6 +190,8 @@ does not break it.
 Every run writes to `.orch/runs/<id>/` (excluded from git through `.git/info/exclude`):
 each step's prompt (`*.prompt.md`), answer (`*.json`, `*.md`), check output (`checks-N.log`),
 the commit message and the PR body. `costs` holds the Claude cost of each call at API prices.
+A resumed Claude session reports its running total, so orch records the difference from the
+previous step's total.
 
 ## Tests
 

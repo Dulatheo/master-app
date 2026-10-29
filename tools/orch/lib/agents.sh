@@ -31,8 +31,21 @@ claude_run() {
   jq -e '.is_error == false' "$out" >/dev/null 2>&1 \
     || die "claude reported an error at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
   jq -r '.session_id' "$out" > "$RUN_DIR/claude-session"
-  jq -r '.total_cost_usd // 0' "$out" >> "$RUN_DIR/costs"
+  session_cost "$out"
   jq -r '.result // ""' "$out" > "$RUN_DIR/$step.md"
+}
+
+# session_cost <answer-json>: adds this step's cost to costs. A resumed session reports its total
+# so far, not the step's own cost, so a step in the same session as the previous one costs the
+# difference from that total. claude-session-cost holds "<session-id> <total>".
+session_cost() {
+  local session total previous_session= previous=0
+  session=$(jq -r '.session_id // ""' "$1")
+  total=$(jq -r '.total_cost_usd // 0' "$1")
+  if [ -s "$RUN_DIR/claude-session-cost" ]; then read -r previous_session previous < "$RUN_DIR/claude-session-cost"; fi
+  if [ "$session" != "$previous_session" ]; then previous=0; fi
+  awk -v t="$total" -v p="${previous:-0}" 'BEGIN { d = t - p; if (d < 0) d = t; printf "%.6f\n", d }' >> "$RUN_DIR/costs"
+  printf '%s %s\n' "$session" "$total" > "$RUN_DIR/claude-session-cost"
 }
 
 # claude_answer <step> <prompt-file> <schema-file>
