@@ -304,6 +304,219 @@ struct BackendTransportTests {
         check(store.value == nil && state.screen == .auth && state.clientsStore.clients.isEmpty, "Expired credentials and private state stay cleared after delayed responses")
         check(promotions.promotions.isEmpty, "A promotions read that arrives after sign-out does not repopulate the list")
 
+        // History is read on three paths with different error rules: the History screen (any error
+        // is shown, nothing else happens), a workspace refresh (401 signs out, other errors warn)
+        // and the refresh after a save (a failure only warns). Each case group has its own signed-in
+        // AppState, because a 401 signs one out for good.
+        let historyOK = Data(#"{"ok":true}"#.utf8)
+        func historyEvent(_ id: UUID, status: String = "completed") -> [String: Any] {
+            let start = Date().addingTimeInterval(-3 * 3600)
+            return ["id": id.uuidString, "kind": "booking", "clientName": "Client", "clientPhone": "+77000000003",
+                    "start": BackendDate.string(start), "end": BackendDate.string(start.addingTimeInterval(3600)),
+                    "services": [["id": UUID().uuidString, "name": "Cut", "minutes": 60, "priceMinor": 500_000]] as [[String: Any]],
+                    "note": "", "remindClient": false, "status": status]
+        }
+        func historyPage(_ events: [[String: Any]], cursor: String? = nil, month: Int = 3, done: Int = 2, cancelled: Int = 1, revenue: Int = 1_000_000) throws -> Data {
+            var page: [String: Any] = ["items": events, "monthDone": month, "stats": ["done": done, "cancelled": cancelled, "revenue": revenue]]
+            if let cursor { page["nextCursor"] = cursor }
+            return try JSONSerialization.data(withJSONObject: page)
+        }
+        func historyQueries(since count: Int) -> [String] {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/history") }.map { $0.url!.query ?? "" }
+        }
+        func homeReads(since count: Int) -> Int {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/home") }.count
+        }
+        func signedInState() async throws -> (state: AppState, memory: MemorySession) {
+            let memory = MemorySession()
+            memory.value = StoredSession(token: String(repeating: "c", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: masterID)
+            let fresh = AppState(backend: BackendClient(baseURL: url, session: session, store: memory))
+            ScriptedProtocol.enqueue([.response(200, try home())])
+            await fresh.restoreSession()
+            try await Task.sleep(nanoseconds: 100_000_000)
+            check(!fresh.isRestoringSession && fresh.screen == .registration && fresh.lastError == nil, "A signed-in state is ready for the history cases")
+            return (fresh, memory)
+        }
+        /// A save that refreshes Home and the open screens afterwards; [history] answers the history re-read, if any.
+        func refreshingSave(_ target: AppState, history response: ScriptedProtocol.Step? = nil) async throws -> Bool {
+            ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+            if let response { ScriptedProtocol.enqueue(path: "history", [response]) }
+            return await target.saveDayClosed(Date(), closed: true)
+        }
+        func loadFirstHistoryPage(_ target: AppState, _ ids: [UUID], cursor: String? = nil, done: Int = 2) async throws {
+            ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage(ids.map { historyEvent($0) }, cursor: cursor, done: done))])
+            await target.historyStore.load()
+            check(target.historyStore.ids == ids && target.historyStore.isLoaded, "History is loaded before the refresh cases")
+        }
+        let h1 = UUID(), h2 = UUID(), h3 = UUID(), h4 = UUID()
+        let firstPageQuery = "period=month&filter=all&limit=20"
+
+        // Direct loads: the History screen.
+        let (direct, directMemory) = try await signedInState()
+        let directStore = direct.historyStore
+        var historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h1), historyEvent(h2, status: "cancelled")], cursor: "CUR1", month: 7))])
+        await directStore.load(period: .month, filter: .all)
+        check(historyQueries(since: historyMark) == [firstPageQuery], "The first history page is requested for the month, all visits, 20 rows, no cursor")
+        check(directStore.ids == [h1, h2] && directStore.cursor == "CUR1" && directStore.stats.done == 2 && directStore.stats.revenue == 1_000_000
+              && directStore.isLoaded && !directStore.isLoading, "A history load sets the ids, cursor, totals and loaded flag")
+        check(direct.monthDone == 7 && direct.bookings.contains { $0.id == h1 } && direct.cancelledAppointmentIDs == [h2] && direct.lastError == nil,
+              "A page puts its bookings and statuses into the shared list and sets the month's count")
+
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h2, status: "cancelled"), historyEvent(h3)], cursor: nil, month: 7))])
+        await directStore.load(more: true)
+        check(historyQueries(since: historyMark) == [firstPageQuery + "&cursor=CUR1"], "The next page carries the cursor as the server gave it")
+        check(directStore.ids == [h1, h2, h3] && directStore.cursor == nil, "More appends each id once, in server order")
+        await directStore.load(more: true)
+        check(historyQueries(since: historyMark).count == 1, "Nothing is requested after the last page")
+
+        ScriptedProtocol.enqueue(path: "history", [.held(200, try historyPage([historyEvent(h1)], cursor: "CUR2"))])
+        let weekLoad = Task { await directStore.load(period: .week, filter: .all) }
+        try await awaitHeld()
+        check(directStore.ids.isEmpty && directStore.cursor == nil && directStore.isLoading, "A new period empties the list while it loads")
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h3)], cursor: nil, month: 8))])
+        await directStore.load(period: .month, filter: .all)
+        ScriptedProtocol.releaseHeld()
+        await weekLoad.value
+        check(directStore.ids == [h3] && directStore.cursor == nil && !directStore.isLoading && direct.monthDone == 8 && direct.lastError == nil,
+              "An older load that answers after a newer one changes nothing and shows no error")
+
+        // Load more is refused while a load runs, even though a next cursor exists. A reload with
+        // the same period and filter keeps the cursor, so only the loading guard stops the request.
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h3)], cursor: "CUR3", month: 8))])
+        await directStore.load()
+        check(directStore.ids == [h3] && directStore.cursor == "CUR3", "A next cursor is held before the guard case")
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "history", [.held(200, try historyPage([historyEvent(h3)], cursor: "CUR4", month: 8))])
+        let reload = Task { await directStore.load() }
+        try await awaitHeld()
+        check(directStore.ids == [h3] && directStore.cursor == "CUR3" && directStore.isLoading, "A reload with the same period and filter keeps the rows and the cursor")
+        await directStore.load(more: true)
+        check(historyQueries(since: historyMark) == [firstPageQuery], "No further page is requested while a load runs, although a cursor exists")
+        ScriptedProtocol.releaseHeld()
+        await reload.value
+        check(directStore.ids == [h3] && directStore.cursor == "CUR4" && !directStore.isLoading, "The held reload finishes alone")
+
+        // A no-show comes through the page bridge into the shared booking list and its no-show set.
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h3), historyEvent(h4, status: "no_show")], cursor: nil, month: 8))])
+        await directStore.load()
+        check(directStore.ids == [h3, h4] && direct.bookings.contains { $0.id == h4 } && direct.noShowAppointmentIDs == [h4]
+              && direct.cancelledAppointmentIDs == [h2], "A no-show page event is upserted and joins the no-show set only")
+
+        ScriptedProtocol.enqueue(path: "history", [.response(500, Data(#"{"message":"Boom"}"#.utf8))])
+        await directStore.load()
+        check(direct.lastError == "Boom" && directStore.ids == [h3, h4] && !directStore.isLoading && direct.syncWarning == nil,
+              "A failed history load shows the error, keeps the rows and sets no sync warning")
+        let screenBeforeExpiry = direct.screen
+        ScriptedProtocol.enqueue(path: "history", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
+        await directStore.load()
+        check(direct.lastError == "Expired" && direct.syncWarning == nil && direct.screen == screenBeforeExpiry && directMemory.value != nil && directStore.ids == [h3, h4],
+              "A 401 on a history load shows the error and does not sign out")
+
+        // Workspace refresh (pull to refresh, retry, returning to the app).
+        let (workspace, _) = try await signedInState()
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, try home())])
+        check(await workspace.refreshWorkspace(), "A workspace refresh succeeds")
+        check(historyQueries(since: historyMark).isEmpty, "A workspace refresh before any history load does not read history")
+
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h1), historyEvent(h2)], cursor: "CUR1")),
+                                                   .response(200, try historyPage([historyEvent(h2), historyEvent(h3)], cursor: nil))])
+        await workspace.historyStore.load(period: .week, filter: .done)
+        await workspace.historyStore.load(more: true)
+        check(workspace.historyStore.ids == [h1, h2, h3], "Two history pages are loaded")
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, try home())])
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h3)], cursor: "CUR9", month: 5, done: 1, cancelled: 0, revenue: 100))])
+        check(await workspace.refreshWorkspace(), "A workspace refresh with history loaded succeeds")
+        check(historyQueries(since: historyMark) == ["period=week&filter=done&limit=20"], "The refresh re-reads only the first page of the current period and filter")
+        check(ScriptedProtocol.requests().dropFirst(historyMark).last?.url?.path.hasSuffix("/history") == true, "History is the last read of a workspace refresh")
+        check(workspace.historyStore.ids == [h3] && workspace.historyStore.cursor == "CUR9" && workspace.monthDone == 5 && workspace.lastError == nil,
+              "The refresh collapses the paged list to the first page")
+
+        let (expired, expiredMemory) = try await signedInState()
+        try await loadFirstHistoryPage(expired, [h1], cursor: "CUR1")
+        ScriptedProtocol.enqueue([.response(200, try home())])
+        ScriptedProtocol.enqueue(path: "history", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
+        check(!(await expired.refreshWorkspace()), "A 401 on the history re-read fails the workspace refresh")
+        check(expiredMemory.value == nil && expired.screen == .auth && expired.lastError == L("backend.sessionExpired"), "A 401 on the history re-read signs the master out")
+        check(expired.historyStore.ids.isEmpty && expired.historyStore.cursor == nil && !expired.historyStore.isLoading && !expired.historyStore.isLoaded
+              && expired.historyStore.stats.done == 2, "Sign-out empties history and keeps its totals")
+
+        let (failing, _) = try await signedInState()
+        try await loadFirstHistoryPage(failing, [h1, h2])
+        ScriptedProtocol.enqueue([.response(200, try home())])
+        ScriptedProtocol.enqueue(path: "booking-page", [.response(200, Data(#"{"monthDone":11}"#.utf8))])
+        ScriptedProtocol.enqueue(path: "history", [.response(500, Data(#"{"message":"Boom"}"#.utf8))])
+        check(!(await failing.refreshWorkspace()), "A failed history re-read fails the workspace refresh")
+        check(failing.lastError == "Boom" && failing.syncWarning == "Boom" && failing.screen == .registration, "Another history error shows the error and the sync warning, without signing out")
+        check(failing.historyStore.ids == [h1, h2] && failing.monthDone == 11, "History is not applied, while the reads before it are")
+
+        // A screen load in flight when a workspace refresh re-reads history is dropped.
+        let (racing, _) = try await signedInState()
+        try await loadFirstHistoryPage(racing, [h1])
+        ScriptedProtocol.enqueue(path: "history", [.held(200, try historyPage([historyEvent(h2)], cursor: "STALE")),
+                                                   .response(200, try historyPage([historyEvent(h3)], cursor: nil, month: 6))])
+        let racingLoad = Task { await racing.historyStore.load() }
+        try await awaitHeld()
+        ScriptedProtocol.enqueue([.response(200, try home())])
+        check(await racing.refreshWorkspace(), "A workspace refresh succeeds while a history load is in flight")
+        ScriptedProtocol.releaseHeld()
+        await racingLoad.value
+        check(racing.historyStore.ids == [h3] && racing.historyStore.cursor == nil && !racing.historyStore.isLoading && racing.lastError == nil,
+              "The load that was in flight is dropped in favor of the refresh")
+
+        // Refresh after a save: only saves that reload (here a closed day) read history again.
+        let (saving, savingMemory) = try await signedInState()
+        historyMark = ScriptedProtocol.requests().count
+        check(try await refreshingSave(saving), "A save succeeds")
+        check(historyQueries(since: historyMark).isEmpty && homeReads(since: historyMark) == 1, "A refreshing save before any history load does not read history")
+
+        try await loadFirstHistoryPage(saving, [h1, h2], cursor: "CUR1")
+        ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h3)], cursor: nil))])
+        await saving.historyStore.load(more: true)
+        check(saving.historyStore.ids == [h1, h2, h3], "Two history pages are loaded before the save")
+        historyMark = ScriptedProtocol.requests().count
+        let refreshedPage = try historyPage([historyEvent(h3)], cursor: "CUR5", month: 9, done: 5)
+        check(try await refreshingSave(saving, history: .response(200, refreshedPage)), "A save succeeds with history loaded")
+        check(historyQueries(since: historyMark) == [firstPageQuery], "A refreshing save re-reads the first page of history once")
+        check(saving.historyStore.ids == [h3] && saving.historyStore.cursor == "CUR5" && saving.monthDone == 9 && saving.syncWarning == nil, "The re-read collapses the paged list")
+
+        // Saves that do not reload send no history read and no Home read.
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK)])
+        check(await saving.saveBookingNote(id: UUID(), note: "Note"), "A booking note saves")
+        ScriptedProtocol.enqueue([.response(201, try JSONSerialization.data(withJSONObject: ["id": UUID().uuidString, "name": "Wax"]))])
+        check(await saving.addCustomService(named: "Wax") != nil, "A custom service saves")
+        ScriptedProtocol.enqueue([.response(201, try promoData(promo("History")))])
+        check(await saving.promotionsStore.save(id: nil, PromotionInput(name: "History", kind: "percent", value: 10, startsOn: "2026-05-01", endsOn: "2026-05-31")), "A promotion saves")
+        check(historyQueries(since: historyMark).isEmpty && homeReads(since: historyMark) == 0, "Saves that do not reload read neither history nor Home")
+
+        // Sign-out empties history and keeps the totals.
+        ScriptedProtocol.enqueue([.response(200, historyOK)])
+        check(await saving.signOut(), "Sign-out succeeds")
+        check(savingMemory.value == nil && saving.historyStore.ids.isEmpty && saving.historyStore.cursor == nil && !saving.historyStore.isLoading
+              && !saving.historyStore.isLoaded && saving.historyStore.stats.done == 5, "Sign-out empties history, stops refreshing it and keeps the totals")
+
+        // A failed history re-read after a save only warns; the save still counts.
+        let (warned, _) = try await signedInState()
+        try await loadFirstHistoryPage(warned, [h1])
+        check(try await refreshingSave(warned, history: .response(500, Data(#"{"message":"Boom"}"#.utf8))), "A save still succeeds when the history re-read fails")
+        check(warned.syncWarning == L("backend.savedRefreshFailed") && warned.lastError == nil && warned.historyStore.ids == [h1], "A failed re-read after a save sets only the sync warning")
+
+        let (warnedExpired, warnedExpiredMemory) = try await signedInState()
+        try await loadFirstHistoryPage(warnedExpired, [h1])
+        check(try await refreshingSave(warnedExpired, history: .response(401, Data(#"{"message":"Expired"}"#.utf8))), "A save still succeeds when the history re-read answers 401")
+        check(warnedExpired.syncWarning == L("backend.savedRefreshFailed") && warnedExpired.lastError == nil && warnedExpired.screen == .registration
+              && warnedExpiredMemory.value != nil && warnedExpired.historyStore.ids == [h1], "A 401 on the re-read after a save only warns and does not sign out")
+
+        // The mock session never reads history.
+        let mockHistory = AppState()
+        historyMark = ScriptedProtocol.requests().count
+        await mockHistory.historyStore.load(period: .week, filter: .done)
+        check(ScriptedProtocol.requests().count == historyMark && !mockHistory.historyStore.isLoading && !mockHistory.historyStore.isLoaded, "The mock session sends no history request")
+
         let instant = BackendDate.parse("2026-09-15T22:30:00.000Z")!
         check(BackendDate.day(instant) == "2026-09-16" && BookingCalendar.minuteOfDay(instant) == 210, "Business dates use Almaty regardless of the device timezone")
         print("iOS network failures: offline restore, rejected writes, ambiguous retry, save/refresh distinction, session expiry and Almaty timezone passed")

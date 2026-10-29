@@ -45,7 +45,7 @@ Rules:
 ### Current
 
 - `RootView` creates a single `AppState(backend: BackendClient())` and hands it to every screen via `@EnvironmentObject`. Previews create `AppState(backend: nil)`: everything then runs on mocks (`usesBackend == false`, `Mocks/`).
-- `App/AppState.swift` (~1400 lines, ~90 methods, used in 40 files) holds **everything**: navigation (`screen`, `go`), sign-in and registration, schedule and free slots, bookings, clients, groups, discounts, promotions, history, booking settings, notifications, day cache, errors and banners.
+- `App/AppState.swift` (~1400 lines, ~90 methods, used in 40 files) holds **everything**: navigation (`screen`, `go`), sign-in and registration, schedule and free slots, bookings, clients, groups, discounts, promotions, booking settings, notifications, day cache, errors and banners.
 - `App/BackendClient.swift` is the shared HTTP client (`get`, `send`, `delete`, `create`), with the session in Keychain behind the `SessionStore` protocol. This layer is fine and stays.
 - `DesignSystem/` holds shared components and tokens (`Color+Tokens`, `Font+Tokens`, `Spacing`). Also stays.
 - Screens live in feature folders (`Clients/`, `Schedule/`, `Home/`...), but have no logic of their own: they read and call `appState` directly.

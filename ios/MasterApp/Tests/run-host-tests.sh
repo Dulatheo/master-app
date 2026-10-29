@@ -17,6 +17,6 @@ run() { # <test name> <TZ> [extra sources...]
 }
 
 run BackendTransportTests America/Los_Angeles
-for name in ClientsViewModelTests PromotionsStoreTests AppointmentCancellationTests BookingCalendarTests ScheduleCalendarLayoutTests HTTPDebugLogTests; do
+for name in ClientsViewModelTests PromotionsStoreTests HistoryStoreTests AppointmentHistoryTests AppointmentCancellationTests BookingCalendarTests ScheduleCalendarLayoutTests HTTPDebugLogTests; do
   [[ -f $tests/$name.swift ]] && run $name Asia/Almaty $app/Schedule/ScheduleCalendarLayout.swift
 done
