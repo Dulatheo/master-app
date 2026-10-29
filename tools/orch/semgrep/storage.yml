@@ -1,0 +1,26 @@
+rules:
+  - id: masterapp-ios-token-in-userdefaults
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      A token, session or secret stored in UserDefaults or @AppStorage is kept in plain text
+      (docs/security.md). Keep it in the Keychain.
+    patterns:
+      - pattern-either:
+          - pattern: "$D.set($V, forKey: $K)"
+          - pattern: "UserDefaults.standard.set($V, forKey: $K)"
+          - pattern: "@AppStorage($K) var $P = $X"
+      - metavariable-regex:
+          metavariable: $K
+          regex: '(?i).*(token|session|secret|password|refresh|jwt)'
+  - id: masterapp-android-token-in-plain-prefs
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      A token, session or secret written to SharedPreferences under a plain key is kept in plain
+      text (docs/security.md). Encrypt it first, as the session store in AppState.kt does.
+    patterns:
+      - pattern: $E.putString($K, $V)
+      - metavariable-regex:
+          metavariable: $K
+          regex: '(?i)^".*(token|session|secret|password|refresh|jwt).*"$'

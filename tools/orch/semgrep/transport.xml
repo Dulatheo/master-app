@@ -1,0 +1,6 @@
+<!-- ruleid: masterapp-android-cleartext -->
+<application android:usesCleartextTraffic="true" />
+<!-- ok: masterapp-android-cleartext -->
+<application android:usesCleartextTraffic="false" />
+<!-- ruleid: masterapp-android-cleartext -->
+<base-config cleartextTrafficPermitted="true" />

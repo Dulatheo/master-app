@@ -1,0 +1,46 @@
+rules:
+  - id: masterapp-log-sensitive-value
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      A phone number, sign-in code, token or secret may reach the logs (docs/security.md,
+      invariant 5). Log a fixed message or a count instead.
+    patterns:
+      - pattern-either:
+          - pattern: console.$M(..., $X, ...)
+          - pattern: "console.$M(..., `...${$X}...`, ...)"
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: "`...`"
+      - metavariable-regex:
+          metavariable: $X
+          regex: '(?i)^(?!(err|error|e)\.code$).*(phone|token|otp|password|secret|\bcode\b)'
+  - id: masterapp-log-sensitive-value-swift
+    languages: [swift]
+    severity: ERROR
+    message: >-
+      A phone number, sign-in code, token or secret may reach the logs (docs/security.md,
+      invariant 5). Log a fixed message or a count instead.
+    patterns:
+      - pattern-either:
+          - pattern: print(..., $X, ...)
+          - pattern: NSLog(..., $X, ...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: '(?is)^(?!").*(phone|token|otp|password|secret|\bcode\b)|.*\\\([^)]*(phone|token|otp|password|secret|\bcode\b)'
+  - id: masterapp-log-sensitive-value-kotlin
+    languages: [kotlin]
+    severity: ERROR
+    message: >-
+      A phone number, sign-in code, token or secret may reach the logs (docs/security.md,
+      invariant 5). Log a fixed message or a count instead.
+    patterns:
+      - pattern-either:
+          - pattern: Log.$M(..., $X, ...)
+          - pattern: android.util.Log.$M(..., $X, ...)
+          - pattern: println($X)
+      - metavariable-regex:
+          metavariable: $X
+          regex: '(?is)^(?!").*(phone|token|otp|password|secret|\bcode\b)|.*\$\{?[^}"]*(phone|token|otp|password|secret|\bcode\b)'

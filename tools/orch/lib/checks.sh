@@ -44,6 +44,7 @@ run_checks() {
     if touches android/ || touches localization/; then check "android unit tests" bash -c 'cd android && ./gradlew -q test'; fi
     if touches web/; then skip "web (no automated checks)"; fi
     if touches tools/orch/; then check "orch smoke test" tools/orch/test/smoke.sh; fi
+    if touches tools/orch/semgrep/; then check "orch semgrep rules" semgrep --test --metrics off tools/orch/semgrep; fi
     if [ ! -s "$CHECK_SUMMARY" ]; then skip "no checks cover the changed paths"; fi
   fi
   ! grep -q '^FAIL' "$CHECK_SUMMARY"

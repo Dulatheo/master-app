@@ -1,9 +1,10 @@
 # feature: a change worth planning. Codex gives an opinion, Claude gives its own after reading
 # Codex's, an optional design comes from Claude Design, Claude plans, Codex reviews the plan's
-# architecture, a human approves the plan; then the shared review, commit and publish steps.
+# architecture, a human approves the plan; then the shared review, security, commit and publish
+# steps.
 
 scenario_feature() {
-  run_steps codex_opinion claude_opinion design plan arch_review approve_plan implement_plan review commit publish
+  run_steps codex_opinion claude_opinion design plan arch_review approve_plan implement_plan review security commit publish
 }
 
 step_codex_opinion() {

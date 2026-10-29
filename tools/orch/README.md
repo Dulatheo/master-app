@@ -1,14 +1,15 @@
 # orch — the agent pipeline
 
 `tools/orch/orch` runs a task through the same steps a human would drive by hand:
-Claude writes the code, the checks from `AGENTS.md` run, Codex reviews, Claude fixes,
-and the result becomes a commit and a pull request.
+Claude writes the code, the checks from `AGENTS.md` run, Codex reviews, Claude fixes, the
+security scans run, and the result becomes a commit and a pull request.
 
 ```bash
 tools/orch/orch quick "Show the client's phone on the booking card"
 tools/orch/orch feature "Let clients cancel a booking from the web page"
 tools/orch/orch resume <run-id> --design ~/Downloads/design.zip
 tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on the PR
+tools/orch/orch security         # the security scans on the current branch, no fixes
 ```
 
 ## Roles
@@ -22,6 +23,8 @@ tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on th
 | Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summary and the diff |
 | Checks | the script | the build and test commands from `AGENTS.md` for the changed areas |
 | Review | Codex (`codex exec`) | read only; answers in JSON (`schemas/review.json`) |
+| Security scans | the script | gitleaks, semgrep, npm audit (see [Security](#security)) |
+| Security review | Codex; with `--strict` also a fresh Claude (Opus) | read only; JSON (`schemas/review.json`) |
 | Commit, push, PR | the script | push only after your yes |
 | Final PR review | Copilot CLI (`copilot -p`) | read only, no GitHub tools; the script posts its findings as a PR review from your account |
 
@@ -35,7 +38,7 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
 ## Scenarios
 
 - `quick` — a small, clear change. Implement → checks → review → up to `--rounds` (default 2)
-  fix rounds → commit → PR after a yes.
+  fix rounds → security → commit → PR after a yes.
 - `feature` — a change worth planning:
   1. Codex gives an opinion; Claude gives its own after reading Codex's and says whether a
      design is needed.
@@ -45,7 +48,7 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
   4. You approve the plan: `y`, `n`, or `e` to send one line of feedback that Claude folds in
      before Codex checks again. `--approve-plan` approves unless a high finding is open.
   5. Claude implements the approved plan in the same session, then the `quick` steps follow:
-     checks, review and fix rounds, commit, PR, Copilot. The PR body carries the plan.
+     checks, review and fix rounds, security, commit, PR, Copilot. The PR body carries the plan.
 
 `bug` and `refactor` come next.
 
@@ -72,13 +75,38 @@ unpacking, the real size again after), skips `__MACOSX`, runs nothing, and lists
 for your yes. Claude reads the images while planning and implementing; Codex gets them with
 `-i` for the architecture review.
 
+## Security
+
+After the review passes and before the commit, `lib/security.sh` runs the checks from
+`docs/security.md`:
+
+| Check | When | On a finding |
+|---|---|---|
+| `gitleaks` on the added lines | always | stop (exit 2): remove the secret, rotate a real one |
+| `npm audit --omit=dev` | `backend/package*.json` changed | stop on a high or critical vulnerability |
+| `semgrep`: the project rules in `semgrep/` and `p/typescript`, `p/nodejs` | changed files | ERROR: a Claude fix round; others go into the PR |
+| Codex security review | a changed file is under "Sensitive paths" in `docs/security.md`, or `--strict` | high: a Claude fix round; medium and low go into the PR |
+| Claude (Opus) security review, a fresh read-only session | `--strict` | as above |
+
+semgrep reports only findings the base did not have (`--baseline-commit`). Without the network
+the registry rules cannot be fetched; the project rules still run and the PR says so. Claude gets
+one fix round for the blockers; the checks and the scans run again, and a blocker that is still
+there stops the run. The report goes into the PR body under "Security".
+
+The project rules (`semgrep/*.yml`) cover SQL built from interpolated values, phone numbers,
+codes and tokens in logs, tokens in `UserDefaults` / plain `SharedPreferences`, and ATS or
+cleartext exceptions. Each rule has test cases next to it: `semgrep --test --metrics off tools/orch/semgrep`.
+
+`orch security [--base <ref>] [--strict]` runs the same scans on the current branch and
+working tree without fixing anything: exit 0 when nothing blocks, 2 otherwise.
+
 ## When it stops
 
 | Exit | Meaning |
 |---|---|
 | 0 | committed (and a PR opened, if you agreed) |
 | 1 | could not start or an agent failed: a dirty working tree, a missing tool, a CLI error |
-| 2 | needs a human: checks still fail or a high finding is still open after the last round, Claude made no changes, or you rejected the plan. The changes stay uncommitted on the run's branch: fix them by hand and `orch resume <run-id>`. |
+| 2 | needs a human: checks still fail or a high finding is still open after the last round, a security blocker remains, Claude made no changes, or you rejected the plan. The changes stay uncommitted on the run's branch: fix them by hand and `orch resume <run-id>`. |
 | 3 | paused: waiting for a design, a plan approval or a push approval with no terminal to ask in. `orch resume <run-id>` with what it asks for (`--design`, `--approve-plan`, `--yes`). |
 
 `--yes` and `--approve-plan` apply only to the invocation that passes them; they are not saved,
@@ -97,6 +125,7 @@ Medium and low findings that are still open do not stop the run; they are listed
 | `android/`, `localization/` | `./gradlew test` |
 | `localization/strings.json` | `tools/gen_localizable_xcstrings.py` first |
 | `tools/orch/` | `tools/orch/test/smoke.sh` |
+| `tools/orch/semgrep/` | `semgrep --test` on the project rules |
 | only `*.md` | none |
 
 ## Options and settings
@@ -109,9 +138,12 @@ Medium and low findings that are still open do not stop the run; they are listed
 --design [<path>]  feature: a design is needed, or here it is (zip or folder)
 --no-design      feature: no design
 --approve-plan   feature: approve the plan unless a high finding is open
+--strict         always run the security review, by Codex and by a fresh Claude session
 ```
 
-Models: `ORCH_PLAN_MODEL` (opinion, design brief and plan, default `opus`), `ORCH_CLAUDE_MODEL`
+`--strict` is saved with the run, so a resume keeps it.
+
+Models: `ORCH_PLAN_MODEL` (opinion, design brief, plan and the `--strict` review, default `opus`), `ORCH_CLAUDE_MODEL`
 (implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
 and PR text, default `haiku`), `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` (CLI defaults).
 For a large task, `ORCH_CLAUDE_MODEL=opus` is worth it.
@@ -121,7 +153,8 @@ dollar; a run uses the subscription's usage limits instead. The commit text step
 than the code ($0.64): resuming the implementation session with a schema missed the prompt cache.
 As a fresh Haiku call with no tools it costs about $0.002.
 
-Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once. Copilot CLI is
+Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once, and
+`brew install gitleaks semgrep`. `ORCH_SEMGREP_REGISTRY` sets the registry rulesets (empty: none). Copilot CLI is
 `npm install -g @github/copilot`; trust this folder when it asks. orch runs each npm-installed
 CLI with the Node it was installed under, so another Node first in `PATH` (an older nvm version)
 does not break it.
@@ -135,7 +168,8 @@ the commit message and the PR body. `costs` holds the Claude cost of each call a
 ## Tests
 
 `tools/orch/test/smoke.sh` runs `quick`, `feature` (with and without a design, pauses and
-resume, an unsafe zip) and `review-pr` in throwaway repositories with stub agents and a stub
-`gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
+resume, an unsafe zip), the security step (a secret, a semgrep fix round, offline semgrep, a
+sensitive path, `--strict`), `orch security` and `review-pr` in throwaway repositories with stub
+agents, scanners and `gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
 
 The script targets the macOS system Bash (3.2), so it avoids associative arrays and `mapfile`.

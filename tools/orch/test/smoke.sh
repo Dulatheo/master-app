@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs orch end to end in throwaway repositories, with stub Claude, Codex, Copilot and gh.
+# Runs orch end to end in throwaway repositories, with stub Claude, Codex, Copilot, gh and the
+# security scanners (gitleaks, semgrep, npm).
 # No network, no tokens. Exits non-zero on the first failed expectation.
 set -euo pipefail
 
@@ -9,7 +10,8 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # Stub Claude: tells the steps apart by the prompt. Edits greeting.txt when asked to implement or
-# fix, returns the commit text on a schema call. STUB_DESIGN=1 makes the opinion ask for a design.
+# fix, returns the commit text on a schema call. STUB_DESIGN=1 makes the opinion ask for a design;
+# STUB_SECRET=1 makes the implementation add a secret.
 cat > "$work/claude" <<'EOF'
 #!/usr/bin/env bash
 echo "CALL $*" >> "$STUB_DIR/claude-calls"
@@ -20,6 +22,12 @@ answer() {
 }
 case " $* " in
   *" --json-schema "*)
+    case "$prompt" in "You are the security reviewer"*)
+      jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-check", result: "",
+              total_cost_usd: 0.03, structured_output: {verdict: "approve", summary: "fine",
+              findings: [{severity: "low", file: "greeting.txt", line: null, title: "Claude low note", detail: "d"}]}}'
+      exit ;;
+    esac
     jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-finish", result: "",
             total_cost_usd: 0.01, structured_output: {commit_title: "Add a greeting", commit_body: "",
             pr_title: "Add a greeting", pr_body: "## Summary\n- greeting"}}'
@@ -37,6 +45,7 @@ case "$prompt" in
   "Revise the plan"*) answer "$(printf '## Approach\n\nPlan revised')" ;;
   *)
     echo hello >> greeting.txt
+    if [ "${STUB_SECRET:-0}" = 1 ]; then echo "key = STUB-SECRET" >> greeting.txt; fi
     # STUB_BIG=1 also writes a file larger than the diff limit in the prompts.
     if [ "${STUB_BIG:-0}" = 1 ]; then head -c 300000 /dev/zero | tr '\0' x | fold -w 100 > big.txt; fi
     answer "Added a greeting." ;;
@@ -45,7 +54,9 @@ EOF
 
 # Stub Codex: answers by the schema it is given. Reviews: STUB_REVIEW=fix-once asks for one
 # change, then approves; always-high never approves. Architecture reviews: STUB_ARCH=changes-once
-# asks for one change; high always reports a high finding. Prompts and -i images are kept for the assertions.
+# asks for one change; high always reports a high finding. Security reviews (the review schema with
+# the security prompt): STUB_SECURITY=high-once reports one high finding, then a medium one.
+# Prompts and -i images are kept for the assertions.
 cat > "$work/codex" <<'EOF'
 #!/usr/bin/env bash
 prompt=$(cat)
@@ -57,6 +68,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+case "$prompt" in "You are the security reviewer"*) schema=security ;; esac
 echo "$schema" >> "$STUB_DIR/codex-calls"
 calls=$(grep -c "^$schema\$" "$STUB_DIR/codex-calls")
 case "$schema" in
@@ -81,7 +93,45 @@ case "$schema" in
     else
       jq -n '{verdict: "approve", summary: "fine", findings: []}' > "$out"
     fi ;;
+  security)
+    printf '%s' "$prompt" > "$STUB_DIR/codex-security-prompt-$calls"
+    finding='{severity: $s, file: "greeting.txt", line: 1, title: "Greets strangers", detail: "Check who it is."}'
+    if [ "${STUB_SECURITY:-approve}" = high-once ] && [ "$calls" = 1 ]; then
+      jq -n --arg s high "{verdict: \"changes\", summary: \"no\", findings: [$finding]}" > "$out"
+    else
+      jq -n --arg s medium "{verdict: \"approve\", summary: \"ok\", findings: [$finding]}" > "$out"
+    fi ;;
 esac
+EOF
+
+# Stub gitleaks: reports every input line with STUB-SECRET, by line number like the real one.
+cat > "$work/gitleaks" <<'EOF'
+#!/usr/bin/env bash
+while [ $# -gt 0 ]; do [ "$1" = --report-path ] && out=$2; shift; done
+grep -n 'STUB-SECRET' | cut -d: -f1 | jq -R '{RuleID: "stub-secret", StartLine: tonumber, Match: "REDACTED"}' \
+  | jq -s . > "$out" || true
+EOF
+
+# Stub semgrep: keeps its arguments; STUB_SEMGREP=error-once reports one ERROR finding on the first
+# call, warning always reports a WARNING one, offline fails whenever registry rules are asked for.
+cat > "$work/semgrep" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$STUB_DIR/semgrep-calls"
+case "${STUB_SEMGREP:-none} $*" in "offline "*"--config p/"*) echo "cannot fetch p/typescript" >&2; exit 2 ;; esac
+while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
+calls=$(wc -l < "$STUB_DIR/semgrep-calls" | tr -d ' ')
+result() { jq -n --arg s "$1" '{path: "greeting.txt", start: {line: 1}, check_id: "tools.orch.semgrep.stub-rule",
+  extra: {severity: $s, message: "Stub\n  finding"}}'; }
+case "${STUB_SEMGREP:-none}" in
+  error-once) if [ "$calls" = 1 ]; then result ERROR; fi ;;
+  warning) result WARNING ;;
+esac | jq -s '{results: ., errors: []}' > "$out"
+EOF
+
+# Stub npm: npm audit with STUB_AUDIT high vulnerabilities (default 0).
+cat > "$work/npm" <<'EOF'
+#!/usr/bin/env bash
+jq -n --argjson h "${STUB_AUDIT:-0}" '{metadata: {vulnerabilities: {high: $h, critical: 0}}}'
 EOF
 
 # Stub Copilot: wraps its JSON in prose and a code fence, as a chat model may.
@@ -105,7 +155,7 @@ case "$1 $2" in
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 EOF
-chmod +x "$work/claude" "$work/codex" "$work/copilot" "$work/gh"
+chmod +x "$work/claude" "$work/codex" "$work/copilot" "$work/gh" "$work/gitleaks" "$work/semgrep" "$work/npm"
 
 new_repo() { # <name>: a repository with one commit on main
   local repo="$work/$1"
@@ -119,7 +169,8 @@ orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no termi
   local repo=$1; shift
   mkdir -p "$repo.stub"
   (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=1 \
-    ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_CHECKS_CMD=true "$ORCH" "$@")
+    ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_GITLEAKS="$work/gitleaks" ORCH_SEMGREP="$work/semgrep" \
+    ORCH_NPM="$work/npm" ORCH_CHECKS_CMD=true "$ORCH" "$@")
 }
 
 run_orch() { # <repo> <stub-review> [orch args...]: a quick run
@@ -148,6 +199,12 @@ case "$finish_call" in *"--model haiku"*) ;; *) fail "the commit text does not u
 grep -q '^+hello' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no diff"
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
+security="$repo/.orch/runs/$(run_id "$repo")/security.md"
+grep -q 'gitleaks: no secrets' "$security" && grep -q 'security review: skipped' "$security" \
+  || fail "the security step did not run, or reviewed a change with no sensitive path"
+! grep -q security "$repo.stub/codex-calls" || fail "Codex reviewed security with no sensitive path changed"
+grep -q -- "--baseline-commit $(git rev-parse main) .*greeting.txt" "$repo.stub/semgrep-calls" \
+  || fail "semgrep did not scan the changed file against the base"
 cd "$work"
 
 # 2. A high finding that survives every round stops the run without a commit.
@@ -265,5 +322,58 @@ set +e; STUB_ARCH=high orch_in "$repo" feature "Add a greeting" --no-design --ap
 set +e; STUB_ARCH=high orch_in "$repo" resume "$(run_id "$repo")" 2> "$work/high2.log"; status=$?; set -e
 [ $status = 3 ] && grep -q 'waiting for plan approval' "$work/high2.log" \
   || { cat "$work/high2.log"; fail "--approve-plan was kept for the resumed run"; }
+
+# 11. A secret in the added lines stops the run before the commit, naming the file.
+repo=$(new_repo secret)
+set +e; STUB_SECRET=1 run_orch "$repo" fix-once 2> "$work/secret.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'stub-secret in greeting.txt' "$work/secret.log" \
+  || { cat "$work/secret.log"; fail "a secret did not stop the run"; }
+[ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] || fail "a run with a secret committed"
+
+# 12. A semgrep ERROR finding gets one Claude fix round; the checks run again and the run commits.
+# Registry rules that cannot be fetched fall back to the project rules with a warning.
+repo=$(new_repo scanned)
+STUB_SEMGREP=error-once run_orch "$repo" fix-once 2> "$work/semgrep.log" || { cat "$work/semgrep.log"; fail "the semgrep fix round did not finish"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+grep -q 'stub-rule' "$run/security-fix-1.prompt.md" || fail "the security fix did not get the semgrep finding"
+[ -f "$run/checks-security.txt" ] || fail "the checks did not run after the security fix"
+[ "$(git -C "$repo" show HEAD:greeting.txt)" = "$(printf 'hello\nhello\nhello')" ] || fail "the security fix was not committed"
+repo=$(new_repo offline)
+STUB_SEMGREP=offline run_orch "$repo" fix-once 2> "$work/offline.log" || { cat "$work/offline.log"; fail "offline semgrep failed the run"; }
+grep -q 'registry rules did not run' "$repo/.orch/runs/$(run_id "$repo")/security.md" || fail "the fallback is not in the report"
+
+# 13. A sensitive path gets the Codex security review; a high finding gets a fix round and a second
+# review. Medium findings go into the report.
+repo=$(new_repo sensitive)
+mkdir "$repo/docs"
+printf '# Security\n\n## Sensitive paths\n\n```\nbackend/\ngreeting.*\n```\n\n## Checklist\n' > "$repo/docs/security.md"
+git -C "$repo" add docs && git -C "$repo" commit -q -m docs
+STUB_SECURITY=high-once run_orch "$repo" fix-once 2> "$work/sensitive.log" \
+  || { cat "$work/sensitive.log"; fail "the sensitive run did not finish"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+[ "$(grep -c '^security$' "$repo.stub/codex-calls")" = 2 ] || fail "expected a security review and a re-review"
+grep -q 'Greets strangers' "$run/security-fix-1.prompt.md" || fail "the fix did not get the high security finding"
+grep -q 'greeting.txt' "$repo.stub/codex-security-prompt-1" || fail "the security review does not list the sensitive file"
+grep -q 'Greets strangers' "$repo.stub/codex-security-prompt-2" || fail "the re-review does not see the previous blockers"
+grep -q 'medium: greeting.txt:1 Greets strangers' "$run/security.md" || fail "a medium finding is not in the report"
+! grep -q -- '--model opus' "$repo.stub/claude-calls" || fail "a Claude security review ran without --strict"
+
+# 13b. --strict reviews a change with no sensitive path, by Codex and by a fresh read-only Claude.
+repo=$(new_repo strict)
+run_orch "$repo" fix-once --strict 2> "$work/strict.log" || { cat "$work/strict.log"; fail "the strict run did not finish"; }
+[ "$(grep -c '^security$' "$repo.stub/codex-calls")" = 1 ] || fail "--strict did not run the Codex security review"
+check_call=$(grep '^CALL' "$repo.stub/claude-calls" | grep -- '--json-schema' | grep -- '--model opus' | head -n 1)
+[ -n "$check_call" ] || fail "--strict did not run the Claude security review on Opus"
+case "$check_call" in *--resume*|*acceptEdits*) fail "the Claude security review is not fresh and read-only" ;; esac
+grep -q 'Claude low note' "$repo/.orch/runs/$(run_id "$repo")/security.md" || fail "Claude's findings are not in the report"
+grep -q '^SECURITY_STRICT=1$' "$repo/.orch/runs/$(run_id "$repo")/state.env" || fail "--strict is not kept for a resume"
+
+# 14. orch security scans the branch as it is: a vulnerable backend dependency blocks.
+repo=$(new_repo audited)
+mkdir "$repo/backend" && echo '{}' > "$repo/backend/package.json"
+set +e; STUB_AUDIT=2 orch_in "$repo" security 2> "$work/audit.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'npm audit: 2 high or critical' "$work/audit.log" || { cat "$work/audit.log"; fail "npm audit did not block"; }
+rm -r "$repo/backend"
+orch_in "$repo" security 2> "$work/clean.log" || { cat "$work/clean.log"; fail "a clean branch did not pass orch security"; }
 
 echo "PASS orch smoke test"

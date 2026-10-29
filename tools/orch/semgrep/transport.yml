@@ -1,0 +1,19 @@
+rules:
+  - id: masterapp-ios-arbitrary-loads
+    languages: [generic]
+    severity: ERROR
+    paths:
+      include: ["*.plist"]
+    message: >-
+      NSAllowsArbitraryLoads turns off App Transport Security, so the app may talk plain HTTP
+      (docs/security.md). Allow a single development host with NSExceptionDomains instead.
+    pattern-regex: '<key>NSAllowsArbitraryLoads</key>\s*<true\s*/>'
+  - id: masterapp-android-cleartext
+    languages: [generic]
+    severity: ERROR
+    paths:
+      include: ["*.xml"]
+    message: >-
+      Cleartext HTTP is allowed (docs/security.md). Allow it only for the emulator host in a
+      debug network security config.
+    pattern-regex: '(usesCleartextTraffic|cleartextTrafficPermitted)\s*=\s*"true"'

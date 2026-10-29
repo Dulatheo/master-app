@@ -1,0 +1,15 @@
+rules:
+  - id: masterapp-sql-interpolated-value
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      SQL built with an interpolated value (docs/security.md, invariant 4). Pass values as
+      numbered query parameters; interpolate only constants from code, such as column lists.
+    patterns:
+      # A bare identifier is a constant from code by convention (`${promotionColumns}`); a member
+      # access, call or index is where request data comes in.
+      - pattern-either:
+          - pattern: "`...${$O.$F}...`"
+          - pattern: "`...${$O[$I]}...`"
+          - pattern: "`...${$F(...)}...`"
+      - pattern-regex: '(?is)`[^`]*\b(select|insert\s+into|update|delete\s+from)\b[^`]*`'
