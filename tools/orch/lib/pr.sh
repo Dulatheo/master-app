@@ -34,8 +34,13 @@ open_pr() {
     echo "- Codex review: $(jq -r '.verdict' "$REVIEW")"
     open_findings | sed 's/^/  - /'
     if [ -s "$RUN_DIR/security.md" ]; then echo "- Security:"; sed 's/^/  /' "$RUN_DIR/security.md"; fi
+    if [ "$SCENARIO" = bug ]; then echo "- Regression test before the fix: $(red_test_note)"; fi
+    if [ "$SCENARIO" = refactor ] && [ -n "$(changed_tests)" ]; then
+      echo "- ⚠️ Test files changed in a refactoring (the tests should pin the behavior):"
+      changed_tests | sed 's/^/  - /'
+    fi
     if [ -f "$RUN_DIR/plan.md" ]; then
-      printf '\n<details><summary>Approved plan (v%s)</summary>\n\n' "$PLAN_VERSION"
+      printf '\n<details><summary>Approved %s (v%s)</summary>\n\n' "$(plan_label)" "$PLAN_VERSION"
       cat "$RUN_DIR/plan.md"
       printf '\n</details>\n'
     fi

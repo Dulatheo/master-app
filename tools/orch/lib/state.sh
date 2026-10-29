@@ -5,7 +5,7 @@
 # --yes and --approve-plan are not saved: they approve for the invocation that passes them, so a
 # resume after a stop asks again (or takes them again).
 STATE_VARS="SCENARIO BASE BRANCH MAX_ROUNDS OPEN_PR SECURITY_STRICT DESIGN_MODE DESIGN_SRC PLAN_VERSION
-  ARCH_REVIEW LAST_ROUND DONE_STEPS"
+  ARCH_REVIEW RED_TEST LAST_ROUND DONE_STEPS"
 
 save_state() {
   local var
