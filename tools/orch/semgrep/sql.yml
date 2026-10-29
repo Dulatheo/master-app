@@ -13,3 +13,26 @@ rules:
           - pattern: "`...${$O[$I]}...`"
           - pattern: "`...${$F(...)}...`"
       - pattern-regex: '(?is)`[^`]*\b(select|insert\s+into|update|delete\s+from)\b[^`]*`'
+  - id: masterapp-sql-interpolated-identifier
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      SQL built with an interpolated variable that is not bound to a literal here
+      (docs/security.md, invariant 4). Make sure it can only hold a constant from code, such as a
+      column list or a table name, and never a value copied from the request.
+    patterns:
+      - pattern: "`...${$X}...`"
+      - metavariable-regex:
+          metavariable: $X
+          regex: '^[A-Za-z_$][\w$]*$'
+      # A name bound to a literal in the same scope is a constant from code.
+      - pattern-not-inside: |
+          const $X = `...`;
+          ...
+      - pattern-not-inside: |
+          const $X = "...";
+          ...
+      - pattern-not-inside: |
+          const $X = $C ? `...` : `...`;
+          ...
+      - pattern-regex: '(?is)`[^`]*\b(select|insert\s+into|update|delete\s+from)\b[^`]*`'

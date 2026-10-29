@@ -93,7 +93,8 @@ the registry rules cannot be fetched; the project rules still run and the PR say
 one fix round for the blockers; the checks and the scans run again, and a blocker that is still
 there stops the run. The report goes into the PR body under "Security".
 
-The project rules (`semgrep/*.yml`) cover SQL built from interpolated values, phone numbers,
+The project rules (`semgrep/*.yml`) cover SQL built from interpolated values (ERROR for a
+member access, call or index; WARNING for a variable not bound to a literal in scope), phone numbers,
 codes and tokens in logs, tokens in `UserDefaults` / plain `SharedPreferences`, and ATS or
 cleartext exceptions. Each rule has test cases next to it: `semgrep --test --metrics off tools/orch/semgrep`.
 
