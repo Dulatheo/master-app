@@ -281,11 +281,11 @@ struct MoreView: View {
             rowDivider
             settingsRow(.services, value: "\(draft.services.count)")
             rowDivider
-            NavigationLink { PromotionsView() } label: {
-                rowLabel(L("promotions.title"), value: appState.activePromotionCount > 0 ? "\(appState.activePromotionCount)" : nil, discountIcon: true)
+            NavigationLink { PromotionsView(store: appState.promotionsStore) } label: {
+                rowLabel(L("promotions.title"), value: appState.promotionsStore.activeCount > 0 ? "\(appState.promotionsStore.activeCount)" : nil, discountIcon: true)
             }
             .buttonStyle(.plain)
-            .task { await appState.loadPromotions() }
+            .task { await appState.promotionsStore.load() }
             rowDivider
             settingsRow(.workplace, value: workplaceValue)
             rowDivider

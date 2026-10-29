@@ -165,18 +165,144 @@ struct BackendTransportTests {
         let refreshedDays = ScriptedProtocol.requests().dropFirst(beforeSave).filter { $0.url!.path.contains("/days/") }
         check(refreshedDays.count == 1, "A save refreshes the visible day, not all visited dates")
 
+        // Promotions go through the same request rules. This block comes before the session
+        // expires: a signed-out AppState cannot sign in again in this test.
+        func promo(_ name: String, _ id: UUID = UUID(), from: String = "2026-05-01", to: String = "2026-05-31", stopped: Bool = false) -> [String: Any] {
+            ["id": id.uuidString, "name": name, "kind": "percent", "value": 10, "startsOn": from, "endsOn": to, "stopped": stopped]
+        }
+        func promoPage(_ items: [[String: Any]]) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["items": items, "today": "2026-05-10"] as [String: Any])
+        }
+        func promoData(_ item: [String: Any]) throws -> Data { try JSONSerialization.data(withJSONObject: item) }
+        func promoRequests(since count: Int) -> [URLRequest] {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.contains("/promotions") }
+        }
+        func awaitHeld() async throws {
+            for _ in 0..<100 {
+                if ScriptedProtocol.hasHeldResponse { break }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            check(ScriptedProtocol.hasHeldResponse, "The old response is held before the state changes")
+        }
+        func body(_ request: URLRequest) throws -> [String: Any] {
+            try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+        }
+        let promotions = state.promotionsStore
+        let activeID = UUID(), plannedID = UUID()
+        let active = promo("Active", activeID), planned = promo("Planned", plannedID, from: "2026-06-01", to: "2026-06-30")
+
+        // A load sets the list and the master's today.
+        ScriptedProtocol.enqueue(path: "promotions", [.response(200, try promoPage([active, planned]))])
+        await promotions.load()
+        check(promotions.promotions.count == 2 && promotions.today == "2026-05-10" && promotions.activeCount == 1, "A promotions read sets the list, today and the active count")
+        check(state.lastError == nil, "A successful promotions read shows no error")
+
+        // A newer read of the same path wins over an older, slower one.
+        ScriptedProtocol.enqueue(path: "promotions", [.held(200, try promoPage([active])), .response(200, try promoPage([active, planned]))])
+        let olderRead = Task { await promotions.load() }
+        try await awaitHeld()
+        await promotions.load()
+        ScriptedProtocol.releaseHeld()
+        await olderRead.value
+        check(promotions.promotions.count == 2 && state.lastError == nil, "An older promotions read does not replace a newer one, silently")
+
+        // A read in flight when a save lands is read again, and never undoes the save.
+        let newID = UUID()
+        let newPromotion = promo("New", newID, from: "2026-07-01", to: "2026-07-31")
+        ScriptedProtocol.enqueue(path: "promotions", [.held(200, try promoPage([active, planned]))])
+        let beforeOverlap = ScriptedProtocol.requests().count
+        let staleRead = Task { await promotions.load() }
+        try await awaitHeld()
+        ScriptedProtocol.enqueue([.response(201, try promoData(newPromotion))])
+        check(await promotions.save(id: nil, PromotionInput(name: "New", kind: "percent", value: 10, startsOn: "2026-07-01", endsOn: "2026-07-31")), "A save succeeds while a read is delayed")
+        ScriptedProtocol.enqueue(path: "promotions", [.response(200, try promoPage([active, planned, newPromotion]))])
+        ScriptedProtocol.releaseHeld()
+        await staleRead.value
+        check(promotions.promotions.contains { $0.id == newID } && promotions.promotions.count == 3, "A delayed pre-save read cannot undo the save")
+        check(promoRequests(since: beforeOverlap).filter { $0.httpMethod == "GET" }.count == 2, "The read made stale by a save is sent again")
+
+        // Paths, methods and bodies; no refresh of Home or anything else afterwards.
+        func sentOnce(_ since: Int, _ method: String, _ path: String) -> URLRequest {
+            let sent = promoRequests(since: since)
+            check(sent.count == 1 && sent[0].httpMethod == method && sent[0].url!.path.hasSuffix("/v1/" + path), "\(method) \(path) is the only promotions request")
+            check(!ScriptedProtocol.requests().dropFirst(since).contains { $0.url!.path.hasSuffix("/home") }, "A promotion save does not refresh Home")
+            return sent[0]
+        }
+        func sameFields(_ request: URLRequest, _ name: String, _ start: String, _ end: String) throws {
+            let fields = try body(request)
+            check(fields["name"] as? String == name && fields["kind"] as? String == "percent" && fields["value"] as? Int == 10
+                  && fields["startsOn"] as? String == start && fields["endsOn"] as? String == end && fields.count == 5, "The request body is the promotion input")
+        }
+        let input = PromotionInput(name: "Summer", kind: "percent", value: 10, startsOn: "2026-08-01", endsOn: "2026-08-31")
+        let summerID = UUID()
+        var sent = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(201, try promoData(promo("Summer", summerID, from: "2026-08-01", to: "2026-08-31")))])
+        check(await promotions.save(id: nil, input), "Create succeeds")
+        try sameFields(sentOnce(sent, "POST", "promotions"), "Summer", "2026-08-01", "2026-08-31")
+        check(promotions.promotions.last?.id == summerID, "A created promotion is appended")
+        sent = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, try promoData(promo("Summer", summerID, from: "2026-08-01", to: "2026-08-31")))])
+        check(await promotions.save(id: summerID, input), "Edit succeeds")
+        try sameFields(sentOnce(sent, "PUT", "promotions/\(summerID.uuidString)"), "Summer", "2026-08-01", "2026-08-31")
+        check(promotions.promotions.filter { $0.id == summerID }.count == 1, "An edited promotion is not duplicated")
+        sent = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, try promoData(promo("Summer", summerID, from: "2026-08-01", to: "2026-08-31", stopped: true)))])
+        check(await promotions.stop(summerID), "Stop succeeds")
+        let stopRequest = sentOnce(sent, "PUT", "promotions/\(summerID.uuidString)/stop")
+        check(try body(stopRequest).isEmpty, "Stop sends an empty object")
+        check(promotions.promotions.first { $0.id == summerID }?.stopped == true, "A stop replaces the promotion with the server's copy")
+        sent = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, Data(#"{"ok":true}"#.utf8))])
+        check(await promotions.delete(summerID), "Delete succeeds")
+        let deleteRequest = sentOnce(sent, "DELETE", "promotions/\(summerID.uuidString)")
+        check(deleteRequest.httpBody?.isEmpty ?? true, "Delete sends no body")
+        check(!promotions.promotions.contains { $0.id == summerID }, "A deleted promotion leaves the list")
+
+        // A save made while another one runs is refused without a request.
+        let rosterClient = state.clientsStore.clients[0]
+        ScriptedProtocol.enqueue(path: "clients", [.response(200, blocked)])
+        ScriptedProtocol.enqueue([.held(200, Data(#"{"ok":true}"#.utf8)), .response(200, try home())])
+        let holdingSave = Task { await state.clientsStore.setBlocked(rosterClient, true) }
+        try await awaitHeld()
+        sent = ScriptedProtocol.requests().count
+        check(!(await promotions.save(id: nil, input)), "A promotion save is refused while another save runs")
+        check(promoRequests(since: sent).isEmpty, "A refused promotion save sends nothing")
+        ScriptedProtocol.releaseHeld()
+        check(await holdingSave.value, "The running save finishes")
+
+        // A failed write is reported and changes nothing.
+        let listBefore = promotions.promotions
+        ScriptedProtocol.enqueue([.failure])
+        check(!(await promotions.save(id: nil, input)), "A failed promotion save reports failure")
+        check(state.lastError != nil && promotions.promotions == listBefore, "A failed promotion save shows the error and keeps the list")
+
+        // A promotions read held across the session expiry is dropped.
+        ScriptedProtocol.enqueue(path: "promotions", [.held(200, try promoPage([active, planned]))])
+        let expiringPromotionsRead = Task { await promotions.load() }
+        try await awaitHeld()
+        check(!promotions.promotions.isEmpty, "Promotions are loaded before the session expires")
+
         ScriptedProtocol.enqueue(path: "clients", [.held(200, blocked)])
+        func clientReads() -> Int {
+            ScriptedProtocol.requests().filter { $0.url!.path.hasSuffix("/clients") && $0.httpMethod == "GET" }.count
+        }
+        let clientReadsBefore = clientReads()
         let previousSessionRead = Task { await state.clientsStore.load() }
+        // The promotions response is already held, so wait for this read's own request instead.
         for _ in 0..<100 {
-            if ScriptedProtocol.hasHeldResponse { break }
+            if clientReads() > clientReadsBefore { break }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        check(ScriptedProtocol.hasHeldResponse, "The old response is held before the state changes")
+        check(clientReads() == clientReadsBefore + 1, "The old clients request is sent before the state changes")
+        // The request is recorded just before its response is parked as held.
+        try await Task.sleep(nanoseconds: 50_000_000)
         ScriptedProtocol.enqueue([.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         check(!(await state.refreshWorkspace()), "Expired server session is detected")
         ScriptedProtocol.releaseHeld()
         await previousSessionRead.value
+        await expiringPromotionsRead.value
         check(store.value == nil && state.screen == .auth && state.clientsStore.clients.isEmpty, "Expired credentials and private state stay cleared after delayed responses")
+        check(promotions.promotions.isEmpty, "A promotions read that arrives after sign-out does not repopulate the list")
 
         let instant = BackendDate.parse("2026-09-15T22:30:00.000Z")!
         check(BackendDate.day(instant) == "2026-09-16" && BookingCalendar.minuteOfDay(instant) == 210, "Business dates use Almaty regardless of the device timezone")

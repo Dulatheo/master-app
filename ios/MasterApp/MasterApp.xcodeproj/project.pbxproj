@@ -59,6 +59,10 @@
 		8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E9189C1FAE625BA17353CB /* AddClientView.swift */; };
 		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		97677F691AE74338BA601A27 /* PromotionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BF23D4C37C34C2796060BF0 /* PromotionsView.swift */; };
+		5A7C1E0B93D24F6A8E1B0C02 /* PromotionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C01 /* PromotionsStore.swift */; };
+		5A7C1E0B93D24F6A8E1B0C04 /* PromotionsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C03 /* PromotionsRepository.swift */; };
+		5A7C1E0B93D24F6A8E1B0C06 /* MockPromotionsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C05 /* MockPromotionsRepository.swift */; };
+		5A7C1E0B93D24F6A8E1B0C08 /* PromotionsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C07 /* PromotionsViewModel.swift */; };
 		9A13F03326F79270C9BF362E /* WorkplaceStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */; };
 		9C15C45836C1446AA2DB6FB3 /* PillChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DFC349F679F70955296BBA /* PillChip.swift */; };
 		B0593DAE9FF31FE52CA2FD91 /* WorkingHoursStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22579650BE7F79CCBE4AA078 /* WorkingHoursStepView.swift */; };
@@ -150,6 +154,10 @@
 		89B6501797E81085009E1190 /* ClientPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientPickerView.swift; sourceTree = "<group>"; };
 		8BA61D1FD07DD1C2E412A34E /* MasterAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasterAppApp.swift; sourceTree = "<group>"; };
 		8BF23D4C37C34C2796060BF0 /* PromotionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromotionsView.swift; sourceTree = "<group>"; };
+		5A7C1E0B93D24F6A8E1B0C01 /* PromotionsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromotionsStore.swift; sourceTree = "<group>"; };
+		5A7C1E0B93D24F6A8E1B0C03 /* PromotionsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromotionsRepository.swift; sourceTree = "<group>"; };
+		5A7C1E0B93D24F6A8E1B0C05 /* MockPromotionsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockPromotionsRepository.swift; sourceTree = "<group>"; };
+		5A7C1E0B93D24F6A8E1B0C07 /* PromotionsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromotionsViewModel.swift; sourceTree = "<group>"; };
 		8C96932CF84FF0DE6A458D05 /* BookingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingModels.swift; sourceTree = "<group>"; };
 		93ECD80ACEF945ED93B4DDF4 /* ClientGroups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientGroups.swift; sourceTree = "<group>"; };
 		93F5094A3B970A75175012F7 /* NewAppointmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentView.swift; sourceTree = "<group>"; };
@@ -213,6 +221,7 @@
 			isa = PBXGroup;
 			children = (
 				14C0EED34D529E7C324B7D63 /* ClientsStore.swift */,
+				5A7C1E0B93D24F6A8E1B0C01 /* PromotionsStore.swift */,
 			);
 			path = Stores;
 			sourceTree = "<group>";
@@ -247,6 +256,9 @@
 			isa = PBXGroup;
 			children = (
 				8BF23D4C37C34C2796060BF0 /* PromotionsView.swift */,
+				5A7C1E0B93D24F6A8E1B0C07 /* PromotionsViewModel.swift */,
+				5A7C1E0B93D24F6A8E1B0C03 /* PromotionsRepository.swift */,
+				5A7C1E0B93D24F6A8E1B0C05 /* MockPromotionsRepository.swift */,
 			);
 			path = Promotions;
 			sourceTree = "<group>";
@@ -583,6 +595,10 @@
 				E305D4DE86CC4E639D80521E /* ClientGroups.swift in Sources */,
 				590D01580F4348B3B7E2F4E8 /* ClientGroupModels.swift in Sources */,
 				97677F691AE74338BA601A27 /* PromotionsView.swift in Sources */,
+				5A7C1E0B93D24F6A8E1B0C02 /* PromotionsStore.swift in Sources */,
+				5A7C1E0B93D24F6A8E1B0C04 /* PromotionsRepository.swift in Sources */,
+				5A7C1E0B93D24F6A8E1B0C06 /* MockPromotionsRepository.swift in Sources */,
+				5A7C1E0B93D24F6A8E1B0C08 /* PromotionsViewModel.swift in Sources */,
 				687ED6D186834BEFAFD7D475 /* DiscountViews.swift in Sources */,
 				E148DD5B23D442C0A5D8D5C3 /* AddContactSheet.swift in Sources */,
 				DB475FE6A57C540212722A82 /* AppButtonStyle.swift in Sources */,

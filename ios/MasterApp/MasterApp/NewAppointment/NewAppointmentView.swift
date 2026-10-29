@@ -49,7 +49,8 @@ struct NewAppointmentView: View {
     private var totalMinutes: Int { services.reduce(0) { $0 + $1.minutes } }
     private var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
     private var discountAmount: Int { discount?.discount.amount(of: fullPrice) ?? 0 }
-    private var datePromotions: [Promotion] { appState.promotions(on: selectedDate) }
+    // TODO(arch): reads the shared store directly until AppRouter/Core stores replace AppState (modules 7-8).
+    private var datePromotions: [Promotion] { appState.promotionsStore.promotions(on: selectedDate) }
     /// Until the master picks one, the best of the client's discount and the promotions on the visit date.
     private var autoDiscount: BookingDiscountChoice? {
         BookingDiscountChoice.best(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice)
@@ -209,9 +210,9 @@ struct NewAppointmentView: View {
         .onChange(of: selectedClient) { _ in refreshDiscount() }
         .onChange(of: services) { _ in refreshDiscount() }
         .onChange(of: selectedDate) { _ in refreshDiscount() }
-        .onChange(of: appState.promotions) { _ in refreshDiscount() }
+        .onChange(of: appState.promotionsStore.promotions) { _ in refreshDiscount() }
         .onAppear { refreshDiscount() }
-        .task { await appState.loadPromotions() }
+        .task { await appState.promotionsStore.load() }
         .sheet(isPresented: $editingDiscount) {
             VisitDiscountSheet(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice, current: discount) { choice in
                 discount = choice
