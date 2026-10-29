@@ -19,9 +19,11 @@ cat > "$work/claude" <<'EOF'
 #!/usr/bin/env bash
 echo "CALL $*" >> "$STUB_DIR/claude-calls"
 prompt=$(cat)
+# Like the real CLI, a session reports its running total: each call in it adds $0.02.
 answer() {
-  jq -n --arg r "$1" '{type: "result", subtype: "success", is_error: false, session_id: "stub-session",
-                       result: $r, total_cost_usd: 0.02}'
+  echo 0.02 >> "$STUB_DIR/session-costs"
+  jq -n --arg r "$1" --argjson c "$(awk '{ s += $1 } END { print s }' "$STUB_DIR/session-costs")" \
+    '{type: "result", subtype: "success", is_error: false, session_id: "stub-session", result: $r, total_cost_usd: $c}'
 }
 case " $* " in
   *" --json-schema "*)
@@ -216,6 +218,7 @@ finish_call=$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 3p)
 case "$finish_call" in *--resume*) fail "the commit text resumed the implementation session" ;; esac
 case "$finish_call" in *"--model haiku"*) ;; *) fail "the commit text does not use Haiku" ;; esac
 grep -q '^+hello' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no diff"
+grep -q 'Claude at API prices: \$0.05;' "$work/happy.log" || fail "the cost is not implement + fix + finish: $(grep -o 'API prices: [^;]*' "$work/happy.log")"
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
 security="$repo/.orch/runs/$(run_id "$repo")/security.md"
