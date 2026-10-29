@@ -101,6 +101,7 @@ review_prompt() { # <round>
   local out="$RUN_DIR/review-$1.prompt.md"
   prompt_file "review-$1" "$ORCH_DIR/prompts/review.md" task
   plan_and_design "$out"
+  scenario_review_notes >> "$out"
   printf '\n## Base\n\n%s\n\n## Checks\n\n' "$BASE" >> "$out"
   cat "$CHECK_SUMMARY" >> "$out"
   if [ "$1" -gt 0 ]; then
@@ -113,6 +114,34 @@ review_prompt() { # <round>
   diff_excerpt >> "$out"
   printf '```\n' >> "$out"
 }
+
+# What a reviewer of a bug fix or a refactoring checks on top of the usual (prompts/review-*.md).
+scenario_review_notes() {
+  if [ -f "$ORCH_DIR/prompts/review-$SCENARIO.md" ]; then cat "$ORCH_DIR/prompts/review-$SCENARIO.md"; fi
+  if [ "$SCENARIO" = bug ]; then
+    printf '\nThe regression test before the fix: %s.\n' "$(red_test_note)"
+  fi
+  if [ "$SCENARIO" = refactor ] && [ -n "$(changed_tests)" ]; then
+    printf '\nTest files this refactoring changes:\n\n'; changed_tests | sed 's/^/- /'
+  fi
+}
+
+red_test_note() {
+  case "${RED_TEST:-}" in
+    failed) echo "failed, as it should" ;;
+    unconfirmed) echo "a test check failed, but its output does not name the new test; check it fails for the right reason" ;;
+    not-run) echo "not run (no test check covers it)" ;;
+    *) echo "unknown" ;;
+  esac
+}
+
+# Test files the change touches: the regression test of a bug; in a refactoring, files that
+# should not need to change.
+changed_tests() {
+  { git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } | sort -u \
+    | grep -E '(^|/)(Tests?|tests?|__tests__)/|Tests?\.(swift|kt)$|\.(test|spec)\.[jt]s$' || true
+}
+
 
 fix_prompt() { # <round>
   local out="$RUN_DIR/fix-$1.prompt.md" previous=$(($1 - 1))
