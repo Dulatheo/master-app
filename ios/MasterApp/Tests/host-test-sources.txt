@@ -20,6 +20,10 @@ Mocks/RegistrationMocks.swift
 Mocks/NewAppointmentMocks.swift
 Core/Networking/RequestCoordinator.swift
 Core/Stores/ClientsStore.swift
+Core/Stores/PromotionsStore.swift
+Features/Promotions/PromotionsRepository.swift
+Features/Promotions/MockPromotionsRepository.swift
+Features/Promotions/PromotionsViewModel.swift
 Features/Clients/ClientsRepository.swift
 Features/Clients/MockClientsRepository.swift
 Features/Clients/ClientsListViewModel.swift

@@ -3,24 +3,24 @@ import SwiftUI
 /// "Акции" (More → Акции): running, planned and finished promotions; "+" opens the editor.
 struct PromotionsView: View {
     @EnvironmentObject private var appState: AppState
+    @StateObject private var viewModel: PromotionsViewModel
     @State private var editing: Promotion?
     @State private var creating = false
     @State private var showFinished = false
 
-    private var today: String { appState.promotionsToday }
-    private func items(_ status: Promotion.Status) -> [Promotion] {
-        appState.promotions.filter { $0.status(today: today) == status }.sorted { $0.startsOn < $1.startsOn }
+    init(store: PromotionsStore) {
+        _viewModel = StateObject(wrappedValue: PromotionsViewModel(store: store))
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                if appState.promotions.isEmpty {
+                if viewModel.isEmpty {
                     empty
                 } else {
-                    section(L("promotions.active"), items(.active))
-                    section(L("promotions.planned"), items(.planned))
-                    let finished = items(.finished).reversed()
+                    section(L("promotions.active"), viewModel.items(.active))
+                    section(L("promotions.planned"), viewModel.items(.planned))
+                    let finished = viewModel.items(.finished).reversed()
                     if !finished.isEmpty {
                         Button { withAnimation(.easeInOut(duration: 0.2)) { showFinished.toggle() } } label: {
                             HStack {
@@ -49,10 +49,10 @@ struct PromotionsView: View {
                 Button { creating = true } label: { Image(systemName: "plus") }.accessibilityLabel(L("promotions.new"))
             }
         }
-        .task { await appState.loadPromotions() }
-        .refreshable { await appState.loadPromotions() }
-        .sheet(isPresented: $creating) { PromotionEditor(promotion: nil).appEnvironment(appState) }
-        .sheet(item: $editing) { PromotionEditor(promotion: $0).appEnvironment(appState) }
+        .task { await viewModel.load() }
+        .refreshable { await viewModel.load() }
+        .sheet(isPresented: $creating) { PromotionEditor(promotion: nil, viewModel: viewModel).appEnvironment(appState) }
+        .sheet(item: $editing) { PromotionEditor(promotion: $0, viewModel: viewModel).appEnvironment(appState) }
     }
 
     private var empty: some View {
@@ -87,7 +87,7 @@ struct PromotionsView: View {
     }
 
     private func card(_ promotion: Promotion) -> some View {
-        let status = promotion.status(today: today)
+        let status = viewModel.status(of: promotion)
         let badge = promotion.discount.badge
         return Button { editing = promotion } label: {
             HStack(spacing: 14) {
@@ -158,6 +158,7 @@ struct PromotionEditor: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     let promotion: Promotion?
+    @ObservedObject var viewModel: PromotionsViewModel
     @State private var name: String
     @State private var isPercent: Bool
     @State private var percent: Int?
@@ -169,8 +170,9 @@ struct PromotionEditor: View {
     @State private var confirmDelete = false
     @State private var saveFailed = false
 
-    init(promotion: Promotion?) {
+    init(promotion: Promotion?, viewModel: PromotionsViewModel) {
         self.promotion = promotion
+        self.viewModel = viewModel
         _name = State(initialValue: promotion?.name ?? "")
         _isPercent = State(initialValue: promotion?.kind != "amount")
         _percent = State(initialValue: promotion?.kind == "percent" ? promotion?.value : 15)
@@ -284,11 +286,11 @@ struct PromotionEditor: View {
             }
             .sheet(isPresented: $picking) { PromotionRangePicker(start: $start, end: $end) }
             .alert(L("promotions.stopTitle"), isPresented: $confirmStop) {
-                Button(L("promotions.stop"), role: .destructive) { run(banner: "banner.promotionStopped") { await appState.stopPromotion(promotion!.id) } }
+                Button(L("promotions.stop"), role: .destructive) { run(banner: "banner.promotionStopped") { await viewModel.stop(promotion!.id) } }
                 Button(L("promotions.cancel"), role: .cancel) {}
             } message: { Text(L("promotions.stopBody")) }
             .alert(L("promotions.deleteTitle"), isPresented: $confirmDelete) {
-                Button(L("promotions.delete"), role: .destructive) { run(banner: "banner.promotionDeleted") { await appState.deletePromotion(promotion!.id) } }
+                Button(L("promotions.delete"), role: .destructive) { run(banner: "banner.promotionDeleted") { await viewModel.delete(promotion!.id) } }
                 Button(L("promotions.cancel"), role: .cancel) {}
             } message: { Text(L("promotions.deleteBody")) }
             .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
@@ -305,7 +307,7 @@ struct PromotionEditor: View {
 
     private func save() {
         guard let input else { return }
-        run(banner: "banner.promotionSaved") { await appState.savePromotion(id: promotion?.id, input) }
+        run(banner: "banner.promotionSaved") { await viewModel.save(id: promotion?.id, input) }
     }
 
     private func run(banner: String, _ action: @escaping () async -> Bool) {
