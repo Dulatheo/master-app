@@ -229,6 +229,16 @@ grep -q -- "--baseline-commit $(git rev-parse main) .*greeting.txt" "$repo.stub/
   || fail "semgrep did not scan the changed file against the base"
 cd "$work"
 
+# 1b. Cost per step: the difference within a session, the whole total for a new one, even a
+# total above the previous session's.
+costs=$(cd "$work" && mkdir -p cost-run && (RUN_DIR="$work/cost-run"
+  eval "$(sed -n '/^session_cost()/,/^}/p' "$(dirname "$ORCH")/lib/agents.sh")"
+  for answer in 'a 0.02' 'a 0.05' 'b 0.10'; do
+    set -- $answer; jq -n --arg s "$1" --argjson c "$2" '{session_id: $s, total_cost_usd: $c}' > answer.json
+    session_cost answer.json
+  done; tr '\n' ' ' < "$RUN_DIR/costs"))
+[ "$costs" = "0.020000 0.030000 0.100000 " ] || fail "unexpected step costs: $costs"
+
 # 2. A high finding that survives every round stops the run without a commit.
 repo=$(new_repo blocked)
 set +e; run_orch "$repo" always-high --rounds 1 2> "$work/blocked.log"; status=$?; set -e
