@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs a task through the agent pipeline: Claude writes the code, the checks from AGENTS.md
-# run, Codex reviews, Claude fixes; then a commit and, after a yes, a pull request.
+# run, Codex reviews, Claude fixes, the security scans run; then a commit and, after a yes, a
+# pull request.
 # Usage: tools/orch/orch <scenario> "<task>" [options]. See tools/orch/README.md.
 set -euo pipefail
 
@@ -13,6 +14,7 @@ ORCH_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$ORCH_DIR/lib/pipeline.sh"
 . "$ORCH_DIR/lib/pr.sh"
 . "$ORCH_DIR/lib/copilot.sh"
+. "$ORCH_DIR/lib/security.sh"
 . "$ORCH_DIR/scenarios/quick.sh"
 . "$ORCH_DIR/scenarios/feature.sh"
 
@@ -21,6 +23,7 @@ usage() {
 Usage: orch <scenario> "<task>" [options]
        orch resume <run-id> [options]
        orch review-pr <number>
+       orch security [--base <ref>] [--strict]
 
 Scenarios:
   quick       a small, clear change: implement, check, review, fix, PR
@@ -30,6 +33,7 @@ Scenarios:
 Commands:
   resume      continue a paused or stopped run (run ids are the folders in .orch/runs/)
   review-pr   a Copilot review of an open PR, posted on the PR (runs after every orch PR)
+  security    the security scans of the pipeline on the current branch and working tree, no fixes
 
 Options:
   --base <ref>         branch to start from and open the PR against (default: main)
@@ -39,16 +43,18 @@ Options:
   --design [<path>]    feature: a design is needed (pause for it), or here it is (zip or folder)
   --no-design          feature: no design
   --approve-plan       feature: approve the plan without asking, unless a high finding is open
+  --strict             always run the security review, by Codex and by a fresh Claude session
   -h, --help           show this help
 
 Exit codes: 0 done, 1 error, 2 stopped for a human (fix and resume), 3 paused (resume).
 
 Environment:
-  ORCH_PLAN_MODEL                       opinion, design brief and plan (default: opus)
+  ORCH_PLAN_MODEL                       opinion, design brief, plan, --strict review (default: opus)
   ORCH_CLAUDE_MODEL                     implement and fix (default: sonnet)
   ORCH_FINISH_MODEL                     commit and PR text (default: haiku)
   ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
+  ORCH_SEMGREP_REGISTRY                 semgrep registry rulesets (default: p/typescript p/nodejs)
 USAGE
 }
 
@@ -64,6 +70,7 @@ parse_options() {
         else DESIGN_MODE=force; shift; fi ;;
       --no-design) DESIGN_MODE=skip; shift ;;
       --approve-plan) APPROVE_PLAN=1; shift ;;
+      --strict) SECURITY_STRICT=1; shift ;;
       *) die "unknown option: $1" ;;
     esac
   done
@@ -78,6 +85,7 @@ main() {
   case "$1" in
     -h|--help|help) usage; exit 0 ;;
     review-pr) review_pr "${2:-}"; exit 0 ;;
+    security) shift; security_command "$@"; exit 0 ;;
     resume) shift; resume_run "$@"; exit 0 ;;
     quick|feature) ;;
     *) die "unknown scenario: $1 (try --help)" ;;
@@ -86,7 +94,7 @@ main() {
   [ $# -ge 1 ] && [ -n "$1" ] || die "a task is required"
   TASK=$1; shift
 
-  BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; ORCH_YES=${ORCH_YES:-0}
+  BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; ORCH_YES=${ORCH_YES:-0}; SECURITY_STRICT=0
   DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; LAST_ROUND=0; DONE_STEPS=
   parse_options "$@"
 

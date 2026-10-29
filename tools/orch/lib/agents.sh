@@ -51,6 +51,22 @@ claude_answer() {
   jq '.structured_output' "$out" > "$RUN_DIR/$step.out.json"
 }
 
+# claude_check <step> <prompt-file> <schema-file>
+# A fresh read-only session on ORCH_PLAN_MODEL that reads the code and answers in JSON: a second
+# reviewer that has not seen how the change was made.
+claude_check() {
+  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json"
+  log "claude: $step"
+  with_own_node "$ORCH_CLAUDE" -p --model "$ORCH_PLAN_MODEL" --permission-mode default \
+    --allowedTools Read Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)" \
+    --json-schema "$(cat "$schema")" --output-format json < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
+    || die "claude failed at $step (see $RUN_DIR/$step.err)"
+  jq -e '.is_error == false and .structured_output != null' "$out" >/dev/null 2>&1 \
+    || die "claude gave no structured answer at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
+  jq -r '.total_cost_usd // 0' "$out" >> "$RUN_DIR/costs"
+  jq '.structured_output' "$out" > "$RUN_DIR/$step.out.json"
+}
+
 # codex_run <step> <prompt-file> <schema-file> [image...]
 # Read-only sandbox; the answer must match the schema and lands in <step>.json.
 codex_run() {

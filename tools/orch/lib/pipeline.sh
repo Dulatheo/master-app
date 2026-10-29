@@ -1,4 +1,5 @@
-# Steps every scenario ends with: review and fix rounds, the commit, the push and PR.
+# Steps every scenario ends with: review and fix rounds, the commit, the push and PR (the security
+# step between the review and the commit is in lib/security.sh).
 # Each step_* function is one resumable step (see lib/state.sh).
 
 # Up to MAX_ROUNDS times: the checks run, Codex reviews, Claude fixes. A failing check or a high
@@ -41,6 +42,8 @@ step_commit() {
 
 step_publish() {
   REVIEW="$RUN_DIR/review-$LAST_ROUND.json"; CHECK_SUMMARY="$RUN_DIR/checks-$LAST_ROUND.txt"
+  # A security fix reran the checks after the review.
+  if [ -f "$RUN_DIR/checks-security.txt" ]; then CHECK_SUMMARY="$RUN_DIR/checks-security.txt"; fi
   if [ "$OPEN_PR" = 1 ]; then
     if confirm "Push $BRANCH and open a PR against ${BASE#origin/}?"; then
       open_pr "$RUN_DIR/finish.out.json" "$LAST_ROUND"

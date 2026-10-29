@@ -67,5 +67,11 @@ android/app/src/main/res/xml/
 ## Automated checks
 
 - `gitleaks` — secrets in changes.
-- `semgrep` — common vulnerabilities.
+- `semgrep` — common vulnerabilities, plus project rules for the invariants above
+  (`tools/orch/semgrep/`).
 - `npm audit` (in `backend/`) — vulnerable dependencies.
+
+The agent pipeline runs all three before every commit, and a dedicated security review when a
+change touches a path from "Sensitive paths" (`tools/orch/README.md`, "Security"). Keep that list
+current: the pipeline reads it from this file. `tools/orch/orch security` runs the same checks on
+any branch.

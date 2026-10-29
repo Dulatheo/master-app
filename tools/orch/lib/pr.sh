@@ -33,6 +33,7 @@ open_pr() {
     sed 's/^/  - /' "$CHECK_SUMMARY"
     echo "- Codex review: $(jq -r '.verdict' "$REVIEW")"
     open_findings | sed 's/^/  - /'
+    if [ -s "$RUN_DIR/security.md" ]; then echo "- Security:"; sed 's/^/  /' "$RUN_DIR/security.md"; fi
     if [ -f "$RUN_DIR/plan.md" ]; then
       printf '\n<details><summary>Approved plan (v%s)</summary>\n\n' "$PLAN_VERSION"
       cat "$RUN_DIR/plan.md"
