@@ -129,10 +129,19 @@ scenario_review_notes() {
 red_test_note() {
   case "${RED_TEST:-}" in
     failed) echo "failed, as it should" ;;
-    not-run) echo "not run (no check covers it)" ;;
+    unconfirmed) echo "a test check failed, but its output does not name the new test; check it fails for the right reason" ;;
+    not-run) echo "not run (no test check covers it)" ;;
     *) echo "unknown" ;;
   esac
 }
+
+# Test files the change touches: the regression test of a bug; in a refactoring, files that
+# should not need to change.
+changed_tests() {
+  { git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } | sort -u \
+    | grep -E '(^|/)(Tests?|tests?|__tests__)/|Tests?\.(swift|kt)$|\.(test|spec)\.[jt]s$' || true
+}
+
 
 fix_prompt() { # <round>
   local out="$RUN_DIR/fix-$1.prompt.md" previous=$(($1 - 1))

@@ -12,7 +12,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # Stub Claude: tells the steps apart by the prompt. Edits greeting.txt when asked to implement or
 # fix, returns the commit text on a schema call. STUB_DESIGN=1 makes the opinion ask for a design;
 # STUB_SECRET=1 makes the implementation add a secret. Bug runs: the regression test is
-# regression.txt and the fix writes fixed.txt (see STUB_CHECKS below); STUB_RED=never never
+# tests/regression.txt and the fix writes fixed.txt (see STUB_CHECKS below); STUB_RED=never never
 # writes a reproducing test, second writes it on the second try. STUB_TOUCH_TESTS=1 makes the
 # implementation change a test file.
 cat > "$work/claude" <<'EOF'
@@ -53,15 +53,16 @@ case "$prompt" in
     printf '%s' "$prompt" > "$STUB_DIR/claude-refactor-prompt"
     answer "$(printf '## Moves\n\nRefactor plan v1')" ;;
   "The diagnosis below is approved. Write only the regression test"*)
-    if [ "${STUB_RED:-first}" = first ]; then echo test > regression.txt; else echo weak >> weak-test.txt; fi
+    mkdir -p tests
+    if [ "${STUB_RED:-first}" = first ]; then echo test > tests/regression.txt; else echo weak >> tests/weak.txt; fi
     answer "Wrote the regression test." ;;
-  "Every check passed"*)
-    if [ "${STUB_RED:-first}" = second ]; then echo test > regression.txt; else echo weak >> weak-test.txt; fi
+  "The checks did not show your regression test failing"*)
+    if [ "${STUB_RED:-first}" = second ]; then echo test > tests/regression.txt; else echo weak >> tests/weak.txt; fi
     answer "Changed the regression test." ;;
   *)
     printf '%s' "$prompt" > "$STUB_DIR/claude-last-edit-prompt"
     echo hello >> greeting.txt
-    if [ -f regression.txt ]; then echo fixed > fixed.txt; fi
+    if [ -f tests/regression.txt ]; then echo fixed > fixed.txt; fi
     if [ "${STUB_TOUCH_TESTS:-0}" = 1 ]; then mkdir -p Tests && echo changed >> Tests/fixture.json && echo changed >> GreetingTests.swift; fi
     if [ "${STUB_SECRET:-0}" = 1 ]; then echo "key = STUB-SECRET" >> greeting.txt; fi
     # STUB_BIG=1 also writes a file larger than the diff limit in the prompts.
@@ -394,8 +395,9 @@ set +e; STUB_AUDIT=2 orch_in "$repo" security 2> "$work/audit.log"; status=$?; s
 rm -r "$repo/backend"
 orch_in "$repo" security 2> "$work/clean.log" || { cat "$work/clean.log"; fail "a clean branch did not pass orch security"; }
 
-# Checks for bug runs: they fail while the regression test is there without the fix.
-red_checks='[ ! -f regression.txt ] || [ -f fixed.txt ]'
+# Checks for bug runs: they fail while the regression test is there without the fix, naming it as
+# a test runner would.
+red_checks='[ ! -f tests/regression.txt ] || [ -f fixed.txt ] || { echo "FAIL tests/regression.txt"; false; }'
 
 # 15. bug: the diagnosis (with attachments) is checked by Codex and approved, the regression test
 # fails before the fix, the fix makes it pass, and the review knows it is a bug fix.
@@ -405,7 +407,7 @@ STUB_CHECKS=$red_checks orch_in "$repo" bug "The greeting is missing" --approve-
   --attach "$work/shot.png" --attach "$work/app.log" 2> "$work/bug.log" || { cat "$work/bug.log"; fail "the bug run did not finish"; }
 run="$repo/.orch/runs/$(run_id "$repo")"
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the bug run did not commit"
-grep -q '^RED_TEST=failed$' "$run/state.env" || fail "the regression test was not seen failing"
+grep -q '^RED_TEST=failed$' "$run/state.env" || fail "the regression test was not seen failing: $(grep RED_TEST "$run/state.env")"
 grep -q '^FAIL' "$run/checks-red-0.txt" || fail "the red checks did not fail"
 [ -f "$run/attachments/shot.png" ] && [ -f "$run/attachments/app.log" ] || fail "the attachments were not copied"
 grep -q 'attachments/app.log' "$repo.stub/claude-diagnose-prompt" && grep -q 'The greeting is missing' "$repo.stub/claude-diagnose-prompt" \
@@ -429,6 +431,30 @@ set +e; STUB_RED=never STUB_CHECKS=$red_checks orch_in "$repo" bug "The greeting
 repo=$(new_repo secondtry)
 STUB_RED=second STUB_CHECKS=$red_checks orch_in "$repo" bug "The greeting is missing" --approve-plan --no-pr \
   2> "$work/secondtry.log" || { cat "$work/secondtry.log"; fail "a test that fails on the second try did not finish"; }
+
+# 16b. A failure whose output does not name the new test is recorded as unconfirmed, not as red.
+repo=$(new_repo unconfirmed)
+STUB_CHECKS='[ ! -f tests/regression.txt ] || [ -f fixed.txt ]' orch_in "$repo" bug "The greeting is missing" --approve-plan --no-pr \
+  2> "$work/unconfirmed.log" || { cat "$work/unconfirmed.log"; fail "an unconfirmed red test failed the run"; }
+grep -q '^RED_TEST=unconfirmed$' "$repo/.orch/runs/$(run_id "$repo")/state.env" || fail "an unnamed failure was taken as the red test"
+grep -q 'does not name the new test' "$repo.stub/codex-prompt-0" || fail "the review is not told the red test is unconfirmed"
+
+# 16c. Only test checks count: a failed build is broken, a passed build with skipped tests is
+# not-run, and an unrelated failing build does not count as red.
+verdict() { printf "$1" > "$work/summary.txt"; (. "$(dirname "$ORCH")/scenarios/bug.sh"; red_verdict "$work/summary.txt"); }
+[ "$(verdict 'PASS backend build\nSKIP backend tests (set ORCH_BACKEND_TESTS=1)\n')" = not-run ] || fail "a skipped backend test was not not-run"
+[ "$(verdict 'FAIL ios build\nFAIL ios host tests\n')" = broken ] || fail "a failed build was taken as a red test"
+[ "$(verdict 'PASS ios build\nFAIL ios host tests\n')" = failed ] || fail "a failed test check was not red"
+[ "$(verdict 'PASS ios build\nPASS ios host tests\nPASS orch smoke test\n')" = passed ] || fail "passing tests were not green"
+[ "$(verdict 'SKIP web (no automated checks)\n')" = not-run ] || fail "no checks was not not-run"
+red_check_with() { # <summary>: red_check's exit status with the checks stubbed out
+  (summary=$1; . "$(dirname "$ORCH")/scenarios/bug.sh"
+   log() { :; }; save_state() { :; }; changed_tests() { :; }
+   run_checks() { CHECK_SUMMARY="$work/summary.txt"; CHECK_LOG=/dev/null; printf "$summary" > "$CHECK_SUMMARY"; }
+   red_check 0)
+}
+! red_check_with 'FAIL ios build\nFAIL ios host tests\n' || fail "a failed build passed the red check"
+red_check_with 'PASS backend build\nSKIP backend tests\n' || fail "skipped backend tests failed the red check"
 
 # 17. refactor: the refactoring prompts, and a review that knows the behavior must not change and
 # sees the test files the change touched.

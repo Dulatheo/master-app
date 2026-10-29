@@ -6,10 +6,3 @@
 scenario_refactor() {
   run_steps plan arch_review approve_plan implement_plan review security commit publish
 }
-
-# Test files the change touches: in a refactor the tests pin the behavior, so they should not
-# need to change.
-changed_tests() {
-  { git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } | sort -u \
-    | grep -E '(^|/)(Tests?|tests?|__tests__)/|Tests?\.(swift|kt)$|\.(test|spec)\.[jt]s$' || true
-}

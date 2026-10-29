@@ -60,10 +60,13 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
      json md`, 50 MB at most), which Claude reads and Codex gets as images.
   2. Codex checks the diagnosis against the code; Claude revises it once on a medium or high
      finding. You approve it, as a plan in `feature`.
-  3. Claude writes only the regression test, and the checks must fail on it. If they all pass,
-     the test does not reproduce the bug: Claude gets one more try, then the run stops (exit 2).
-     When no check covers the test (backend tests without `ORCH_BACKEND_TESTS=1`, `web/`), the
-     run goes on and the PR says the test was not run before the fix.
+  3. Claude writes only the regression test, and a test check must fail on it. Only test checks
+     count: a failing build means the test does not compile, and a passing build says nothing.
+     If the test checks pass or a build fails, Claude gets one more try, then the run stops
+     (exit 2). When no test check runs (backend tests without `ORCH_BACKEND_TESTS=1`, `web/`),
+     the run goes on and the PR says the test was not run before the fix. When a test check
+     fails but its output does not name the new test file, the run goes on and the reviewer
+     and the PR are told to check that it fails for the right reason.
   4. Claude fixes the bug without touching the test; then checks, review (which knows it is a
      bug fix), security, commit, PR. The PR carries the diagnosis.
 - `refactor` — change the structure, keep the behavior. Claude plans the moves, lists the
