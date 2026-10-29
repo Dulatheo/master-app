@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs `orch quick` end to end in a throwaway repository, with stub Claude and Codex executables.
+# Runs orch end to end in throwaway repositories, with stub Claude, Codex, Copilot and gh.
 # No network, no tokens. Exits non-zero on the first failed expectation.
 set -euo pipefail
 
@@ -8,40 +8,82 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# Stub Claude: edits greeting.txt on a plain call, returns the commit text on a schema call.
+# Stub Claude: tells the steps apart by the prompt. Edits greeting.txt when asked to implement or
+# fix, returns the commit text on a schema call. STUB_DESIGN=1 makes the opinion ask for a design.
 cat > "$work/claude" <<'EOF'
 #!/usr/bin/env bash
 echo "CALL $*" >> "$STUB_DIR/claude-calls"
-cat > /dev/null
+prompt=$(cat)
+answer() {
+  jq -n --arg r "$1" '{type: "result", subtype: "success", is_error: false, session_id: "stub-session",
+                       result: $r, total_cost_usd: 0.02}'
+}
 case " $* " in
   *" --json-schema "*)
-    jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-session", result: "",
+    jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-finish", result: "",
             total_cost_usd: 0.01, structured_output: {commit_title: "Add a greeting", commit_body: "",
-            pr_title: "Add a greeting", pr_body: "## Summary\n- greeting"}}' ;;
+            pr_title: "Add a greeting", pr_body: "## Summary\n- greeting"}}'
+    exit ;;
+esac
+case "$prompt" in
+  "You will plan and build"*)
+    printf '%s' "$prompt" > "$STUB_DIR/claude-opinion-prompt"
+    if [ "${STUB_DESIGN:-0}" = 1 ]; then answer "$(printf 'I agree.\n\nDesign: needed — a new screen')"
+    else answer "$(printf 'I agree.\n\nDesign: not needed — logic only')"; fi ;;
+  "Write a prompt for Claude Design"*) answer "BRIEF for Claude Design" ;;
+  "Write the implementation plan"*)
+    printf '%s' "$prompt" > "$STUB_DIR/claude-plan-prompt"
+    answer "$(printf '## Approach\n\nPlan v1')" ;;
+  "Revise the plan"*) answer "$(printf '## Approach\n\nPlan revised')" ;;
   *)
     echo hello >> greeting.txt
     # STUB_BIG=1 also writes a file larger than the diff limit in the prompts.
     if [ "${STUB_BIG:-0}" = 1 ]; then head -c 300000 /dev/zero | tr '\0' x | fold -w 100 > big.txt; fi
-    jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-session",
-            result: "Added a greeting.", total_cost_usd: 0.02}' ;;
+    answer "Added a greeting." ;;
 esac
 EOF
 
-# Stub Codex: STUB_REVIEW=fix-once asks for one change, then approves; always-high never approves.
+# Stub Codex: answers by the schema it is given. Reviews: STUB_REVIEW=fix-once asks for one
+# change, then approves; always-high never approves. Architecture reviews: STUB_ARCH=changes-once
+# asks for one change; high always reports a high finding. Prompts and -i images are kept for the assertions.
 cat > "$work/codex" <<'EOF'
 #!/usr/bin/env bash
-cat > "$STUB_DIR/codex-prompt-$(ls "$STUB_DIR" | grep -c codex-prompt)"
-while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
-calls=$(ls "$STUB_DIR" | grep -c codex-prompt)
-finding='{severity: $s, file: "greeting.txt", line: 1, title: "Say it twice", detail: "One hello is not enough."}'
-if [ "$STUB_REVIEW" = always-high ]; then
-  jq -n --arg s high "{verdict: \"changes\", summary: \"no\", findings: [$finding]}" > "$out"
-elif [ "$calls" = 1 ]; then
-  jq -n --arg s medium "{verdict: \"changes\", summary: \"almost\", findings: [$finding]}" > "$out"
-else
-  jq -n '{verdict: "approve", summary: "fine", findings: []}' > "$out"
-fi
+prompt=$(cat)
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out=$2 ;;
+    --output-schema) schema=$(basename "$2" .json) ;;
+    -i) echo "$2" >> "$STUB_DIR/codex-images" ;;
+  esac
+  shift
+done
+echo "$schema" >> "$STUB_DIR/codex-calls"
+calls=$(grep -c "^$schema\$" "$STUB_DIR/codex-calls")
+case "$schema" in
+  opinion)
+    jq -n '{summary: "Codex thinks: greet twice", approach: "Edit greeting.txt", risks: ["none"], questions: []}' > "$out" ;;
+  arch-review)
+    printf '%s' "$prompt" > "$STUB_DIR/codex-arch-prompt-$calls"
+    if [ "${STUB_ARCH:-approve}" = high ]; then
+      jq -n '{verdict: "changes", summary: "broken", findings: [{severity: "high", title: "Wrong layer", detail: "Not in AppState."}]}' > "$out"
+    elif [ "${STUB_ARCH:-approve}" = changes-once ] && [ "$calls" = 1 ]; then
+      jq -n '{verdict: "changes", summary: "gap", findings: [{severity: "medium", title: "Missing test", detail: "Add a test."}]}' > "$out"
+    else
+      jq -n '{verdict: "approve", summary: "fine", findings: []}' > "$out"
+    fi ;;
+  review)
+    printf '%s' "$prompt" > "$STUB_DIR/codex-prompt-$((calls - 1))"
+    finding='{severity: $s, file: "greeting.txt", line: 1, title: "Say it twice", detail: "One hello is not enough."}'
+    if [ "$STUB_REVIEW" = always-high ]; then
+      jq -n --arg s high "{verdict: \"changes\", summary: \"no\", findings: [$finding]}" > "$out"
+    elif [ "$calls" = 1 ]; then
+      jq -n --arg s medium "{verdict: \"changes\", summary: \"almost\", findings: [$finding]}" > "$out"
+    else
+      jq -n '{verdict: "approve", summary: "fine", findings: []}' > "$out"
+    fi ;;
+esac
 EOF
+
 # Stub Copilot: wraps its JSON in prose and a code fence, as a chat model may.
 cat > "$work/copilot" <<'EOF'
 #!/usr/bin/env bash
@@ -73,12 +115,19 @@ new_repo() { # <name>: a repository with one commit on main
   echo "$repo"
 }
 
-run_orch() { # <repo> <stub-review> [orch args...]
-  local repo=$1 review=$2; shift 2
+orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no terminal
+  local repo=$1; shift
   mkdir -p "$repo.stub"
-  (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=$review ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" \
-    ORCH_CHECKS_CMD=true "$ORCH" quick "Add a greeting" --no-pr "$@")
+  (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=1 \
+    ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_CHECKS_CMD=true "$ORCH" "$@")
 }
+
+run_orch() { # <repo> <stub-review> [orch args...]: a quick run
+  local repo=$1 review=$2; shift 2
+  STUB_REVIEW=$review orch_in "$repo" quick "Add a greeting" --no-pr "$@"
+}
+
+run_id() { ls "$1/.orch/runs"; }
 
 # 1. One review round asks for a fix; the fix is reviewed and committed.
 repo=$(new_repo happy)
@@ -136,5 +185,85 @@ jq -e '.event == "COMMENT" and (.comments | length == 1) and .comments[0].path =
 stub=$(review_pr rejected STUB_REJECT_LINES=1)
 jq -e '(.comments == null) and (.body | contains("Inline note")) and (.body | contains("greeting.txt:1"))' \
   "$stub/posted-1.json" >/dev/null || fail "a rejected line comment did not fall back to the body"
+
+# 6. feature without a design: opinions, a plan the architecture review sends back once, the
+# revised plan approved by --approve-plan, then the usual review rounds and the commit.
+repo=$(new_repo feature)
+STUB_ARCH=changes-once orch_in "$repo" feature "Add a greeting" --no-design --approve-plan --no-pr 2> "$work/feature.log" \
+  || { cat "$work/feature.log"; fail "the feature run did not finish"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the feature run did not commit"
+[ "$(tr '\n' ' ' < "$repo.stub/codex-calls")" = "opinion arch-review arch-review review review " ] \
+  || fail "unexpected Codex steps: $(tr '\n' ' ' < "$repo.stub/codex-calls")"
+grep -q 'Codex thinks: greet twice' "$repo.stub/claude-opinion-prompt" || fail "Claude's opinion did not get Codex's"
+[ "$(grep -c '^CALL' "$repo.stub/claude-calls")" = 6 ] || fail "expected opinion, plan, revision, implement, fix and finish calls"
+opinion_call=$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 1p)
+case "$opinion_call" in *"--permission-mode default"*) ;; *) fail "the opinion step may edit files" ;; esac
+case "$opinion_call" in *"--model opus"*) ;; *) fail "the opinion step does not default to Opus" ;; esac
+grep '^CALL' "$repo.stub/claude-calls" | sed -n 4p | grep -q -- '--model sonnet' || fail "implementing the plan does not use Sonnet"
+case "$opinion_call" in *--resume*) fail "the opinion step resumed a session" ;; esac
+grep '^CALL' "$repo.stub/claude-calls" | sed -n 4p | grep -q -- '--permission-mode acceptEdits.*--resume stub-session' \
+  || fail "implementing the plan does not edit in the same session"
+grep -q 'Missing test' "$run/plan-2.prompt.md" || fail "the revision did not get the architecture findings"
+grep -q 'Plan revised' "$run/plan.md" && grep -q 'Plan revised' "$run/implement-plan.prompt.md" \
+  || fail "the revised plan is not the one implemented"
+grep -q 'Plan revised' "$repo.stub/codex-prompt-0" || fail "the code review does not see the plan"
+[ ! -d "$run/design" ] || fail "--no-design still made a design folder"
+
+# 7. feature with a design: Claude asks for one, the run pauses for it, resumes with a zip, pauses
+# for the plan approval (no terminal), and finishes after resume --approve-plan.
+repo=$(new_repo designed)
+set +e; STUB_DESIGN=1 orch_in "$repo" feature "Add a greeting screen" --no-pr 2> "$work/design.log"; status=$?; set -e
+[ $status = 3 ] || { cat "$work/design.log"; fail "expected a pause for the design, got $status"; }
+id=$(run_id "$repo"); run="$repo/.orch/runs/$id"
+grep -q 'BRIEF for Claude Design' "$run/design-brief.md" || fail "no Claude Design prompt"
+grep -q "resume $id --design" "$work/design.log" || fail "the pause does not say how to resume"
+python3 - "$work/design.zip" <<'EOF'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("screens/greeting-empty.png", b"\x89PNG fake")
+    z.writestr("notes.md", "notes")
+    z.writestr("run.sh", "echo should not be unpacked")
+    z.writestr("__MACOSX/screens/._greeting-empty.png", b"junk")
+EOF
+set +e; orch_in "$repo" resume "$id" --design "$work/design.zip" 2> "$work/design2.log"; status=$?; set -e
+[ $status = 3 ] || { cat "$work/design2.log"; fail "expected a pause for the plan approval, got $status"; }
+[ -f "$run/design/screens/greeting-empty.png" ] && [ -f "$run/design/notes.md" ] || fail "the design was not unpacked"
+[ ! -e "$run/design/run.sh" ] && [ ! -e "$run/design/__MACOSX" ] || fail "unwanted files were unpacked"
+grep -q 'greeting-empty.png' "$repo.stub/claude-plan-prompt" || fail "the plan prompt does not list the design"
+grep -q 'design/screens/greeting-empty.png' "$repo.stub/codex-images" || fail "the architecture review did not get the image"
+orch_in "$repo" resume "$id" --approve-plan 2> "$work/design3.log" || { cat "$work/design3.log"; fail "the resumed run did not finish"; }
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the resumed run did not commit"
+[ "$(grep -c '^opinion$' "$repo.stub/codex-calls")" = 1 ] || fail "resume repeated finished steps"
+
+# 8. A zip with a path outside its folder is refused before anything is unpacked.
+repo=$(new_repo evil)
+python3 - "$work/evil.zip" <<'EOF'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("../evil.png", b"x")
+EOF
+set +e; orch_in "$repo" feature "Add a greeting screen" --design "$work/evil.zip" --no-pr 2> "$work/evil.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'outside its own folder' "$work/evil.log" || { cat "$work/evil.log"; fail "an unsafe zip was not refused"; }
+[ -z "$(find "$repo/.orch" -name evil.png)" ] || fail "an unsafe zip entry was unpacked"
+
+# 9. A zip that declares more than the size limit is refused before anything is written.
+repo=$(new_repo bomb)
+python3 - "$work/bomb.zip" <<'EOF'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("huge.png", b"\0" * (60 * 1024 * 1024))
+EOF
+set +e; orch_in "$repo" feature "Add a greeting screen" --design "$work/bomb.zip" --no-pr 2> "$work/bomb.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'would unpack to' "$work/bomb.log" || { cat "$work/bomb.log"; fail "an oversized zip was not refused"; }
+[ -z "$(find "$repo/.orch" -name huge.png)" ] || fail "an oversized zip was unpacked"
+
+# 10. --approve-plan applies to one invocation: after it stops on a high finding, resume asks again.
+repo=$(new_repo high)
+set +e; STUB_ARCH=high orch_in "$repo" feature "Add a greeting" --no-design --approve-plan --no-pr 2> "$work/high.log"; status=$?; set -e
+[ $status = 2 ] || { cat "$work/high.log"; fail "--approve-plan did not stop on a high finding"; }
+set +e; STUB_ARCH=high orch_in "$repo" resume "$(run_id "$repo")" 2> "$work/high2.log"; status=$?; set -e
+[ $status = 3 ] && grep -q 'waiting for plan approval' "$work/high2.log" \
+  || { cat "$work/high2.log"; fail "--approve-plan was kept for the resumed run"; }
 
 echo "PASS orch smoke test"

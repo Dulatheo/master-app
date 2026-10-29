@@ -6,6 +6,8 @@ and the result becomes a commit and a pull request.
 
 ```bash
 tools/orch/orch quick "Show the client's phone on the booking card"
+tools/orch/orch feature "Let clients cancel a booking from the web page"
+tools/orch/orch resume <run-id> --design ~/Downloads/design.zip
 tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on the PR
 ```
 
@@ -13,6 +15,9 @@ tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on th
 
 | Step | Who | Can |
 |---|---|---|
+| Opinion (feature) | Codex | read only; JSON (`schemas/opinion.json`) |
+| Opinion, design brief, plan (feature) | Claude (Opus) | read only: edits are denied |
+| Architecture review of the plan (feature) | Codex | read only; JSON (`schemas/arch-review.json`); gets the design images |
 | Implement, fix | Claude (`claude -p`, Sonnet) | read and edit files; no commands, commits or pushes |
 | Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summary and the diff |
 | Checks | the script | the build and test commands from `AGENTS.md` for the changed areas |
@@ -31,8 +36,41 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
 
 - `quick` — a small, clear change. Implement → checks → review → up to `--rounds` (default 2)
   fix rounds → commit → PR after a yes.
+- `feature` — a change worth planning:
+  1. Codex gives an opinion; Claude gives its own after reading Codex's and says whether a
+     design is needed.
+  2. Design (optional, see below).
+  3. Claude writes the plan; Codex reviews its architecture. On a medium or high finding Claude
+     revises the plan once and Codex checks again.
+  4. You approve the plan: `y`, `n`, or `e` to send one line of feedback that Claude folds in
+     before Codex checks again. `--approve-plan` approves unless a high finding is open.
+  5. Claude implements the approved plan in the same session, then the `quick` steps follow:
+     checks, review and fix rounds, commit, PR, Copilot. The PR body carries the plan.
 
-`feature`, `bug`, `design` and `refactor` come next.
+`bug` and `refactor` come next.
+
+## Design (feature)
+
+After the opinions, orch asks "Prepare a Claude Design prompt?", defaulting to Claude's
+recommendation. `--design` and `--no-design` answer it up front; `--design <zip-or-folder>`
+hands in a finished design and skips the wait.
+
+When a design is needed, Claude writes a brief for Claude Design from the code (screens, every
+state, real data, DesignSystem colors and components, iOS and Android, light and dark, ru/kk/en).
+It lands in `.orch/runs/<id>/design-brief.md` and in the clipboard, and the run pauses. Paste the
+brief into Claude Design, export the screens as PNG (`<screen>-<state>[-dark].png`) plus HTML if
+there is one, and continue:
+
+```bash
+tools/orch/orch resume <run-id> --design ~/Downloads/design.zip
+```
+
+orch unpacks the zip or copies the folder into `.orch/runs/<id>/design/`, and only takes
+`png jpg jpeg webp pdf html css svg json md`. It refuses a zip with absolute or `..` paths or
+symbolic links, and anything over 50 MB (the sizes a zip declares are checked before
+unpacking, the real size again after), skips `__MACOSX`, runs nothing, and lists the files
+for your yes. Claude reads the images while planning and implementing; Codex gets them with
+`-i` for the architecture review.
 
 ## When it stops
 
@@ -40,7 +78,13 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
 |---|---|
 | 0 | committed (and a PR opened, if you agreed) |
 | 1 | could not start or an agent failed: a dirty working tree, a missing tool, a CLI error |
-| 2 | needs a human: checks still fail or a high finding is still open after the last round, or Claude made no changes. The changes stay uncommitted on the run's branch. |
+| 2 | needs a human: checks still fail or a high finding is still open after the last round, Claude made no changes, or you rejected the plan. The changes stay uncommitted on the run's branch: fix them by hand and `orch resume <run-id>`. |
+| 3 | paused: waiting for a design, a plan approval or a push approval with no terminal to ask in. `orch resume <run-id>` with what it asks for (`--design`, `--approve-plan`, `--yes`). |
+
+`--yes` and `--approve-plan` apply only to the invocation that passes them; they are not saved,
+so a resume after a stop asks again. Every finished step is recorded in
+`.orch/runs/<id>/state.env`, so `resume` skips it. A resumed
+review starts again from round 0 on the current working tree.
 
 Medium and low findings that are still open do not stop the run; they are listed in the PR.
 
@@ -62,11 +106,15 @@ Medium and low findings that are still open do not stop the run; they are listed
 --rounds <n>     fix rounds after the first review (default: 2)
 --no-pr          stop after the commit
 --yes            do not ask before pushing
+--design [<path>]  feature: a design is needed, or here it is (zip or folder)
+--no-design      feature: no design
+--approve-plan   feature: approve the plan unless a high finding is open
 ```
 
-Models: `ORCH_CLAUDE_MODEL` (implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
+Models: `ORCH_PLAN_MODEL` (opinion, design brief and plan, default `opus`), `ORCH_CLAUDE_MODEL`
+(implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
 and PR text, default `haiku`), `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` (CLI defaults).
-For a large `quick` task, `ORCH_CLAUDE_MODEL=opus` is worth it.
+For a large task, `ORCH_CLAUDE_MODEL=opus` is worth it.
 
 Cost: orch prints Claude's cost at API prices. With a claude.ai subscription nothing is billed per
 dollar; a run uses the subscription's usage limits instead. The commit text step once cost more
@@ -74,7 +122,9 @@ than the code ($0.64): resuming the implementation session with a schema missed 
 As a fresh Haiku call with no tools it costs about $0.002.
 
 Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once. Copilot CLI is
-`npm install -g @github/copilot`; trust this folder when it asks.
+`npm install -g @github/copilot`; trust this folder when it asks. orch runs each npm-installed
+CLI with the Node it was installed under, so another Node first in `PATH` (an older nvm version)
+does not break it.
 
 ## Run logs
 
@@ -84,7 +134,8 @@ the commit message and the PR body. `costs` holds the Claude cost of each call a
 
 ## Tests
 
-`tools/orch/test/smoke.sh` runs the whole `quick` flow and `review-pr` in a throwaway
-repository with stub agents and a stub `gh`: no network, no tokens.
+`tools/orch/test/smoke.sh` runs `quick`, `feature` (with and without a design, pauses and
+resume, an unsafe zip) and `review-pr` in throwaway repositories with stub agents and a stub
+`gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
 
 The script targets the macOS system Bash (3.2), so it avoids associative arrays and `mapfile`.

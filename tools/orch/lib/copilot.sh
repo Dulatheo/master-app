@@ -12,7 +12,7 @@ copilot_run() {
   if [ -n "${ORCH_COPILOT_MODEL:-}" ]; then args+=(--model "$ORCH_COPILOT_MODEL"); fi
   command -v "$ORCH_COPILOT" >/dev/null 2>&1 || { log "copilot is not installed"; return 1; }
   log "copilot: $step"
-  "$ORCH_COPILOT" "${args[@]}" > "$raw" 2> "$RUN_DIR/$step.err" \
+  with_own_node "$ORCH_COPILOT" "${args[@]}" > "$raw" 2> "$RUN_DIR/$step.err" \
     || { log "copilot failed (see $RUN_DIR/$step.err)"; return 1; }
   # Copilot has no schema option: take the JSON object between the first "{" and the last "}".
   awk '/\{/ && !s { s = 1 } s { print }' "$raw" | awk '{ a[NR] = $0 } /\}/ { e = NR } END { for (i = 1; i <= e; i++) print a[i] }' \

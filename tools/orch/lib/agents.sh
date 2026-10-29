@@ -4,21 +4,29 @@
 ORCH_CLAUDE=${ORCH_CLAUDE:-claude}
 ORCH_CODEX=${ORCH_CODEX:-codex}
 
-# Implement and fix default to Sonnet; the commit and PR text needs no more than Haiku.
+# Opinions, design brief and plan run on Opus: the plan is what a human approves and every later
+# step builds on, and these steps only read. Implement and fix run on Sonnet; the commit and PR
+# text needs no more than Haiku.
+ORCH_PLAN_MODEL=${ORCH_PLAN_MODEL:-opus}
 ORCH_CLAUDE_MODEL=${ORCH_CLAUDE_MODEL:-sonnet}
 ORCH_FINISH_MODEL=${ORCH_FINISH_MODEL:-haiku}
 
-# claude_run <step> <prompt-file>
-# Every call after the first resumes the run's session, so fixes keep the implementation context.
+# claude_run <step> <prompt-file> [read]
+# Every call after the first resumes the run's session, so later steps keep the earlier context.
 # Claude may read and edit files and look at git state, but cannot run commands, commit or push.
+# With "read" (opinions, design brief, plan) edits are denied too, and ORCH_PLAN_MODEL answers.
+# The tool list stays the same either way: changing it would miss the prompt cache of the resumed
+# session. Switching from the plan model to the implementation model misses it once per run.
 claude_run() {
-  local step=$1 prompt=$2 out="$RUN_DIR/$1.json"
-  local args=(-p --model "$ORCH_CLAUDE_MODEL" --permission-mode acceptEdits
-    --allowedTools Read Edit Write Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)"
-    --output-format json)
+  local step=$1 prompt=$2 out="$RUN_DIR/$1.json" mode=acceptEdits model=$ORCH_CLAUDE_MODEL
+  if [ "${3:-}" = read ]; then mode=default; model=$ORCH_PLAN_MODEL; fi
+  local args=(-p --model "$model" --permission-mode "$mode"
+    --allowedTools Read Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)")
+  if [ "$mode" = acceptEdits ]; then args+=(Edit Write); fi
+  args+=(--output-format json)
   if [ -s "$RUN_DIR/claude-session" ]; then args+=(--resume "$(cat "$RUN_DIR/claude-session")"); fi
   log "claude: $step"
-  "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
+  with_own_node "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
   jq -e '.is_error == false' "$out" >/dev/null 2>&1 \
     || die "claude reported an error at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
@@ -34,7 +42,7 @@ claude_run() {
 claude_answer() {
   local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json"
   log "claude: $step"
-  "$ORCH_CLAUDE" -p --model "$ORCH_FINISH_MODEL" --tools "" --json-schema "$(cat "$schema")" \
+  with_own_node "$ORCH_CLAUDE" -p --model "$ORCH_FINISH_MODEL" --tools "" --json-schema "$(cat "$schema")" \
     --output-format json < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
   jq -e '.is_error == false and .structured_output != null' "$out" >/dev/null 2>&1 \
@@ -43,14 +51,18 @@ claude_answer() {
   jq '.structured_output' "$out" > "$RUN_DIR/$step.out.json"
 }
 
-# codex_run <step> <prompt-file> <schema-file>
+# codex_run <step> <prompt-file> <schema-file> [image...]
 # Read-only sandbox; the answer must match the schema and lands in <step>.json.
 codex_run() {
-  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json"
-  local args=(exec -s read-only --ephemeral --output-schema "$schema" -o "$out")
+  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" image
+  shift 3
+  local args=(exec)
+  # -i takes several values; the options after it end the list before the "-" prompt argument.
+  for image in "$@"; do args+=(-i "$image"); done
+  args+=(-s read-only --ephemeral --output-schema "$schema" -o "$out")
   if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
   log "codex: $step"
-  "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1 \
+  with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1 \
     || die "codex failed at $step (see $RUN_DIR/$step.log)"
   jq -e . "$out" >/dev/null 2>&1 || die "codex returned no valid JSON at $step (see $RUN_DIR/$step.log)"
 }

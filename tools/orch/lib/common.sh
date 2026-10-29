@@ -1,7 +1,16 @@
 # Shared helpers: logging, the run directory and confirmation gates. Bash 3.2 compatible.
 
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "orch: run it inside a git repository" >&2; exit 1; }
+CALLER_DIR=$PWD
 cd "$REPO_ROOT"
+
+# An existing path given on the command line, made absolute against the caller's directory.
+abs_path() {
+  local path=$1
+  case "$path" in /*) ;; *) path="$CALLER_DIR/$path" ;; esac
+  [ -e "$path" ] || die "$1 does not exist"
+  printf '%s/%s\n' "$(cd "$(dirname "$path")" && pwd)" "$(basename "$path")"
+}
 
 log() {
   local line
@@ -16,6 +25,15 @@ die() { log "error: $*"; exit 1; }
 stop() { log "stopped: $*"; exit 2; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed"; }
+
+# with_own_node <cli> <args...>: runs an npm-installed CLI with the Node it was installed under.
+# The agent CLIs start with `#!/usr/bin/env node`; when another Node comes first in PATH (an nvm
+# version picked by a project or shell), Copilot CLI fails with "no platform package found".
+with_own_node() {
+  local dir
+  dir=$(dirname "$(command -v "$1")")
+  if [ -x "$dir/node" ]; then PATH="$dir:$PATH" "$@"; else "$@"; fi
+}
 
 # Lowercase ASCII words joined by dashes; empty for a task with no Latin letters or digits.
 slug() {
@@ -45,13 +63,32 @@ start_run() { # <scenario> <task>
   grep -qx '/.orch/' "$exclude" 2>/dev/null || echo '/.orch/' >> "$exclude"
 }
 
-confirm() { # <question>
+# ORCH_NO_TTY=1 behaves as if nobody can answer (tests run it from a real terminal too).
+has_tty() { [ "${ORCH_NO_TTY:-0}" != 1 ] && ( : < /dev/tty ) 2>/dev/null; }
+
+# ask <prompt>: one line typed by the human.
+ask() {
   local answer
-  if [ "$ORCH_YES" = 1 ]; then return 0; fi
-  ( : < /dev/tty ) 2>/dev/null || stop "$1 There is no terminal to answer; re-run with --yes to approve."
-  printf '%s [y/N] ' "$1" > /dev/tty
+  printf '%s ' "$1" > /dev/tty
   read -r answer < /dev/tty || answer=
-  case "$answer" in y|Y|yes) return 0 ;; *) return 1 ;; esac
+  printf '%s\n' "$answer"
+}
+
+# confirm <question>: yes only on an explicit yes, or with --yes. Without a terminal the run
+# pauses, so it can be resumed with --yes.
+confirm() {
+  if [ "$ORCH_YES" = 1 ]; then return 0; fi
+  has_tty || pause "$1 There is no terminal to answer." --yes
+  case "$(ask "$1 [y/N]")" in y|Y|yes) return 0 ;; *) return 1 ;; esac
+}
+
+# choose <question> <y|n>: the human's answer, or the default when nobody can answer.
+choose() {
+  local hint=[y/N] answer
+  if [ "$2" = y ]; then hint=[Y/n]; fi
+  if ! has_tty; then [ "$2" = y ]; return; fi
+  answer=$(ask "$1 $hint")
+  case "${answer:-$2}" in y|Y|yes) return 0 ;; *) return 1 ;; esac
 }
 
 total_cost() {
