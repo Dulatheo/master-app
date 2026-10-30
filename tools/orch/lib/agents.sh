@@ -172,10 +172,7 @@ cursor_call() {
     die "cursor failed at $step (see $RUN_DIR/$step.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"
-  # The JSON object between the first "{" and the last "}" of the answer, as with Copilot.
-  jq -r '.result // ""' "$raw" | awk '/\{/ && !s { s = 1 } s { print }' \
-    | awk '{ a[NR] = $0 } /\}/ { e = NR } END { for (i = 1; i <= e; i++) print a[i] }' \
-    | sed -e 's/^```json//' -e 's/^```//' > "$out"
+  jq -r '.result // ""' "$raw" | json_object > "$out"
   jq -e --slurpfile schema "$schema" '. as $answer | type == "object" and ($schema[0].required // [] | all(. as $key | $answer | has($key)))' \
     "$out" >/dev/null 2>&1 || die "cursor answered without the expected JSON at $step (see $raw)"
 }
