@@ -24,6 +24,11 @@ Core/Stores/PromotionsStore.swift
 Features/Promotions/PromotionsRepository.swift
 Features/Promotions/MockPromotionsRepository.swift
 Features/Promotions/PromotionsViewModel.swift
+Features/History/Models/AppointmentHistory.swift
+Features/History/HistoryStore.swift
+Features/History/HistoryRepository.swift
+Features/History/MockHistoryRepository.swift
+Features/History/HistoryViewModel.swift
 Features/Clients/ClientsRepository.swift
 Features/Clients/MockClientsRepository.swift
 Features/Clients/ClientsListViewModel.swift

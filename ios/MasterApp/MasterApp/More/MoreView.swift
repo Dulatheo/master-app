@@ -276,7 +276,7 @@ struct MoreView: View {
 
     private var settingsGroup1: some View {
         group {
-            NavigationLink { HistoryView() } label: { rowLabel(L("history.title"), value: historyValue) }
+            NavigationLink { HistoryView(store: appState.historyStore) } label: { rowLabel(L("history.title"), value: historyValue) }
                 .buttonStyle(.plain)
             rowDivider
             settingsRow(.services, value: "\(draft.services.count)")
