@@ -35,6 +35,16 @@ with_own_node() {
   if [ -x "$dir/node" ]; then PATH="$dir:$PATH" "$@"; else "$@"; fi
 }
 
+# json_object: prints the text from the first "{" to the last "}" of stdin, for agents with no
+# schema option. It cuts by character, not by line: a model may glue a sentence to the JSON.
+json_object() {
+  LC_ALL=C awk 'BEGIN { RS = "\001" } {
+    s = index($0, "{"); e = 0
+    for (i = length($0); i > s; i--) if (substr($0, i, 1) == "}") { e = i; break }
+    if (s && e) print substr($0, s, e - s + 1)
+  }'
+}
+
 # Lowercase ASCII words joined by dashes; empty for a task with no Latin letters or digits.
 slug() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' \

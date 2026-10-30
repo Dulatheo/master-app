@@ -14,9 +14,8 @@ copilot_run() {
   log "copilot: $step"
   with_own_node "$ORCH_COPILOT" "${args[@]}" > "$raw" 2> "$RUN_DIR/$step.err" \
     || { log "copilot failed (see $RUN_DIR/$step.err)"; return 1; }
-  # Copilot has no schema option: take the JSON object between the first "{" and the last "}".
-  awk '/\{/ && !s { s = 1 } s { print }' "$raw" | awk '{ a[NR] = $0 } /\}/ { e = NR } END { for (i = 1; i <= e; i++) print a[i] }' \
-    | sed -e 's/^```json//' -e 's/^```//' > "$out"
+  # Copilot has no schema option: the JSON object is cut out of the answer.
+  json_object < "$raw" > "$out"
   jq -e '(.verdict | IN("approve", "changes")) and (.findings | type == "array")' "$out" >/dev/null 2>&1 \
     || { log "copilot answered without the expected JSON (see $raw)"; return 1; }
 }

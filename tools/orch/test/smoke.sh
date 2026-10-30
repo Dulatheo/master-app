@@ -133,15 +133,18 @@ case "$schema" in
 esac
 EOF
 
-# Stub Cursor CLI: keeps its arguments and prompts, answers an approval with its JSON inside prose
-# and a code fence. STUB_CURSOR_EDIT=1 makes it edit a file, which it must not.
+# Stub Cursor CLI: keeps its arguments and prompts, answers an approval with its JSON inside prose:
+# the first call in a code fence, later ones glued to a sentence on the same line, as Grok does.
+# STUB_CURSOR_EDIT=1 makes it edit a file, which it must not.
 cat > "$work/cursor" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_DIR/cursor-calls"
-cat > "$STUB_DIR/cursor-prompt-$(wc -l < "$STUB_DIR/cursor-calls" | tr -d ' ')"
+n=$(wc -l < "$STUB_DIR/cursor-calls" | tr -d ' ')
+cat > "$STUB_DIR/cursor-prompt-$n"
 if [ "${STUB_CURSOR_EDIT:-0}" = 1 ]; then echo edited >> README.md; fi
-jq -n '{type: "result", subtype: "success", is_error: false,
-  result: "Looks good.\n```json\n{\"verdict\": \"approve\", \"summary\": \"fine\", \"findings\": []}\n```"}'
+answer='{"verdict": "approve", "summary": "fine", "findings": []}'
+if [ "$n" = 1 ]; then text=$(printf 'Looks good.\n```json\n%s\n```' "$answer"); else text="I checked the diff.$answer"; fi
+jq -n --arg text "$text" '{type: "result", subtype: "success", is_error: false, result: $text}'
 EOF
 
 # Stub gitleaks: reports every input line with STUB-SECRET, by line number like the real one.
