@@ -164,9 +164,22 @@ printf 'Here is the review:\n```json\n%s\n```\n' '{"verdict": "changes", "summar
 EOF
 
 # Stub gh: prints a PR diff and stores each posted review; STUB_REJECT_LINES=1 rejects line comments.
+# Issue #12: its description in issue-body.md, its comments in comments.jsonl (orch's and the
+# ones a test adds with comment), from the account "tester". The PR body lands in pr-body.md.
 cat > "$work/gh" <<'EOF'
 #!/usr/bin/env bash
+file_arg() { while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2"; shift; done; }
 case "$1 $2" in
+  "issue create") file_arg "$@" > "$STUB_DIR/issue-body.md"; echo "https://github.com/o/r/issues/12" ;;
+  "issue edit") file_arg "$@" > "$STUB_DIR/issue-body.md" ;;
+  "issue close") echo "$*" > "$STUB_DIR/issue-closed" ;;
+  "api user") echo tester ;;
+  "api repos/{owner}/{repo}/issues/12/comments")
+    id=$((100 + $(cat "$STUB_DIR/comments.jsonl" 2>/dev/null | wc -l)))
+    jq -c --argjson id "$id" '{id: $id, user: {login: "tester"}, body}' >> "$STUB_DIR/comments.jsonl"
+    echo "$id" ;;
+  "api repos/{owner}/{repo}/issues/12/comments?per_page=100") jq -s . "$STUB_DIR/comments.jsonl" 2>/dev/null || echo '[]' ;;
+  "pr create") file_arg "$@" > "$STUB_DIR/pr-body.md"; echo "https://github.com/o/r/pull/7" ;;
   "pr diff") printf 'diff --git a/greeting.txt b/greeting.txt\n+hello\n' ;;
   "api repos/{owner}/{repo}/pulls/7/reviews")
     while [ $# -gt 0 ]; do [ "$1" = --input ] && input=$2; shift; done
@@ -191,7 +204,8 @@ orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no termi
   mkdir -p "$repo.stub"
   (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=${STUB_NO_TTY:-1} \
     ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_GITLEAKS="$work/gitleaks" ORCH_SEMGREP="$work/semgrep" \
-    ORCH_NPM="$work/npm" ORCH_CHECKS_CMD=${STUB_CHECKS:-true} "$ORCH" "$@")
+    ORCH_NPM="$work/npm" ORCH_GH="$work/gh" ORCH_COPILOT="$work/copilot" ORCH_ISSUE=${STUB_ISSUE:-0} ORCH_POLL_SECONDS=1 \
+    ORCH_CHECKS_CMD=${STUB_CHECKS:-true} "$ORCH" "$@")
 }
 
 run_orch() { # <repo> <stub-review> [orch args...]: a quick run
@@ -511,5 +525,55 @@ answered "$repo" 'y\n' resume "$(run_id "$repo")" 2> "$work/noanswer2.log" || { 
 repo=$(new_repo declined)
 set +e; answered "$repo" 'n\n' feature "Add a greeting" --no-design --no-pr 2> "$work/declined.log"; status=$?; set -e
 [ $status = 2 ] && grep -q 'plan rejected' "$work/declined.log" || { cat "$work/declined.log"; fail "n did not reject the plan"; }
+
+# 21. The plan goes into the run's issue; the run waits for an answer there. Only your comments
+# count: a stranger's /approve does not, feedback revises the plan, /approve continues, and the
+# commit title starts with the issue number.
+comment() { # <repo> <login> <text>: a comment on issue #12
+  local id; id=$((100 + $(cat "$1.stub/comments.jsonl" 2>/dev/null | wc -l)))
+  jq -n -c --argjson id "$id" --arg login "$2" --arg body "$3" '{id: $id, user: {login: $login}, body: $body}' >> "$1.stub/comments.jsonl"
+}
+repo=$(new_repo issued)
+set +e; STUB_ISSUE=1 orch_in "$repo" refactor "Move greetings into a module" --no-pr 2> "$work/issued.log"; status=$?; set -e
+[ $status = 3 ] && grep -q 'waiting for plan approval: https://github.com/o/r/issues/12' "$work/issued.log" \
+  || { cat "$work/issued.log"; fail "the run did not wait for an answer in the issue"; }
+grep -q '^## Task' "$repo.stub/issue-body.md" && grep -q '^## Plan v1' "$repo.stub/issue-body.md" \
+  && grep -q 'Refactor plan v1' "$repo.stub/issue-body.md" || fail "the issue does not hold the task and the plan"
+grep -q 'Reply `/approve`' "$repo.stub/comments.jsonl" || fail "the issue does not ask for an answer"
+comment "$repo" stranger /approve
+comment "$repo" tester "Also move the farewells."
+id=$(run_id "$repo")
+set +e; STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued2.log"; status=$?; set -e
+[ $status = 3 ] || { cat "$work/issued2.log"; fail "expected a pause for the revised plan, got $status"; }
+grep -q 'Also move the farewells' "$repo/.orch/runs/$id/plan-2.prompt.md" || fail "the feedback from the issue did not reach Claude"
+! grep -q 'stranger' "$repo/.orch/runs/$id/plan-2.prompt.md" || fail "a stranger's comment was taken as feedback"
+grep -q '^## Plan v2' "$repo.stub/issue-body.md" && grep -q 'Plan revised' "$repo.stub/issue-body.md" || fail "the revised plan is not in the issue"
+comment "$repo" tester "/approve"
+STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued3.log" || { cat "$work/issued3.log"; fail "/approve did not continue the run"; }
+[ "$(git -C "$repo" log -1 --format=%s)" = "#12: Add a greeting" ] || fail "the commit title has no issue number: $(git -C "$repo" log -1 --format=%s)"
+
+# 22. /reject in the issue stops the run and closes the issue as not planned.
+repo=$(new_repo issuereject)
+set +e; STUB_ISSUE=1 orch_in "$repo" refactor "Move greetings into a module" --no-pr 2> /dev/null; set -e
+comment "$repo" tester "/reject"
+set +e; STUB_ISSUE=1 orch_in "$repo" resume "$(run_id "$repo")" 2> "$work/issuereject.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'plan rejected' "$work/issuereject.log" || { cat "$work/issuereject.log"; fail "/reject did not stop the run"; }
+grep -q 'not planned' "$repo.stub/issue-closed" || fail "the rejected plan's issue was not closed"
+
+# 23. With an issue the terminal shows where the plan is, not the plan, and still takes y; the
+# issue records the approval.
+repo=$(new_repo issueterminal)
+STUB_ISSUE=1 answered "$repo" 'y\n' refactor "Move greetings into a module" --no-pr 2> "$work/issueterminal.log" \
+  || { cat "$work/issueterminal.log"; fail "y in the terminal did not approve the plan"; }
+grep -q '^===== plan v1: issue #12 https://github.com/o/r/issues/12' "$repo.screen" && ! grep -q 'Refactor plan v1' "$repo.screen" \
+  || fail "the terminal does not point at the issue instead of showing the plan"
+grep -q 'Approved in the terminal' "$repo.stub/comments.jsonl" || fail "the issue does not record the terminal approval"
+
+# 24. A quick run has an issue too; the PR closes it.
+repo=$(new_repo issuepr)
+git init -q --bare "$work/issuepr-origin.git" && git -C "$repo" remote add origin "$work/issuepr-origin.git"
+STUB_ISSUE=1 orch_in "$repo" quick "Add a greeting" --yes 2> "$work/issuepr.log" || { cat "$work/issuepr.log"; fail "the quick run with an issue did not finish"; }
+[ "$(git -C "$repo" log -1 --format=%s)" = "#12: Add a greeting" ] || fail "the quick commit has no issue number"
+grep -q -- '- Closes #12' "$repo.stub/pr-body.md" || fail "the PR does not close the issue"
 
 echo "PASS orch smoke test"

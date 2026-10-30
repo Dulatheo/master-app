@@ -5,10 +5,11 @@ ORCH_GH=${ORCH_GH:-gh}
 
 # commit_change <finish-json>: commits everything the run changed.
 commit_change() {
-  local finish=$1 body
+  local finish=$1 body title
   body=$(jq -r '.commit_body' "$finish")
+  title=$(commit_title "$finish")
   {
-    jq -r '.commit_title' "$finish"
+    printf '%s\n' "$title"
     if [ -n "$body" ]; then echo; echo "$body"; fi
     # Claude often adds its own co-author line; add one only when it did not.
     if ! printf '%s\n' "$body" | grep -qi '^Co-Authored-By: Claude'; then
@@ -18,7 +19,13 @@ commit_change() {
   } > "$RUN_DIR/commit-message.txt"
   git add -A
   git commit -q -F "$RUN_DIR/commit-message.txt"
-  log "committed $(git rev-parse --short HEAD): $(jq -r '.commit_title' "$finish")"
+  log "committed $(git rev-parse --short HEAD): $title"
+}
+
+# commit_title <finish-json>: Claude's title, after the run's issue number ("#12: ...").
+commit_title() {
+  if [ -n "${ISSUE:-}" ]; then printf '#%s: ' "$ISSUE"; fi
+  jq -r '.commit_title' "$1"
 }
 
 # open_pr <finish-json> <rounds>: pushes the branch and opens a PR against the base branch.
@@ -28,6 +35,7 @@ open_pr() {
     jq -r '.pr_body' "$finish"
     echo
     echo "## Orchestrator run"
+    if [ -n "${ISSUE:-}" ]; then echo "- Closes #$ISSUE"; fi
     echo "- Run: \`$RUN_ID\`, $rounds fix round(s); Claude at API prices: \$$(total_cost) (a subscription is not billed per dollar)"
     echo "- Checks:"
     sed 's/^/  - /' "$CHECK_SUMMARY"
@@ -39,7 +47,9 @@ open_pr() {
       echo "- ⚠️ Test files changed in a refactoring (the tests should pin the behavior):"
       changed_tests | sed 's/^/  - /'
     fi
-    if [ -f "$RUN_DIR/plan.md" ]; then
+    if [ -n "${ISSUE:-}" ] && [ -f "$RUN_DIR/plan.md" ]; then
+      printf -- '- Approved %s: v%s in #%s\n' "$(plan_label)" "$PLAN_VERSION" "$ISSUE"
+    elif [ -f "$RUN_DIR/plan.md" ]; then
       printf '\n<details><summary>Approved %s (v%s)</summary>\n\n' "$(plan_label)" "$PLAN_VERSION"
       cat "$RUN_DIR/plan.md"
       printf '\n</details>\n'

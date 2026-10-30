@@ -64,32 +64,37 @@ revise_plan() { # <source> <feedback>
 }
 
 # The human approves, rejects, or sends feedback that Claude folds in before Codex checks again.
-# --approve-plan approves without asking unless a high finding is open. Only an explicit n
-# rejects: anything else (Enter, or a y typed in another keyboard layout) asks again.
+# With an issue the plan goes there and the answer comes from the issue or the terminal, whichever
+# is first; without one the plan is shown in the terminal. --approve-plan approves without asking
+# unless a high finding is open. Only an explicit n rejects: anything else typed (Enter, or a y in
+# another keyboard layout) asks again.
 step_approve_plan() {
-  local answer feedback high show=1
+  local feedback high show=1
   while :; do
     high=$(jq '[.findings[] | select(.severity == "high")] | length' "$ARCH_REVIEW")
+    post_plan
     if [ "$APPROVE_PLAN" = 1 ]; then
       [ "$high" = 0 ] || stop "the plan has an open high finding, so --approve-plan does not apply; see $ARCH_REVIEW. Resume without it to answer the plan with feedback: tools/orch/orch resume $RUN_ID"
+      issue_note "Approved with \`--approve-plan\`."
       log "$(plan_label) v$PLAN_VERSION approved by --approve-plan"
       return
     fi
-    has_tty || pause "waiting for $(plan_label) approval: $RUN_DIR/plan.md"
-    if [ $show = 1 ]; then
-      {
-        printf '\n===== %s v%s (%s) =====\n\n' "$(plan_label)" "$PLAN_VERSION" "$RUN_DIR/plan.md"
-        cat "$RUN_DIR/plan.md"
-        printf '\n===== Codex review: %s =====\n' "$(jq -r '.verdict' "$ARCH_REVIEW")"
-        arch_findings
-      } >> "$ORCH_TTY_OUT"
-      show=0
-    fi
-    answer=$(ask "Approve the $(plan_label)? [y]es / [n]o / [e]dit with feedback:") \
-      || pause "no answer to the $(plan_label) approval: $RUN_DIR/plan.md"
-    case "$answer" in
-      y|Y|yes) log "$(plan_label) v$PLAN_VERSION approved"; return ;;
-      n|N|no) stop "$(plan_label) rejected; it stays in $RUN_DIR/plan.md" ;;
+    if [ $show = 1 ]; then show_plan; show=0; fi
+    plan_answer
+    case "$PLAN_ANSWER" in
+      approve) log "$(plan_label) v$PLAN_VERSION approved in issue #$ISSUE"; return ;;
+      y|Y|yes)
+        issue_note "Approved in the terminal."
+        log "$(plan_label) v$PLAN_VERSION approved"; return ;;
+      reject|n|N|no)
+        issue_reject
+        stop "$(plan_label) rejected; it stays in $RUN_DIR/plan.md" ;;
+      feedback)
+        log "feedback on the $(plan_label) from issue #$ISSUE"
+        revise_plan "Feedback from the human reviewer" "$ISSUE_FEEDBACK"
+        arch_check
+        save_state
+        show=1 ;;
       e|E|edit)
         feedback=$(ask "Your feedback (one line):") || feedback=
         [ -n "$feedback" ] || continue
@@ -98,12 +103,56 @@ step_approve_plan() {
         save_state
         show=1 ;;
       *)
-        if printf '%s' "$answer" | LC_ALL=C grep -q '[^ -~]'; then
-          printf 'Type y, n or e in the English keyboard layout ("%s" is not Latin).\n' "$answer" >> "$ORCH_TTY_OUT"
+        if printf '%s' "$PLAN_ANSWER" | LC_ALL=C grep -q '[^ -~]'; then
+          printf 'Type y, n or e in the English keyboard layout ("%s" is not Latin).\n' "$PLAN_ANSWER" >> "$ORCH_TTY_OUT"
         else
           printf 'Type y, n or e.\n' >> "$ORCH_TTY_OUT"
         fi ;;
     esac
+  done
+}
+
+# The plan for the terminal: the whole plan, or with an issue only where to read it.
+show_plan() {
+  has_tty || return 0
+  {
+    if [ -n "${ISSUE:-}" ]; then
+      printf '\n===== %s v%s: issue #%s %s =====\n' "$(plan_label)" "$PLAN_VERSION" "$ISSUE" "$ISSUE_URL"
+      printf 'Codex review: %s\n' "$(jq -r '.verdict' "$ARCH_REVIEW")"
+    else
+      printf '\n===== %s v%s (%s) =====\n\n' "$(plan_label)" "$PLAN_VERSION" "$RUN_DIR/plan.md"
+      cat "$RUN_DIR/plan.md"
+      printf '\n===== Codex review: %s =====\n' "$(jq -r '.verdict' "$ARCH_REVIEW")"
+    fi
+    arch_findings
+  } >> "$ORCH_TTY_OUT"
+}
+
+# plan_answer: sets PLAN_ANSWER to a line typed in the terminal, or to approve, reject or feedback
+# from the issue. The issue is read again every ORCH_POLL_SECONDS while the terminal is quiet. The
+# run pauses when nobody can answer: no terminal and no answer in the issue yet, or the terminal
+# input ended.
+plan_answer() {
+  local prompt status line
+  prompt="Approve the $(plan_label)? [y]es / [n]o / [e]dit with feedback:"
+  if [ -n "${ISSUE:-}" ]; then prompt="Approve the $(plan_label)? [y]es / [n]o / [e]dit, here or in issue #$ISSUE:"; fi
+  if has_tty; then printf '%s ' "$prompt" >> "$ORCH_TTY_OUT"; fi
+  while :; do
+    if issue_answer; then
+      PLAN_ANSWER=$ISSUE_REPLY
+      if has_tty; then printf '(answered in issue #%s: %s)\n' "$ISSUE" "$ISSUE_REPLY" >> "$ORCH_TTY_OUT"; fi
+      return
+    fi
+    has_tty || pause "waiting for $(plan_label) approval: ${ISSUE_URL:-$RUN_DIR/plan.md}"
+    if [ -z "${ISSUE:-}" ]; then
+      { read -r line <&3; } 2>/dev/null || pause "no answer to the $(plan_label) approval: $RUN_DIR/plan.md"
+      PLAN_ANSWER=$line; return
+    fi
+    status=0
+    { read -r -t "$ORCH_POLL_SECONDS" line <&3; } 2>/dev/null || status=$?
+    if [ $status = 0 ]; then PLAN_ANSWER=$line; return; fi
+    # A timeout reads the issue again; the end of the input means nobody is at the terminal.
+    [ $status -gt 128 ] || pause "no answer to the $(plan_label) approval: $ISSUE_URL"
   done
 }
 

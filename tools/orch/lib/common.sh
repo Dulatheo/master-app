@@ -43,7 +43,7 @@ slug() {
 
 preflight() {
   need git; need jq; need "$ORCH_CLAUDE"; need "$ORCH_CODEX"
-  if [ "$OPEN_PR" = 1 ]; then need gh; fi
+  if [ "$OPEN_PR" = 1 ] || [ "$USE_ISSUE" = 1 ]; then need "$ORCH_GH"; fi
   [ -z "$(git status --porcelain)" ] || die "the working tree has uncommitted changes; commit or stash them first"
   git rev-parse -q --verify "$BASE^{commit}" >/dev/null || die "base $BASE does not exist"
 }

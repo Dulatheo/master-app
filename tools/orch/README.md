@@ -38,6 +38,26 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
 (not installed, not logged in, out of free-plan requests) is only a warning: run
 `orch review-pr <number>` later.
 
+## The run's issue
+
+Every run opens a GitHub issue with the task (`--no-issue` or `ORCH_ISSUE=0` turns it off). The
+commit title starts with its number (`#61: Move booking settings out of AppState`), and the PR
+says `Closes #61`, so the issue closes when the PR is merged.
+
+In `feature`, `bug` and `refactor` the plan (a bug's diagnosis) goes into the issue description,
+and a comment lists Codex's findings and asks for an answer. Answer with a comment:
+
+- `/approve` — implement this plan;
+- `/reject` — stop the run (exit 2) and close the issue as not planned;
+- anything else — feedback: Claude revises the plan, Codex checks it again, and the new version
+  replaces the description with a new comment asking again.
+
+Only comments from your own GitHub account (the one `gh` is logged in with) count, and only
+those after the latest question. orch reads the issue every `ORCH_POLL_SECONDS` (default 20)
+while it waits; the terminal shows the issue link and still takes `y`, `n` or `e`, whichever
+comes first. With no terminal, or after you close it, the run pauses (exit 3) and `orch resume`
+reads the answer from the issue.
+
 ## Scenarios
 
 - `quick` — a small, clear change. Implement → checks → review → up to `--rounds` (default 2)
@@ -48,11 +68,13 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
   2. Design (optional, see below).
   3. Claude writes the plan; Codex reviews its architecture. On a medium or high finding Claude
      revises the plan once and Codex checks again.
-  4. You approve the plan: `y`, `n`, or `e` to send one line of feedback that Claude folds in
-     before Codex checks again. Only `n` rejects: anything else (Enter, or `н` from a `y` typed
-     in the Russian layout) asks again. `--approve-plan` approves unless a high finding is open.
+  4. You approve the plan in its issue (see above) or in the terminal: `y`, `n`, or `e` to send
+     one line of feedback that Claude folds in before Codex checks again. Only `n` rejects:
+     anything else (Enter, or `н` from a `y` typed in the Russian layout) asks again.
+     `--approve-plan` approves unless a high finding is open.
   5. Claude implements the approved plan in the same session, then the `quick` steps follow:
-     checks, review and fix rounds, security, commit, PR, Copilot. The PR body carries the plan.
+     checks, review and fix rounds, security, commit, PR, Copilot. The PR links the issue with
+     the plan (without an issue, the PR body carries the plan).
 
 - `bug` — find the cause before fixing:
   1. Claude diagnoses: reproduction, root cause with file:line references, the regression test
@@ -133,7 +155,7 @@ working tree without fixing anything: exit 0 when nothing blocks, 2 otherwise.
 | 0 | committed (and a PR opened, if you agreed) |
 | 1 | could not start or an agent failed: a dirty working tree, a missing tool, a CLI error |
 | 2 | needs a human: checks still fail or a high finding is still open after the last round, a security blocker remains, a bug's regression test does not fail before the fix, Claude made no changes, or you rejected the plan. The changes stay uncommitted on the run's branch: fix them by hand and `orch resume <run-id>`. |
-| 3 | paused: waiting for a design, a plan approval or a push approval with no terminal to ask in. `orch resume <run-id>` with what it asks for (`--design`, `--approve-plan`, `--yes`). |
+| 3 | paused: waiting for a design, a plan approval or a push approval with no terminal to ask in. `orch resume <run-id>` with what it asks for (`--design`, `--approve-plan`, `--yes`), or after you answer the plan in its issue. |
 
 `--yes` and `--approve-plan` apply only to the invocation that passes them; they are not saved,
 so a resume after a stop asks again. Every finished step is recorded in
@@ -161,6 +183,7 @@ Medium and low findings that are still open do not stop the run; they are listed
 --rounds <n>     fix rounds after the first review (default: 2)
 --no-pr          stop after the commit
 --yes            do not ask before pushing
+--no-issue       no GitHub issue: the plan is approved in the terminal, no issue number in the commit
 --design [<path>]  feature: a design is needed, or here it is (zip or folder)
 --no-design      feature: no design
 --approve-plan   feature, bug, refactor: approve the plan (diagnosis) unless a high finding is open
@@ -199,7 +222,8 @@ previous step's total.
 `tools/orch/test/smoke.sh` runs `quick`, `feature` (with and without a design, pauses and
 resume, an unsafe zip), `bug` (attachments, a regression test that fails first, one that never
 does), `refactor`, the security step (a secret, a semgrep fix round, offline semgrep, a
-sensitive path, `--strict`), `orch security` and `review-pr` in throwaway repositories with stub
+sensitive path, `--strict`), plan approval in the run's issue (feedback, `/approve`, `/reject`,
+a stranger's comment, the terminal), `orch security` and `review-pr` in throwaway repositories with stub
 agents, scanners and `gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
 
 The script targets the macOS system Bash (3.2), so it avoids associative arrays and `mapfile`.
