@@ -161,7 +161,7 @@ struct BackendTransportTests {
         await oldRead.value
         check(state.clientsStore.clients[0].blocked, "The delayed pre-write read cannot undo the block")
 
-        for offset in 1...8 { await state.loadDay(BookingCalendar.calendar.date(byAdding: .day, value: offset, to: Date())!) }
+        for offset in 1...8 { await state.scheduleStore.loadDay(BookingCalendar.calendar.date(byAdding: .day, value: offset, to: Date())!) }
         let beforeSave = ScriptedProtocol.requests().count
         ScriptedProtocol.enqueue(path: "clients", [.response(200, blocked)])
         ScriptedProtocol.enqueue([.response(200, Data(#"{"ok":true}"#.utf8)), .response(200, try home())])
@@ -345,7 +345,7 @@ struct BackendTransportTests {
         func refreshingSave(_ target: AppState, history response: ScriptedProtocol.Step? = nil) async throws -> Bool {
             ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
             if let response { ScriptedProtocol.enqueue(path: "history", [response]) }
-            return await target.saveDayClosed(Date(), closed: true)
+            return await target.scheduleStore.saveDayClosed(Date(), closed: true)
         }
         func loadFirstHistoryPage(_ target: AppState, _ ids: [UUID], cursor: String? = nil, done: Int = 2) async throws {
             ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage(ids.map { historyEvent($0) }, cursor: cursor, done: done))])
@@ -1010,13 +1010,13 @@ struct BackendTransportTests {
         await dayState.restoreSession()
         try await awaitHeld()
         check(Set(dayStore.bookings.map(\.id)) == [s1, pp, cc, nn], "Home puts its bookings in the list and its break outside it")
-        check(dayStore.cancelledAppointmentIDs == [cc] && dayStore.noShowAppointmentIDs == [nn] && dayState.addedBreaks.map(\.id) == [br1], "Home sets the statuses and the day's breaks")
+        check(dayStore.cancelledAppointmentIDs == [cc] && dayStore.noShowAppointmentIDs == [nn] && dayState.breaksStore.breaks.map(\.id) == [br1], "Home sets the statuses and the day's breaks")
         ScriptedProtocol.releaseHeld()
         try await Task.sleep(nanoseconds: 100_000_000)
 
         // Another day's row.
         ScriptedProtocol.enqueue(path: "days/\(nextKey)", [.response(200, try dayPage(dayNext, [dayEvent(oo, on: dayNext, minute: 600)]))])
-        await dayState.loadDay(dayNext)
+        await dayState.scheduleStore.loadDay(dayNext)
         check(dayStore.bookings.contains { $0.id == oo }, "A day page adds its row")
 
         // A second Home: the waiting, cancelled and missed rows stay, the ordinary row is replaced, the breaks follow the response.
@@ -1026,20 +1026,169 @@ struct BackendTransportTests {
         let secondHome = Task { await dayState.refreshWorkspace() }
         try await awaitHeld()
         check(Set(dayStore.bookings.map(\.id)) == [pp, cc, nn, s2, oo], "Home keeps a waiting, cancelled and missed row it no longer lists, drops the ordinary one, and leaves other days")
-        check(dayState.addedBreaks.map(\.id) == [br2] && !dayStore.bookings.contains { $0.id == br2 }, "The day's breaks are replaced and never enter the bookings")
+        check(dayState.breaksStore.breaks.map(\.id) == [br2] && !dayStore.bookings.contains { $0.id == br2 }, "The day's breaks are replaced and never enter the bookings")
         check(dayStore.cancelledAppointmentIDs == [cc] && dayStore.noShowAppointmentIDs == [nn], "The statuses stay as they were")
         ScriptedProtocol.releaseHeld()
         _ = await secondHome.value
 
         // A day page: the waiting row is replaced too; cancelled and missed rows stay.
         ScriptedProtocol.enqueue(path: "days/\(BackendDate.day(dayD))", [.response(200, try dayPage(dayD, [dayEvent(s2, on: dayD, minute: 900)]))])
-        await dayState.loadDay(dayD)
+        await dayState.scheduleStore.loadDay(dayD)
         check(Set(dayStore.bookings.map(\.id)) == [cc, nn, s2, oo], "A day page drops a waiting row it no longer lists, keeps cancelled and missed rows, and leaves other days")
-        check(dayState.addedBreaks.isEmpty, "A day page replaces the day's breaks")
+        check(dayState.breaksStore.breaks.isEmpty, "A day page replaces the day's breaks")
         // A listed row takes its status from the response.
         ScriptedProtocol.enqueue(path: "days/\(BackendDate.day(dayD))", [.response(200, try dayPage(dayD, [dayEvent(s2, on: dayD, minute: 900), dayEvent(cc, on: dayD, minute: 720)]))])
-        await dayState.loadDay(dayD)
+        await dayState.scheduleStore.loadDay(dayD)
         check(dayStore.cancelledAppointmentIDs.isEmpty && dayStore.noShowAppointmentIDs == [nn] && dayState.lastError == nil, "A listed row's status replaces the old flag")
+
+        // Schedule saves and reads: the bodies, the paths, the refresh that follows, stale answers and the marks cache.
+        do {
+            let cal = BookingCalendar.calendar
+            let t0 = cal.startOfDay(for: Date())
+            func day(_ offset: Int) -> Date { cal.date(byAdding: .day, value: offset, to: t0)! }
+            func json(_ object: [String: Any]) -> Data { try! JSONSerialization.data(withJSONObject: object) }
+            func sent(since count: Int) -> [URLRequest] { Array(ScriptedProtocol.requests().dropFirst(count)) }
+            func route(_ request: URLRequest) -> String { request.url!.path.replacingOccurrences(of: "/v1/", with: "") }
+            func jsonBody(_ request: URLRequest) -> [String: Any] {
+                ((try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any]) ?? [:]
+            }
+            let bookDay = day(2)
+            let bookKey = BackendDate.day(bookDay)
+            let bookStart = BookingCalendar.date(on: bookDay, minute: 600)!
+            let cut = BookingService(name: "Cut", minutes: 30, price: 1000)
+            let visitor = ClientMocks.all[0]
+
+            // A booking: one POST with the whole request, then the state, the banner and the refresh.
+            let (booker, _) = try await signedInState()
+            let bookedID = UUID()
+            ScriptedProtocol.enqueue([.response(201, json(["ids": [bookedID.uuidString]])), .response(200, try home())])
+            // The booked day's read is held, so the state right after the save can be looked at before the day replaces it.
+            ScriptedProtocol.enqueue(path: "days/\(bookKey)", [.held(200, try dayPage(bookDay, [dayEvent(bookedID, on: bookDay, minute: 600)]))])
+            var mark = ScriptedProtocol.requests().count
+            let saving = Task { await booker.newAppointmentStore.saveBookings(client: visitor, services: [cut], starts: [bookStart], note: "  Note \n", remindClient: true, bufferMinutes: 15) }
+            try await awaitHeld()
+            check(booker.bookingsStore.bookings.contains { $0.id == bookedID && $0.bufferMinutes == 0 && $0.clientName == visitor.name && $0.note == "Note" },
+                  "The booking joins the list with the server's id and trimmed note, and no break")
+            check(booker.clientsStore.clients.contains { $0.name == visitor.name }, "The client joins the roster")
+            check(booker.newAppointmentStore.createdAppointmentToReveal == bookedID && booker.scheduleStore.scheduleDate == bookStart
+                  && booker.newAppointmentStore.appointmentNotice == L("banner.appointmentAdded"), "The new booking is revealed with its banner")
+            ScriptedProtocol.releaseHeld()
+            let booked = await saving.value
+            var after = sent(since: mark)
+            check(booked, "A booking is saved")
+            let posts = after.filter { $0.httpMethod == "POST" && route($0) == "bookings" }
+            check(posts.count == 1, "One request creates the booking")
+            let bookingBody = jsonBody(posts[0])
+            check(bookingBody["note"] as? String == "Note" && bookingBody["remindClient"] as? Bool == true && bookingBody["bufferMinutes"] as? Int == 15
+                  && bookingBody["starts"] as? [String] == [BackendDate.string(bookStart)] && bookingBody["requestId"] is String && bookingBody["discount"] == nil,
+                  "The request carries the note, reminder, break, start and an idempotency key, and no discount")
+            check((bookingBody["client"] as? [String: Any])?["name"] as? String == visitor.name
+                  && ((bookingBody["services"] as? [[String: Any]])?.first?["priceMinor"] as? Int) == 100_000, "The request carries the client and the services in minor units")
+            let order = after.map(route)
+            func index(_ name: String) -> Int? { order.firstIndex(of: name) }
+            check(index("bookings") != nil && index("home") != nil && index("marked-days") != nil && index("booking-page") != nil && index("days/\(bookKey)") != nil
+                  && index("bookings")! < index("home")! && index("home")! < index("marked-days")! && index("marked-days")! < index("booking-page")! && index("booking-page")! < index("days/\(bookKey)")!,
+                  "The save is followed by Home, the marks, the booking page and the booked day, in that order")
+
+            // A response with the wrong number of ids is an error and refreshes nothing.
+            let (mismatch, _) = try await signedInState()
+            ScriptedProtocol.enqueue([.response(201, json(["ids": [String]()]))])
+            mark = ScriptedProtocol.requests().count
+            let mismatched = await mismatch.newAppointmentStore.saveBookings(client: visitor, services: [cut], starts: [bookStart], note: "", remindClient: false)
+            after = sent(since: mark)
+            check(!mismatched && mismatch.lastError == BackendError.invalidResponse.localizedDescription, "A response without the ids is an error")
+            check(mismatch.bookingsStore.bookings.isEmpty && mismatch.newAppointmentStore.appointmentNotice == nil && !after.map(route).contains("home"), "Nothing is added or refreshed")
+
+            // A break: one POST, added once, its day read again.
+            let (breaker, _) = try await signedInState()
+            let breakID = UUID()
+            // The server's day lists the break, as it would after the save.
+            let breakDayPage = try dayPage(bookDay, [dayEvent(breakID, on: bookDay, minute: 600, kind: "break")])
+            ScriptedProtocol.enqueue([.response(201, json(["id": breakID.uuidString])), .response(200, try home())])
+            ScriptedProtocol.enqueue(path: "days/\(bookKey)", [.response(200, breakDayPage), .response(200, breakDayPage)])
+            mark = ScriptedProtocol.requests().count
+            let breakSaved = await breaker.scheduleStore.saveBreak(start: bookStart, minutes: 30)
+            after = sent(since: mark)
+            let breakPost = after.first { $0.httpMethod == "POST" && route($0) == "breaks" }
+            check(breakSaved && breakPost != nil && jsonBody(breakPost!)["start"] as? String == BackendDate.string(bookStart) && jsonBody(breakPost!)["minutes"] as? Int == 30
+                  && jsonBody(breakPost!)["requestId"] is String, "A break is one POST with its start, length and an idempotency key")
+            check(breaker.breaksStore.breaks.map(\.id) == [breakID] && after.map(route).contains("days/\(bookKey)"), "The break joins the breaks and its day is read again")
+            ScriptedProtocol.enqueue([.response(201, json(["id": breakID.uuidString])), .response(200, try home())])
+            let breakAgain = await breaker.scheduleStore.saveBreak(start: bookStart, minutes: 30)
+            check(breakAgain && breaker.breaksStore.breaks.map(\.id) == [breakID], "A break the list already has is not added twice")
+
+            // Closing a day: one PUT, then the local set.
+            ScriptedProtocol.enqueue([.response(200, json(["ok": true])), .response(200, try home())])
+            mark = ScriptedProtocol.requests().count
+            let closedSaved = await breaker.scheduleStore.saveDayClosed(bookDay, closed: true)
+            after = sent(since: mark)
+            let put = after.first { $0.httpMethod == "PUT" }
+            check(closedSaved && put != nil && route(put!) == "closed-days/\(bookKey)" && jsonBody(put!)["closed"] as? Bool == true, "Closing a day is one PUT with the flag")
+            check(breaker.scheduleStore.isDayClosed(bookDay), "The day is closed locally")
+
+            // Free times: the path, the cache key, no request outside 5...720 minutes, and a save empties the cache.
+            let (avail, _) = try await signedInState()
+            ScriptedProtocol.enqueue(path: "availability", [.response(200, json(["starts": [BackendDate.string(bookStart)]]))])
+            mark = ScriptedProtocol.requests().count
+            await avail.scheduleStore.loadAvailability(on: bookDay, minutes: 30, buffer: 15)
+            after = sent(since: mark)
+            check(after.count == 1 && after[0].url?.query == "day=\(bookKey)&minutes=30&buffer=15", "Free times are read with the day, length and break")
+            check(avail.scheduleStore.cachedStarts(on: bookDay, minutes: 30, buffer: 15) == [bookStart], "The answer is cached for that day, length and break")
+            check(avail.scheduleStore.cachedStarts(on: bookDay, minutes: 30, buffer: 0).isEmpty, "Another break length has its own entry")
+            await avail.scheduleStore.loadAvailability(on: bookDay, minutes: 4)
+            await avail.scheduleStore.loadAvailability(on: bookDay, minutes: 721)
+            check(sent(since: mark).count == 1, "A length outside 5...720 minutes asks nothing")
+            ScriptedProtocol.enqueue([.response(200, json(["ok": true])), .response(200, try home())])
+            _ = await avail.scheduleStore.saveDayClosed(bookDay, closed: false)
+            check(avail.scheduleStore.cachedStarts(on: bookDay, minutes: 30, buffer: 15).isEmpty, "A save empties the cached free times")
+
+            // A day read that fails: the current one marks the day, a stale one does not.
+            let failKey = BackendDate.day(day(3))
+            let (failing, _) = try await signedInState()
+            ScriptedProtocol.enqueue(path: "days/\(failKey)", [.response(500, json(["message": "Boom"]))])
+            await failing.scheduleStore.loadDay(day(3))
+            check(failing.scheduleStore.dayLoadFailed == failKey && failing.lastError != nil && !failing.scheduleStore.hasLoadedDay(day(3)), "A failed day read marks the day and shows the error")
+            let (stale, _) = try await signedInState()
+            ScriptedProtocol.enqueue(path: "days/\(failKey)", [.held(500, json(["message": "Boom"]))])
+            let slow = Task { await stale.scheduleStore.loadDay(day(3)) }
+            try await awaitHeld()
+            await stale.scheduleStore.loadDay(day(4))
+            ScriptedProtocol.releaseHeld()
+            await slow.value
+            check(stale.scheduleStore.dayLoadFailed == nil && stale.lastError == nil && stale.scheduleStore.hasLoadedDay(day(4)), "A day read made stale by a newer one does not mark the day")
+
+            // Closed days: the answer replaces the whole set.
+            let (closing, _) = try await signedInState()
+            ScriptedProtocol.enqueue(path: "closed-days", [.response(200, json(["days": [bookKey, failKey]])), .response(200, json(["days": [failKey]]))])
+            await closing.scheduleStore.loadClosedDays()
+            check(closing.scheduleStore.isDayClosed(bookDay) && closing.scheduleStore.isDayClosed(day(3)), "The closed days are read")
+            await closing.scheduleStore.loadClosedDays()
+            check(!closing.scheduleStore.isDayClosed(bookDay) && closing.scheduleStore.isDayClosed(day(3)), "A later answer replaces the set")
+
+            // Marked days: the refresh stores them for this master only.
+            let marksKey = "markedDays." + masterID.uuidString
+            UserDefaults.standard.removeObject(forKey: marksKey)
+            let (marking, _) = try await signedInState()
+            ScriptedProtocol.enqueue([.response(200, try home())])
+            ScriptedProtocol.enqueue(path: "marked-days", [.response(200, json(["days": [bookKey]]))])
+            let refreshed = await marking.refreshWorkspace()
+            check(refreshed && marking.scheduleStore.markedDays == [BackendDate.parseDay(bookKey)!], "A refresh shows the marked days")
+            check(UserDefaults.standard.stringArray(forKey: marksKey) == [bookKey] && UserDefaults.standard.stringArray(forKey: "markedDays." + UUID().uuidString) == nil,
+                  "The marks are cached under this master's key only")
+            UserDefaults.standard.removeObject(forKey: marksKey)
+
+            // A timeline booking the server rejects keeps the draft open and shows the error.
+            let (timeline, _) = try await signedInState()
+            timeline.registrationDraft.services = [MockService(id: cut.id, name: "Cut", duration: "30 мин", price: "1 000 ₸")]
+            let draft = TimelineDraft(day: bookDay, start: 600, minutes: 60, client: visitor, serviceID: cut.id)
+            timeline.scheduleViewModel.timelineDraft = draft
+            ScriptedProtocol.enqueue([.response(409, Data(#"{"message":"Conflict"}"#.utf8))])
+            mark = ScriptedProtocol.requests().count
+            let rejected = await timeline.scheduleViewModel.createFromTimeline(asBreak: false)
+            check(!rejected && timeline.scheduleViewModel.timelineDraft == draft && timeline.scheduleViewModel.timelineDraft?.isSaving == false,
+                  "A rejected timeline booking keeps the draft and stops saving")
+            check(timeline.lastError != nil && timeline.bookingsStore.bookings.isEmpty && !sent(since: mark).map(route).contains("home"), "The error is shown and nothing is added or refreshed")
+        }
 
         // Derived values: waiting order with a cancelled row excluded, and the last visit with a note.
         let (derived, _) = try await signedInState()

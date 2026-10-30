@@ -592,7 +592,7 @@ private struct SettingsDetailSheet: View {
                         Text(url.absoluteString).textSelection(.enabled)
                         ShareLink(item: url) { Text(Strings.More.share) }
                     }
-                    ForEach(source.bookingServices) { service in
+                    ForEach(source.newAppointmentStore.catalog) { service in
                         Card {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(service.name).font(AppFont.rowTitle)

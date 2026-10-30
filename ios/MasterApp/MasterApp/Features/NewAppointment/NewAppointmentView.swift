@@ -3,6 +3,7 @@ import SwiftUI
 /// Draft values are sent for saving only when Create is confirmed.
 struct NewAppointmentView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var model: NewAppointmentViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isEditing: Bool
@@ -49,8 +50,7 @@ struct NewAppointmentView: View {
     private var totalMinutes: Int { services.reduce(0) { $0 + $1.minutes } }
     private var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
     private var discountAmount: Int { discount?.discount.amount(of: fullPrice) ?? 0 }
-    // TODO(arch): reads the shared store directly until AppRouter/Core stores replace AppState (modules 7-8).
-    private var datePromotions: [Promotion] { appState.promotionsStore.promotions(on: selectedDate) }
+    private var datePromotions: [Promotion] { model.promotions(on: selectedDate) }
     /// Until the master picks one, the best of the client's discount and the promotions on the visit date.
     private var autoDiscount: BookingDiscountChoice? {
         BookingDiscountChoice.best(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice)
@@ -64,8 +64,7 @@ struct NewAppointmentView: View {
     }
     private var totalPrice: Int { fullPrice - discountAmount }
     private var availableStarts: [Date] {
-        if appState.usesBackend { return appState.cachedStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes) }
-        return appState.availableStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
+        model.availableStarts(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
@@ -80,7 +79,7 @@ struct NewAppointmentView: View {
             return Strings.NewAppointment.validationCheckPriceAndDuration
         }
         if selectedStart == nil { return Strings.NewAppointment.validationChooseTime }
-        if appState.usesBackend && slotsLoading { return nil }
+        if model.isRemote && slotsLoading { return nil }
         if let conflict = selectedStart, !availableStarts.contains(conflict) {
             return Strings.NewAppointment.validationTimeUnavailable(date: BookingCalendar.display(conflict, date: .abbreviated, time: .shortened))
         }
@@ -140,9 +139,9 @@ struct NewAppointmentView: View {
         // Cards use the app's fixed light palette, so system controls must
         // use the same appearance even when the device is in dark mode.
         .task(id: "\(BackendDate.day(selectedDate))|\(totalMinutes)|\(bufferMinutes)") {
-            guard appState.usesBackend, (5...720).contains(totalMinutes) else { return }
+            guard model.isRemote, (5...720).contains(totalMinutes) else { return }
             slotsLoading = true
-            await appState.loadAvailability(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
+            await model.loadAvailability(on: selectedDate, minutes: totalMinutes, buffer: bufferMinutes)
             guard !Task.isCancelled else { return }
             slotsLoading = false
             revalidateTime()
@@ -210,9 +209,9 @@ struct NewAppointmentView: View {
         .onChange(of: selectedClient) { _ in refreshDiscount() }
         .onChange(of: services) { _ in refreshDiscount() }
         .onChange(of: selectedDate) { _ in refreshDiscount() }
-        .onChange(of: appState.promotionsStore.promotions) { _ in refreshDiscount() }
+        .onChange(of: model.allPromotions) { _ in refreshDiscount() }
         .onAppear { refreshDiscount() }
-        .task { await appState.promotionsStore.load() }
+        .task { await model.loadPromotions() }
         .sheet(isPresented: $editingDiscount) {
             VisitDiscountSheet(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice, current: discount) { choice in
                 discount = choice
@@ -577,7 +576,7 @@ struct NewAppointmentView: View {
 
     private var servicePicker: some View {
         Group {
-            if appState.bookingServices.isEmpty {
+            if model.catalog.isEmpty {
                 // Same empty state as "My services" in More.
                 ScrollView {
                     VStack(spacing: 5) {
@@ -600,7 +599,7 @@ struct NewAppointmentView: View {
                     .padding(Spacing.lg)
                 }
             } else {
-                List(appState.bookingServices) { service in
+                List(model.catalog) { service in
                     let isSelected = services.contains { $0.id == service.id }
                     Button { selectService(service) } label: {
                         HStack {
@@ -642,7 +641,7 @@ struct NewAppointmentView: View {
         Task {
             if await appState.saveProfile(appState.registrationDraft) {
                 SuccessBanner.show(L("banner.serviceAdded"))
-                if let saved = appState.bookingServices.first(where: { $0.id == added.id }), !services.contains(where: { $0.id == saved.id }) {
+                if let saved = model.catalog.first(where: { $0.id == added.id }), !services.contains(where: { $0.id == saved.id }) {
                     selectService(saved)
                 }
             } else {
@@ -668,14 +667,11 @@ struct NewAppointmentView: View {
 
     private func findNextDay() {
         Task {
-            for offset in 1...60 {
-                guard let day = BookingCalendar.calendar.date(byAdding: .day, value: offset, to: selectedDate) else { continue }
-                if appState.usesBackend { await appState.loadAvailability(on: day, minutes: totalMinutes, buffer: bufferMinutes) }
-                let slots = appState.usesBackend ? appState.cachedStarts(on: day, minutes: totalMinutes, buffer: bufferMinutes)
-                    : appState.availableStarts(on: day, minutes: totalMinutes, buffer: bufferMinutes)
-                if !slots.isEmpty { selectedDate = day; return }
+            if let day = await model.nextDayWithSlots(after: selectedDate, minutes: totalMinutes, buffer: bufferMinutes) {
+                selectedDate = day
+            } else {
+                errorMessage = Strings.NewAppointment.findNextAvailableDayNoResult
             }
-            errorMessage = Strings.NewAppointment.findNextAvailableDayNoResult
         }
     }
 
@@ -683,9 +679,9 @@ struct NewAppointmentView: View {
         guard !isCreating, !slotsLoading, validationMessage == nil, let selectedClient, let selectedStart else { return }
         isCreating = true
         Task {
-            if await appState.saveBookings(client: selectedClient, services: services, starts: [selectedStart],
-                                           note: note, remindClient: remindClient, bufferMinutes: bufferMinutes,
-                                           discount: discountAmount > 0 ? discount : nil) {
+            if await model.create(client: selectedClient, services: services, start: selectedStart,
+                                  note: note, remindClient: remindClient, bufferMinutes: bufferMinutes,
+                                  discount: discountAmount > 0 ? discount : nil) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {

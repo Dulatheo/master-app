@@ -156,20 +156,6 @@ enum BookingCalendar {
     }()
 }
 
-struct TimelineDraft: Equatable {
-    enum Section { case time, services }
-
-    var day: Date          // start of day; fixed while the sheet is open
-    var start: Int         // minute of day
-    var minutes: Int
-    var client: Client?
-    var serviceID: UUID?
-    var open: Section?
-    var isSaving = false
-
-    var end: Int { start + minutes }
-}
-
 enum AppointmentStatus: Equatable {
     case pending, upcoming, done, cancelled, noShow
 

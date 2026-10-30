@@ -5,8 +5,8 @@ import SwiftUI
 /// "Repeat". The navigation bar keeps the app's native style; "•••" opens the
 /// system menu. Pushed onto `ClientsListView`'s `NavigationStack`.
 struct ClientDetailView: View {
-    // TODO(arch): "Repeat" reads AppState's service catalog until the booking flow leaves it (module 7).
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var newAppointment: NewAppointmentStore
     @StateObject private var viewModel: ClientDetailViewModel
     @Environment(\.openURL) private var openURL
     @State private var contactUnavailable = false
@@ -94,7 +94,7 @@ struct ClientDetailView: View {
     private var menu: some View {
         Menu {
             if canBook {
-                Button { appState.openNewAppointment(client: client) } label: { Label(L("clientCard.bookMenu"), systemImage: "calendar.badge.plus") }
+                Button { newAppointment.open(client: client) } label: { Label(L("clientCard.bookMenu"), systemImage: "calendar.badge.plus") }
             }
             Button { editingDetails = true } label: { Label(L("clientCard.edit"), systemImage: "pencil") }
             Button { editingDiscount = true } label: {
@@ -246,7 +246,7 @@ struct ClientDetailView: View {
                 Text(L("clientCard.noUpcoming")).font(.system(size: 14)).foregroundColor(AppColor.textSecondary)
                 Spacer(minLength: 0)
                 if canBook {
-                    Button(L("clientCard.book")) { appState.openNewAppointment(client: client) }
+                    Button(L("clientCard.book")) { newAppointment.open(client: client) }
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Color(hex: 0x0B7A58))
                         .padding(.vertical, 9)
@@ -518,7 +518,7 @@ struct ClientDetailView: View {
                     statusTag(status)
                     if status == .done && canBook {
                         Button(L("clientCard.repeat")) {
-                            appState.openNewAppointment(client: client, services: appState.repeatServices(of: booking))
+                            newAppointment.open(client: client, services: newAppointment.repeatServices(of: booking))
                         }
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(Color(hex: 0x0B7A58))

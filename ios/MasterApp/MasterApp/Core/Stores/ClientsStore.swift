@@ -120,8 +120,13 @@ final class ClientsStore: ObservableObject {
         }
     }
 
+    /// A client created by a booking joins the roster.
+    func insert(_ client: Client) {
+        if !clients.contains(where: { $0.id == client.id }) { clients.insert(client, at: 0) }
+    }
+
     // MARK: Updates from AppState
-    // TODO(arch): AppState calls these until Schedule and Session leave it (modules 7 and 8).
+    // TODO(arch): AppState calls these until Session leaves it (module 8).
 
     /// A roster read by a save replaces the roster and wins over reads still in flight.
     func apply(_ roster: ClientRoster) {
@@ -141,11 +146,6 @@ final class ClientsStore: ObservableObject {
         clients = roster.clients
         if let groups = roster.groups { self.groups = groups }
         groupCounts = roster.counts
-    }
-
-    /// A client created by a booking joins the roster.
-    func insert(_ client: Client) {
-        if !clients.contains(where: { $0.id == client.id }) { clients.insert(client, at: 0) }
     }
 
     func reset() {

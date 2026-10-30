@@ -4,133 +4,6 @@ import SwiftUI
 // sheet over a dimmed screen, with a dashed "ghost" of the future block on the
 // timeline. Creates a booking (client + service) or a break.
 
-extension AppState {
-    /// Gaps between the day's work intervals, or the classic lunch break.
-    func regularBreaks(on date: Date) -> [Range<Int>] {
-        let draft = registrationDraft
-        if draft.workIntervals != nil {
-            let intervals = draft.intervals(on: date)
-            return zip(intervals, intervals.dropFirst()).compactMap { $0.end < $1.start ? $0.end..<$1.start : nil }
-        }
-        let hours = bookingHours
-        return hours.breakEnd > hours.breakStart ? [hours.breakStart..<hours.breakEnd] : []
-    }
-
-    /// Bookings and breaks overlapping start..<end, as "Асем Есилбаева 10:00–11:45" / "перерыв 14:00–15:00".
-    func timelineConflicts(on day: Date, start: Int, end: Int) -> [String] {
-        func label(_ s: Int, _ e: Int) -> String { "\(TimelineFormat.time(s))–\(TimelineFormat.time(e))" }
-        var result: [String] = []
-        for entry in scheduleEntries(on: day) {
-            let parts = entry.time.split(separator: ":").compactMap { Int($0) }
-            guard parts.count == 2 else { continue }
-            let s = parts[0] * 60 + parts[1], e = s + entry.durationMinutes
-            guard s < end && e > start else { continue }
-            result.append(entry.isBreak ? "\(L("timeline.conflictBreak")) \(label(s, e))" : "\(entry.title) \(label(s, e))")
-        }
-        for gap in regularBreaks(on: day) where gap.lowerBound < end && gap.upperBound > start {
-            result.append("\(L("timeline.conflictBreak")) \(label(gap.lowerBound, gap.upperBound))")
-        }
-        return result
-    }
-
-    /// Minutes before now (today) can't be booked.
-    func timelineIsPast(_ day: Date, minute: Int) -> Bool {
-        guard let date = BookingCalendar.date(on: day, minute: minute) else { return true }
-        return date < Date()
-    }
-
-    func openTimelineDraft(day: Date, start: Int) {
-        let day = BookingCalendar.calendar.startOfDay(for: day)
-        let last = timelineRange(on: day)?.upperBound ?? start + 60
-        timelineDraft = TimelineDraft(day: day, start: start, minutes: max(15, min(60, last - start)))
-    }
-
-    /// "+": the first free hour from 12:00 (not in the past), else the first free slot of the day.
-    func firstFreeTimelineStart(on day: Date) -> Int? {
-        guard let range = timelineRange(on: day) else { return nil }
-        let candidates = Array(stride(from: max(720, range.lowerBound), to: range.upperBound, by: 15))
-            + Array(stride(from: range.lowerBound, to: min(720, range.upperBound), by: 15))
-        let free = { (s: Int, length: Int) in
-            s + length <= range.upperBound && !self.timelineIsPast(day, minute: s)
-                && self.timelineConflicts(on: day, start: s, end: s + length).isEmpty
-        }
-        return candidates.first { free($0, 60) } ?? candidates.first { free($0, 15) }
-    }
-
-    /// Saves the draft as a booking or a break; on success closes the sheet,
-    /// highlights the new block and shows the dark toast.
-    func createFromTimeline(asBreak: Bool) async -> Bool {
-        guard var draft = timelineDraft, let startDate = BookingCalendar.date(on: draft.day, minute: draft.start) else { return false }
-        draft.isSaving = true
-        timelineDraft = draft
-        let range = "\(TimelineFormat.time(draft.start)) – \(TimelineFormat.time(draft.end))"
-        let when = "\(TimelineFormat.shortDay(draft.day)), \(range)"
-        if asBreak {
-            guard await saveBreak(start: startDate, minutes: draft.minutes) else { timelineDraft?.isSaving = false; return false }
-            let id = addedBreaks.first { $0.start == startDate }?.id
-            finishTimelineCreate(highlight: id, title: L("banner.breakAdded"), subtitle: when)
-            return true
-        }
-        guard let client = draft.client,
-              let service = bookingServices.first(where: { $0.id == draft.serviceID }) else { timelineDraft?.isSaving = false; return false }
-        let booking = BookingService(id: service.id, name: service.name, minutes: draft.minutes,
-                                     price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor)
-        guard await saveBookings(client: client, services: [booking], starts: [startDate], note: "", remindClient: true) else {
-            timelineDraft?.isSaving = false
-            return false
-        }
-        createdAppointmentToReveal = nil
-        appointmentNotice = nil // The dark toast below replaces the generic banner.
-        let id = bookingsStore.bookings.first { $0.start == startDate && $0.clientName == client.name }?.id
-        finishTimelineCreate(highlight: id, title: L("banner.appointmentAdded"),
-                             subtitle: "\(client.name) · \(service.name) · \(when)")
-        return true
-    }
-
-    private func finishTimelineCreate(highlight id: UUID?, title: String, subtitle: String) {
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { timelineDraft = nil }
-        SuccessBanner.show(title, subtitle: subtitle, dark: true, action: id.map { id in
-            { self.revealCreatedAppointment(id) }
-        })
-    }
-}
-
-enum TimelineFormat {
-    static let durations = [15, 30, 45, 60, 90, 120, 180]
-
-    static func time(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
-
-    /// "45 мин", "1 ч", "1 ч 30 мин".
-    static func duration(_ minutes: Int) -> String {
-        guard minutes >= 60 else { return Strings.Common.minutesShort(minutes) }
-        let hours = String(format: L("common.durationHours"), minutes / 60)
-        return minutes % 60 == 0 ? hours : "\(hours) \(Strings.Common.minutesShort(minutes % 60))"
-    }
-
-    private static var locale: Locale {
-        let language = LocalizationManager.shared.currentLanguage
-        return language == .system ? .current : Locale(identifier: language.rawValue)
-    }
-
-    /// "чт, 16 октября".
-    static func sheetDay(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = BookingCalendar.calendar.timeZone
-        formatter.dateFormat = "EE, d MMMM"
-        return formatter.string(from: date).replacingOccurrences(of: ".", with: "").lowercasedUnlessEnglish(locale)
-    }
-
-    /// "чт 16 окт".
-    static func shortDay(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = BookingCalendar.calendar.timeZone
-        formatter.dateFormat = "EE d MMM"
-        return formatter.string(from: date).replacingOccurrences(of: ".", with: "").lowercasedUnlessEnglish(locale)
-    }
-}
-
 /// Top-rounded sheet shape (iOS 16 has no UnevenRoundedRectangle).
 private struct TopRounded: Shape {
     var radius: CGFloat
@@ -142,11 +15,11 @@ private struct TopRounded: Shape {
 
 /// Dim + bottom sheet, attached once over the whole tab shell.
 struct TimelineCreateOverlay: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var model: ScheduleViewModel
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if appState.timelineDraft != nil {
+            if model.timelineDraft != nil {
                 Color(hex: 0x14181C).opacity(0.38)
                     .ignoresSafeArea()
                     .onTapGesture { close() }
@@ -155,17 +28,18 @@ struct TimelineCreateOverlay: View {
                     .transition(.move(edge: .bottom))
             }
         }
-        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: appState.timelineDraft == nil)
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: model.timelineDraft == nil)
     }
 
     private func close() {
-        guard appState.timelineDraft?.isSaving != true else { return }
-        appState.timelineDraft = nil
+        guard model.timelineDraft?.isSaving != true else { return }
+        model.timelineDraft = nil
     }
 }
 
 private struct TimelineCreateSheet: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var model: ScheduleViewModel
     let close: () -> Void
     @State private var pickingClient = false
     @State private var failed = false
@@ -176,21 +50,21 @@ private struct TimelineCreateSheet: View {
     private static let dashed = Color(hex: 0xC9D3CE)
     private static let mint = Color(hex: 0xEEF6F3)
 
-    private var draft: TimelineDraft { appState.timelineDraft ?? TimelineDraft(day: Date(), start: 600, minutes: 60) }
+    private var draft: TimelineDraft { model.timelineDraft ?? TimelineDraft(day: Date(), start: 600, minutes: 60) }
     private func update(_ change: (inout TimelineDraft) -> Void) {
-        guard var value = appState.timelineDraft else { return }
+        guard var value = model.timelineDraft else { return }
         change(&value)
-        withAnimation(.easeInOut(duration: 0.25)) { appState.timelineDraft = value }
+        withAnimation(.easeInOut(duration: 0.25)) { model.timelineDraft = value }
     }
 
-    private var range: Range<Int> { appState.timelineRange(on: draft.day) ?? 540..<1260 }
-    private var service: MockService? { appState.bookingServices.first { $0.id == draft.serviceID } }
+    private var range: Range<Int> { model.timelineRange(on: draft.day) ?? 540..<1260 }
+    private var service: MockService? { model.catalog.first { $0.id == draft.serviceID } }
     /// While saving, the new booking is already in the schedule (before the
     /// sheet closes) and would "overlap" itself, so conflicts are not shown then.
     private var conflicts: [String] {
-        draft.isSaving ? [] : appState.timelineConflicts(on: draft.day, start: draft.start, end: draft.end)
+        draft.isSaving ? [] : model.timelineConflicts(on: draft.day, start: draft.start, end: draft.end)
     }
-    private var canSave: Bool { conflicts.isEmpty && !draft.isSaving && !appState.timelineIsPast(draft.day, minute: draft.start) }
+    private var canSave: Bool { conflicts.isEmpty && !draft.isSaving && !model.timelineIsPast(draft.day, minute: draft.start) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -314,8 +188,8 @@ private struct TimelineCreateSheet: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(stride(from: range.lowerBound, to: range.upperBound, by: 15)), id: \.self) { minute in
-                        let busy = minute != draft.start && (appState.timelineIsPast(draft.day, minute: minute)
-                            || !appState.timelineConflicts(on: draft.day, start: minute, end: minute + 15).isEmpty)
+                        let busy = minute != draft.start && (model.timelineIsPast(draft.day, minute: minute)
+                            || !model.timelineConflicts(on: draft.day, start: minute, end: minute + 15).isEmpty)
                         chip(TimelineFormat.time(minute), selected: minute == draft.start, busy: busy) {
                             update { $0.start = minute; $0.minutes = min($0.minutes, max(15, range.upperBound - minute)) }
                         }
@@ -448,7 +322,7 @@ private struct TimelineCreateSheet: View {
     private var serviceList: some View {
         ScrollView {
             VStack(spacing: 0) {
-                ForEach(appState.bookingServices) { item in
+                ForEach(model.catalog) { item in
                     Button {
                         let minutes = max(5, BookingCalendar.durationMinutes(item.duration))
                         update {
@@ -518,13 +392,6 @@ private struct TimelineCreateSheet: View {
     }
 
     private func save(asBreak: Bool) {
-        Task { if !(await appState.createFromTimeline(asBreak: asBreak)) { failed = true } }
-    }
-}
-
-private extension String {
-    /// "вс, 18 октября" in Russian / Kazakh; English keeps "Sun, 18 October".
-    func lowercasedUnlessEnglish(_ locale: Locale) -> String {
-        locale.identifier.hasPrefix("en") ? self : lowercased(with: locale)
+        Task { if !(await model.createFromTimeline(asBreak: asBreak)) { failed = true } }
     }
 }

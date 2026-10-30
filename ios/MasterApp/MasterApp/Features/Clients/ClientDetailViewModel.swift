@@ -2,8 +2,8 @@ import Combine
 import Foundation
 
 /// One client's card: the live roster row, its totals, and the client's own saves.
-/// The visits, the next booking and the history filters come from BookingsStore; "Repeat" still
-/// reads AppState's catalog until the booking flow leaves it (module 7).
+/// The visits, the next booking and the history filters come from BookingsStore; "Repeat" and
+/// "Book" go to NewAppointmentStore.
 @MainActor
 final class ClientDetailViewModel: ObservableObject {
     let store: ClientsStore

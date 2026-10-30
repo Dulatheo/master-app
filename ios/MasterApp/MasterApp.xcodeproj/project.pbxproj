@@ -14,6 +14,15 @@
 		7A06645A4D9ED3EF9729AA14 /* ClientsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A64F5CE0DB36AD690103C406 /* ClientsRepository.swift */; };
 		FE7ABB55783ED8551136C0E4 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E598B2088E770DE64382F04 /* AppEnvironment.swift */; };
 		A6998A8C4CFEC9D20672444A /* ClientsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14C0EED34D529E7C324B7D63 /* ClientsStore.swift */; };
+		7A0700000000000000001001 /* BreaksStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000001 /* BreaksStore.swift */; };
+		7A0700000000000000001002 /* FreeSlots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000002 /* FreeSlots.swift */; };
+		7A0700000000000000001003 /* ScheduleRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000003 /* ScheduleRepository.swift */; };
+		7A0700000000000000001004 /* MockScheduleRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000004 /* MockScheduleRepository.swift */; };
+		7A0700000000000000001005 /* ScheduleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000005 /* ScheduleStore.swift */; };
+		7A0700000000000000001006 /* NewAppointmentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000006 /* NewAppointmentStore.swift */; };
+		7A0700000000000000001007 /* TimelineFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000007 /* TimelineFormat.swift */; };
+		7A0700000000000000001008 /* ScheduleViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000008 /* ScheduleViewModel.swift */; };
+		7A0700000000000000001009 /* NewAppointmentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000009 /* NewAppointmentViewModel.swift */; };
 		F927EC46BC59338FB60EBE34 /* RequestCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */; };
 		C10BCA2B79A204015BC1FB35 /* PhoneFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B428F4F04A6FBE9A4B07F584 /* PhoneFormat.swift */; };
 		32B2ACE22713F3EFA64F0332 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = 464CBB561E668B126D582C56 /* Client.swift */; };
@@ -130,6 +139,15 @@
 		A64F5CE0DB36AD690103C406 /* ClientsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsRepository.swift; sourceTree = "<group>"; };
 		5E598B2088E770DE64382F04 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
 		14C0EED34D529E7C324B7D63 /* ClientsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsStore.swift; sourceTree = "<group>"; };
+		7A0700000000000000000001 /* BreaksStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreaksStore.swift; sourceTree = "<group>"; };
+		7A0700000000000000000002 /* FreeSlots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeSlots.swift; sourceTree = "<group>"; };
+		7A0700000000000000000003 /* ScheduleRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleRepository.swift; sourceTree = "<group>"; };
+		7A0700000000000000000004 /* MockScheduleRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockScheduleRepository.swift; sourceTree = "<group>"; };
+		7A0700000000000000000005 /* ScheduleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleStore.swift; sourceTree = "<group>"; };
+		7A0700000000000000000006 /* NewAppointmentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentStore.swift; sourceTree = "<group>"; };
+		7A0700000000000000000007 /* TimelineFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineFormat.swift; sourceTree = "<group>"; };
+		7A0700000000000000000008 /* ScheduleViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleViewModel.swift; sourceTree = "<group>"; };
+		7A0700000000000000000009 /* NewAppointmentViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentViewModel.swift; sourceTree = "<group>"; };
 		A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestCoordinator.swift; sourceTree = "<group>"; };
 		B428F4F04A6FBE9A4B07F584 /* PhoneFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneFormat.swift; sourceTree = "<group>"; };
 		464CBB561E668B126D582C56 /* Client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Client.swift; sourceTree = "<group>"; };
@@ -261,6 +279,12 @@
 				6C2E8F1A5D3B4A7E9B0C4005 /* BookingsStore.swift */,
 				6C2E8F1A5D3B4A7E9B0C4001 /* BookingsRepository.swift */,
 				6C2E8F1A5D3B4A7E9B0C4003 /* MockBookingsRepository.swift */,
+				7A0700000000000000000001 /* BreaksStore.swift */,
+				7A0700000000000000000002 /* FreeSlots.swift */,
+				7A0700000000000000000003 /* ScheduleRepository.swift */,
+				7A0700000000000000000004 /* MockScheduleRepository.swift */,
+				7A0700000000000000000005 /* ScheduleStore.swift */,
+				7A0700000000000000000006 /* NewAppointmentStore.swift */,
 			);
 			path = Stores;
 			sourceTree = "<group>";
@@ -340,8 +364,10 @@
 				6C2E8F1A5D3B4A7E9B0C200B /* BookingSettings */,
 				9A1262194414C1497B1CE7A1 /* Clients */,
 				7B3D9E1A4C5F4E2B8A6D100B /* History */,
+				FFE172CC1E1D166FD1660E51 /* NewAppointment */,
 				57FE3DA829CB73432E6D3964 /* Notifications */,
 				A67ACB9A75DB4A80E2F31233 /* Promotions */,
+				EF42C67C786BC879E4B0E181 /* Schedule */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -389,12 +415,10 @@
 				EB683732DFA50050F0A52B6D /* Home */,
 				EA77FE6F14153E0441CCE421 /* Mocks */,
 				56A85D00140C692B910198F9 /* More */,
-				FFE172CC1E1D166FD1660E51 /* NewAppointment */,
 				6D465168A28293AFF3B2DAFD /* Preview Content */,
 				CAD30A2A6FD8AE9A980BEC2A /* Onboarding */,
 				36CA3CD3DA9264FA28342648 /* Registration */,
 				52B0CA5238A8880EC14961ED /* Resources */,
-				EF42C67C786BC879E4B0E181 /* Schedule */,
 				D698EAB406FE3B130D574AE4 /* Features */,
 				612BFE30B8F12EA06BC01130 /* Core */,
 			);
@@ -549,7 +573,9 @@
 				CA1E00000000000000000012 /* ScheduleCalendarView.swift */,
 				CA1E00000000000000000014 /* ScheduleCalendarLayout.swift */,
 				C7436431232015D2024A1E6B /* ScheduleView.swift */,
+				7A0700000000000000000008 /* ScheduleViewModel.swift */,
 				2A99EB1149B74F2493056A64 /* TimelineCreate.swift */,
+				7A0700000000000000000007 /* TimelineFormat.swift */,
 			);
 			path = Schedule;
 			sourceTree = "<group>";
@@ -557,11 +583,20 @@
 		FFE172CC1E1D166FD1660E51 /* NewAppointment */ = {
 			isa = PBXGroup;
 			children = (
-				8C96932CF84FF0DE6A458D05 /* BookingModels.swift */,
 				93F5094A3B970A75175012F7 /* NewAppointmentView.swift */,
+				7A0700000000000000000009 /* NewAppointmentViewModel.swift */,
 				89B6501797E81085009E1190 /* ClientPickerView.swift */,
+				7A070000000000000000000A /* Models */,
 			);
 			path = NewAppointment;
+			sourceTree = "<group>";
+		};
+		7A070000000000000000000A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				8C96932CF84FF0DE6A458D05 /* BookingModels.swift */,
+			);
+			path = Models;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -644,6 +679,15 @@
 				7A06645A4D9ED3EF9729AA14 /* ClientsRepository.swift in Sources */,
 				FE7ABB55783ED8551136C0E4 /* AppEnvironment.swift in Sources */,
 				A6998A8C4CFEC9D20672444A /* ClientsStore.swift in Sources */,
+				7A0700000000000000001001 /* BreaksStore.swift in Sources */,
+				7A0700000000000000001002 /* FreeSlots.swift in Sources */,
+				7A0700000000000000001003 /* ScheduleRepository.swift in Sources */,
+				7A0700000000000000001004 /* MockScheduleRepository.swift in Sources */,
+				7A0700000000000000001005 /* ScheduleStore.swift in Sources */,
+				7A0700000000000000001006 /* NewAppointmentStore.swift in Sources */,
+				7A0700000000000000001007 /* TimelineFormat.swift in Sources */,
+				7A0700000000000000001008 /* ScheduleViewModel.swift in Sources */,
+				7A0700000000000000001009 /* NewAppointmentViewModel.swift in Sources */,
 				F927EC46BC59338FB60EBE34 /* RequestCoordinator.swift in Sources */,
 				C10BCA2B79A204015BC1FB35 /* PhoneFormat.swift in Sources */,
 				32B2ACE22713F3EFA64F0332 /* Client.swift in Sources */,

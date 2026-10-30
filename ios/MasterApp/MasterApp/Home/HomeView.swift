@@ -7,11 +7,13 @@ import SwiftUI
 /// the next one.
 struct HomeView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var schedule: ScheduleStore
+    @EnvironmentObject private var newAppointment: NewAppointmentStore
     @State private var date = BookingCalendar.calendar.startOfDay(for: Date())
 
     /// Days with an appointment, for the calendar's dots.
     private var markedDays: Set<Date> {
-        if appState.usesBackend { return appState.markedDays }
+        if appState.usesBackend { return schedule.markedDays }
         let calendar = BookingCalendar.calendar
         return Set(appState.bookingsStore.bookings.filter { !$0.isPending && appState.bookingsStore.appointmentStatus($0).isOff == false }
             .map { calendar.startOfDay(for: $0.start) })
@@ -34,7 +36,7 @@ struct HomeView: View {
         .background(AppColor.screenBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             PrimaryButton(title: Strings.Home.addClient, style: .dark) {
-                appState.openNewAppointment(date: date)
+                newAppointment.open(date: date)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
@@ -42,18 +44,18 @@ struct HomeView: View {
         }
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .onChange(of: appState.timelineHighlight) { id in
+        .onChange(of: schedule.timelineHighlight) { id in
             if appState.screen == .home, let id, let booking = appState.bookingsStore.bookings.first(where: { $0.id == id }) {
                 date = BookingCalendar.calendar.startOfDay(for: booking.start)
             }
         }
-        .onAppear { appState.selectHomeDay(date); Task { await appState.bookingRequestsStore.load() } }
-        .onChange(of: date) { newDate in Task { await appState.loadDay(newDate) } }
+        .onAppear { schedule.selectHomeDay(date); Task { await appState.bookingRequestsStore.load() } }
+        .onChange(of: date) { newDate in Task { await schedule.loadDay(newDate) } }
         .onChange(of: appState.screen) { screen in
             // Coming back to Home starts from today and reloads the waiting requests.
             if screen == .home {
                 date = BookingCalendar.calendar.startOfDay(for: Date())
-                appState.selectHomeDay(date)
+                schedule.selectHomeDay(date)
                 Task { await appState.bookingRequestsStore.load() }
             }
         }
@@ -66,20 +68,20 @@ struct HomeView: View {
 
 /// The selected day's title, count and total over its appointment list.
 private struct HomeDayList: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var schedule: ScheduleStore
     let date: Date
 
     var body: some View {
         // Statuses follow the clock; a minute is fine-grained enough.
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let entries = appState.scheduleEntries(on: date).filter { $0.status != .pending }
+            let entries = schedule.scheduleEntries(on: date).filter { $0.status != .pending }
             let items = HomeItem.items(entries, on: date, now: context.date)
             VStack(spacing: 0) {
                 header(items)
                     .padding(.horizontal, 22)
                     .padding(.top, 8)
                     .padding(.bottom, 6)
-                HomeItemList(date: date, items: items, closed: appState.isDayClosed(date))
+                HomeItemList(date: date, items: items, closed: schedule.isDayClosed(date))
             }
         }
     }
@@ -158,6 +160,7 @@ private struct HomeItem: Identifiable {
 /// other days open at the top.
 private struct HomeItemList: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var schedule: ScheduleStore
     let date: Date
     let items: [HomeItem]
     let closed: Bool
@@ -176,7 +179,7 @@ private struct HomeItemList: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 6) {
                     Color.clear.frame(height: 0).id(Self.top)
-                    if appState.usesBackend && !appState.hasLoadedDay(date) && appState.dayLoadFailed != BackendDate.day(date) {
+                    if appState.usesBackend && !schedule.hasLoadedDay(date) && schedule.dayLoadFailed != BackendDate.day(date) {
                         ProgressView()
                             .tint(AppColor.brand)
                             .frame(maxWidth: .infinity)
@@ -186,7 +189,7 @@ private struct HomeItemList: View {
                     }
                     ForEach(items) { item in
                         HomeItemRow(item: item).id(item.id)
-                            .modifier(NewBlockGlow(active: appState.timelineHighlight == item.id))
+                            .modifier(NewBlockGlow(active: schedule.timelineHighlight == item.id))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -207,12 +210,12 @@ private struct HomeItemList: View {
                     .frame(height: 28)
                     .allowsHitTesting(false)
             }
-            .onChange(of: appState.timelineHighlight) { id in if let id { reveal(proxy, to: id, height: viewport, animated: true) } }
-            .onChange(of: items.map(\.id)) { _ in if let id = appState.timelineHighlight { reveal(proxy, to: id, height: viewport, animated: true) } }
-            .onAppear { reveal(proxy, to: appState.timelineHighlight ?? focus, height: viewport, animated: false) }
-            .onChange(of: focus) { reveal(proxy, to: appState.timelineHighlight ?? $0, height: viewport, animated: true) }
+            .onChange(of: schedule.timelineHighlight) { id in if let id { reveal(proxy, to: id, height: viewport, animated: true) } }
+            .onChange(of: items.map(\.id)) { _ in if let id = schedule.timelineHighlight { reveal(proxy, to: id, height: viewport, animated: true) } }
+            .onAppear { reveal(proxy, to: schedule.timelineHighlight ?? focus, height: viewport, animated: false) }
+            .onChange(of: focus) { reveal(proxy, to: schedule.timelineHighlight ?? $0, height: viewport, animated: true) }
             // The first pass runs before the list is measured; place it again once it is.
-            .onChange(of: viewport) { reveal(proxy, to: appState.timelineHighlight ?? focus, height: $0, animated: false) }
+            .onChange(of: viewport) { reveal(proxy, to: schedule.timelineHighlight ?? focus, height: $0, animated: false) }
         }
         // A new list for each day, so it opens in place with that day's rows.
         .id(date)

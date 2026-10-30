@@ -2,7 +2,7 @@ import Foundation
 
 /// The master's bookings, shared by Home, Schedule, Clients, History and Notifications: the list,
 /// which of them are cancelled or missed, the month's finished-visit count, and the saves on one booking.
-/// Creating bookings and the schedule's breaks stay in AppState until module 7.
+/// Cancelling and restoring a booking frees and takes back its break in BreaksStore.
 @MainActor
 final class BookingsStore: ObservableObject {
     @Published private(set) var bookings: [Booking] = []
@@ -17,26 +17,19 @@ final class BookingsStore: ObservableObject {
     private unowned let requests: RequestCoordinator
     /// The mock session's sample appointments, which cancellation accepts although they are not bookings.
     private let previewIDs: Set<UUID>
+    private let breaks: BreaksStore
     private let onCancelled: (UUID) -> Void
-    private let removeChildBreaks: (UUID) -> Void
-    private let otherBreaks: (UUID) -> [DateInterval]
-    private let restoreChildBreak: (Booking) -> Void
 
+    /// [breaks] holds the break that follows a booking: cancelling frees it, restoring takes it back.
     /// TODO(arch): [onCancelled] tells the requests store a booking was cancelled; it goes when Session assembles the stores (module 8).
-    /// TODO(arch): the three break closures reach the schedule's breaks, which stay in AppState until module 7:
-    /// [removeChildBreaks] drops the breaks that follow a booking, [otherBreaks] lists the breaks that do not,
-    /// [restoreChildBreak] puts a booking's own break back.
     init(repository: BookingsRepository, requests: RequestCoordinator, isRemote: Bool, previewIDs: Set<UUID> = [],
-         onCancelled: @escaping (UUID) -> Void, removeChildBreaks: @escaping (UUID) -> Void,
-         otherBreaks: @escaping (UUID) -> [DateInterval], restoreChildBreak: @escaping (Booking) -> Void) {
+         breaks: BreaksStore, onCancelled: @escaping (UUID) -> Void) {
         self.repository = repository
         self.requests = requests
         self.isRemote = isRemote
         self.previewIDs = previewIDs
+        self.breaks = breaks
         self.onCancelled = onCancelled
-        self.removeChildBreaks = removeChildBreaks
-        self.otherBreaks = otherBreaks
-        self.restoreChildBreak = restoreChildBreak
     }
 
     // MARK: Derived
@@ -80,6 +73,17 @@ final class BookingsStore: ObservableObject {
 
     // MARK: Saves
 
+    /// Creates the bookings on the server and returns their ids in the order of the request's starts.
+    /// The caller runs it inside `RequestCoordinator.write` and adds the bookings with `add`.
+    func create(_ request: CreateBookingsRequest) async throws -> [UUID] {
+        try await repository.create(request)
+    }
+
+    /// A booking created in this session joins the list.
+    func add(_ booking: Booking) {
+        if !bookings.contains(where: { $0.id == booking.id }) { bookings.append(booking) }
+    }
+
     /// Cancel one occurrence, not the client or a recurring series. Keeps the booking in the list
     /// so cancellation is distinct from deletion.
     @discardableResult
@@ -88,7 +92,7 @@ final class BookingsStore: ObservableObject {
               bookings.contains(where: { $0.id == id }) || previewIDs.contains(id)
         else { return false }
         cancelledAppointmentIDs.insert(id)
-        removeChildBreaks(id) // Its break frees up too.
+        breaks.removeChildren(of: id) // Its break frees up too.
         return true
     }
 
@@ -159,13 +163,13 @@ final class BookingsStore: ObservableObject {
         guard cancelledAppointmentIDs.contains(id) else { return true }
         guard let booking = booking(id: id), booking.start > Date() else { return false }
         let until = booking.end.addingTimeInterval(Double(booking.bufferMinutes * 60))
-        let busy = activeBookings.filter { $0.id != id }.map { DateInterval(start: $0.start, end: $0.end) } + otherBreaks(id)
+        let busy = activeBookings.filter { $0.id != id }.map { DateInterval(start: $0.start, end: $0.end) } + breaks.intervals(excludingChildrenOf: id)
         guard !busy.contains(where: { $0.start < until && $0.end > booking.start }) else {
             requests.report(TimeUnavailable())
             return false
         }
         cancelledAppointmentIDs.remove(id)
-        restoreChildBreak(booking)
+        breaks.restoreChild(of: booking)
         return true
     }
 
@@ -174,12 +178,7 @@ final class BookingsStore: ObservableObject {
     }
 
     // MARK: Updates from AppState
-    // TODO(arch): AppState and the other stores call these until Schedule and Session leave AppState (modules 7 and 8).
-
-    /// A booking created in this session joins the list.
-    func add(_ booking: Booking) {
-        if !bookings.contains(where: { $0.id == booking.id }) { bookings.append(booking) }
-    }
+    // TODO(arch): AppState and the other stores call these until Session leaves AppState (module 8).
 
     func setMonthDone(_ count: Int) { monthDone = count }
 
