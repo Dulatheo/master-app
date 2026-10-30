@@ -9,7 +9,7 @@ struct BookingShareButtons: View {
     var qrTitle: String = Strings.Home.showQRCode
     @State private var showQR = false
 
-    private var link: URL? { appState.bookingPage?.enabled == true ? appState.bookingURL : nil }
+    private var link: URL? { appState.bookingSettingsStore.bookingPage?.enabled == true ? appState.bookingSettingsStore.bookingURL : nil }
 
     var body: some View {
         HStack(spacing: 8) {

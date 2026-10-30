@@ -41,14 +41,14 @@ struct BackendIntegrationTests {
         let catalogID = UUID()
         draft.services = [MockService(id: catalogID, name: "Маникюр", duration: "60 min", price: "7 000 ₸")]
         check(await state.saveProfile(draft), state.lastError ?? "Profile failed")
-        check(state.bookingPage?.enabled == true, "Online booking is enabled by default")
-        check(await state.setBookingPageEnabled(true), state.lastError ?? "Enable booking page failed")
-        check(state.bookingPage?.enabled == true && state.bookingURL?.path.hasPrefix("/book/m-") == true, "Published page uses actual API origin and stable slug")
-        check(state.bookingPage?.autoConfirm == false, "New web requests need approval by default")
-        check(state.bookingPage?.clientsOnly != true, "Online booking is open to new clients by default")
-        let publishedURL = state.bookingURL
-        check(await state.setBookingPageEnabled(false), "Disable booking page failed")
-        check(state.bookingURL == publishedURL, "Toggling publication preserves the link")
+        check(state.bookingSettingsStore.bookingPage?.enabled == true, "Online booking is enabled by default")
+        check(await state.bookingSettingsStore.setEnabled(true), state.lastError ?? "Enable booking page failed")
+        check(state.bookingSettingsStore.bookingPage?.enabled == true && state.bookingSettingsStore.bookingURL?.path.hasPrefix("/book/m-") == true, "Published page uses actual API origin and stable slug")
+        check(state.bookingSettingsStore.bookingPage?.autoConfirm == false, "New web requests need approval by default")
+        check(state.bookingSettingsStore.bookingPage?.clientsOnly != true, "Online booking is open to new clients by default")
+        let publishedURL = state.bookingSettingsStore.bookingURL
+        check(await state.bookingSettingsStore.setEnabled(false), "Disable booking page failed")
+        check(state.bookingSettingsStore.bookingURL == publishedURL, "Toggling publication preserves the link")
         state.completeRegistration()
         check(state.registrationDraft.services.first?.id == catalogID, "Service IDs survive server round-trip")
         let profile = try BackendProfile(state.registrationDraft)
@@ -117,7 +117,7 @@ struct BackendIntegrationTests {
         check(await restored.saveProfile(draft), "Original hours restored")
 
         // Exercise real customer requests through the same API, then approve in AppState.
-        check(await restored.setBookingPageEnabled(true), "Enable web booking")
+        check(await restored.bookingSettingsStore.setEnabled(true), "Enable web booking")
         let customerSession = URLSession(configuration: .ephemeral)
         var cookie = ""
         var csrf = ""
@@ -138,7 +138,7 @@ struct BackendIntegrationTests {
         let customerAuth = try await customerCall("customer/auth/verify", method: "POST", body: ["challengeId": customerChallenge["challengeId"]!, "code": customerCodes["+77000000002"]!])
         csrf = customerAuth["csrfToken"] as! String
         let webStart = BookingCalendar.calendar.date(byAdding: .day, value: 5, to: start)!
-        let webPath = "customer/masters/\(restored.bookingPage!.slug)/bookings"
+        let webPath = "customer/masters/\(restored.bookingSettingsStore.bookingPage!.slug)/bookings"
         var webBody: [String: Any] = ["requestId": UUID().uuidString, "serviceIds": [catalogID.uuidString], "start": BackendDate.string(webStart), "name": "Клиент Веб", "note": "Из браузера", "expectedTotalMinor": 700000, "expectedMinutes": 60]
         let webBooking = try await customerCall(webPath, method: "POST", body: webBody)
         let webID = UUID(uuidString: webBooking["id"] as! String)!
@@ -146,7 +146,7 @@ struct BackendIntegrationTests {
         check(restored.pendingBookings.map(\.id) == [webID] && restored.hasPendingRequest, "Pending web request appears in shared Home/Notifications state")
         check(!restored.availableStarts(on: webStart, minutes: 60).contains(webStart), "Pending request reserves the time")
         check(restored.scheduleEntries(on: webStart).count == 1, "Pending request remains visible in the calendar")
-        check(await restored.setAutoConfirmBookings(true), "Enable automatic confirmation")
+        check(await restored.bookingSettingsStore.setAutoConfirm(true), "Enable automatic confirmation")
         check(restored.pendingBookings.count == 1, "Setting does not auto-approve an existing request")
         check(await restored.confirmBookingRequest(id: webID), restored.lastError ?? "Confirm web request")
         check(restored.pendingBookings.isEmpty && !restored.hasPendingRequest, "Approval removes action cards from both screens")
@@ -156,7 +156,7 @@ struct BackendIntegrationTests {
         webBody["start"] = BackendDate.string(webStart.addingTimeInterval(86400))
         let autoWeb = try await customerCall(webPath, method: "POST", body: webBody)
         check(autoWeb["status"] as? String == "scheduled", "New requests follow automatic confirmation setting")
-        check(await restored.setAutoConfirmBookings(false), "Return to manual confirmation")
+        check(await restored.bookingSettingsStore.setAutoConfirm(false), "Return to manual confirmation")
         webBody["requestId"] = UUID().uuidString
         webBody["start"] = BackendDate.string(webStart.addingTimeInterval(2 * 86400))
         let rejectedWeb = try await customerCall(webPath, method: "POST", body: webBody)
@@ -167,10 +167,10 @@ struct BackendIntegrationTests {
         check(restored.availableStarts(on: webStart.addingTimeInterval(2 * 86400), minutes: 60).contains(webStart.addingTimeInterval(2 * 86400)), "Rejection frees time")
         customerSession.invalidateAndCancel()
 
-        let created = await restored.addCustomService(named: "Кератин Swift")
-        check(created != nil && restored.customServices == [created!], restored.lastError ?? "Custom service is saved")
+        let created = await restored.bookingSettingsStore.addCustomService(named: "Кератин Swift")
+        check(created != nil && restored.bookingSettingsStore.customServices == [created!], restored.lastError ?? "Custom service is saved")
         let custom = created!
-        check(await restored.addCustomService(named: "кератин swift")?.id == custom.id, "Custom service names are deduplicated per master")
+        check(await restored.bookingSettingsStore.addCustomService(named: "кератин swift")?.id == custom.id, "Custom service names are deduplicated per master")
 
         let other = AppState(backend: BackendClient(baseURL: url, store: TestSessionStore()))
         await other.restoreSession()
@@ -178,11 +178,11 @@ struct BackendIntegrationTests {
         let updatedCodes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: codePath)))
         check(await other.verifyCode(updatedCodes["+77000000003"]!), other.lastError ?? "Second verify failed")
         check(other.clientsStore.clients.isEmpty && other.bookings.isEmpty, "Another master cannot see the first master's workspace")
-        check(other.customServices.isEmpty, "Custom services are private to their master")
-        _ = await other.deleteCustomService(custom)
-        check(await restored.refreshWorkspace() && restored.customServices == [custom], "Another master cannot delete someone else's custom service")
-        check(await restored.deleteCustomService(custom) && restored.customServices.isEmpty, restored.lastError ?? "Owner deletes a custom service")
-        check(await restored.refreshWorkspace() && restored.customServices.isEmpty, "Custom service deletion persists")
+        check(other.bookingSettingsStore.customServices.isEmpty, "Custom services are private to their master")
+        _ = await other.bookingSettingsStore.deleteCustomService(custom)
+        check(await restored.refreshWorkspace() && restored.bookingSettingsStore.customServices == [custom], "Another master cannot delete someone else's custom service")
+        check(await restored.bookingSettingsStore.deleteCustomService(custom) && restored.bookingSettingsStore.customServices.isEmpty, restored.lastError ?? "Owner deletes a custom service")
+        check(await restored.refreshWorkspace() && restored.bookingSettingsStore.customServices.isEmpty, "Custom service deletion persists")
         check(!(await other.cancelSavedAppointment(id: firstID)), "Another master cannot cancel the first master's appointment")
         do {
             _ = try await other.backend!.photoData(ProfilePhoto(id: avatar.id))

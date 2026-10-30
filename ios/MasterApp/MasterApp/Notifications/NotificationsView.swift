@@ -27,7 +27,7 @@ struct NotificationsView: View {
         }
     }
 
-    private var autoConfirm: Bool { appState.bookingPage?.autoConfirm == true }
+    private var autoConfirm: Bool { appState.bookingSettingsStore.bookingPage?.autoConfirm == true }
 
     private var feedKey: String {
         guard appState.usesBackend else { return "preview" }
@@ -83,7 +83,7 @@ struct NotificationsView: View {
             .toolbarColorScheme(.light, for: .navigationBar)
             .task(id: feedKey) {
                 guard appState.screen == .notifications else { return }
-                await appState.loadBookingPage()
+                await appState.bookingSettingsStore.loadPage()
                 await reloadFromServer()
             }
             .onChange(of: appState.screen) { screen in

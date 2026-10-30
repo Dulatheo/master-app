@@ -63,6 +63,11 @@
 		5A7C1E0B93D24F6A8E1B0C04 /* PromotionsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C03 /* PromotionsRepository.swift */; };
 		5A7C1E0B93D24F6A8E1B0C06 /* MockPromotionsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C05 /* MockPromotionsRepository.swift */; };
 		5A7C1E0B93D24F6A8E1B0C08 /* PromotionsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C07 /* PromotionsViewModel.swift */; };
+		6C2E8F1A5D3B4A7E9B0C2002 /* BookingSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C2001 /* BookingSettingsStore.swift */; };
+		6C2E8F1A5D3B4A7E9B0C2004 /* BookingSettingsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C2003 /* BookingSettingsRepository.swift */; };
+		6C2E8F1A5D3B4A7E9B0C2006 /* MockBookingSettingsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C2005 /* MockBookingSettingsRepository.swift */; };
+		6C2E8F1A5D3B4A7E9B0C2008 /* BookingSettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C2007 /* BookingSettingsViewModel.swift */; };
+		6C2E8F1A5D3B4A7E9B0C200A /* BookingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C2009 /* BookingSettingsView.swift */; };
 		7B3D9E1A4C5F4E2B8A6D1002 /* AppointmentHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3D9E1A4C5F4E2B8A6D1001 /* AppointmentHistory.swift */; };
 		7B3D9E1A4C5F4E2B8A6D1004 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3D9E1A4C5F4E2B8A6D1003 /* HistoryStore.swift */; };
 		7B3D9E1A4C5F4E2B8A6D1006 /* HistoryRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3D9E1A4C5F4E2B8A6D1005 /* HistoryRepository.swift */; };
@@ -163,6 +168,11 @@
 		5A7C1E0B93D24F6A8E1B0C03 /* PromotionsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromotionsRepository.swift; sourceTree = "<group>"; };
 		5A7C1E0B93D24F6A8E1B0C05 /* MockPromotionsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockPromotionsRepository.swift; sourceTree = "<group>"; };
 		5A7C1E0B93D24F6A8E1B0C07 /* PromotionsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromotionsViewModel.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C2001 /* BookingSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingSettingsStore.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C2003 /* BookingSettingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingSettingsRepository.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C2005 /* MockBookingSettingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockBookingSettingsRepository.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C2007 /* BookingSettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingSettingsViewModel.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C2009 /* BookingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingSettingsView.swift; sourceTree = "<group>"; };
 		7B3D9E1A4C5F4E2B8A6D1001 /* AppointmentHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppointmentHistory.swift; sourceTree = "<group>"; };
 		7B3D9E1A4C5F4E2B8A6D1003 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
 		7B3D9E1A4C5F4E2B8A6D1005 /* HistoryRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryRepository.swift; sourceTree = "<group>"; };
@@ -232,6 +242,7 @@
 			children = (
 				14C0EED34D529E7C324B7D63 /* ClientsStore.swift */,
 				5A7C1E0B93D24F6A8E1B0C01 /* PromotionsStore.swift */,
+				6C2E8F1A5D3B4A7E9B0C2001 /* BookingSettingsStore.swift */,
 			);
 			path = Stores;
 			sourceTree = "<group>";
@@ -294,9 +305,21 @@
 			path = Promotions;
 			sourceTree = "<group>";
 		};
+		6C2E8F1A5D3B4A7E9B0C200B /* BookingSettings */ = {
+			isa = PBXGroup;
+			children = (
+				6C2E8F1A5D3B4A7E9B0C2009 /* BookingSettingsView.swift */,
+				6C2E8F1A5D3B4A7E9B0C2007 /* BookingSettingsViewModel.swift */,
+				6C2E8F1A5D3B4A7E9B0C2003 /* BookingSettingsRepository.swift */,
+				6C2E8F1A5D3B4A7E9B0C2005 /* MockBookingSettingsRepository.swift */,
+			);
+			path = BookingSettings;
+			sourceTree = "<group>";
+		};
 		D698EAB406FE3B130D574AE4 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				6C2E8F1A5D3B4A7E9B0C200B /* BookingSettings */,
 				9A1262194414C1497B1CE7A1 /* Clients */,
 				7B3D9E1A4C5F4E2B8A6D100B /* History */,
 				A67ACB9A75DB4A80E2F31233 /* Promotions */,
@@ -630,6 +653,11 @@
 				5A7C1E0B93D24F6A8E1B0C04 /* PromotionsRepository.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C06 /* MockPromotionsRepository.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C08 /* PromotionsViewModel.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C2002 /* BookingSettingsStore.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C2004 /* BookingSettingsRepository.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C2006 /* MockBookingSettingsRepository.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C2008 /* BookingSettingsViewModel.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C200A /* BookingSettingsView.swift in Sources */,
 				7B3D9E1A4C5F4E2B8A6D1002 /* AppointmentHistory.swift in Sources */,
 				7B3D9E1A4C5F4E2B8A6D1004 /* HistoryStore.swift in Sources */,
 				7B3D9E1A4C5F4E2B8A6D1006 /* HistoryRepository.swift in Sources */,

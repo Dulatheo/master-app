@@ -24,6 +24,10 @@ Core/Stores/PromotionsStore.swift
 Features/Promotions/PromotionsRepository.swift
 Features/Promotions/MockPromotionsRepository.swift
 Features/Promotions/PromotionsViewModel.swift
+Core/Stores/BookingSettingsStore.swift
+Features/BookingSettings/BookingSettingsRepository.swift
+Features/BookingSettings/MockBookingSettingsRepository.swift
+Features/BookingSettings/BookingSettingsViewModel.swift
 Features/History/Models/AppointmentHistory.swift
 Features/History/HistoryStore.swift
 Features/History/HistoryRepository.swift

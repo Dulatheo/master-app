@@ -33,7 +33,9 @@ struct MoreView: View {
         return location.isEmpty ? role : "\(role) · \(location)"
     }
 
-    private var bookingSlug: String { appState.bookingURL?.absoluteString ?? "" }
+    private var bookingSettings: BookingSettingsStore { appState.bookingSettingsStore }
+
+    private var bookingSlug: String { bookingSettings.bookingURL?.absoluteString ?? "" }
 
     private var workplaceValue: String {
         if let places = draft.workplaces { return places.count > 1 ? String(places.count) : places.first?.address ?? Strings.More.notSet }
@@ -59,7 +61,7 @@ struct MoreView: View {
                 .navigationTitle(Strings.More.title)
                 // A pushed screen that hides the tab bar and presented a sheet can leave it hidden on the way back.
                 .toolbar(.visible, for: .tabBar)
-                .task { await appState.loadBookingPage() }
+                .task { await bookingSettings.loadPage() }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
         }
@@ -93,7 +95,7 @@ struct MoreView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 profileCard
-                if appState.bookingPage?.enabled == true, appState.bookingURL != nil {
+                if bookingSettings.bookingPage?.enabled == true, bookingSettings.bookingURL != nil {
                     linkCard
                 }
                 settingsGroup1
@@ -209,7 +211,7 @@ struct MoreView: View {
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white))
             .padding(.top, 13)
             HStack(spacing: 8) {
-                if let url = appState.bookingURL {
+                if let url = bookingSettings.bookingURL {
                     ShareLink(item: url) { linkPill(Strings.More.share, foreground: .white, background: AppColor.brand) }
                         .buttonStyle(.plain)
                 }
@@ -579,13 +581,14 @@ private struct SettingsDetailSheet: View {
         case .bookingSettings:
             ScrollView {
                 Card {
-                    BookingPageControl(state: source)
+                    // The editor copy is in the environment; the saves and their errors belong to `source`.
+                    BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), state: source)
                 }.padding(Spacing.lg)
             }
         case .bookingPage:
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if source.bookingPage?.enabled == true, let url = source.bookingURL {
+                    if source.bookingSettingsStore.bookingPage?.enabled == true, let url = source.bookingSettingsStore.bookingURL {
                         Text(url.absoluteString).textSelection(.enabled)
                         ShareLink(item: url) { Text(Strings.More.share) }
                     }
@@ -656,57 +659,6 @@ private struct SettingsDetailSheet: View {
 
 #Preview {
     MoreView().appEnvironment(AppState())
-}
-
-/// Publication is explicit: a saved private profile does not publish a page.
-private struct BookingPageControl: View {
-    @ObservedObject var state: AppState
-    @State private var saveFailed = false
-
-    private var onlineHint: String { L("bookingPage.publicInfo") }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            setting(
-                L("bookingPage.enabled"),
-                hint: onlineHint,
-                isOn: Binding(
-                    get: { state.bookingPage?.enabled == true },
-                    set: { enabled in Task { saveFailed = !(await state.setBookingPageEnabled(enabled)) } }
-                )
-            )
-            setting(
-                L("bookingPage.autoConfirm"),
-                hint: L("bookingPage.approvalHint"),
-                isOn: Binding(
-                    get: { state.bookingPage?.autoConfirm ?? false },
-                    set: { enabled in Task { saveFailed = !(await state.setAutoConfirmBookings(enabled)) } }
-                )
-            )
-            setting(
-                L("bookingPage.clientsOnly"),
-                hint: L("bookingPage.clientsOnlyHint"),
-                isOn: Binding(
-                    get: { state.bookingPage?.clientsOnly ?? false },
-                    set: { enabled in Task { saveFailed = !(await state.setClientsOnlyBookings(enabled)) } }
-                )
-            )
-        }
-        .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
-            Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(state.lastError ?? L("backend.requestFailed")) }
-    }
-
-    private func setting(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(title, isOn: isOn)
-                .disabled(state.isBusy || !state.usesBackend)
-            Text(hint)
-                .font(AppFont.bodySmall)
-                .foregroundColor(AppColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
 }
 
 private struct AddressChangeReviewView: View {

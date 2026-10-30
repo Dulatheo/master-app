@@ -6,7 +6,7 @@ import SwiftUI
 struct RegistrationDoneView: View {
     @EnvironmentObject private var appState: AppState
 
-    private var bookingLink: URL? { appState.bookingPage?.enabled == true ? appState.bookingURL : nil }
+    private var bookingLink: URL? { appState.bookingSettingsStore.bookingPage?.enabled == true ? appState.bookingSettingsStore.bookingURL : nil }
 
     var body: some View {
         GeometryReader { geometry in
