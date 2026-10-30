@@ -49,7 +49,8 @@ them when GitHub rejects a line outside the diff, go into the review body. A Cop
   3. Claude writes the plan; Codex reviews its architecture. On a medium or high finding Claude
      revises the plan once and Codex checks again.
   4. You approve the plan: `y`, `n`, or `e` to send one line of feedback that Claude folds in
-     before Codex checks again. `--approve-plan` approves unless a high finding is open.
+     before Codex checks again. Only `n` rejects: anything else (Enter, or `н` from a `y` typed
+     in the Russian layout) asks again. `--approve-plan` approves unless a high finding is open.
   5. Claude implements the approved plan in the same session, then the `quick` steps follow:
      checks, review and fix rounds, security, commit, PR, Copilot. The PR body carries the plan.
 
