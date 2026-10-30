@@ -31,11 +31,6 @@ enum RegistrationStep: Int, CaseIterable {
 @MainActor
 final class AppState: ObservableObject {
     let backend: BackendClient?
-    @Published private(set) var bookingPage: BackendBookingPage?
-    var bookingURL: URL? {
-        guard let base = backend?.baseURL, let page = bookingPage else { return nil }
-        return base.deletingLastPathComponent().appendingPathComponent("book").appendingPathComponent(page.slug)
-    }
     var usesBackend: Bool { backend != nil }
     @Published private(set) var isBusy = false
     @Published private(set) var isRestoringSession: Bool
@@ -74,6 +69,18 @@ final class AppState: ObservableObject {
         return store
     }()
     private var promotionsChanges: AnyCancellable?
+
+    /// TODO(arch): created here until AppDependencies assembles stores (module 8).
+    /// Its changes also redraw screens that still observe AppState, as before the split.
+    /// The month's count that comes with the page stays here (TODO(arch): BookingsStore, module 6).
+    private(set) lazy var bookingSettingsStore: BookingSettingsStore = {
+        let onMonthDone: (Int) -> Void = { [weak self] count in self?.monthDone = count }
+        let store = backend.map { BookingSettingsStore(repository: BackendBookingSettingsRepository(backend: $0, requests: self), requests: self, isRemote: true, onMonthDone: onMonthDone) }
+            ?? BookingSettingsStore(repository: MockBookingSettingsRepository(), requests: self, isRemote: false, onMonthDone: onMonthDone)
+        bookingSettingsChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        return store
+    }()
+    private var bookingSettingsChanges: AnyCancellable?
 
     /// TODO(arch): created here until AppDependencies assembles stores (module 8).
     /// Its changes also redraw screens that still observe AppState, as before the split.
@@ -205,8 +212,6 @@ final class AppState: ObservableObject {
     private var readGenerations: [String: Int] = [:]
     private var homeExtrasTask: Task<Void, Never>?
     private var availabilityCache: [String: [Date]] = [:]
-    /// Service names this master added to the catalog; never shared with others.
-    @Published private(set) var customServices: [BackendCustomService] = []
     @Published var notifyBookingRequests = true
     @Published var notifyCancellations = true
 
@@ -416,7 +421,7 @@ final class AppState: ObservableObject {
     /// Clears private UI state. Live callers use signOut() to revoke the
     /// server session and remove the Keychain credential before clearing it.
     func logOut() {
-        bookingPage = nil
+        bookingSettingsStore.reset()
         masterPhone = ""
         screen = .auth
         isVerificationCodePresented = false
@@ -432,7 +437,6 @@ final class AppState: ObservableObject {
         closedDays = []
         cancelledAppointmentIDs = []
         noShowAppointmentIDs = []
-        customServices = []
         if let id = backend?.credential?.masterID { UserDefaults.standard.removeObject(forKey: "markedDays." + id.uuidString) }
         markedDays = []
         monthDone = 0
@@ -774,30 +778,6 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func setBookingPageEnabled(_ enabled: Bool) async -> Bool {
-        guard let backend else { return false }
-        return await perform {
-            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["enabled": enabled])
-        }
-    }
-
-    @discardableResult
-    func setAutoConfirmBookings(_ enabled: Bool) async -> Bool {
-        guard let backend else { return false }
-        return await perform {
-            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["autoConfirm": enabled])
-        }
-    }
-
-    @discardableResult
-    func setClientsOnlyBookings(_ enabled: Bool) async -> Bool {
-        guard let backend else { return false }
-        return await perform {
-            self.bookingPage = try await backend.send("booking-page", method: "PUT", body: ["clientsOnly": enabled])
-        }
-    }
-
-    @discardableResult
     func confirmBookingRequest(id: UUID) async -> Bool {
         guard let backend else { return false }
         return await perform {
@@ -811,39 +791,10 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Returns the saved entry; adding a name that already exists returns that entry.
-    func addCustomService(named name: String) async -> BackendCustomService? {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return nil }
-        guard let backend else {
-            if let existing = customServices.first(where: { $0.name.lowercased() == name.lowercased() }) { return existing }
-            let created = BackendCustomService(id: UUID(), name: name)
-            customServices.append(created)
-            return created
-        }
-        var created: BackendCustomService?
-        _ = await perform {
-            let result: BackendCustomService = try await backend.create("custom-services", body: ["name": name])
-            if !self.customServices.contains(where: { $0.id == result.id }) { self.customServices.append(result) }
-            created = result
-        }
-        return created
-    }
-
-    @discardableResult
-    func deleteCustomService(_ service: BackendCustomService) async -> Bool {
-        guard let backend else { customServices.removeAll { $0.id == service.id }; return true }
-        return await perform {
-            do { try await backend.delete("custom-services/\(service.id.uuidString.lowercased())") }
-            catch BackendError.server(404, _) { /* Already removed on another device. */ }
-            self.customServices.removeAll { $0.id == service.id }
-        }
-    }
-
     /// Settings edit an isolated copy of the state; custom services are saved
     /// immediately, so the copy hands its list back when it closes.
     func adoptCustomServices(from other: AppState) {
-        customServices = other.customServices
+        bookingSettingsStore.adoptCustomServices(from: other.bookingSettingsStore)
         masterPhone = other.masterPhone // Read-only phone row in the profile editor.
     }
 
@@ -944,7 +895,7 @@ final class AppState: ObservableObject {
         let requests: BookingRequestPage = try await readPage("booking-requests", duringWrite: duringWrite)
         try check()
         if let id = backend.credential?.masterID { storeMarked(marks.days, master: id) }
-        bookingPage = page.bookingPage
+        bookingSettingsStore.apply(page.bookingPage)
         monthDone = page.monthDone
         if generation == pendingGeneration { upsertPending(requests.items) }
         let days = daysToRefresh.union([activeDayKey].compactMap { $0 })
@@ -1050,25 +1001,6 @@ final class AppState: ObservableObject {
         } catch { lastError = error.localizedDescription }
     }
 
-    func loadBookingPage() async {
-        guard usesBackend else { return }
-        do {
-            let page: BookingPageView = try await readPage("booking-page")
-            bookingPage = page.bookingPage
-            monthDone = page.monthDone
-        } catch is CancellationError {
-        } catch { lastError = error.localizedDescription }
-    }
-
-    func loadCustomServices() async {
-        guard usesBackend else { return }
-        do {
-            let page: CustomServicePage = try await readPage("custom-services")
-            customServices = page.items
-        } catch is CancellationError {
-        } catch { lastError = error.localizedDescription }
-    }
-
     func loadClosedDays() async {
         guard usesBackend else { return }
         do {
@@ -1154,21 +1086,6 @@ final class AppState: ObservableObject {
         markedDays = Set(days.compactMap(BackendDate.parseDay))
     }
 
-    private func apply(_ workspace: BackendWorkspace) {
-        masterPhone = workspace.master.phone
-        bookingPage = workspace.bookingPage
-        if let profile = workspace.master.profile { registrationDraft = profile.applying(to: registrationDraft) }
-        clientsStore.replaceAll(workspace.clients.map { $0.client() })
-        bookings = workspace.events.filter { $0.kind == "booking" }.map { booking(from: $0) }
-        addedBreaks = workspace.events.filter { $0.kind == "break" && $0.status == "scheduled" }.map {
-            ScheduleBreak(id: $0.id, start: $0.start, minutes: Int($0.end.timeIntervalSince($0.start) / 60))
-        }
-        cancelledAppointmentIDs = Set(workspace.events.filter { $0.status == "cancelled" }.map(\.id))
-        noShowAppointmentIDs = Set(workspace.events.filter { $0.status == "no_show" }.map(\.id))
-        closedDays = Set(workspace.closedDays.compactMap(BackendDate.parseDay))
-        customServices = workspace.customServices ?? []
-        hasPendingRequest = !pendingBookings.isEmpty
-    }
 }
 
 // TODO(arch): the request rules move to Core with Session (module 8).

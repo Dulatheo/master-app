@@ -291,7 +291,7 @@ private struct ServiceCatalogPicker: View {
                         ForEach(RegistrationMocks.serviceCatalog) { section in
                             NavigationLink(value: section.id) { sectionLabel(section.title, count: section.items.count) }
                         }
-                        NavigationLink(value: Self.customID) { sectionLabel(L("serviceCatalog.custom"), count: appState.customServices.count) }
+                        NavigationLink(value: Self.customID) { sectionLabel(L("serviceCatalog.custom"), count: appState.bookingSettingsStore.customServices.count) }
                     }
                     Section { addCustomRow("") }
                 } else {
@@ -327,19 +327,19 @@ private struct ServiceCatalogPicker: View {
         .alert(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { service in
             Button(L("registration.deleteService"), role: .destructive) {
-                Task { if !(await appState.deleteCustomService(service)) { errorMessage = appState.lastError } }
+                Task { if !(await appState.bookingSettingsStore.deleteCustomService(service)) { errorMessage = appState.lastError } }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         }
         .alert(L("backend.errorTitle"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
-        .task { await appState.loadCustomServices() }
+        .task { await appState.bookingSettingsStore.loadCustomServices() }
     }
 
     private var searchResults: [String] {
         let key = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let all = RegistrationMocks.serviceCatalog.flatMap(\.items) + appState.customServices.map(\.name)
+        let all = RegistrationMocks.serviceCatalog.flatMap(\.items) + appState.bookingSettingsStore.customServices.map(\.name)
         var seen = Set<String>()
         return all.filter { $0.lowercased().contains(key) && seen.insert($0.lowercased()).inserted }
     }
@@ -365,7 +365,7 @@ private struct ServiceCatalogPicker: View {
     private var customList: some View {
         List {
             Section {
-                ForEach(appState.customServices) { service in
+                ForEach(appState.bookingSettingsStore.customServices) { service in
                     optionRow(service.name)
                         .swipeActions {
                             Button(L("registration.deleteService"), role: .destructive) { pendingDelete = service }
@@ -375,7 +375,7 @@ private struct ServiceCatalogPicker: View {
                         }
                 }
             } footer: {
-                if appState.customServices.isEmpty { Text(L("serviceCatalog.customEmpty")) }
+                if appState.bookingSettingsStore.customServices.isEmpty { Text(L("serviceCatalog.customEmpty")) }
             }
             Section { addCustomRow("") }
         }
@@ -401,7 +401,7 @@ private struct ServiceCatalogPicker: View {
     }
 
     private func addCustom(_ name: String) async {
-        guard let created = await appState.addCustomService(named: name) else {
+        guard let created = await appState.bookingSettingsStore.addCustomService(named: name) else {
             customDraft = nil
             errorMessage = appState.lastError ?? L("backend.requestFailed")
             return
