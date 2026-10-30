@@ -21,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.ZonedDateTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -878,7 +879,11 @@ class ScreenTest {
         compose.onNodeWithText("Клиент добавлен").assertExists()
     }
     @Test fun visitNotesAreWrittenAfterTheVisitAndShownBeforeTheNext() {
-        val today = event.copy(note = "")
+        // Home offers "+ заметка" only once today's visit is over, so it ends a minute before now
+        // instead of at a fixed hour; only the first minutes after midnight have no time for one.
+        val minute = ZonedDateTime.now(masterZone).let { it.hour * 60 + it.minute }
+        Assume.assumeTrue("A visit needs to have ended earlier today", minute >= 2)
+        val today = event.copy(note = "", start = startAt(today(), maxOf(0, minute - 61)), end = startAt(today(), minute - 1))
         val earlier = event.copy(id = newId(), start = startAt(today().minusDays(14), 600), end = startAt(today().minusDays(14), 660),
             note = "Формула: 6.0 + 7.1\nВ следующий раз: чёлку короче")
         val future = event.copy(id = newId(), start = startAt(today().plusDays(3), 600), end = startAt(today().plusDays(3), 660), note = "", customerNote = "Можно пораньше?")
