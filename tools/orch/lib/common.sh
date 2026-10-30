@@ -43,7 +43,7 @@ slug() {
 
 preflight() {
   need git; need jq; need "$ORCH_CLAUDE"; need "$ORCH_CODEX"
-  if [ "$OPEN_PR" = 1 ]; then need gh; fi
+  if [ "$OPEN_PR" = 1 ] || [ "$USE_ISSUE" = 1 ]; then need "$ORCH_GH"; fi
   [ -z "$(git status --porcelain)" ] || die "the working tree has uncommitted changes; commit or stash them first"
   git rev-parse -q --verify "$BASE^{commit}" >/dev/null || die "base $BASE does not exist"
 }
@@ -63,14 +63,21 @@ start_run() { # <scenario> <task>
   grep -qx '/.orch/' "$exclude" 2>/dev/null || echo '/.orch/' >> "$exclude"
 }
 
-# ORCH_NO_TTY=1 behaves as if nobody can answer (tests run it from a real terminal too).
-has_tty() { [ "${ORCH_NO_TTY:-0}" != 1 ] && ( : < /dev/tty ) 2>/dev/null; }
+# The human's terminal. ORCH_NO_TTY=1 behaves as if nobody can answer (tests run it from a real
+# terminal too); tests also point ORCH_TTY at a file of answers and ORCH_TTY_OUT at a log.
+ORCH_TTY=${ORCH_TTY:-/dev/tty}
+ORCH_TTY_OUT=${ORCH_TTY_OUT:-/dev/tty}
+has_tty() { [ "${ORCH_NO_TTY:-0}" != 1 ] && ( : < "$ORCH_TTY" ) 2>/dev/null; }
 
-# ask <prompt>: one line typed by the human.
+# Opens the terminal once as fd 3 for the whole run: every ask reads its own next line, even in
+# the subshell of $(ask ...), because the subshells share the read position.
+open_tty() { if has_tty; then exec 3< "$ORCH_TTY"; fi; }
+
+# ask <prompt>: one line typed by the human; fails when there is nothing left to read.
 ask() {
   local answer
-  printf '%s ' "$1" > /dev/tty
-  read -r answer < /dev/tty || answer=
+  printf '%s ' "$1" >> "$ORCH_TTY_OUT"
+  { read -r answer <&3; } 2>/dev/null || return 1
   printf '%s\n' "$answer"
 }
 
@@ -87,7 +94,7 @@ choose() {
   local hint=[y/N] answer
   if [ "$2" = y ]; then hint=[Y/n]; fi
   if ! has_tty; then [ "$2" = y ]; return; fi
-  answer=$(ask "$1 $hint")
+  answer=$(ask "$1 $hint") || answer=
   case "${answer:-$2}" in y|Y|yes) return 0 ;; *) return 1 ;; esac
 }
 

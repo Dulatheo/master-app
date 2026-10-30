@@ -14,6 +14,7 @@ ORCH_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$ORCH_DIR/lib/plan.sh"
 . "$ORCH_DIR/lib/pipeline.sh"
 . "$ORCH_DIR/lib/pr.sh"
+. "$ORCH_DIR/lib/issue.sh"
 . "$ORCH_DIR/lib/copilot.sh"
 . "$ORCH_DIR/lib/security.sh"
 . "$ORCH_DIR/scenarios/quick.sh"
@@ -47,10 +48,12 @@ Options:
   --rounds <n>         review-and-fix rounds after the first review (default: 2)
   --no-pr              stop after the commit
   --yes                do not ask before pushing
+  --no-issue           no GitHub issue for the run: the plan is approved in the terminal and the
+                       commit title has no issue number
   --design [<path>]    feature: a design is needed (pause for it), or here it is (zip or folder)
   --no-design          feature: no design
   --approve-plan       feature, bug, refactor: approve the plan (a bug's diagnosis) without
-                       asking, unless a high finding is open
+                       asking, unless a high finding is open (it is still put into the issue)
   --attach <path>      bug: a screenshot, log, or a zip or folder of them (repeatable)
   --strict             always run the security review, by Codex and by a fresh Claude session
   -h, --help           show this help
@@ -64,6 +67,8 @@ Environment:
   ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
   ORCH_SEMGREP_REGISTRY                 semgrep registry rulesets (default: p/typescript p/nodejs)
+  ORCH_ISSUE=0                          same as --no-issue
+  ORCH_POLL_SECONDS                     how often the issue is read for a plan answer (default: 20)
 USAGE
 }
 
@@ -74,6 +79,7 @@ parse_options() {
       --rounds) MAX_ROUNDS=${2:?--rounds needs a value}; shift 2 ;;
       --no-pr) OPEN_PR=0; shift ;;
       --yes) ORCH_YES=1; shift ;;
+      --no-issue) USE_ISSUE=0; shift ;;
       --design)
         if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then DESIGN_SRC=$(abs_path "$2"); shift 2
         else DESIGN_MODE=force; shift; fi ;;
@@ -110,15 +116,17 @@ main() {
 
   BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; ORCH_YES=${ORCH_YES:-0}; SECURITY_STRICT=0
   DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; RED_TEST=; LAST_ROUND=0
-  DONE_STEPS=; ATTACH=()
+  DONE_STEPS=; ATTACH=(); USE_ISSUE=${ORCH_ISSUE:-1}; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0
   parse_options "$@"
 
   preflight
+  open_tty
   start_run "$SCENARIO" "$TASK"
   if [ ${#ATTACH[@]} -gt 0 ]; then import_attachments "${ATTACH[@]}"; fi
   git switch -q -c "$BRANCH" "$BASE"
   save_state
   log "run $RUN_ID on branch $BRANCH (from $BASE)"
+  open_issue
   "scenario_$SCENARIO"
 }
 
@@ -128,6 +136,8 @@ resume_run() { # <run-id> [options]
   RUN_DIR="$REPO_ROOT/.orch/runs/$RUN_ID"
   [ -f "$RUN_DIR/state.env" ] || { RUN_DIR=; die "no resumable run $RUN_ID in .orch/runs/"; }
   ORCH_YES=${ORCH_YES:-0}; APPROVE_PLAN=0; ATTACH=()
+  # Runs saved before issues existed have none.
+  USE_ISSUE=0; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0
   . "$RUN_DIR/state.env"
   parse_options "$@"
   if [ "$(git branch --show-current)" != "$BRANCH" ]; then
@@ -135,7 +145,9 @@ resume_run() { # <run-id> [options]
     git switch -q "$BRANCH"
   fi
   save_state
+  open_tty
   log "resuming $RUN_ID on $BRANCH (done:${DONE_STEPS:- nothing yet})"
+  open_issue
   "scenario_$SCENARIO"
 }
 
