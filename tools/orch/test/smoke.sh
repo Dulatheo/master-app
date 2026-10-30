@@ -172,8 +172,9 @@ EOF
 cat > "$work/gh" <<'EOF'
 #!/usr/bin/env bash
 file_arg() { while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cat "$2"; shift; done; }
+title_arg() { while [ $# -gt 0 ]; do [ "$1" = --title ] && printf '%s' "$2"; shift; done; }
 case "$1 $2" in
-  "issue create") file_arg "$@" > "$STUB_DIR/issue-body.md"; echo "https://github.com/o/r/issues/12" ;;
+  "issue create") file_arg "$@" > "$STUB_DIR/issue-body.md"; title_arg "$@" > "$STUB_DIR/issue-title"; echo "https://github.com/o/r/issues/12" ;;
   "issue edit") file_arg "$@" > "$STUB_DIR/issue-body.md" ;;
   "issue close") echo "$*" > "$STUB_DIR/issue-closed" ;;
   "api user") echo tester ;;
@@ -575,11 +576,14 @@ grep -q '^===== plan v1: issue #12 https://github.com/o/r/issues/12' "$repo.scre
   || fail "the terminal does not point at the issue instead of showing the plan"
 grep -q 'Approved in the terminal' "$repo.stub/comments.jsonl" || fail "the issue does not record the terminal approval"
 
-# 24. A quick run has an issue too; the PR closes it.
+# 24. A quick run has an issue too, titled with the task cut at 100 characters; the PR closes it.
 repo=$(new_repo issuepr)
 git init -q --bare "$work/issuepr-origin.git" && git -C "$repo" remote add origin "$work/issuepr-origin.git"
-STUB_ISSUE=1 orch_in "$repo" quick "Add a greeting" --yes 2> "$work/issuepr.log" || { cat "$work/issuepr.log"; fail "the quick run with an issue did not finish"; }
+long="Add a greeting $(printf 'and more %.0s' 1 2 3 4 5 6 7 8 9 10 11 12)"
+# A UTF-8 locale, as in a real terminal: there bash 3.2 takes the bytes of "…" for a name.
+LC_ALL=en_US.UTF-8 STUB_ISSUE=1 orch_in "$repo" quick "$long" --yes 2> "$work/issuepr.log" || { cat "$work/issuepr.log"; fail "the quick run with an issue did not finish"; }
 [ "$(git -C "$repo" log -1 --format=%s)" = "#12: Add a greeting" ] || fail "the quick commit has no issue number"
 grep -q -- '- Closes #12' "$repo.stub/pr-body.md" || fail "the PR does not close the issue"
+[ "$(cat "$repo.stub/issue-title")" = "${long:0:100}…" ] || fail "unexpected issue title: $(cat "$repo.stub/issue-title")"
 
 echo "PASS orch smoke test"
