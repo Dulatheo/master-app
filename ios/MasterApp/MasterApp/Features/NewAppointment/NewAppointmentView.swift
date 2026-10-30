@@ -635,6 +635,8 @@ struct NewAppointmentView: View {
     }
 
     /// `AddServiceView` appends to the profile draft; persist it like More does.
+    /// TODO(arch): the profile draft and its save stay in AppState until Registration leaves it (module 8);
+    /// then this moves behind NewAppointmentViewModel.
     private func saveAddedService() {
         let before = servicesBeforeAdd
         guard let added = appState.registrationDraft.services.first(where: { new in !before.contains { $0.id == new.id } }) else { return }
