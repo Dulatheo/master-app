@@ -393,7 +393,7 @@ class AppState @JvmOverloads constructor(
         loadedDays = loadedDays.intersect(visibleDays)
         for (day in visibleDays) if (day != home.day) applyDay(api.day(day))
         if (clientsLoaded) applyClients(api.clientList())
-        if (historyLoaded) { historyGeneration++; applyHistory(api.history(historyPeriod, historyFilter)); historyLoading = false }
+        if (historyLoaded) { historyGeneration++; historyLoading = false; applyHistory(api.history(historyPeriod, historyFilter)) }
         if (closedLoaded) applyClosed(api.closedDays())
         if (pageLoaded) applyPage(api.bookingPageView())
         if (servicesLoaded) applyServices(api.customServices())

@@ -164,6 +164,19 @@ struct HistoryStoreTests {
         check(store.ids == [c] && store.cursor == "C3" && store.stats.done == 7 && !store.isLoading && applied.last?.monthDone == 9,
               "A refreshed page replaces the list, cursor and totals")
 
+        // A load dropped by a refresh whose own read then fails (AppState never calls apply) must not leave the spinner on.
+        repository.pages = [try page([b]), try page([], cursor: nil, done: 7, cancelled: 2, revenue: 100)]
+        repository.holdNext = true
+        let dropped = Task { await store.load() }
+        try await waitUntilHeld(repository)
+        _ = store.beginRefresh()
+        repository.release()
+        await dropped.value
+        check(!store.isLoading, "A load dropped by a failed refresh does not keep the spinner")
+        let callsBefore = repository.calls.count
+        await store.load(more: true)
+        check(repository.calls.count == callsBefore + 1, "Load more is not blocked after a failed refresh")
+
         // Errors: cancellation is silent, a failed load is reported and keeps the rows.
         repository.failure = CancellationError()
         await store.load()

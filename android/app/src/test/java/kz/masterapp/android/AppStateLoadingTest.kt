@@ -26,9 +26,13 @@ class AppStateLoadingTest {
     @Volatile private var person = Client(id = newId(), name = "Client", phone = "+77000000003")
     @Volatile private var visits = emptyList<Event>()
     @Volatile private var holdClients = false
+    @Volatile private var holdHistory = false
+    @Volatile private var failHistory = false
     @Volatile private var expired = false
     private val held = CountDownLatch(1)
     private val release = CountDownLatch(1)
+    private val heldHistory = CountDownLatch(1)
+    private val releaseHistory = CountDownLatch(1)
     private val paths = CopyOnWriteArrayList<String>()
 
     @Before fun setup() {
@@ -41,7 +45,17 @@ class AppStateLoadingTest {
                     path == "/v1/home" -> wireJson.encodeToString(HomePage(master, day = today().toString()))
                     path == "/v1/marked-days" -> "{\"days\":[]}"
                     path == "/v1/booking-requests" -> "{\"items\":[]}"
-                    request.requestUrl?.encodedPath == "/v1/history" -> wireJson.encodeToString(HistoryPage(visits)) // Paged: ?period=…&limit=…
+                    request.requestUrl?.encodedPath == "/v1/history" -> {
+                        // Decided on arrival, so a request that was held before the failure was switched on still succeeds.
+                        val fails = failHistory
+                        if (holdHistory) {
+                            holdHistory = false
+                            heldHistory.countDown()
+                            check(releaseHistory.await(10, TimeUnit.SECONDS))
+                        }
+                        if (fails) return MockResponse().setResponseCode(500).setBody("{\"message\":\"Failed\"}")
+                        wireJson.encodeToString(HistoryPage(visits)) // Paged: ?period=…&limit=…
+                    }
                     path.startsWith("/v1/days/") -> wireJson.encodeToString(DayPage(path.substringAfterLast('/'), visits))
                     path == "/v1/clients" -> {
                         val snapshot = wireJson.encodeToString(ClientListPage(listOf(ClientListItem(person.id, person.name, person.phone, blocked = person.blocked))))
@@ -66,7 +80,7 @@ class AppStateLoadingTest {
         store.put("state", state)
         until { state.workspace != null && !state.refreshing }
     }
-    @After fun teardown() { release.countDown(); store.clear(); server.shutdown() }
+    @After fun teardown() { release.countDown(); releaseHistory.countDown(); store.clear(); server.shutdown() }
     private fun until(check: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (System.nanoTime() < deadline) {
@@ -111,6 +125,22 @@ class AppStateLoadingTest {
         release.countDown()
         until { oldRead.isCompleted }
         Assert.assertTrue(state.workspace!!.clients.single().blocked)
+    }
+
+    @Test fun historySpinnerClearsWhenSaveRefreshFailsDuringLoad() {
+        val first = state.loadHistory()!!
+        until { first.isCompleted && !state.historyLoading }
+        holdHistory = true
+        val inFlight = state.loadHistory()!!
+        until { heldHistory.count == 0L }
+        // The save's re-read of history takes over the load in flight, then fails.
+        failHistory = true
+        state.mutate({ it.blockClient(person.id, true) })
+        until { !state.busy }
+        failHistory = false
+        releaseHistory.countDown()
+        until { inFlight.isCompleted }
+        Assert.assertFalse("A load dropped by a failed refresh keeps the spinner", state.historyLoading)
     }
 
     @Test fun delayedReadCannotRepopulateSignedOutState() {
