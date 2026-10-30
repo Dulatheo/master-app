@@ -17,8 +17,8 @@ struct NotificationsView: View {
 
     private var feedKey: String {
         guard appState.usesBackend else { return "preview" }
-        let bookings = appState.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
-        let cancelled = appState.cancelledAppointmentIDs.map(\.uuidString).sorted().joined(separator: ",")
+        let bookings = appState.bookingsStore.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
+        let cancelled = appState.bookingsStore.cancelledAppointmentIDs.map(\.uuidString).sorted().joined(separator: ",")
         return "\(viewModel.apiFilter)|\(bookings)|\(cancelled)|\(viewModel.autoConfirm)"
     }
 

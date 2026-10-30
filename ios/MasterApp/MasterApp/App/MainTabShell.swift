@@ -20,7 +20,7 @@ struct MainTabShell: View {
             case .schedule:
                 ScheduleView()
             case .clients:
-                ClientsListView(store: appState.clientsStore)
+                ClientsListView(store: appState.clientsStore, bookings: appState.bookingsStore)
             case .notifications:
                 NotificationsView(store: appState.bookingRequestsStore, settings: appState.bookingSettingsStore,
                                   refreshWorkspace: { await appState.refreshWorkspace() })

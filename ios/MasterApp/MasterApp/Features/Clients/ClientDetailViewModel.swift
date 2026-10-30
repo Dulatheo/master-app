@@ -2,18 +2,63 @@ import Combine
 import Foundation
 
 /// One client's card: the live roster row, its totals, and the client's own saves.
-/// The visit history and booking actions still come from AppState.
+/// The visits, the next booking and the history filters come from BookingsStore; "Repeat" still
+/// reads AppState's catalog until the booking flow leaves it (module 7).
 @MainActor
 final class ClientDetailViewModel: ObservableObject {
     let store: ClientsStore
+    private let bookings: BookingsStore
     private let initialClient: Client
     private var storeChanges: AnyCancellable?
+    private var bookingsChanges: AnyCancellable?
 
-    init(client: Client, store: ClientsStore) {
+    init(client: Client, store: ClientsStore, bookings: BookingsStore) {
         initialClient = client
         self.store = store
+        self.bookings = bookings
         storeChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        bookingsChanges = bookings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
+
+    // MARK: Visits
+
+    /// The card's next visit if it is still active, else the client's earliest active future booking.
+    var nextBooking: Booking? {
+        if let next = card?.next, let booking = bookings.booking(id: next.id),
+           !bookings.cancelledAppointmentIDs.contains(booking.id) { return booking }
+        return bookings.bookings
+            .filter { $0.clientPhone == client.phone && $0.end > Date() && bookings.appointmentStatus($0).isOff == false }
+            .min { $0.start < $1.start }
+    }
+
+    /// Past visits: completed, missed, and cancellations whose time has come; newest first.
+    var pastVisits: [Booking] {
+        bookings.bookings
+            .filter { $0.clientPhone == client.phone && !$0.isPending }
+            .filter { booking in
+                switch bookings.appointmentStatus(booking) {
+                case .done, .noShow: return true
+                case .cancelled: return booking.start <= Date()
+                default: return false
+                }
+            }
+            .sorted { $0.start > $1.start }
+    }
+
+    func status(_ booking: Booking) -> AppointmentStatus { bookings.appointmentStatus(booking) }
+
+    func matches(_ booking: Booking, _ filter: ClientVisitFilter) -> Bool {
+        switch filter {
+        case .all: return true
+        case .cancelled: return status(booking) == .cancelled
+        case .noShow: return status(booking) == .noShow
+        case .notes: return !booking.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    func loadVisits() async { await bookings.loadClientVisits(client.id) }
+
+    // MARK: Card
 
     /// The roster's current row, so a save or refresh shows up immediately.
     var client: Client { store.clients.first { $0.id == initialClient.id } ?? initialClient }
@@ -37,3 +82,6 @@ final class ClientDetailViewModel: ObservableObject {
 
     func saveDiscount(_ discount: ClientDiscount?) async -> Bool { await store.setDiscount(client, discount) }
 }
+
+/// Which past visits the client card lists.
+enum ClientVisitFilter { case all, cancelled, noShow, notes }

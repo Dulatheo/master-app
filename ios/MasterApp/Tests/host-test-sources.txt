@@ -19,6 +19,9 @@ Mocks/ClientMocks.swift
 Mocks/RegistrationMocks.swift
 Mocks/NewAppointmentMocks.swift
 Core/Networking/RequestCoordinator.swift
+Core/Stores/BookingsRepository.swift
+Core/Stores/MockBookingsRepository.swift
+Core/Stores/BookingsStore.swift
 Core/Stores/ClientsStore.swift
 Core/Stores/PromotionsStore.swift
 Features/Promotions/PromotionsRepository.swift

@@ -10,8 +10,11 @@ struct ClientsListView: View {
     @State private var pickedContact: ContactDraft?
     @State private var confirmingContact: ContactDraft?
 
-    init(store: ClientsStore) {
+    private let bookings: BookingsStore
+
+    init(store: ClientsStore, bookings: BookingsStore) {
         _viewModel = StateObject(wrappedValue: ClientsListViewModel(store: store))
+        self.bookings = bookings
     }
 
     private var filter: ClientFilter { viewModel.filter }
@@ -79,7 +82,7 @@ struct ClientsListView: View {
             .searchable(text: $viewModel.searchText, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: Strings.Clients.searchPlaceholder)
             .navigationDestination(for: Client.self) { client in
-                ClientDetailView(client: client, store: viewModel.store)
+                ClientDetailView(client: client, store: viewModel.store, bookings: bookings)
             }
             // The picker closes first; the confirmation sheet opens once it is gone.
             .sheet(isPresented: $pickingContact, onDismiss: {
@@ -262,5 +265,5 @@ struct ClientsListView: View {
 
 #Preview {
     let state = AppState()
-    return ClientsListView(store: state.clientsStore).appEnvironment(state)
+    return ClientsListView(store: state.clientsStore, bookings: state.bookingsStore).appEnvironment(state)
 }

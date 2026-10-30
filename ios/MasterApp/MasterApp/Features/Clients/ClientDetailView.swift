@@ -5,7 +5,7 @@ import SwiftUI
 /// "Repeat". The navigation bar keeps the app's native style; "•••" opens the
 /// system menu. Pushed onto `ClientsListView`'s `NavigationStack`.
 struct ClientDetailView: View {
-    // TODO(arch): visits, the next booking and "Repeat" read AppState until BookingsStore (module 6).
+    // TODO(arch): "Repeat" reads AppState's service catalog until the booking flow leaves it (module 7).
     @EnvironmentObject private var appState: AppState
     @StateObject private var viewModel: ClientDetailViewModel
     @Environment(\.openURL) private var openURL
@@ -21,8 +21,8 @@ struct ClientDetailView: View {
     @State private var showAllHistory = false
     @FocusState private var noteFocused: Bool
     private let allowBooking: Bool
-    init(client: Client, store: ClientsStore, allowBooking: Bool = true) {
-        _viewModel = StateObject(wrappedValue: ClientDetailViewModel(client: client, store: store))
+    init(client: Client, store: ClientsStore, bookings: BookingsStore, allowBooking: Bool = true) {
+        _viewModel = StateObject(wrappedValue: ClientDetailViewModel(client: client, store: store, bookings: bookings))
         self.allowBooking = allowBooking
     }
     private var client: Client { viewModel.client }
@@ -34,7 +34,7 @@ struct ClientDetailView: View {
     private static let line = Color(hex: 0xEEF2F0)
     private static let rowLine = Color(hex: 0xF1F5F3)
 
-    enum HistoryFilter { case all, cancelled, noShow, notes }
+    typealias HistoryFilter = ClientVisitFilter
 
     var body: some View {
         ScrollView {
@@ -60,12 +60,12 @@ struct ClientDetailView: View {
         }
         .task(id: client.id) {
             async let card: Void = viewModel.loadCard()
-            async let visits: Void = appState.loadClientVisits(client.id)
+            async let visits: Void = viewModel.loadVisits()
             _ = await (card, visits)
         }
         .refreshable {
             async let card: Void = viewModel.loadCard()
-            async let visits: Void = appState.loadClientVisits(client.id)
+            async let visits: Void = viewModel.loadVisits()
             _ = await (card, visits)
         }
         .tint(AppColor.brand)
@@ -213,16 +213,8 @@ struct ClientDetailView: View {
 
     // MARK: - Next visit
 
-    private var nextBooking: Booking? {
-        if let next = card?.next, let booking = appState.booking(id: next.id),
-           !appState.cancelledAppointmentIDs.contains(booking.id) { return booking }
-        return appState.bookings
-            .filter { $0.clientPhone == client.phone && $0.end > Date() && appState.appointmentStatus($0).isOff == false }
-            .min { $0.start < $1.start }
-    }
-
     @ViewBuilder private var upcoming: some View {
-        if let booking = nextBooking {
+        if let booking = viewModel.nextBooking {
             VStack(alignment: .leading, spacing: 0) {
                 eyebrow(L("clientCard.upcoming"))
                 Text("\(Self.longDay(booking.start)) · \(BookingCalendar.time(booking.start)) – \(BookingCalendar.time(booking.end))")
@@ -421,32 +413,9 @@ struct ClientDetailView: View {
 
     // MARK: - History
 
-    /// Past visits: completed, missed, and cancellations whose time has come.
-    private var pastVisits: [Booking] {
-        appState.bookings
-            .filter { $0.clientPhone == client.phone && !$0.isPending }
-            .filter { booking in
-                switch appState.appointmentStatus(booking) {
-                case .done, .noShow: return true
-                case .cancelled: return booking.start <= Date()
-                default: return false
-                }
-            }
-            .sorted { $0.start > $1.start }
-    }
-
-    private func matches(_ booking: Booking, _ filter: HistoryFilter) -> Bool {
-        switch filter {
-        case .all: return true
-        case .cancelled: return appState.appointmentStatus(booking) == .cancelled
-        case .noShow: return appState.appointmentStatus(booking) == .noShow
-        case .notes: return !booking.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-    }
-
     private var history: some View {
-        let all = pastVisits
-        let filtered = all.filter { matches($0, historyFilter) }
+        let all = viewModel.pastVisits
+        let filtered = all.filter { viewModel.matches($0, historyFilter) }
         let shown = showAllHistory ? filtered : Array(filtered.prefix(5))
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
@@ -461,9 +430,9 @@ struct ClientDetailView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         filterChip(.all, L("clientCard.filterAll"), all.count)
-                        filterChip(.cancelled, L("clientCard.filterCancelled"), all.filter { matches($0, .cancelled) }.count)
-                        filterChip(.noShow, L("clientCard.filterNoShow"), all.filter { matches($0, .noShow) }.count)
-                        filterChip(.notes, L("clientCard.filterNotes"), all.filter { matches($0, .notes) }.count)
+                        filterChip(.cancelled, L("clientCard.filterCancelled"), all.filter { viewModel.matches($0, .cancelled) }.count)
+                        filterChip(.noShow, L("clientCard.filterNoShow"), all.filter { viewModel.matches($0, .noShow) }.count)
+                        filterChip(.notes, L("clientCard.filterNotes"), all.filter { viewModel.matches($0, .notes) }.count)
                     }
                 }
                 .padding(.bottom, 10)
@@ -519,7 +488,7 @@ struct ClientDetailView: View {
     }
 
     private func historyRow(_ booking: Booking) -> some View {
-        let status = appState.appointmentStatus(booking)
+        let status = viewModel.status(booking)
         let off = status.isOff
         let year = BookingCalendar.calendar.component(.year, from: booking.start)
         let otherYear = year != BookingCalendar.calendar.component(.year, from: Date())
@@ -707,5 +676,5 @@ private struct ClientEditSheet: View {
 
 #Preview {
     let state = AppState()
-    return NavigationStack { ClientDetailView(client: ClientMocks.all[0], store: state.clientsStore).appEnvironment(state) }
+    return NavigationStack { ClientDetailView(client: ClientMocks.all[0], store: state.clientsStore, bookings: state.bookingsStore).appEnvironment(state) }
 }

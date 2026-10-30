@@ -81,7 +81,7 @@ struct HistoryStoreTests {
         check(!mock.isRemote, "A session without a backend is not remote")
         await mock.load()
         check(mock.ids.isEmpty && !mock.isLoading && !mock.isLoaded && coordinator.lastError == nil, "The mock session never loads")
-        let mockModel = HistoryViewModel(store: mock)
+        let mockModel = HistoryViewModel(store: mock, bookings: coordinator.bookingsStore)
         let done = UUID(), cancelled = UUID(), missed = UUID()
         let all = [booking(done, hoursAgo: 3), booking(cancelled, hoursAgo: 6), booking(missed, hoursAgo: 9, price: 4000)]
         let mockEntries = mockModel.entries(bookings: all, cancelled: [cancelled], noShow: [missed], period: .all)
@@ -94,16 +94,15 @@ struct HistoryStoreTests {
 
         // A remote store over the stub repository.
         let repository = StubHistoryRepository()
-        var applied: [HistoryPage] = []
-        let store = HistoryStore(repository: repository, requests: coordinator, isRemote: true) { applied.append($0) }
-        let model = HistoryViewModel(store: store)
+        let store = HistoryStore(repository: repository, requests: coordinator, isRemote: true, bookings: coordinator.bookingsStore)
+        let model = HistoryViewModel(store: store, bookings: coordinator.bookingsStore)
         let a = UUID(), b = UUID(), c = UUID(), d = UUID()
 
         repository.pages = [try page([a, b], cursor: "C1", month: 4, done: 2, cancelled: 1, revenue: 1_250_000)]
         await store.load(period: .week, filter: .done)
         check(repository.calls == [.init(period: .week, filter: .done, cursor: nil)], "The first page is requested without a cursor")
         check(store.ids == [a, b] && store.cursor == "C1" && store.isLoaded && !store.isLoading, "A load sets the ids, cursor and loaded flag")
-        check(applied.count == 1 && applied[0].monthDone == 4, "The page is handed on for the booking list and the month's count")
+        check(coordinator.bookingsStore.bookings.map(\.id) == [a, b] && coordinator.bookingsStore.monthDone == 4, "The page is handed on for the booking list and the month's count")
         let remoteTotals = model.totals(of: [])
         check(remoteTotals.done == 2 && remoteTotals.cancelled == 1 && remoteTotals.revenue == 12_500, "Server totals are used, with revenue in whole units")
 
@@ -161,7 +160,7 @@ struct HistoryStoreTests {
         await superseded.value
         check(store.ids == [d, a], "A superseded answer is dropped")
         store.apply(try page([c], cursor: "C3", month: 9, done: 7, cancelled: 2, revenue: 100))
-        check(store.ids == [c] && store.cursor == "C3" && store.stats.done == 7 && !store.isLoading && applied.last?.monthDone == 9,
+        check(store.ids == [c] && store.cursor == "C3" && store.stats.done == 7 && !store.isLoading && coordinator.bookingsStore.monthDone == 9,
               "A refreshed page replaces the list, cursor and totals")
 
         // A load dropped by a refresh whose own read then fails (AppState never calls apply) must not leave the spinner on.
@@ -195,8 +194,8 @@ struct HistoryStoreTests {
         let rows = (0..<12).map { _ in UUID() }
         let pager = StubHistoryRepository()
         pager.pages = [try page(rows, cursor: "X"), try page([], cursor: nil)]
-        let pagedStore = HistoryStore(repository: pager, requests: coordinator, isRemote: true) { _ in }
-        let pagedModel = HistoryViewModel(store: pagedStore)
+        let pagedStore = HistoryStore(repository: pager, requests: coordinator, isRemote: true, bookings: coordinator.bookingsStore)
+        let pagedModel = HistoryViewModel(store: pagedStore, bookings: coordinator.bookingsStore)
         await pagedStore.load()
         pagedModel.loadMoreIfNeeded(after: rows[2])
         pagedModel.loadMoreIfNeeded(after: UUID())

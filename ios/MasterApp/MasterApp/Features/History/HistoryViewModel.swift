@@ -2,22 +2,29 @@ import Combine
 import Foundation
 
 /// The History screen: which visits are listed, the totals above them, and paging.
-/// The bookings themselves still come from AppState and are passed in by the view.
+/// The bookings themselves come from BookingsStore.
 @MainActor
 final class HistoryViewModel: ObservableObject {
     private let store: HistoryStore
+    private let bookings: BookingsStore
     private var storeChanges: AnyCancellable?
+    private var bookingsChanges: AnyCancellable?
 
-    init(store: HistoryStore) {
+    init(store: HistoryStore, bookings: BookingsStore) {
         self.store = store
+        self.bookings = bookings
         storeChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        bookingsChanges = bookings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     var isLoading: Bool { store.isLoading }
 
     /// The loaded visits in [period], newest first. The server decides which are loaded;
     /// the mock session lists every booking.
-    /// TODO(arch): bookings come from BookingsStore (module 6).
+    func entries(period: HistoryPeriod) -> [HistoryEntry] {
+        entries(bookings: bookings.bookings, cancelled: bookings.cancelledAppointmentIDs, noShow: bookings.noShowAppointmentIDs, period: period)
+    }
+
     func entries(bookings: [Booking], cancelled: Set<UUID>, noShow: Set<UUID>, period: HistoryPeriod) -> [HistoryEntry] {
         AppointmentHistory.entries(store.isRemote ? bookings.filter { store.ids.contains($0.id) } : bookings,
                                    cancelled: cancelled, noShow: noShow, period: period)

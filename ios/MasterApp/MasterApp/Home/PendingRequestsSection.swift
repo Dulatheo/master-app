@@ -186,7 +186,7 @@ private struct PendingRequestCard: View {
         .alert(String(format: L("request.declineConfirm"), booking.clientName), isPresented: $confirmDecline) {
             Button(L("registration.cancel"), role: .cancel) {}
             Button(Strings.Home.decline, role: .destructive) {
-                Task { failed = !(await appState.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))) }
+                Task { failed = !(await appState.bookingsStore.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))) }
             }
         }
         .alert(L("backend.errorTitle"), isPresented: $failed) {
@@ -353,7 +353,7 @@ private struct PendingRequestSheet: View {
             Button(L("registration.cancel"), role: .cancel) {}
             Button(Strings.Home.decline, role: .destructive) {
                 Task {
-                    if await appState.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined")) { dismiss() }
+                    if await appState.bookingsStore.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined")) { dismiss() }
                     else { failed = true }
                 }
             }

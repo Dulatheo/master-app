@@ -429,7 +429,7 @@ private struct ScheduleDayTimelineView: View {
             }
         }
         .sheet(item: $selectedEntry) { entry in
-            if !entry.isBreak, appState.booking(id: entry.id) != nil {
+            if !entry.isBreak, appState.bookingsStore.booking(id: entry.id) != nil {
                 // Same details sheet as the Schedule list and Home.
                 AppointmentDetailSheet(bookingID: entry.id).appEnvironment(appState)
             } else {
