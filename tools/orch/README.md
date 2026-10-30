@@ -147,7 +147,7 @@ Medium and low findings that are still open do not stop the run; they are listed
 |---|---|
 | `backend/` | `npm run build`; `npm test` only with `ORCH_BACKEND_TESTS=1` (needs the local DB and auth) |
 | `ios/` | `xcodebuild` build, `ios/MasterApp/Tests/run-host-tests.sh` |
-| `android/`, `localization/` | `./gradlew test` |
+| `android/`, `localization/` | `./gradlew :core:test :app:testDebugUnitTest` (`test` would also build the release variant, which needs `MASTERAPP_API_URL`) |
 | `localization/strings.json` | `tools/gen_localizable_xcstrings.py` first |
 | `tools/orch/` | `tools/orch/test/smoke.sh` |
 | `tools/orch/semgrep/` | `semgrep --test` on the project rules |

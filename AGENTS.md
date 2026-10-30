@@ -20,7 +20,7 @@ Read `docs/architecture.md` before changing code structure or adding a dependenc
 - **iOS:** `cd ios/MasterApp && xcodebuild -project MasterApp.xcodeproj -scheme MasterApp -destination 'generic/platform=iOS Simulator' build -quiet`.
   The Xcode project lists files explicitly: add every new or moved `.swift` file to `project.pbxproj`, or it will not be compiled.
   There is no XCTest target: tests in `ios/MasterApp/Tests/` are standalone programs with `@main`, compiled by `swiftc` together with the sources they need. `ios/MasterApp/Tests/run-host-tests.sh` runs the tests that need no server; `backend/scripts/test-ios.mjs` (`npm run test:ios`) also runs the integration test against the real API. Both compile the app files listed in `ios/MasterApp/Tests/host-test-sources.txt`; update it when you move or add files.
-- **Android:** `cd android && ./gradlew test` (unit tests), `./gradlew assembleDebug` (build).
+- **Android:** `cd android && ./gradlew :core:test :app:testDebugUnitTest` (unit tests; plain `test` also builds the release variant, which needs `-PMASTERAPP_API_URL`), `./gradlew assembleDebug` (build).
 - **Copy:** edit `localization/strings.json`, then run `python3 tools/gen_localizable_xcstrings.py`. Android reads the JSON at build time.
 - **Agent pipeline:** `tools/orch/orch quick|feature|bug|refactor "<task>"` (see `tools/orch/README.md`); `tools/orch/orch security` scans a branch; `tools/orch/test/smoke.sh` tests it.
 

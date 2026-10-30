@@ -41,7 +41,10 @@ run_checks() {
       check "ios build" bash -c 'cd ios/MasterApp && xcodebuild -project MasterApp.xcodeproj -scheme MasterApp -destination "generic/platform=iOS Simulator" -quiet build'
       check "ios host tests" ios/MasterApp/Tests/run-host-tests.sh
     fi
-    if touches android/ || touches localization/; then check "android unit tests" bash -c 'cd android && ./gradlew -q test'; fi
+    # Debug unit tests only: `test` also builds the release variant, which needs MASTERAPP_API_URL.
+    if touches android/ || touches localization/; then
+      check "android unit tests" bash -c 'cd android && ./gradlew -q :core:test :app:testDebugUnitTest'
+    fi
     if touches web/; then skip "web (no automated checks)"; fi
     if touches tools/orch/; then check "orch smoke test" tools/orch/test/smoke.sh; fi
     if touches tools/orch/semgrep/; then check "orch semgrep rules" semgrep --test --metrics off tools/orch/semgrep; fi
