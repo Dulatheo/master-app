@@ -38,3 +38,8 @@ Features/Clients/MockClientsRepository.swift
 Features/Clients/ClientsListViewModel.swift
 Features/Clients/ClientDetailViewModel.swift
 Features/Clients/ClientGroupsViewModel.swift
+Features/Notifications/NotificationFilter.swift
+Core/Stores/BookingRequestsStore.swift
+Features/Notifications/NotificationsRepository.swift
+Features/Notifications/MockNotificationsRepository.swift
+Features/Notifications/NotificationsViewModel.swift

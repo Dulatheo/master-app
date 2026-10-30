@@ -47,7 +47,6 @@ final class AppState: ObservableObject {
     init(backend: BackendClient? = nil) {
         self.backend = backend
         isRestoringSession = backend != nil
-        hasPendingRequest = backend == nil
     }
 
     /// TODO(arch): created here until AppDependencies assembles stores (module 8).
@@ -97,6 +96,30 @@ final class AppState: ObservableObject {
         return store
     }()
     private var historyChanges: AnyCancellable?
+
+    /// TODO(arch): created here until AppDependencies assembles stores (module 8).
+    /// Its changes also redraw screens that still observe AppState, as before the split.
+    /// The closures keep the pending bookings in the shared list (TODO(arch): BookingsStore, module 6).
+    private(set) lazy var bookingRequestsStore: BookingRequestsStore = {
+        let onRequests: ([BackendEvent]) -> Void = { [weak self] items in
+            guard let self else { return }
+            let ids = Set(items.map(\.id))
+            self.bookings.removeAll { $0.isPending && !ids.contains($0.id) }
+            for event in items { self.upsertBooking(event) }
+        }
+        let onConfirmed: (UUID) -> Void = { [weak self] id in
+            guard let self, let index = self.bookings.firstIndex(where: { $0.id == id }) else { return }
+            self.bookings[index].isPending = false
+        }
+        let hasPendingBookings: () -> Bool = { [weak self] in self?.pendingBookings.isEmpty == false }
+        let store = backend.map { BookingRequestsStore(repository: BackendNotificationsRepository(backend: $0, requests: self), requests: self, isRemote: true,
+                                                       onRequests: onRequests, onConfirmed: onConfirmed, hasPendingBookings: hasPendingBookings) }
+            ?? BookingRequestsStore(repository: MockNotificationsRepository(), requests: self, isRemote: false,
+                                    onRequests: onRequests, onConfirmed: onConfirmed, hasPendingBookings: hasPendingBookings)
+        bookingRequestsChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        return store
+    }()
+    private var bookingRequestsChanges: AnyCancellable?
 
     @Published var screen: Screen = .auth
     /// Set before opening More so the appointment-settings sheet appears.
@@ -193,11 +216,7 @@ final class AppState: ObservableObject {
     @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
     /// Finished visits the client did not attend (server status `no_show`).
     @Published private(set) var noShowAppointmentIDs: Set<UUID> = []
-    @Published var notificationsRead = false
-    @Published var hasPendingRequest = true
     var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
-    /// Waiting requests for Home. Loaded by `GET booking-requests`, not from the workspace snapshot.
-    @Published private(set) var incomingRequests: [Booking] = []
     /// Dates with a scheduled visit. Drawn immediately from the last saved list, then replaced.
     @Published private(set) var markedDays: Set<Date> = []
     @Published private(set) var monthDone = 0
@@ -431,7 +450,7 @@ final class AppState: ObservableObject {
         isNewAppointmentPresented = false
         openBookingSettings = false
         bookings = []
-        incomingRequests = []
+        bookingRequestsStore.reset()
         addedBreaks = []
         promotionsStore.reset()
         closedDays = []
@@ -452,8 +471,6 @@ final class AppState: ObservableObject {
         historyStore.reset()
         clientsStore.reset()
         availabilityCache = [:]
-        notificationsRead = false
-        hasPendingRequest = !usesBackend
         notifyBookingRequests = true
         notifyCancellations = true
         newAppointmentClient = nil
@@ -507,37 +524,7 @@ final class AppState: ObservableObject {
     }
 
     private var refreshTask: Task<Bool, Never>?
-    private var pendingRequestsTask: Task<Void, Never>?
-    private var pendingGeneration = 0
     private var writeCount = 0
-
-    /// Home asks for waiting requests on their own, so opening the tab does not reload the whole snapshot.
-    func loadPendingRequests() async {
-        guard let backend, backend.credential != nil else { return }
-        if let pendingRequestsTask { return await pendingRequestsTask.value }
-        let generation = pendingGeneration
-        let task = Task { await self.fetchPendingRequests(backend, generation: generation) }
-        pendingRequestsTask = task
-        defer { pendingRequestsTask = nil }
-        await task.value
-    }
-
-    private func fetchPendingRequests(_ backend: BackendClient, generation: Int) async {
-        do {
-            let page: BookingRequestPage = try await readPage("booking-requests")
-            guard generation == pendingGeneration else { return }
-            upsertPending(page.items)
-        } catch is CancellationError {
-        } catch {
-            lastError = error.localizedDescription
-        }
-    }
-
-    private func booking(from event: BackendEvent) -> Booking {
-        Booking(id: event.id, clientName: event.clientName ?? "", clientPhone: event.clientPhone ?? "", start: event.start,
-            services: event.services.map(\.bookingService), note: event.note, remindClient: event.remindClient, isPending: event.status == "pending", workplace: event.workplace,
-            createdAt: event.createdAt, customerNote: event.customerNote ?? "", discount: event.discount)
-    }
 
     private func loadWorkspace(_ backend: BackendClient) async -> Bool {
         do {
@@ -706,9 +693,7 @@ final class AppState: ObservableObject {
             cancelled = await perform {
                 let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/cancel", method: "PUT", body: [String: String]())
                 self.cancelledAppointmentIDs.insert(id)
-                self.pendingGeneration += 1
-                self.incomingRequests.removeAll { $0.id == id }
-                self.hasPendingRequest = !self.pendingBookings.isEmpty
+                self.bookingRequestsStore.removeAfterDecision(id, hasPending: !self.pendingBookings.isEmpty)
                 await self.reloadAfterSave()
             }
         } else {
@@ -773,20 +758,6 @@ final class AppState: ObservableObject {
         return await perform {
             let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/restore", method: "PUT", body: [String: String]())
             self.cancelledAppointmentIDs.remove(id)
-            await self.reloadAfterSave()
-        }
-    }
-
-    @discardableResult
-    func confirmBookingRequest(id: UUID) async -> Bool {
-        guard let backend else { return false }
-        return await perform {
-            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/confirm", method: "PUT", body: [String: String]())
-            if let index = self.bookings.firstIndex(where: { $0.id == id }) { self.bookings[index].isPending = false }
-            self.pendingGeneration += 1
-            self.incomingRequests.removeAll { $0.id == id }
-            self.hasPendingRequest = !self.pendingBookings.isEmpty
-            SuccessBanner.show(L("banner.requestConfirmed"))
             await self.reloadAfterSave()
         }
     }
@@ -859,7 +830,7 @@ final class AppState: ObservableObject {
         homeExtrasTask?.cancel()
         homeExtrasTask = Task {
             async let marks: Void = loadMarkedDays()
-            async let requests: Void = loadPendingRequests()
+            async let requests: Void = bookingRequestsStore.load()
             _ = await (marks, requests)
         }
     }
@@ -891,13 +862,13 @@ final class AppState: ObservableObject {
         try check()
         let page: BookingPageView = try await readPage("booking-page", duringWrite: duringWrite)
         try check()
-        let generation = pendingGeneration
-        let requests: BookingRequestPage = try await readPage("booking-requests", duringWrite: duringWrite)
+        let generation = bookingRequestsStore.beginRefresh()
+        let requests: BookingRequestPage = try await readPage(BackendNotificationsRepository.requestsPath, duringWrite: duringWrite)
         try check()
         if let id = backend.credential?.masterID { storeMarked(marks.days, master: id) }
         bookingSettingsStore.apply(page.bookingPage)
         monthDone = page.monthDone
-        if generation == pendingGeneration { upsertPending(requests.items) }
+        bookingRequestsStore.apply(requests.items, ifCurrent: generation)
         let days = daysToRefresh.union([activeDayKey].compactMap { $0 })
         for day in days where day != homeDayKey {
             let one: DayPage = try await readPage("days/\(day)", duringWrite: duringWrite)
@@ -1061,19 +1032,11 @@ final class AppState: ObservableObject {
     }
 
     private func upsertBooking(_ event: BackendEvent) {
-        let next = booking(from: event)
+        let next = Booking(event: event)
         if let index = bookings.firstIndex(where: { $0.id == event.id }) { bookings[index] = next }
         else { bookings.append(next) }
         if event.status == "cancelled" { cancelledAppointmentIDs.insert(event.id) } else { cancelledAppointmentIDs.remove(event.id) }
         if event.status == "no_show" { noShowAppointmentIDs.insert(event.id) } else { noShowAppointmentIDs.remove(event.id) }
-    }
-
-    private func upsertPending(_ items: [BackendEvent]) {
-        let ids = Set(items.map(\.id))
-        bookings.removeAll { $0.isPending && !ids.contains($0.id) }
-        for event in items { upsertBooking(event) }
-        incomingRequests = items.filter { $0.kind == "booking" && $0.status == "pending" }.map { booking(from: $0) }.sorted { $0.start < $1.start }
-        hasPendingRequest = !incomingRequests.isEmpty
     }
 
     private func storeMarked(_ days: [String], master: UUID) {

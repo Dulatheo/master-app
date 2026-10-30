@@ -202,6 +202,13 @@ struct BackendEvent: Decodable {
     var customerNote: String?
     var discount: BookingDiscount?
 }
+extension Booking {
+    init(event: BackendEvent) {
+        self.init(id: event.id, clientName: event.clientName ?? "", clientPhone: event.clientPhone ?? "", start: event.start,
+            services: event.services.map(\.bookingService), note: event.note, remindClient: event.remindClient, isPending: event.status == "pending", workplace: event.workplace,
+            createdAt: event.createdAt, customerNote: event.customerNote ?? "", discount: event.discount)
+    }
+}
 struct BackendNotification: Decodable, Identifiable {
     var id: UUID
     var kind: String

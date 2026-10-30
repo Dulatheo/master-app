@@ -5,39 +5,25 @@ import SwiftUI
 /// keeps the local sample rows.
 struct NotificationsView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var selectedFilter: NotificationFilter?
-    @State private var items: [BackendNotification] = []
-    @State private var nextCursor: String?
-    @State private var unreadCount = 0
-    @State private var pendingCount = 0
-    @State private var loadedFilter: String?
-    @State private var loadError: String?
-    @State private var loading = false
-    @State private var loadingMore = false
-    @State private var acting = false
-    @State private var generation = 0
+    @StateObject private var viewModel: NotificationsViewModel
     @State private var declining: BackendNotification?
     @State private var previewDecline = false
 
-    private var apiFilter: String {
-        switch selectedFilter {
-        case .requests: return "requests"
-        case .cancellations: return "cancellations"
-        case nil: return "all"
-        }
+    init(store: BookingRequestsStore, settings: BookingSettingsStore, refreshWorkspace: @escaping () async -> Void) {
+        _viewModel = StateObject(wrappedValue: NotificationsViewModel(store: store, settings: settings, refreshWorkspace: refreshWorkspace))
     }
 
-    private var autoConfirm: Bool { appState.bookingSettingsStore.bookingPage?.autoConfirm == true }
+    private var selectedFilter: NotificationFilter? { viewModel.selectedFilter }
 
     private var feedKey: String {
         guard appState.usesBackend else { return "preview" }
         let bookings = appState.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
         let cancelled = appState.cancelledAppointmentIDs.map(\.uuidString).sorted().joined(separator: ",")
-        return "\(apiFilter)|\(bookings)|\(cancelled)|\(autoConfirm)"
+        return "\(viewModel.apiFilter)|\(bookings)|\(cancelled)|\(viewModel.autoConfirm)"
     }
 
     private var showsRequestCard: Bool {
-        appState.hasPendingRequest && (selectedFilter == nil || selectedFilter == .requests)
+        viewModel.hasPendingRequest && (selectedFilter == nil || selectedFilter == .requests)
     }
 
     private var visibleTodayItems: [NotificationItem] {
@@ -56,7 +42,7 @@ struct NotificationsView: View {
 
     /// The 12th row of the latest page of 20. Seeing it loads the next page.
     private var prefetchIndex: Int {
-        items.count >= 12 ? ((items.count - 1) / 20) * 20 + 11 : -1
+        viewModel.items.count >= 12 ? ((viewModel.items.count - 1) / 20) * 20 + 11 : -1
     }
 
     var body: some View {
@@ -75,7 +61,7 @@ struct NotificationsView: View {
                             .padding(.bottom, 16)
                     }
                 }
-                .refreshable { await reloadFromServer() }
+                .refreshable { await viewModel.reload() }
             }
             .background(AppColor.screenBackground.ignoresSafeArea())
             .navigationTitle(Strings.Notifications.title)
@@ -83,24 +69,23 @@ struct NotificationsView: View {
             .toolbarColorScheme(.light, for: .navigationBar)
             .task(id: feedKey) {
                 guard appState.screen == .notifications else { return }
-                await appState.bookingSettingsStore.loadPage()
-                await reloadFromServer()
+                await viewModel.appear()
             }
             .onChange(of: appState.screen) { screen in
                 guard screen == .notifications else { return }
-                Task { await reloadFromServer() }
+                Task { await viewModel.reload() }
             }
             .alert(String(format: L("request.declineConfirm"), declining?.event.clientName ?? ""),
                    isPresented: Binding(get: { declining != nil }, set: { if !$0 { declining = nil } }),
                    presenting: declining) { item in
                 Button(L("registration.cancel"), role: .cancel) {}
                 Button(L("notifications.decline"), role: .destructive) {
-                    Task { await decide(item, confirm: false) }
+                    Task { await viewModel.decide(item, confirm: false) }
                 }
             }
             .alert(String(format: L("request.declineConfirm"), HomeMocks.newRequestClientName), isPresented: $previewDecline) {
                 Button(L("registration.cancel"), role: .cancel) {}
-                Button(L("notifications.decline"), role: .destructive) { appState.hasPendingRequest = false }
+                Button(L("notifications.decline"), role: .destructive) { viewModel.dismissPreviewRequest() }
             }
         }
         .tint(AppColor.brand)
@@ -109,12 +94,12 @@ struct NotificationsView: View {
 
     private var filterChips: some View {
         HStack(spacing: 7) {
-            filterPill(L("notifications.filterAll"), selected: selectedFilter == nil, count: 0) { selectedFilter = nil }
-            filterPill(autoConfirm ? L("notifications.filterBookings") : L("notifications.filterRequests"), selected: selectedFilter == .requests, count: autoConfirm ? 0 : pendingCount) {
-                selectedFilter = .requests
+            filterPill(L("notifications.filterAll"), selected: selectedFilter == nil, count: 0) { viewModel.select(nil) }
+            filterPill(viewModel.autoConfirm ? L("notifications.filterBookings") : L("notifications.filterRequests"), selected: selectedFilter == .requests, count: viewModel.autoConfirm ? 0 : viewModel.pendingCount) {
+                viewModel.select(.requests)
             }
             filterPill(L("notifications.filterCancellations"), selected: selectedFilter == .cancellations, count: 0) {
-                selectedFilter = .cancellations
+                viewModel.select(.cancellations)
             }
             Spacer(minLength: 0)
         }
@@ -144,19 +129,19 @@ struct NotificationsView: View {
 
     private var backendFeed: some View {
         LazyVStack(alignment: .leading, spacing: 8) {
-            if items.isEmpty && loadError == nil && (loading || loadedFilter != apiFilter) {
+            if viewModel.items.isEmpty && viewModel.loadError == nil && (viewModel.loading || viewModel.loadedFilter != viewModel.apiFilter) {
                 ProgressView()
                     .tint(AppColor.brand)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 80)
-            } else if loadedFilter == apiFilter && items.isEmpty && loadError == nil {
+            } else if viewModel.loadedFilter == viewModel.apiFilter && viewModel.items.isEmpty && viewModel.loadError == nil {
                 Text(L("notifications.emptyTitle"))
                     .font(.system(size: 14))
                     .foregroundColor(AppColor.textMuted)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 60)
             }
-            if let loadError, items.isEmpty {
+            if let loadError = viewModel.loadError, viewModel.items.isEmpty {
                 Text(loadError)
                     .font(.system(size: 13))
                     .foregroundColor(AppColor.textSecondary)
@@ -174,8 +159,8 @@ struct NotificationsView: View {
                 ForEach(group.rows) { row in
                     notificationCard(row.item)
                         .onAppear {
-                            guard row.index == prefetchIndex, nextCursor != nil else { return }
-                            Task { await loadMore() }
+                            guard row.index == prefetchIndex, viewModel.nextCursor != nil else { return }
+                            Task { await viewModel.loadMore() }
                         }
                 }
             }
@@ -188,7 +173,7 @@ struct NotificationsView: View {
         let calendar = BookingCalendar.calendar
         var order: [String] = []
         var buckets: [String: [NotificationFeedRow]] = [:]
-        for (index, item) in items.enumerated() {
+        for (index, item) in viewModel.items.enumerated() {
             let title = dayTitle(item.createdAt, calendar: calendar)
             if buckets[title] == nil { order.append(title) }
             buckets[title, default: []].append(NotificationFeedRow(index: index, item: item))
@@ -236,11 +221,11 @@ struct NotificationsView: View {
                     decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) {
                         declining = item
                     }
-                    .disabled(acting || appState.isBusy)
+                    .disabled(viewModel.acting || appState.isBusy)
                     decisionButton(L("notifications.confirm"), background: AppColor.brand, foreground: .white) {
-                        Task { await decide(item, confirm: true) }
+                        Task { await viewModel.decide(item, confirm: true) }
                     }
-                    .disabled(acting || appState.isBusy || item.event.start <= Date())
+                    .disabled(viewModel.acting || appState.isBusy || item.event.start <= Date())
                 }
             }
             if let status = style.status {
@@ -304,6 +289,7 @@ struct NotificationsView: View {
 
     private func notificationStyle(_ item: BackendNotification) -> NotificationVisual {
         let neutral = Color(hex: 0x7B848D)
+        let autoConfirm = viewModel.autoConfirm
         switch item.kind {
         case "request_cancelled":
             return NotificationVisual(title: "notifications.requestCancelled", titleColor: neutral, iconBackground: Color(hex: 0xEEF1F0), iconForeground: neutral, cancelIcon: true, actions: false, status: nil, statusBackground: AppColor.screenBackground, statusForeground: neutral)
@@ -359,79 +345,6 @@ struct NotificationsView: View {
         return "\(weekday) \(date) · \(BookingCalendar.time(start)) – \(BookingCalendar.time(item.event.end))\(cost)"
     }
 
-    private func reloadFromServer() async {
-        guard appState.usesBackend, let backend = appState.backend else { return }
-        let filter = apiFilter
-        generation += 1
-        let token = generation
-        if loadedFilter != filter {
-            items = []
-            nextCursor = nil
-        }
-        loading = true
-        defer { if token == generation { loading = false } }
-        do {
-            let page: NotificationPage = try await backend.get("notifications?filter=\(filter)&limit=20")
-            guard token == generation else { return }
-            items = page.items
-            nextCursor = page.nextCursor
-            unreadCount = page.unreadCount
-            pendingCount = page.pendingCount
-            loadedFilter = filter
-            loadError = nil
-        } catch {
-            guard token == generation else { return }
-            loadError = error.localizedDescription
-            loadedFilter = filter
-        }
-    }
-
-    private func loadMore() async {
-        guard let cursor = nextCursor, let backend = appState.backend, !loadingMore else { return }
-        loadingMore = true
-        defer { loadingMore = false }
-        let token = generation
-        let filter = apiFilter
-        let encoded = cursor.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cursor
-        do {
-            let page: NotificationPage = try await backend.get("notifications?filter=\(filter)&limit=20&cursor=\(encoded)")
-            guard token == generation else { return }
-            let known = Set(items.map(\.id))
-            items.append(contentsOf: page.items.filter { !known.contains($0.id) })
-            nextCursor = page.nextCursor
-            unreadCount = page.unreadCount
-            pendingCount = page.pendingCount
-        } catch {
-            guard token == generation else { return }
-            loadError = error.localizedDescription
-        }
-    }
-
-    private func decide(_ item: BackendNotification, confirm: Bool) async {
-        guard let backend = appState.backend, !acting else { return }
-        acting = true
-        defer { acting = false }
-        let wasPending = item.event.status == "pending"
-        if let index = items.firstIndex(where: { $0.id == item.id }) {
-            items[index].event.status = confirm ? "scheduled" : "cancelled"
-            if wasPending { pendingCount = max(0, pendingCount - 1) }
-        }
-        do {
-            let action = confirm ? "confirm" : "cancel"
-            let _: EmptyResponse = try await backend.send("bookings/\(item.event.id.uuidString)/\(action)", method: "PUT", body: [String: String]())
-            let name = item.event.clientName ?? ""
-            if confirm {
-                SuccessBanner.show(L("notifications.confirmedToast").replacingOccurrences(of: "%@", with: name))
-            } else {
-                SuccessBanner.show(L("notifications.declinedToast"))
-            }
-            await appState.refreshWorkspace()
-        } catch {
-            loadError = error.localizedDescription
-            await reloadFromServer()
-        }
-    }
-
     @ViewBuilder
     private var previewList: some View {
         if showsRequestCard || !visibleTodayItems.isEmpty {
@@ -474,7 +387,7 @@ struct NotificationsView: View {
             HStack(spacing: 8) {
                 decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) { previewDecline = true }
                 decisionButton(L("notifications.confirm"), background: AppColor.brand, foreground: .white) {
-                    appState.hasPendingRequest = false
+                    viewModel.dismissPreviewRequest()
                     appState.go(to: .schedule)
                 }
             }
@@ -489,7 +402,7 @@ struct NotificationsView: View {
     private func previewRow(_ item: NotificationItem, faded: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Circle().fill(item.tone == .destructive ? AppColor.destructive : item.tone == .brand ? AppColor.brand : AppColor.textMuted).frame(width: 7, height: 7).padding(.top, 6)
-                .opacity(appState.notificationsRead || faded ? 0 : 1)
+                .opacity(viewModel.notificationsRead || faded ? 0 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.system(size: 15, weight: .semibold)).foregroundColor(AppColor.ink)
                 Text(item.subtitle).font(.system(size: 13)).foregroundColor(Color(hex: 0x5B646D))
@@ -530,5 +443,7 @@ private struct NotificationVisual {
 }
 
 #Preview {
-    NotificationsView().appEnvironment(AppState())
+    let state = AppState()
+    NotificationsView(store: state.bookingRequestsStore, settings: state.bookingSettingsStore, refreshWorkspace: {})
+        .appEnvironment(state)
 }

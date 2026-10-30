@@ -143,13 +143,13 @@ struct BackendIntegrationTests {
         let webBooking = try await customerCall(webPath, method: "POST", body: webBody)
         let webID = UUID(uuidString: webBooking["id"] as! String)!
         check(await restored.refreshWorkspace(), "Refresh customer request")
-        check(restored.pendingBookings.map(\.id) == [webID] && restored.hasPendingRequest, "Pending web request appears in shared Home/Notifications state")
+        check(restored.pendingBookings.map(\.id) == [webID] && restored.bookingRequestsStore.hasPendingRequest, "Pending web request appears in shared Home/Notifications state")
         check(!restored.availableStarts(on: webStart, minutes: 60).contains(webStart), "Pending request reserves the time")
         check(restored.scheduleEntries(on: webStart).count == 1, "Pending request remains visible in the calendar")
         check(await restored.bookingSettingsStore.setAutoConfirm(true), "Enable automatic confirmation")
         check(restored.pendingBookings.count == 1, "Setting does not auto-approve an existing request")
-        check(await restored.confirmBookingRequest(id: webID), restored.lastError ?? "Confirm web request")
-        check(restored.pendingBookings.isEmpty && !restored.hasPendingRequest, "Approval removes action cards from both screens")
+        check(await restored.bookingRequestsStore.confirm(webID), restored.lastError ?? "Confirm web request")
+        check(restored.pendingBookings.isEmpty && !restored.bookingRequestsStore.hasPendingRequest, "Approval removes action cards from both screens")
         let confirmedWeb = try await customerCall("customer/bookings/\(webID.uuidString)")
         check(confirmedWeb["status"] as? String == "scheduled", "Customer sees master's approval")
         webBody["requestId"] = UUID().uuidString
@@ -163,7 +163,7 @@ struct BackendIntegrationTests {
         let rejectedID = UUID(uuidString: rejectedWeb["id"] as! String)!
         check(await restored.refreshWorkspace(), "Refresh another request")
         check(await restored.cancelSavedAppointment(id: rejectedID), "Reject request")
-        check(restored.pendingBookings.isEmpty && !restored.hasPendingRequest, "Rejection clears pending state")
+        check(restored.pendingBookings.isEmpty && !restored.bookingRequestsStore.hasPendingRequest, "Rejection clears pending state")
         check(restored.availableStarts(on: webStart.addingTimeInterval(2 * 86400), minutes: 60).contains(webStart.addingTimeInterval(2 * 86400)), "Rejection frees time")
         customerSession.invalidateAndCancel()
 

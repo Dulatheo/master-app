@@ -160,7 +160,7 @@ private struct PendingRequestCard: View {
 
             HStack(spacing: 8) {
                 pill(Strings.Home.confirm, weight: .semibold, foreground: .white, background: AppColor.brand) {
-                    Task { failed = !(await appState.confirmBookingRequest(id: booking.id)) }
+                    Task { failed = !(await appState.bookingRequestsStore.confirm(booking.id)) }
                 }
                 .disabled(appState.isBusy || isPast)
                 .opacity(isPast ? 0.5 : 1)
@@ -324,7 +324,7 @@ private struct PendingRequestSheet: View {
 
                 HStack(spacing: 8) {
                     button(Strings.Home.confirm, weight: .bold, foreground: .white, background: AppColor.brand) {
-                        await appState.confirmBookingRequest(id: booking.id)
+                        await appState.bookingRequestsStore.confirm(booking.id)
                     }
                     .disabled(appState.isBusy || isPast)
                     .opacity(isPast ? 0.5 : 1)

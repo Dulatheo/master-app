@@ -24,8 +24,8 @@ struct HomeView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 14)
 
-            if appState.usesBackend && !appState.incomingRequests.isEmpty {
-                PendingRequestsSection(requests: appState.incomingRequests)
+            if appState.usesBackend && !appState.bookingRequestsStore.incomingRequests.isEmpty {
+                PendingRequestsSection(requests: appState.bookingRequestsStore.incomingRequests)
                     .padding(.bottom, 6)
             }
 
@@ -47,14 +47,14 @@ struct HomeView: View {
                 date = BookingCalendar.calendar.startOfDay(for: booking.start)
             }
         }
-        .onAppear { appState.selectHomeDay(date); Task { await appState.loadPendingRequests() } }
+        .onAppear { appState.selectHomeDay(date); Task { await appState.bookingRequestsStore.load() } }
         .onChange(of: date) { newDate in Task { await appState.loadDay(newDate) } }
         .onChange(of: appState.screen) { screen in
             // Coming back to Home starts from today and reloads the waiting requests.
             if screen == .home {
                 date = BookingCalendar.calendar.startOfDay(for: Date())
                 appState.selectHomeDay(date)
-                Task { await appState.loadPendingRequests() }
+                Task { await appState.bookingRequestsStore.load() }
             }
         }
     }
