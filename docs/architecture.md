@@ -65,7 +65,9 @@ MasterApp/
                              RequestCoordinator — the shared request rules (busy lock, errors, 401, stale reads)
     Session/                 AuthSession — who is signed in, sign-in/out (formerly part of AppState)
     Navigation/              AppRouter — root screen and cross-feature navigation
-    Stores/                  data shared by several features (ClientsStore — clients; BookingsStore — bookings)
+    Stores/                  data shared by several features (ClientsStore — clients; BookingsStore — bookings;
+                             BreaksStore — breaks; ScheduleStore — days, closed days, free slots;
+                             NewAppointmentStore — the booking sheet, service catalog, booking creation)
   DesignSystem/              unchanged
   Features/
     Clients/
@@ -77,7 +79,8 @@ MasterApp/
       ClientsRepository.swift        protocol + BackendClientsRepository
       MockClientsRepository.swift    for previews and tests
       Models/                        feature models, if needed
-    Schedule/ ...
+    Schedule/                        ScheduleView, ScheduleViewModel (timeline quick-create draft), TimelineFormat
+    NewAppointment/                  NewAppointmentView, NewAppointmentViewModel, Models/ (booking models)
   Resources/                 Strings, Localizable.xcstrings
 ```
 
@@ -95,7 +98,7 @@ Rules:
 2. **ViewModel** — `@MainActor final class XViewModel: ObservableObject` with `@Published private(set)` state and action methods. One ViewModel per screen or per tightly related group of screens. Dependencies come in through `init`. (Minimum iOS is 16.4, hence `ObservableObject` rather than `@Observable`.)
 3. **Repository** — a feature protocol (`ClientsRepository`) with `async throws` methods in feature terms, not HTTP terms. `BackendClientsRepository` translates them into `BackendClient` calls and feature models. `MockClientsRepository` replaces today's `usesBackend == false` mode: mocks live in repositories, not in `if`s inside the logic.
 4. **UseCase** — only for non-trivial rules that are needed in several places or deserve their own tests: free-slot calculation, creating a booking with its checks, applying discounts and promotions. No "call the repository" wrappers.
-5. **Shared state** — small separate objects in `Core/`: `AuthSession` (session), `AppRouter` (navigation), `BookingsStore` (bookings seen by Home, Schedule and Clients). Passed via `environmentObject` or `init`. No new god object.
+5. **Shared state** — small separate objects in `Core/`: `AuthSession` (session), `AppRouter` (navigation), `BookingsStore` (bookings seen by Home, Schedule and Clients), `ScheduleStore` (days and free slots seen by Home, Schedule and the booking sheet). Passed via `environmentObject` or `init`. No new god object.
 6. **A feature does not import another feature's internals.** Navigating to another feature goes through `AppRouter`; shared data goes through `Core/Stores`.
 7. **Dependency assembly** happens in `AppDependencies` (created in `RootView`). Previews get `AppDependencies.preview` with mocks.
 
@@ -113,16 +116,16 @@ One module per PR. After each PR the app builds and works, and behavior does not
 | 4 | Booking settings | booking page, custom services, auto-confirm |
 | 5 | Notifications | incoming requests, confirmation |
 | 6 | `Core/Stores/BookingsStore` | the shared booking list, cancellation, no-show, notes |
-| 7 | Schedule + New appointment | day, free slots, booking creation, breaks, closed days |
+| 7 | Schedule + New appointment | day, free slots (`FreeSlots`), booking creation, breaks, closed days — done: `ScheduleStore`, `BreaksStore`, `NewAppointmentStore` in `Core/Stores`; `ScheduleViewModel`, `NewAppointmentViewModel` |
 | 8 | Session + Router + Registration | sign-in, navigation, onboarding; then `AppState` is deleted |
 
 Rules during the migration:
 - No new code in `AppState`.
 - Before moving logic, pin its behavior with a test (in `ios/MasterApp/Tests/`) if there is none.
-- Until modules 6–8 are extracted, new ViewModels may temporarily get what they lack from `AppState`. Mark those spots with `// TODO(arch): ...` so they can be found later.
+- Until module 8 is extracted, new ViewModels may temporarily get what they lack from `AppState`. Mark those spots with `// TODO(arch): ...` so they can be found later.
 - Requests keep the `AppState` rules (busy lock, `lastError`, sign-out on 401, dropping stale reads) by going through `RequestCoordinator`. `AppState` implements it until module 8 (`TODO(arch)`); repositories and stores take it in `init`.
 - Data that other features also read (the client roster) lives in a `Core/Stores` store, not in the feature's ViewModel. `AppState` keeps a reference to it and forwards its `objectWillChange`, so legacy views that still observe `AppState` redraw.
-- Views may still read cross-cutting `AppState` state (`isBusy`, `lastError`, bookings, navigation) until modules 6–8. Small sheets that only save may call the shared store directly instead of a ViewModel.
+- Views may still read cross-cutting `AppState` state (`isBusy`, `lastError`, navigation) until module 8. Small sheets that only save may call the shared store directly instead of a ViewModel.
 - When you move a file, update `project.pbxproj` and `ios/MasterApp/Tests/host-test-sources.txt` (read by both test runners).
 
 A module is done when: its properties and methods are removed from `AppState`; its Views talk only to their ViewModel; a `Mock...Repository` exists and previews work; the build and tests pass.

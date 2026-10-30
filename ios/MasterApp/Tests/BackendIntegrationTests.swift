@@ -23,7 +23,7 @@ struct BackendIntegrationTests {
         let state = AppState(backend: api)
         await state.restoreSession()
         check(state.screen == .auth && !state.isRestoringSession, "A new install opens phone entry")
-        check(state.clientsStore.clients.isEmpty && state.todayAppointments.isEmpty, "Live mode must not leak demo records")
+        check(state.clientsStore.clients.isEmpty && state.scheduleStore.todayAppointments.isEmpty, "Live mode must not leak demo records")
         check(await state.requestCode(phone: "+77000000001"), state.lastError ?? "Request code failed")
         let codes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: codePath)))
         check(await state.verifyCode(codes["+77000000001"]!), state.lastError ?? "Verify failed")
@@ -56,7 +56,7 @@ struct BackendIntegrationTests {
         check(profile.dateOfBirth == nil && profile.specialization == nil, "Nullable profile fields round-trip")
         check(profile.photos?.avatar?.id == avatar.id && profile.photos?.avatar?.data == nil, "Photo bytes become immutable server references after saving")
         check(profile.hours.days?.map(\.weekday) == [saturday] && profile.hours.days?.first?.start == 600 && profile.hours.days?.first?.end == 900, "Per-day hours survive saving")
-        check(state.bookingHours.range(weekday: saturday) == 600..<900 && state.bookingHours.range(weekday: 0) == 600..<1200, "Per-day hours override the shared range")
+        check(state.scheduleStore.bookingHours.range(weekday: saturday) == 600..<900 && state.scheduleStore.bookingHours.range(weekday: 0) == 600..<1200, "Per-day hours override the shared range")
         let savedImage = try await api.photoData(profile.photos!.avatar!)
         check(savedImage.prefix(2) == Data([0xff, 0xd8]), "Authenticated download returns a JPEG")
         draft = state.registrationDraft // Subsequent text-only saves send photo IDs, not bytes.
@@ -71,19 +71,19 @@ struct BackendIntegrationTests {
         let later = BookingCalendar.calendar.date(byAdding: .day, value: 28, to: start)!
         let service = BookingService(id: catalogID, name: "Маникюр", minutes: 60, price: 7000)
         for date in [start, later] {
-            check(await state.saveBookings(client: client, services: [service], starts: [date], note: "Заметка визита", remindClient: false), state.lastError ?? "Booking failed")
+            check(await state.newAppointmentStore.saveBookings(client: client, services: [service], starts: [date], note: "Заметка визита", remindClient: false), state.lastError ?? "Booking failed")
         }
-        check(state.bookingsStore.bookings.count == 2 && state.scheduleEntries(on: start).count == 1, "Independent appointments appear in the schedule")
+        check(state.bookingsStore.bookings.count == 2 && state.scheduleStore.scheduleEntries(on: start).count == 1, "Independent appointments appear in the schedule")
         await state.clientsStore.loadCard(client.id)
         check(state.clientsStore.card?.next != nil, "Client card has a real upcoming visit")
-        check(!state.availableStarts(on: start, minutes: 60).contains(start), "Saved appointment occupies its slot")
+        check(!state.scheduleStore.availableStarts(on: start, minutes: 60).contains(start), "Saved appointment occupies its slot")
         let firstID = state.bookingsStore.bookings.first { $0.start == start }!.id
 
         let restored = AppState(backend: BackendClient(baseURL: url, store: store))
         await restored.restoreSession()
         check(restored.screen == .home && !restored.isRestoringSession, "Saved session skips code entry")
-        await restored.loadDay(later)
-        await restored.loadDay(start)
+        await restored.scheduleStore.loadDay(later)
+        await restored.scheduleStore.loadDay(start)
         check(restored.bookingsStore.bookings.contains { $0.id == firstID }, "Appointments survive rebuilding app state")
         await restored.clientsStore.load()
         check(restored.registrationDraft.firstName == "Swift" && restored.clientsStore.clients.first?.id == clientID, "Profile and clients reload")
@@ -92,28 +92,28 @@ struct BackendIntegrationTests {
         let restoredImage = try await restored.backend!.photoData(restored.registrationDraft.photos.avatar!)
         check(restoredImage == savedImage, "New app state fetches the same persisted image")
         check(await restored.bookingsStore.cancelSavedAppointment(id: firstID), restored.lastError ?? "Cancel failed")
-        check(restored.scheduleEntries(on: start).isEmpty && restored.scheduleEntries(on: later).count == 1, "Cancelling one appointment leaves the other one")
-        check(restored.availableStarts(on: start, minutes: 60).contains(start), "Cancellation frees the slot")
-        check(await restored.saveBookings(client: client, services: [service], starts: [start], note: "Новая запись", remindClient: false), restored.lastError ?? "Rebooking failed")
-        check(restored.scheduleEntries(on: start).count == 1, "Intentional rebooking gets a new attempt")
+        check(restored.scheduleStore.scheduleEntries(on: start).isEmpty && restored.scheduleStore.scheduleEntries(on: later).count == 1, "Cancelling one appointment leaves the other one")
+        check(restored.scheduleStore.availableStarts(on: start, minutes: 60).contains(start), "Cancellation frees the slot")
+        check(await restored.newAppointmentStore.saveBookings(client: client, services: [service], starts: [start], note: "Новая запись", remindClient: false), restored.lastError ?? "Rebooking failed")
+        check(restored.scheduleStore.scheduleEntries(on: start).count == 1, "Intentional rebooking gets a new attempt")
         let breakStart = start.addingTimeInterval(3600)
-        check(await restored.saveBreak(start: breakStart, minutes: 30), restored.lastError ?? "Break failed")
-        check(restored.addedBreaks.count == 1, "Break persisted")
-        check(await restored.saveDayClosed(start, closed: true), restored.lastError ?? "Close day failed")
-        check(restored.isDayClosed(start) && restored.availableStarts(on: start, minutes: 30).isEmpty, "Closed day blocks new bookings")
-        check(restored.scheduleEntries(on: start).count == 2, "Closing a day keeps its existing booking and break visible")
-        check(await restored.saveDayClosed(start, closed: false), restored.lastError ?? "Reopen failed")
+        check(await restored.scheduleStore.saveBreak(start: breakStart, minutes: 30), restored.lastError ?? "Break failed")
+        check(restored.breaksStore.breaks.count == 1, "Break persisted")
+        check(await restored.scheduleStore.saveDayClosed(start, closed: true), restored.lastError ?? "Close day failed")
+        check(restored.scheduleStore.isDayClosed(start) && restored.scheduleStore.availableStarts(on: start, minutes: 30).isEmpty, "Closed day blocks new bookings")
+        check(restored.scheduleStore.scheduleEntries(on: start).count == 2, "Closing a day keeps its existing booking and break visible")
+        check(await restored.scheduleStore.saveDayClosed(start, closed: false), restored.lastError ?? "Reopen failed")
 
         var changedHours = draft
         changedHours.dayHours = [:]
         changedHours.workStart = RegistrationDraft.defaultTime(12, 0)
         check(await restored.saveProfile(changedHours), "Changed working hours are saved")
-        check(restored.timelineRange(on: start)?.lowerBound == 600, "Earlier saved appointments remain inside the timeline")
+        check(restored.scheduleStore.timelineRange(on: start)?.lowerBound == 600, "Earlier saved appointments remain inside the timeline")
         let weekday = (BookingCalendar.calendar.component(.weekday, from: start) + 5) % 7
         changedHours.selectedWeekdays.remove(weekday)
         check(await restored.saveProfile(changedHours), "Changed working days are saved")
-        check(restored.timelineRange(on: start) == 600..<690, "Bookings and breaks stay visible on a newly non-working day")
-        check(restored.availableStarts(on: start, minutes: 30).isEmpty, "Visible old appointments do not make a non-working day bookable")
+        check(restored.scheduleStore.timelineRange(on: start) == 600..<690, "Bookings and breaks stay visible on a newly non-working day")
+        check(restored.scheduleStore.availableStarts(on: start, minutes: 30).isEmpty, "Visible old appointments do not make a non-working day bookable")
         check(await restored.saveProfile(draft), "Original hours restored")
 
         // Exercise real customer requests through the same API, then approve in AppState.
@@ -144,8 +144,8 @@ struct BackendIntegrationTests {
         let webID = UUID(uuidString: webBooking["id"] as! String)!
         check(await restored.refreshWorkspace(), "Refresh customer request")
         check(restored.bookingsStore.pendingBookings.map(\.id) == [webID] && restored.bookingRequestsStore.hasPendingRequest, "Pending web request appears in shared Home/Notifications state")
-        check(!restored.availableStarts(on: webStart, minutes: 60).contains(webStart), "Pending request reserves the time")
-        check(restored.scheduleEntries(on: webStart).count == 1, "Pending request remains visible in the calendar")
+        check(!restored.scheduleStore.availableStarts(on: webStart, minutes: 60).contains(webStart), "Pending request reserves the time")
+        check(restored.scheduleStore.scheduleEntries(on: webStart).count == 1, "Pending request remains visible in the calendar")
         check(await restored.bookingSettingsStore.setAutoConfirm(true), "Enable automatic confirmation")
         check(restored.bookingsStore.pendingBookings.count == 1, "Setting does not auto-approve an existing request")
         check(await restored.bookingRequestsStore.confirm(webID), restored.lastError ?? "Confirm web request")
@@ -164,7 +164,7 @@ struct BackendIntegrationTests {
         check(await restored.refreshWorkspace(), "Refresh another request")
         check(await restored.bookingsStore.cancelSavedAppointment(id: rejectedID), "Reject request")
         check(restored.bookingsStore.pendingBookings.isEmpty && !restored.bookingRequestsStore.hasPendingRequest, "Rejection clears pending state")
-        check(restored.availableStarts(on: webStart.addingTimeInterval(2 * 86400), minutes: 60).contains(webStart.addingTimeInterval(2 * 86400)), "Rejection frees time")
+        check(restored.scheduleStore.availableStarts(on: webStart.addingTimeInterval(2 * 86400), minutes: 60).contains(webStart.addingTimeInterval(2 * 86400)), "Rejection frees time")
         customerSession.invalidateAndCancel()
 
         let created = await restored.bookingSettingsStore.addCustomService(named: "Кератин Swift")
@@ -197,7 +197,7 @@ struct BackendIntegrationTests {
         placesDraft.defaultWorkplaceId = placeA.id
         placesDraft.workIntervals = (0...6).map { WorkInterval(weekday: $0, start: 600, end: 1200, workplaceId: placeA.id) }
         check(await other.saveProfile(placesDraft), other.lastError ?? "Multiple workplaces save")
-        check(await other.saveBookings(client: client, services: [service], starts: [start], note: "", remindClient: false), other.lastError ?? "Address booking saves")
+        check(await other.newAppointmentStore.saveBookings(client: client, services: [service], starts: [start], note: "", remindClient: false), other.lastError ?? "Address booking saves")
         check(other.bookingsStore.bookings.first?.workplace?.id == placeA.id, "Booking stores the schedule address")
         var movedDraft = other.registrationDraft
         movedDraft.workIntervals = movedDraft.workIntervals?.map { var interval = $0; interval.workplaceId = placeB.id; return interval }
@@ -212,7 +212,7 @@ struct BackendIntegrationTests {
         check(other.pendingAddressChange != nil, "Second attempt requires confirmation")
         other.resolveAddressChange(true)
         check(await confirmedSave.value, other.lastError ?? "Confirmed relocation saves")
-        await other.loadDay(start) // Invalidated off-screen dates reload when opened.
+        await other.scheduleStore.loadDay(start) // Invalidated off-screen dates reload when opened.
         check(other.bookingsStore.bookings.first?.workplace?.id == placeB.id, "Confirmed relocation refreshes booking address")
 
         var removedPhotos = restored.registrationDraft

@@ -8,7 +8,7 @@ App/RegistrationDraft.swift
 App/LocalizationManager.swift
 App/Bundle+Language.swift
 App/HTTPDebugLog.swift
-NewAppointment/BookingModels.swift
+Features/NewAppointment/Models/BookingModels.swift
 Features/Clients/ClientGroupModels.swift
 Features/Clients/Models/Client.swift
 Features/Clients/Models/PhoneFormat.swift
@@ -22,6 +22,15 @@ Core/Networking/RequestCoordinator.swift
 Core/Stores/BookingsRepository.swift
 Core/Stores/MockBookingsRepository.swift
 Core/Stores/BookingsStore.swift
+Core/Stores/BreaksStore.swift
+Core/Stores/FreeSlots.swift
+Core/Stores/ScheduleRepository.swift
+Core/Stores/MockScheduleRepository.swift
+Core/Stores/ScheduleStore.swift
+Core/Stores/NewAppointmentStore.swift
+Features/Schedule/TimelineFormat.swift
+Features/Schedule/ScheduleViewModel.swift
+Features/NewAppointment/NewAppointmentViewModel.swift
 Core/Stores/ClientsStore.swift
 Core/Stores/PromotionsStore.swift
 Features/Promotions/PromotionsRepository.swift

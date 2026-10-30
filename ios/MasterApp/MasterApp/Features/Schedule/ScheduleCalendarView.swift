@@ -46,7 +46,7 @@ private final class CalendarFrameBuffer {
 /// One calendar surface: the selected month row folds into the week selector.
 /// Both modes read the same session data as the original appointment list.
 struct ScheduleCalendarView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var model: ScheduleViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var referenceMonth = ScheduleCalendarLayout.calendar.dateInterval(of: .month, for: Date())!.start
     @State private var lowerMonth = -120
@@ -110,8 +110,8 @@ struct ScheduleCalendarView: View {
                 }
                 .coordinateSpace(name: "scheduleCalendarTransition")
                 // "+" from the month overview first opens the selected day.
-                .onChange(of: appState.timelineQuickCreate) { requested in
-                    if requested && !showTimeline { openTimeline(on: appState.scheduleDate) }
+                .onChange(of: model.timelineQuickCreate) { requested in
+                    if requested && !showTimeline { openTimeline(on: model.scheduleDate) }
                 }
                 .clipped()
                 .onPreferenceChange(MonthDateFrames.self) { frames in
@@ -133,7 +133,7 @@ struct ScheduleCalendarView: View {
                             Button {
                                 pendingCollapse = true
                                 if !beginCollapseIfVisible(in: geometry.size) {
-                                    scroll(to: appState.scheduleDate, proxy: proxy)
+                                    scroll(to: model.scheduleDate, proxy: proxy)
                                 }
                             } label: {
                                 Image(systemName: "calendar")
@@ -142,7 +142,7 @@ struct ScheduleCalendarView: View {
                             .disabled(isTransitioning || pendingCollapse)
                         } else {
                             Button {
-                                openTimeline(on: appState.scheduleDate)
+                                openTimeline(on: model.scheduleDate)
                             } label: {
                                 Image(systemName: "rectangle.compress.vertical")
                             }
@@ -153,7 +153,7 @@ struct ScheduleCalendarView: View {
                 }
             }
         }
-        .onChange(of: appState.timelineHighlight) { id in
+        .onChange(of: model.timelineHighlight) { id in
             if id != nil && !showTimeline {
                 showTimeline = true
                 progress = 1
@@ -173,7 +173,7 @@ struct ScheduleCalendarView: View {
             if pendingCollapse {
                 beginCollapseIfVisible(in: size)
             } else if isTransitioning && !animationRunning && progress == 0,
-                weekFrames[calendar.startOfDay(for: appState.scheduleDate)] != nil
+                weekFrames[calendar.startOfDay(for: model.scheduleDate)] != nil
             {
                 animate(to: 1)
             }
@@ -204,7 +204,7 @@ struct ScheduleCalendarView: View {
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Button(Strings.CalendarPicker.today) {
-                    appState.scheduleDate = Date()
+                    model.scheduleDate = Date()
                     scroll(to: Date(), proxy: proxy)
                 }
                 .buttonStyle(AppButtonStyle(variant: .secondary))
@@ -213,12 +213,12 @@ struct ScheduleCalendarView: View {
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.sm)
         }
-        .onAppear { scroll(to: appState.scheduleDate, proxy: proxy) }
+        .onAppear { scroll(to: model.scheduleDate, proxy: proxy) }
     }
 
     private func openTimeline(on date: Date) {
         guard !isTransitioning else { return }
-        appState.scheduleDate = date
+        model.scheduleDate = date
         movingWeek = ScheduleCalendarLayout.week(containing: date)
         departureFrames = monthFrames
         sourceRowBottom =
@@ -230,7 +230,7 @@ struct ScheduleCalendarView: View {
 
     @discardableResult
     private func beginCollapseIfVisible(in size: CGSize) -> Bool {
-        let selected = calendar.startOfDay(for: appState.scheduleDate)
+        let selected = calendar.startOfDay(for: model.scheduleDate)
         guard let frame = monthFrames[selected], frame.midY > 0, frame.midY < size.height,
             let row = monthRowFrames[selected], row.minY <= frame.minY, row.maxY >= frame.maxY
         else { return false }
@@ -259,7 +259,7 @@ struct ScheduleCalendarView: View {
 
     private var movingDates: some View {
         GeometryReader { geometry in
-            let selected = calendar.startOfDay(for: appState.scheduleDate)
+            let selected = calendar.startOfDay(for: model.scheduleDate)
             let selectedColumn = movingWeek.firstIndex(of: selected) ?? 0
             // A week can span two month sections. Keep its dates on the tapped row,
             // including the neighbouring month's dates that were blank in that row.
@@ -341,9 +341,9 @@ struct ScheduleCalendarView: View {
     }
 
     private func monthDay(_ date: Date) -> some View {
-        let entries = appState.scheduleEntries(on: date)
+        let entries = model.scheduleEntries(on: date)
         let today = calendar.isDateInToday(date)
-        let selected = calendar.isDate(date, inSameDayAs: appState.scheduleDate)
+        let selected = calendar.isDate(date, inSameDayAs: model.scheduleDate)
         return Button {
             openTimeline(on: date)
         } label: {
@@ -373,7 +373,7 @@ struct ScheduleCalendarView: View {
                         Circle().fill(entry.isBreak ? AppColor.textMuted : ServicePalette.display(entry.serviceColor))
                             .frame(width: 5, height: 5)
                     }
-                    if appState.isDayClosed(date) {
+                    if model.isDayClosed(date) {
                         Image(systemName: "lock.fill").font(.system(size: 8)).foregroundColor(AppColor.textMuted)
                     }
                 }.frame(height: 8)
@@ -384,7 +384,7 @@ struct ScheduleCalendarView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(ScheduleCalendarFormatting.fullDate(date))
         .accessibilityValue(
-            appState.isDayClosed(date)
+            model.isDayClosed(date)
                 ? Strings.Schedule.dayClosedNotice
                 : Strings.Schedule.appointmentsCount(entries.filter { !$0.isBreak }.count))
     }
@@ -395,6 +395,7 @@ private struct ScheduleDayTimelineView: View {
     let hidesWeekDates: Bool
     let sourceRowBottom: CGFloat
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var model: ScheduleViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGFloat = 0
     @State private var settling = false
@@ -403,7 +404,7 @@ private struct ScheduleDayTimelineView: View {
     @State private var daySettling = false
     @State private var todayTick = 0
     private var calendar: Calendar { ScheduleCalendarLayout.calendar }
-    private var date: Date { appState.scheduleDate }
+    private var date: Date { model.scheduleDate }
     /// Previous, selected and next day. Identity is the start of each day so a
     /// page keeps its scroll position while the window slides by one day.
     private var dayPages: [Date] {
@@ -504,7 +505,7 @@ private struct ScheduleDayTimelineView: View {
                             var transaction = Transaction()
                             transaction.disablesAnimations = true
                             withTransaction(transaction) {
-                                appState.scheduleDate =
+                                model.scheduleDate =
                                     calendar.date(byAdding: .day, value: direction * 7, to: date) ?? date
                                 dragOffset = 0
                                 settling = false
@@ -519,7 +520,7 @@ private struct ScheduleDayTimelineView: View {
     }
 
     private func moveWeek(_ offset: Int) {
-        appState.scheduleDate = calendar.date(byAdding: .day, value: offset * 7, to: date) ?? date
+        model.scheduleDate = calendar.date(byAdding: .day, value: offset * 7, to: date) ?? date
     }
 
     private func weekRow(containing day: Date, reportsFrames: Bool) -> some View {
@@ -527,7 +528,7 @@ private struct ScheduleDayTimelineView: View {
             ForEach(ScheduleCalendarLayout.week(containing: day), id: \.self) { day in
                 let selected = calendar.isDate(day, inSameDayAs: date)
                 Button {
-                    appState.scheduleDate = day
+                    model.scheduleDate = day
                 } label: {
                     VStack(spacing: 5) {
                         Text(day.formatted(ScheduleCalendarFormatting.style.weekday(.abbreviated))).font(.caption2)
@@ -596,7 +597,7 @@ private struct ScheduleDayTimelineView: View {
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { dayDrag = 0 }
-                    appState.scheduleDate = Date()
+                    model.scheduleDate = Date()
                     todayTick += 1
                 }
                 .buttonStyle(AppButtonStyle(variant: .secondary))
@@ -611,7 +612,7 @@ private struct ScheduleDayTimelineView: View {
 
     private func shiftDay(by days: Int) {
         guard !daySettling else { return }
-        appState.scheduleDate = calendar.date(byAdding: .day, value: days, to: date) ?? date
+        model.scheduleDate = calendar.date(byAdding: .day, value: days, to: date) ?? date
     }
 
     private func finishDayDrag(translation: CGFloat, velocity: CGFloat, width: CGFloat) {
@@ -626,7 +627,7 @@ private struct ScheduleDayTimelineView: View {
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 if direction != 0 {
-                    appState.scheduleDate = calendar.date(byAdding: .day, value: direction, to: date) ?? date
+                    model.scheduleDate = calendar.date(byAdding: .day, value: direction, to: date) ?? date
                 }
                 dayDrag = 0
                 daySettling = false
@@ -646,18 +647,19 @@ private struct ScheduleTimelineDayPage: View {
     var onDragEnd: (CGFloat, CGFloat) -> Void
 
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var model: ScheduleViewModel
     @State private var confirmCloseDay = false
     @State private var closeDayFailed = false
     private let hourHeight: CGFloat = 80
     private var calendar: Calendar { ScheduleCalendarLayout.calendar }
-    private var entries: [ScheduleEntry] { appState.scheduleEntries(on: date) }
-    private var workingRange: Range<Int>? { appState.timelineRange(on: date) }
+    private var entries: [ScheduleEntry] { model.scheduleEntries(on: date) }
+    private var workingRange: Range<Int>? { model.timelineRange(on: date) }
     private var firstMinute: Int { workingRange?.lowerBound ?? 0 }
     /// Regular breaks: gaps between the day's work intervals (or the classic lunch break).
-    private var regularBreaks: [Range<Int>] { appState.regularBreaks(on: date) }
+    private var regularBreaks: [Range<Int>] { model.regularBreaks(on: date) }
     /// The quick-create draft for this day, drawn as a dashed "ghost" block.
     private var ghost: TimelineDraft? {
-        guard let draft = appState.timelineDraft, calendar.isDate(draft.day, inSameDayAs: date) else { return nil }
+        guard let draft = model.timelineDraft, calendar.isDate(draft.day, inSameDayAs: date) else { return nil }
         return draft
     }
     static let breakFill = Color(hex: 0xECEEEA)
@@ -701,19 +703,19 @@ private struct ScheduleTimelineDayPage: View {
         return day
     }
 
-    private var showsThisDay: Bool { calendar.isDate(date, inSameDayAs: appState.scheduleDate) }
+    private var showsThisDay: Bool { calendar.isDate(date, inSameDayAs: model.scheduleDate) }
 
     var body: some View {
         VStack(spacing: 0) {
             Text(ScheduleCalendarFormatting.fullDate(date))
                 .font(AppFont.cardTitle).foregroundColor(AppColor.ink)
                 .padding(.vertical, 12)
-            if appState.usesBackend && !appState.hasLoadedDay(date) && appState.dayLoadFailed != BackendDate.day(date) {
+            if appState.usesBackend && !model.hasLoadedDay(date) && model.dayLoadFailed != BackendDate.day(date) {
                 ProgressView()
                     .tint(AppColor.brand)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-            if appState.bookingHours.range(on: date) == nil || appState.isDayClosed(date) {
+            if model.bookingHours.range(on: date) == nil || model.isDayClosed(date) {
                 Text(Strings.Schedule.dayClosedNotice).font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary).padding()
             } else if entries.isEmpty {
@@ -731,13 +733,13 @@ private struct ScheduleTimelineDayPage: View {
                         }
                         if workingRange != nil { timeline(day) }
                         // Nothing to close on a day off; a closed day can be reopened.
-                        if appState.isDayClosed(date) || appState.bookingHours.range(on: date) != nil { closeDayButton }
+                        if model.isDayClosed(date) || model.bookingHours.range(on: date) != nil { closeDayButton }
                     }
                     // While the create sheet is open, room below the last hour lets a
                     // late ghost scroll up above the sheet; gone once it closes.
                     .padding(.bottom, ghost == nil ? 0 : 300)
                     .background {
-                        TimelineDayPan(isEnabled: isActive && !daySettling && appState.timelineDraft == nil) { translation in
+                        TimelineDayPan(isEnabled: isActive && !daySettling && model.timelineDraft == nil) { translation in
                             guard isActive else { return }
                             onDrag(translation)
                         } onEnd: { translation, velocity in
@@ -748,10 +750,10 @@ private struct ScheduleTimelineDayPage: View {
                 }
                 .onAppear {
                     scrollToStart(proxy)
-                    guard appState.timelineQuickCreate, showsThisDay else { return }
+                    guard model.timelineQuickCreate, showsThisDay else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { quickCreate() }
                 }
-                .onChange(of: calendar.startOfDay(for: appState.scheduleDate)) { newDay in
+                .onChange(of: calendar.startOfDay(for: model.scheduleDate)) { newDay in
                     guard calendar.isDate(date, inSameDayAs: newDay) else { return }
                     scrollToStart(proxy)
                 }
@@ -759,7 +761,7 @@ private struct ScheduleTimelineDayPage: View {
                     guard showsThisDay else { return }
                     scrollToStart(proxy)
                 }
-                .onChange(of: appState.timelineQuickCreate) { requested in
+                .onChange(of: model.timelineQuickCreate) { requested in
                     guard requested, showsThisDay else { return }
                     quickCreate()
                 }
@@ -772,7 +774,7 @@ private struct ScheduleTimelineDayPage: View {
                     guard let start = ghost?.start, showsThisDay else { return }
                     scroll(to: start, proxy: proxy, lead: 15)
                 }
-                .onChange(of: appState.timelineHighlight) { id in
+                .onChange(of: model.timelineHighlight) { id in
                     guard let id, showsThisDay, let placement = placements.first(where: { $0.id == id }) else { return }
                     scroll(to: placement.item.start, proxy: proxy)
                 }
@@ -786,21 +788,21 @@ private struct ScheduleTimelineDayPage: View {
     /// Tap on a free spot: start rounded down to 15 minutes, 60 minutes by default.
     private func openDraft(start: Date) {
         let minute = BookingCalendar.minuteOfDay(start)
-        guard !appState.timelineIsPast(date, minute: minute),
-              let hours = appState.bookingHours.range(on: date),
-              hours.contains(minute), !appState.isDayClosed(date) else { return }
+        guard !model.timelineIsPast(date, minute: minute),
+              let hours = model.bookingHours.range(on: date),
+              hours.contains(minute), !model.isDayClosed(date) else { return }
         if appState.registrationDraft.workIntervals != nil && appState.registrationDraft.workplace(at: start, minutes: 1) == nil { return }
         // A tap on an occupied slot does nothing.
-        guard appState.timelineConflicts(on: date, start: minute, end: minute + 15).isEmpty else { return }
-        appState.openTimelineDraft(day: date, start: minute)
+        guard model.timelineConflicts(on: date, start: minute, end: minute + 15).isEmpty else { return }
+        model.openTimelineDraft(day: date, start: minute)
     }
 
     /// "+" in the header: the next free hour from 12:00 on the selected day.
     private func quickCreate() {
-        guard appState.timelineQuickCreate, showsThisDay else { return }
-        appState.timelineQuickCreate = false
-        guard !appState.isDayClosed(date), let start = appState.firstFreeTimelineStart(on: date) else { return }
-        appState.openTimelineDraft(day: date, start: start)
+        guard model.timelineQuickCreate, showsThisDay else { return }
+        model.timelineQuickCreate = false
+        guard !model.isDayClosed(date), let start = model.firstFreeTimelineStart(on: date) else { return }
+        model.openTimelineDraft(day: date, start: start)
     }
 
     /// Scrolls so the hour line `lead` minutes above `minute` sits at the top.
@@ -899,7 +901,7 @@ private struct ScheduleTimelineDayPage: View {
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .overlay(alignment: .topTrailing) {
-                                if appState.timelineHighlight == entry.id {
+                                if model.timelineHighlight == entry.id {
                                     Text(L("timeline.newBadge"))
                                         .font(.system(size: 10.5, weight: .bold))
                                         .foregroundColor(.white)
@@ -913,7 +915,7 @@ private struct ScheduleTimelineDayPage: View {
                         }
                         .buttonStyle(.plain)
                         .frame(width: max(1, width - 4), height: max(2, height - 2))
-                        .modifier(NewBlockGlow(active: appState.timelineHighlight == entry.id))
+                        .modifier(NewBlockGlow(active: model.timelineHighlight == entry.id))
                         .offset(
                             x: 56 + CGFloat(position.column) * width,
                             y: 8 + CGFloat(position.item.start - day.first) / 60 * hourHeight
@@ -961,10 +963,10 @@ private struct ScheduleTimelineDayPage: View {
 
     /// Closing a day stops new bookings on it; existing ones stay.
     private var closeDayButton: some View {
-        let closed = appState.isDayClosed(date)
+        let closed = model.isDayClosed(date)
         return Button(closed ? Strings.Schedule.reopenDayButton : Strings.Schedule.closeDayButton) {
             if closed {
-                Task { closeDayFailed = !(await appState.saveDayClosed(date, closed: false)) }
+                Task { closeDayFailed = !(await model.saveDayClosed(date, closed: false)) }
             } else {
                 confirmCloseDay = true
             }
@@ -975,7 +977,7 @@ private struct ScheduleTimelineDayPage: View {
         .padding(.top, 8)
         .alert(Strings.Schedule.closeDayConfirmTitle, isPresented: $confirmCloseDay) {
             Button(Strings.Schedule.closeDayButton, role: .destructive) {
-                Task { closeDayFailed = !(await appState.saveDayClosed(date, closed: true)) }
+                Task { closeDayFailed = !(await model.saveDayClosed(date, closed: true)) }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         } message: {
@@ -988,7 +990,7 @@ private struct ScheduleTimelineDayPage: View {
 
     private func scrollToStart(_ proxy: ScrollViewProxy) {
         guard workingRange != nil else { return }
-        let focused = placements.first { $0.id == appState.timelineHighlight }?.item.start
+        let focused = placements.first { $0.id == model.timelineHighlight }?.item.start
         let target = max(firstMinute, (focused ?? placements.map(\.item.start).min() ?? firstMinute) - (focused == nil ? 60 : 15))
         let marker = timeMarkers.last(where: { $0 <= target }) ?? firstMinute
         DispatchQueue.main.async { proxy.scrollTo(Self.anchorID(marker), anchor: .top) }

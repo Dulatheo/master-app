@@ -4,6 +4,8 @@ import Foundation
 /// Callers wrap saves in `RequestCoordinator.write`.
 @MainActor
 protocol BookingsRepository: AnyObject {
+    /// Creates the bookings of one request and returns their ids in the order of its starts.
+    func create(_ request: CreateBookingsRequest) async throws -> [UUID]
     func cancel(_ id: UUID) async throws
     /// Brings back a cancelled booking if its time is still free.
     func restore(_ id: UUID) async throws
@@ -22,6 +24,11 @@ final class BackendBookingsRepository: BookingsRepository {
     init(backend: BackendClient, requests: RequestCoordinator) {
         self.backend = backend
         self.requests = requests
+    }
+
+    func create(_ request: CreateBookingsRequest) async throws -> [UUID] {
+        let result: CreatedBookings = try await backend.create("bookings", body: request)
+        return result.ids
     }
 
     func cancel(_ id: UUID) async throws {

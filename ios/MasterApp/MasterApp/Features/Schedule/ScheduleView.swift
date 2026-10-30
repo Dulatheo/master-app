@@ -5,6 +5,7 @@ import SwiftUI
 /// free hour of the selected day.
 struct ScheduleView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var model: ScheduleViewModel
     @State private var calendarSession = UUID()
 
     var body: some View {
@@ -18,20 +19,20 @@ struct ScheduleView: View {
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
-                            appState.timelineQuickCreate = true
+                            model.timelineQuickCreate = true
                         } label: {
                             Image(systemName: "plus")
                         }
                         .accessibilityLabel(Strings.Schedule.addAppointment)
-                        .disabled(appState.isDayClosed(appState.scheduleDate))
+                        .disabled(model.isDayClosed(model.scheduleDate))
                     }
                 }
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
-        .task(id: BackendDate.day(appState.scheduleDate)) {
-            await appState.loadDay(appState.scheduleDate)
-            await appState.loadClosedDays()
+        .task(id: BackendDate.day(model.scheduleDate)) {
+            await model.loadDay(model.scheduleDate)
+            await model.loadClosedDays()
         }
         .onChange(of: appState.screen) { screen in
             // Each visit starts from today's timeline.

@@ -36,7 +36,7 @@ struct BookingsStoreTests {
         let client = ClientMocks.all[0]
         func book(minute: Int, buffer: Int = 0) -> Booking {
             let start = BookingCalendar.date(on: tomorrow, minute: minute)!
-            check(state.createBookings(client: client, services: services, starts: [start], note: "", remindClient: false, bufferMinutes: buffer),
+            check(state.newAppointmentStore.createBookings(client: client, services: services, starts: [start], note: "", remindClient: false, bufferMinutes: buffer),
                   "A booking at minute \(minute) is created")
             return store.bookings.last!
         }
@@ -45,12 +45,12 @@ struct BookingsStoreTests {
 
         // Restore: a visit that was not cancelled needs nothing; the break comes back with the visit.
         let first = book(minute: 600, buffer: 15)
-        check(state.addedBreaks.contains { $0.parentID == first.id }, "A booking with a buffer adds its break")
+        check(state.breaksStore.breaks.contains { $0.parentID == first.id }, "A booking with a buffer adds its break")
         check(await store.restoreAppointment(id: first.id), "Restoring a visit that is not cancelled succeeds")
         check(await store.restoreAppointment(id: UUID()), "An unknown id is not cancelled, so there is nothing to restore")
-        check(store.cancelAppointment(id: first.id) && !state.addedBreaks.contains { $0.parentID == first.id }, "Cancelling frees the break")
+        check(store.cancelAppointment(id: first.id) && !state.breaksStore.breaks.contains { $0.parentID == first.id }, "Cancelling frees the break")
         check(await store.restoreAppointment(id: first.id) && store.cancelledAppointmentIDs.isEmpty, "A free time restores the visit")
-        check(state.addedBreaks.filter { $0.parentID == first.id }.count == 1, "Restoring puts the visit's break back once")
+        check(state.breaksStore.breaks.filter { $0.parentID == first.id }.count == 1, "Restoring puts the visit's break back once")
 
         // Restore: another booking in the way.
         check(store.cancelAppointment(id: first.id), "The first visit is cancelled again")
@@ -62,15 +62,15 @@ struct BookingsStoreTests {
         // Restore: a break that is not its own in the way.
         let blocked = book(minute: 660)
         check(store.cancelAppointment(id: blocked.id), "The second visit is cancelled")
-        check(state.addBreak(start: BookingCalendar.date(on: tomorrow, minute: 660)!, minutes: 30), "A break takes the freed time")
+        check(state.scheduleStore.addBreak(start: BookingCalendar.date(on: tomorrow, minute: 660)!, minutes: 30), "A break takes the freed time")
         check(!(await store.restoreAppointment(id: blocked.id)) && store.cancelledAppointmentIDs.contains(blocked.id), "A foreign break refuses the restore")
 
         // No-show: the visit leaves the timeline and stays in the full list.
-        let tomorrowEntries = { state.scheduleEntries(on: tomorrow) }
+        let tomorrowEntries = { state.scheduleStore.scheduleEntries(on: tomorrow) }
         check(tomorrowEntries().contains { $0.id == taker.id }, "A booked visit is on the timeline")
         check(await store.setNoShow(id: taker.id, true) && store.noShowAppointmentIDs == [taker.id], "A no-show is marked")
         check(!tomorrowEntries().contains { $0.id == taker.id }, "A no-show leaves the timeline")
-        check(state.scheduleEntries(on: tomorrow, includeInactive: true).first { $0.id == taker.id }?.status == .noShow,
+        check(state.scheduleStore.scheduleEntries(on: tomorrow, includeInactive: true).first { $0.id == taker.id }?.status == .noShow,
               "A no-show stays in the full list with its status")
         check(await store.setNoShow(id: taker.id, false) && store.noShowAppointmentIDs.isEmpty && tomorrowEntries().contains { $0.id == taker.id },
               "Restoring a no-show brings the visit back")

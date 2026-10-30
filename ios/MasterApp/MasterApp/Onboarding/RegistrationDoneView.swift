@@ -5,6 +5,7 @@ import SwiftUI
 /// shell except "Invite clients", which shares the booking link in place.
 struct RegistrationDoneView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var newAppointment: NewAppointmentStore
 
     private var bookingLink: URL? { appState.bookingSettingsStore.bookingPage?.enabled == true ? appState.bookingSettingsStore.bookingURL : nil }
 
@@ -40,7 +41,7 @@ struct RegistrationDoneView: View {
                     inviteButton
                     Button(Strings.Onboarding.doneAddAppointment) {
                         appState.leaveRegistrationDone(to: .home)
-                        appState.openNewAppointment()
+                        newAppointment.open()
                     }
                     .buttonStyle(DoneSecondaryButtonStyle())
                     Button(Strings.Onboarding.doneSchedule) { appState.leaveRegistrationDone(to: .schedule) }

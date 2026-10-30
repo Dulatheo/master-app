@@ -11,6 +11,8 @@ import SwiftUI
 /// standard iOS tab+stack navigation.
 struct MainTabShell: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var schedule: ScheduleStore
+    @EnvironmentObject private var newAppointment: NewAppointmentStore
 
     var body: some View {
         TabBarView(selection: tabSelection) { tab in
@@ -32,17 +34,14 @@ struct MainTabShell: View {
         .preferredColorScheme(.light)
         // Over the tab bar too: the timeline's quick-create sheet and its dim.
         .overlay { TimelineCreateOverlay() }
-        .sheet(isPresented: $appState.isNewAppointmentPresented, onDismiss: {
-            let id = appState.createdAppointmentToReveal
-            appState.createdAppointmentToReveal = nil
-            if let notice = appState.appointmentNotice {
-                appState.appointmentNotice = nil
-                SuccessBanner.show(notice, action: id.map { id in
-                    { appState.revealCreatedAppointment(id) }
+        .sheet(isPresented: $newAppointment.isPresented, onDismiss: {
+            if let notice = newAppointment.takeNotice() {
+                SuccessBanner.show(notice.text, action: notice.reveal.map { id in
+                    { schedule.revealCreatedAppointment(id) }
                 })
             }
         }) {
-            NewAppointmentView(client: appState.newAppointmentClient, date: appState.newAppointmentDate, start: appState.newAppointmentStart, services: appState.newAppointmentServices)
+            NewAppointmentView(client: newAppointment.client, date: newAppointment.date, start: newAppointment.start, services: newAppointment.services)
         }
     }
 
@@ -51,7 +50,7 @@ struct MainTabShell: View {
             get: { AppTab.allCases.first { $0.screen == appState.screen } ?? .home },
             set: { tab in
                 if tab == .schedule && appState.screen != .schedule {
-                    appState.scheduleDate = Date()
+                    schedule.scheduleDate = Date()
                 }
                 appState.go(to: tab.screen)
             }
