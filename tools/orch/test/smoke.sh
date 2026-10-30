@@ -571,7 +571,7 @@ set +e; STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued2.log"; status
 grep -q 'Also move the farewells' "$repo/.orch/runs/$id/plan-2.prompt.md" || fail "the feedback from the issue did not reach Claude"
 ! grep -q 'stranger' "$repo/.orch/runs/$id/plan-2.prompt.md" || fail "a stranger's comment was taken as feedback"
 grep -q '^## Plan v2' "$repo.stub/issue-body.md" && grep -q 'Plan revised' "$repo.stub/issue-body.md" || fail "the revised plan is not in the issue"
-comment "$repo" tester "/approve"
+comment "$repo" tester "$(printf '> **Plan v2** is in the description.\n> Reply `/approve` to implement it.\n\n/approve')"
 STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued3.log" || { cat "$work/issued3.log"; fail "/approve did not continue the run"; }
 [ "$(git -C "$repo" log -1 --format=%s)" = "#12: Add a greeting" ] || fail "the commit title has no issue number: $(git -C "$repo" log -1 --format=%s)"
 

@@ -87,7 +87,8 @@ issue_answer() {
   [ -n "$reply" ] || return 1
   ISSUE_REPLY_ID=$(printf '%s' "$reply" | jq -r '.id')
   body=$(printf '%s' "$reply" | jq -r '.body' | tr -d '\r')
-  word=$(printf '%s\n' "$body" | awk 'NF { print tolower($1); exit }')
+  # The command is the first word outside quotes: GitHub's "Quote reply" puts the question first.
+  word=$(printf '%s\n' "$body" | awk 'NF && $1 !~ /^>/ { print tolower($1); exit }')
   case "$word" in
     /approve) ISSUE_REPLY=approve ;;
     /reject) ISSUE_REPLY=reject ;;
