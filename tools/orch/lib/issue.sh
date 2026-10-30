@@ -68,9 +68,11 @@ post_plan() {
   log "$(plan_label) v$PLAN_VERSION is in issue #$ISSUE: $ISSUE_URL"
 }
 
-# issue_answer: looks for your first comment after the last question. Sets ISSUE_REPLY to approve,
-# reject or feedback (the text in ISSUE_FEEDBACK); fails when there is none yet. Comments from
-# other accounts never count.
+# issue_answer: looks for your first comment after the last one handled. Sets ISSUE_REPLY to
+# approve, reject or feedback (the text in ISSUE_FEEDBACK) and ISSUE_REPLY_ID to its id; fails
+# when there is none yet. Comments from other accounts never count. The comment is not marked
+# handled here: issue_handled does that once the answer is applied, so a run that dies on the way
+# reads it again on resume.
 issue_answer() {
   local comments reply body word
   [ -n "${ISSUE:-}" ] || return 1
@@ -82,7 +84,7 @@ issue_answer() {
   reply=$(printf '%s' "$comments" | jq -s -c --argjson seen "${ISSUE_SEEN:-0}" --arg me "$ISSUE_LOGIN" --arg mark "$ISSUE_MARK" \
     '[add // [] | .[] | select(.id > $seen and .user.login == $me and (.body | contains($mark) | not))] | sort_by(.id) | first // empty')
   [ -n "$reply" ] || return 1
-  ISSUE_SEEN=$(printf '%s' "$reply" | jq -r '.id')
+  ISSUE_REPLY_ID=$(printf '%s' "$reply" | jq -r '.id')
   body=$(printf '%s' "$reply" | jq -r '.body' | tr -d '\r')
   word=$(printf '%s\n' "$body" | awk 'NF { print tolower($1); exit }')
   case "$word" in
@@ -90,7 +92,11 @@ issue_answer() {
     /reject) ISSUE_REPLY=reject ;;
     *) ISSUE_REPLY=feedback; ISSUE_FEEDBACK=$body ;;
   esac
-  save_state
+}
+
+# issue_handled: the last answer read is applied; later reads skip it.
+issue_handled() {
+  if [ -n "${ISSUE_REPLY_ID:-}" ]; then ISSUE_SEEN=$ISSUE_REPLY_ID; ISSUE_REPLY_ID=; save_state; fi
 }
 
 # issue_reject: closes the issue of a rejected plan as not planned.

@@ -47,7 +47,10 @@ case "$prompt" in
   "Write the implementation plan"*)
     printf '%s' "$prompt" > "$STUB_DIR/claude-plan-prompt"
     answer "$(printf '## Approach\n\nPlan v1')" ;;
-  "Revise the plan"*) answer "$(printf '## Approach\n\nPlan revised')" ;;
+  "Revise the plan"*)
+    # STUB_REVISE=fail makes the revision fail, as a Claude error would.
+    if [ "${STUB_REVISE:-ok}" = fail ]; then exit 1; fi
+    answer "$(printf '## Approach\n\nPlan revised')" ;;
   "Diagnose the bug"*)
     printf '%s' "$prompt" > "$STUB_DIR/claude-diagnose-prompt"
     answer "$(printf '## Root cause\n\nDiagnosis: greeting.txt has no greeting')" ;;
@@ -543,6 +546,9 @@ grep -q 'Reply `/approve`' "$repo.stub/comments.jsonl" || fail "the issue does n
 comment "$repo" stranger /approve
 comment "$repo" tester "Also move the farewells."
 id=$(run_id "$repo")
+# A revision that fails leaves the feedback unhandled, so the next resume reads it again.
+set +e; STUB_REVISE=fail STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued-fail.log"; status=$?; set -e
+[ $status = 1 ] || { cat "$work/issued-fail.log"; fail "expected the failed revision to stop the run, got $status"; }
 set +e; STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued2.log"; status=$?; set -e
 [ $status = 3 ] || { cat "$work/issued2.log"; fail "expected a pause for the revised plan, got $status"; }
 grep -q 'Also move the farewells' "$repo/.orch/runs/$id/plan-2.prompt.md" || fail "the feedback from the issue did not reach Claude"

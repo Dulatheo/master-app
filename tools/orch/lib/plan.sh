@@ -82,16 +82,20 @@ step_approve_plan() {
     if [ $show = 1 ]; then show_plan; show=0; fi
     plan_answer
     case "$PLAN_ANSWER" in
-      approve) log "$(plan_label) v$PLAN_VERSION approved in issue #$ISSUE"; return ;;
+      approve)
+        issue_handled
+        log "$(plan_label) v$PLAN_VERSION approved in issue #$ISSUE"; return ;;
       y|Y|yes)
         issue_note "Approved in the terminal."
         log "$(plan_label) v$PLAN_VERSION approved"; return ;;
       reject|n|N|no)
+        issue_handled
         issue_reject
         stop "$(plan_label) rejected; it stays in $RUN_DIR/plan.md" ;;
       feedback)
         log "feedback on the $(plan_label) from issue #$ISSUE"
         revise_plan "Feedback from the human reviewer" "$ISSUE_FEEDBACK"
+        issue_handled
         arch_check
         save_state
         show=1 ;;
