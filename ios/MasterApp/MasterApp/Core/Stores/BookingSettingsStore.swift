@@ -12,15 +12,14 @@ final class BookingSettingsStore: ObservableObject {
     let isRemote: Bool
     private let repository: BookingSettingsRepository
     private unowned let requests: RequestCoordinator
-    private let onMonthDone: (Int) -> Void
+    private let bookings: BookingsStore
 
-    /// [onMonthDone] receives the month's finished-visit count that comes with the page.
-    /// TODO(arch): moves to BookingsStore (module 6).
-    init(repository: BookingSettingsRepository, requests: RequestCoordinator, isRemote: Bool, onMonthDone: @escaping (Int) -> Void) {
+    /// The month's finished-visit count that comes with the page goes to [bookings].
+    init(repository: BookingSettingsRepository, requests: RequestCoordinator, isRemote: Bool, bookings: BookingsStore) {
         self.repository = repository
         self.requests = requests
         self.isRemote = isRemote
-        self.onMonthDone = onMonthDone
+        self.bookings = bookings
     }
 
     /// The public booking address; its slug stays the same when the page is switched off.
@@ -36,7 +35,7 @@ final class BookingSettingsStore: ObservableObject {
         do {
             let page = try await repository.page()
             bookingPage = page.bookingPage
-            onMonthDone(page.monthDone)
+            bookings.setMonthDone(page.monthDone)
         } catch is CancellationError {
         } catch { requests.report(error) }
     }

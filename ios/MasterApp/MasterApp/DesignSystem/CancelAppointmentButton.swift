@@ -19,7 +19,7 @@ struct CancelAppointmentButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(appState.cancelledAppointmentIDs.contains(appointmentID))
+        .disabled(appState.bookingsStore.cancelledAppointmentIDs.contains(appointmentID))
         .modifier(
             AppointmentCancellationConfirmation(
                 appointmentID: appointmentID, clientName: clientName,
@@ -41,7 +41,7 @@ private struct AppointmentCancellationConfirmation: ViewModifier {
                 Button(Strings.AppointmentCancellation.keep, role: .cancel) {}
                 Button(Strings.AppointmentCancellation.confirm, role: .destructive) {
                     Task {
-                        if await appState.cancelSavedAppointment(id: appointmentID) { onCancelled() }
+                        if await appState.bookingsStore.cancelSavedAppointment(id: appointmentID) { onCancelled() }
                         else { saveFailed = true }
                     }
                 }

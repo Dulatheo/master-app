@@ -73,25 +73,25 @@ struct BackendIntegrationTests {
         for date in [start, later] {
             check(await state.saveBookings(client: client, services: [service], starts: [date], note: "Заметка визита", remindClient: false), state.lastError ?? "Booking failed")
         }
-        check(state.bookings.count == 2 && state.scheduleEntries(on: start).count == 1, "Independent appointments appear in the schedule")
+        check(state.bookingsStore.bookings.count == 2 && state.scheduleEntries(on: start).count == 1, "Independent appointments appear in the schedule")
         await state.clientsStore.loadCard(client.id)
         check(state.clientsStore.card?.next != nil, "Client card has a real upcoming visit")
         check(!state.availableStarts(on: start, minutes: 60).contains(start), "Saved appointment occupies its slot")
-        let firstID = state.bookings.first { $0.start == start }!.id
+        let firstID = state.bookingsStore.bookings.first { $0.start == start }!.id
 
         let restored = AppState(backend: BackendClient(baseURL: url, store: store))
         await restored.restoreSession()
         check(restored.screen == .home && !restored.isRestoringSession, "Saved session skips code entry")
         await restored.loadDay(later)
         await restored.loadDay(start)
-        check(restored.bookings.contains { $0.id == firstID }, "Appointments survive rebuilding app state")
+        check(restored.bookingsStore.bookings.contains { $0.id == firstID }, "Appointments survive rebuilding app state")
         await restored.clientsStore.load()
         check(restored.registrationDraft.firstName == "Swift" && restored.clientsStore.clients.first?.id == clientID, "Profile and clients reload")
         check(restored.registrationDraft.photos.avatar?.id == avatar.id, "Saved photos survive rebuilding app state")
         check(restored.registrationDraft.dayHours.keys.sorted() == [saturday], "Per-day hours survive rebuilding app state")
         let restoredImage = try await restored.backend!.photoData(restored.registrationDraft.photos.avatar!)
         check(restoredImage == savedImage, "New app state fetches the same persisted image")
-        check(await restored.cancelSavedAppointment(id: firstID), restored.lastError ?? "Cancel failed")
+        check(await restored.bookingsStore.cancelSavedAppointment(id: firstID), restored.lastError ?? "Cancel failed")
         check(restored.scheduleEntries(on: start).isEmpty && restored.scheduleEntries(on: later).count == 1, "Cancelling one appointment leaves the other one")
         check(restored.availableStarts(on: start, minutes: 60).contains(start), "Cancellation frees the slot")
         check(await restored.saveBookings(client: client, services: [service], starts: [start], note: "Новая запись", remindClient: false), restored.lastError ?? "Rebooking failed")
@@ -143,13 +143,13 @@ struct BackendIntegrationTests {
         let webBooking = try await customerCall(webPath, method: "POST", body: webBody)
         let webID = UUID(uuidString: webBooking["id"] as! String)!
         check(await restored.refreshWorkspace(), "Refresh customer request")
-        check(restored.pendingBookings.map(\.id) == [webID] && restored.bookingRequestsStore.hasPendingRequest, "Pending web request appears in shared Home/Notifications state")
+        check(restored.bookingsStore.pendingBookings.map(\.id) == [webID] && restored.bookingRequestsStore.hasPendingRequest, "Pending web request appears in shared Home/Notifications state")
         check(!restored.availableStarts(on: webStart, minutes: 60).contains(webStart), "Pending request reserves the time")
         check(restored.scheduleEntries(on: webStart).count == 1, "Pending request remains visible in the calendar")
         check(await restored.bookingSettingsStore.setAutoConfirm(true), "Enable automatic confirmation")
-        check(restored.pendingBookings.count == 1, "Setting does not auto-approve an existing request")
+        check(restored.bookingsStore.pendingBookings.count == 1, "Setting does not auto-approve an existing request")
         check(await restored.bookingRequestsStore.confirm(webID), restored.lastError ?? "Confirm web request")
-        check(restored.pendingBookings.isEmpty && !restored.bookingRequestsStore.hasPendingRequest, "Approval removes action cards from both screens")
+        check(restored.bookingsStore.pendingBookings.isEmpty && !restored.bookingRequestsStore.hasPendingRequest, "Approval removes action cards from both screens")
         let confirmedWeb = try await customerCall("customer/bookings/\(webID.uuidString)")
         check(confirmedWeb["status"] as? String == "scheduled", "Customer sees master's approval")
         webBody["requestId"] = UUID().uuidString
@@ -162,8 +162,8 @@ struct BackendIntegrationTests {
         let rejectedWeb = try await customerCall(webPath, method: "POST", body: webBody)
         let rejectedID = UUID(uuidString: rejectedWeb["id"] as! String)!
         check(await restored.refreshWorkspace(), "Refresh another request")
-        check(await restored.cancelSavedAppointment(id: rejectedID), "Reject request")
-        check(restored.pendingBookings.isEmpty && !restored.bookingRequestsStore.hasPendingRequest, "Rejection clears pending state")
+        check(await restored.bookingsStore.cancelSavedAppointment(id: rejectedID), "Reject request")
+        check(restored.bookingsStore.pendingBookings.isEmpty && !restored.bookingRequestsStore.hasPendingRequest, "Rejection clears pending state")
         check(restored.availableStarts(on: webStart.addingTimeInterval(2 * 86400), minutes: 60).contains(webStart.addingTimeInterval(2 * 86400)), "Rejection frees time")
         customerSession.invalidateAndCancel()
 
@@ -177,13 +177,13 @@ struct BackendIntegrationTests {
         check(await other.requestCode(phone: "+77000000003"), other.lastError ?? "Second login failed")
         let updatedCodes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: codePath)))
         check(await other.verifyCode(updatedCodes["+77000000003"]!), other.lastError ?? "Second verify failed")
-        check(other.clientsStore.clients.isEmpty && other.bookings.isEmpty, "Another master cannot see the first master's workspace")
+        check(other.clientsStore.clients.isEmpty && other.bookingsStore.bookings.isEmpty, "Another master cannot see the first master's workspace")
         check(other.bookingSettingsStore.customServices.isEmpty, "Custom services are private to their master")
         _ = await other.bookingSettingsStore.deleteCustomService(custom)
         check(await restored.refreshWorkspace() && restored.bookingSettingsStore.customServices == [custom], "Another master cannot delete someone else's custom service")
         check(await restored.bookingSettingsStore.deleteCustomService(custom) && restored.bookingSettingsStore.customServices.isEmpty, restored.lastError ?? "Owner deletes a custom service")
         check(await restored.refreshWorkspace() && restored.bookingSettingsStore.customServices.isEmpty, "Custom service deletion persists")
-        check(!(await other.cancelSavedAppointment(id: firstID)), "Another master cannot cancel the first master's appointment")
+        check(!(await other.bookingsStore.cancelSavedAppointment(id: firstID)), "Another master cannot cancel the first master's appointment")
         do {
             _ = try await other.backend!.photoData(ProfilePhoto(id: avatar.id))
             fatalError("Another master must not download a private photo")
@@ -198,7 +198,7 @@ struct BackendIntegrationTests {
         placesDraft.workIntervals = (0...6).map { WorkInterval(weekday: $0, start: 600, end: 1200, workplaceId: placeA.id) }
         check(await other.saveProfile(placesDraft), other.lastError ?? "Multiple workplaces save")
         check(await other.saveBookings(client: client, services: [service], starts: [start], note: "", remindClient: false), other.lastError ?? "Address booking saves")
-        check(other.bookings.first?.workplace?.id == placeA.id, "Booking stores the schedule address")
+        check(other.bookingsStore.bookings.first?.workplace?.id == placeA.id, "Booking stores the schedule address")
         var movedDraft = other.registrationDraft
         movedDraft.workIntervals = movedDraft.workIntervals?.map { var interval = $0; interval.workplaceId = placeB.id; return interval }
         let cancelledSave = Task { await other.saveProfile(movedDraft) }
@@ -206,14 +206,14 @@ struct BackendIntegrationTests {
         check(other.pendingAddressChange?.preview.affected.count == 1, "Preview lists affected client before mutation")
         other.resolveAddressChange(false)
         check(!(await cancelledSave.value), "Cancelling address change cancels the save")
-        check(other.bookings.first?.workplace?.id == placeA.id, "Cancel preserves original visit address")
+        check(other.bookingsStore.bookings.first?.workplace?.id == placeA.id, "Cancel preserves original visit address")
         let confirmedSave = Task { await other.saveProfile(movedDraft) }
         for _ in 0..<100 { if other.pendingAddressChange != nil { break }; try await Task.sleep(nanoseconds: 20_000_000) }
         check(other.pendingAddressChange != nil, "Second attempt requires confirmation")
         other.resolveAddressChange(true)
         check(await confirmedSave.value, other.lastError ?? "Confirmed relocation saves")
         await other.loadDay(start) // Invalidated off-screen dates reload when opened.
-        check(other.bookings.first?.workplace?.id == placeB.id, "Confirmed relocation refreshes booking address")
+        check(other.bookingsStore.bookings.first?.workplace?.id == placeB.id, "Confirmed relocation refreshes booking address")
 
         var removedPhotos = restored.registrationDraft
         removedPhotos.photos = ProfilePhotos()

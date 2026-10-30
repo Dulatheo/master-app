@@ -121,7 +121,7 @@ final class ClientsStore: ObservableObject {
     }
 
     // MARK: Updates from AppState
-    // TODO(arch): AppState calls these until BookingsStore and Session leave it (modules 6 and 8).
+    // TODO(arch): AppState calls these until Schedule and Session leave it (modules 7 and 8).
 
     /// A roster read by a save replaces the roster and wins over reads still in flight.
     func apply(_ roster: ClientRoster) {

@@ -13,7 +13,7 @@ struct HomeView: View {
     private var markedDays: Set<Date> {
         if appState.usesBackend { return appState.markedDays }
         let calendar = BookingCalendar.calendar
-        return Set(appState.bookings.filter { !$0.isPending && appState.appointmentStatus($0).isOff == false }
+        return Set(appState.bookingsStore.bookings.filter { !$0.isPending && appState.bookingsStore.appointmentStatus($0).isOff == false }
             .map { calendar.startOfDay(for: $0.start) })
     }
 
@@ -43,7 +43,7 @@ struct HomeView: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .onChange(of: appState.timelineHighlight) { id in
-            if appState.screen == .home, let id, let booking = appState.bookings.first(where: { $0.id == id }) {
+            if appState.screen == .home, let id, let booking = appState.bookingsStore.bookings.first(where: { $0.id == id }) {
                 date = BookingCalendar.calendar.startOfDay(for: booking.start)
             }
         }
@@ -278,7 +278,7 @@ private struct HomeItemRow: View {
     private var done: Bool { item.phase == .done }
     private var now: Bool { item.phase == .now }
     private var hasNote: Bool {
-        !(appState.booking(id: entry.id)?.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        !(appState.bookingsStore.booking(id: entry.id)?.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
 
     var body: some View {
@@ -337,7 +337,7 @@ private struct HomeItemRow: View {
                     }
                 }
                 // A finished visit without a note: one tap opens the sheet ready to write.
-                if done && !entry.isBreak && !hasNote && appState.booking(id: entry.id) != nil {
+                if done && !entry.isBreak && !hasNote && appState.bookingsStore.booking(id: entry.id) != nil {
                     Button { writingNote = true } label: {
                         Text(L("visitNote.homeChip"))
                             .font(.system(size: 11, weight: .semibold))

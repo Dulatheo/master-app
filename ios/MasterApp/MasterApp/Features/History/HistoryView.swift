@@ -24,15 +24,11 @@ struct HistoryView: View {
     @State private var filter: HistoryFilter = .all
     @State private var selectedID: UUID?
 
-    init(store: HistoryStore) {
-        _viewModel = StateObject(wrappedValue: HistoryViewModel(store: store))
+    init(store: HistoryStore, bookings: BookingsStore) {
+        _viewModel = StateObject(wrappedValue: HistoryViewModel(store: store, bookings: bookings))
     }
 
-    // TODO(arch): bookings come from BookingsStore (module 6).
-    private var entries: [HistoryEntry] {
-        viewModel.entries(bookings: appState.bookings, cancelled: appState.cancelledAppointmentIDs,
-                          noShow: appState.noShowAppointmentIDs, period: period)
-    }
+    private var entries: [HistoryEntry] { viewModel.entries(period: period) }
 
     private static var locale: Locale {
         let language = LocalizationManager.shared.currentLanguage
@@ -198,5 +194,5 @@ struct HistoryView: View {
 
 #Preview {
     let state = AppState()
-    return NavigationStack { HistoryView(store: state.historyStore).appEnvironment(state) }
+    return NavigationStack { HistoryView(store: state.historyStore, bookings: state.bookingsStore).appEnvironment(state) }
 }

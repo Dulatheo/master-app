@@ -364,7 +364,7 @@ struct BackendTransportTests {
         check(historyQueries(since: historyMark) == [firstPageQuery], "The first history page is requested for the month, all visits, 20 rows, no cursor")
         check(directStore.ids == [h1, h2] && directStore.cursor == "CUR1" && directStore.stats.done == 2 && directStore.stats.revenue == 1_000_000
               && directStore.isLoaded && !directStore.isLoading, "A history load sets the ids, cursor, totals and loaded flag")
-        check(direct.monthDone == 7 && direct.bookings.contains { $0.id == h1 } && direct.cancelledAppointmentIDs == [h2] && direct.lastError == nil,
+        check(direct.bookingsStore.monthDone == 7 && direct.bookingsStore.bookings.contains { $0.id == h1 } && direct.bookingsStore.cancelledAppointmentIDs == [h2] && direct.lastError == nil,
               "A page puts its bookings and statuses into the shared list and sets the month's count")
 
         historyMark = ScriptedProtocol.requests().count
@@ -383,7 +383,7 @@ struct BackendTransportTests {
         await directStore.load(period: .month, filter: .all)
         ScriptedProtocol.releaseHeld()
         await weekLoad.value
-        check(directStore.ids == [h3] && directStore.cursor == nil && !directStore.isLoading && direct.monthDone == 8 && direct.lastError == nil,
+        check(directStore.ids == [h3] && directStore.cursor == nil && !directStore.isLoading && direct.bookingsStore.monthDone == 8 && direct.lastError == nil,
               "An older load that answers after a newer one changes nothing and shows no error")
 
         // Load more is refused while a load runs, even though a next cursor exists. A reload with
@@ -405,8 +405,8 @@ struct BackendTransportTests {
         // A no-show comes through the page bridge into the shared booking list and its no-show set.
         ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage([historyEvent(h3), historyEvent(h4, status: "no_show")], cursor: nil, month: 8))])
         await directStore.load()
-        check(directStore.ids == [h3, h4] && direct.bookings.contains { $0.id == h4 } && direct.noShowAppointmentIDs == [h4]
-              && direct.cancelledAppointmentIDs == [h2], "A no-show page event is upserted and joins the no-show set only")
+        check(directStore.ids == [h3, h4] && direct.bookingsStore.bookings.contains { $0.id == h4 } && direct.bookingsStore.noShowAppointmentIDs == [h4]
+              && direct.bookingsStore.cancelledAppointmentIDs == [h2], "A no-show page event is upserted and joins the no-show set only")
 
         ScriptedProtocol.enqueue(path: "history", [.response(500, Data(#"{"message":"Boom"}"#.utf8))])
         await directStore.load()
@@ -436,7 +436,7 @@ struct BackendTransportTests {
         check(await workspace.refreshWorkspace(), "A workspace refresh with history loaded succeeds")
         check(historyQueries(since: historyMark) == ["period=week&filter=done&limit=20"], "The refresh re-reads only the first page of the current period and filter")
         check(ScriptedProtocol.requests().dropFirst(historyMark).last?.url?.path.hasSuffix("/history") == true, "History is the last read of a workspace refresh")
-        check(workspace.historyStore.ids == [h3] && workspace.historyStore.cursor == "CUR9" && workspace.monthDone == 5 && workspace.lastError == nil,
+        check(workspace.historyStore.ids == [h3] && workspace.historyStore.cursor == "CUR9" && workspace.bookingsStore.monthDone == 5 && workspace.lastError == nil,
               "The refresh collapses the paged list to the first page")
 
         let (expired, expiredMemory) = try await signedInState()
@@ -455,7 +455,7 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue(path: "history", [.response(500, Data(#"{"message":"Boom"}"#.utf8))])
         check(!(await failing.refreshWorkspace()), "A failed history re-read fails the workspace refresh")
         check(failing.lastError == "Boom" && failing.syncWarning == "Boom" && failing.screen == .registration, "Another history error shows the error and the sync warning, without signing out")
-        check(failing.historyStore.ids == [h1, h2] && failing.monthDone == 11, "History is not applied, while the reads before it are")
+        check(failing.historyStore.ids == [h1, h2] && failing.bookingsStore.monthDone == 11, "History is not applied, while the reads before it are")
         check(failing.bookingSettingsStore.bookingPage?.slug == "m-eleven" && failing.bookingSettingsStore.bookingPage?.autoConfirm == true,
               "The booking page stays applied when a later read fails")
 
@@ -487,12 +487,12 @@ struct BackendTransportTests {
         let refreshedPage = try historyPage([historyEvent(h3)], cursor: "CUR5", month: 9, done: 5)
         check(try await refreshingSave(saving, history: .response(200, refreshedPage)), "A save succeeds with history loaded")
         check(historyQueries(since: historyMark) == [firstPageQuery], "A refreshing save re-reads the first page of history once")
-        check(saving.historyStore.ids == [h3] && saving.historyStore.cursor == "CUR5" && saving.monthDone == 9 && saving.syncWarning == nil, "The re-read collapses the paged list")
+        check(saving.historyStore.ids == [h3] && saving.historyStore.cursor == "CUR5" && saving.bookingsStore.monthDone == 9 && saving.syncWarning == nil, "The re-read collapses the paged list")
 
         // Saves that do not reload send no history read and no Home read.
         historyMark = ScriptedProtocol.requests().count
         ScriptedProtocol.enqueue([.response(200, historyOK)])
-        check(await saving.saveBookingNote(id: UUID(), note: "Note"), "A booking note saves")
+        check(await saving.bookingsStore.saveBookingNote(id: UUID(), note: "Note"), "A booking note saves")
         ScriptedProtocol.enqueue([.response(201, try JSONSerialization.data(withJSONObject: ["id": UUID().uuidString, "name": "Wax"]))])
         check(await saving.bookingSettingsStore.addCustomService(named: "Wax") != nil, "A custom service saves")
         ScriptedProtocol.enqueue([.response(201, try promoData(promo("History")))])
@@ -547,7 +547,7 @@ struct BackendTransportTests {
         check(pagePuts.count == 1, "A toggle sends one PUT")
         check(try body(pagePuts[0]) as NSDictionary == ["autoConfirm": true] as NSDictionary, "A toggle sends exactly one key")
         check(bookingPageRequests(since: historyMark, "GET").count == 2, "The overlapped page read is sent again after the save")
-        check(retry.bookingSettingsStore.bookingPage?.slug == "m-fresh" && retry.monthDone == 13 && retry.lastError == nil, "The fresh page and the month's count are applied, with no error")
+        check(retry.bookingSettingsStore.bookingPage?.slug == "m-fresh" && retry.bookingsStore.monthDone == 13 && retry.lastError == nil, "The fresh page and the month's count are applied, with no error")
         check(homeReads(since: historyMark) == 0, "A booking page save does not read Home")
 
         // A newer read of the page wins over an older, slower one.
@@ -557,7 +557,7 @@ struct BackendTransportTests {
         await retry.bookingSettingsStore.loadPage()
         ScriptedProtocol.releaseHeld()
         await olderPageLoad.value
-        check(retry.bookingSettingsStore.bookingPage?.slug == "m-new" && retry.monthDone == 3 && retry.lastError == nil, "An older page read that answers late changes nothing")
+        check(retry.bookingSettingsStore.bookingPage?.slug == "m-new" && retry.bookingsStore.monthDone == 3 && retry.lastError == nil, "An older page read that answers late changes nothing")
 
         // Each toggle sends only its own key, and the page in the response replaces the whole page.
         func savedToggle(_ field: String, _ value: Bool, response: String, _ save: (Bool) async -> Bool) async throws -> BackendBookingPage? {
@@ -607,7 +607,7 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue(path: "booking-page", [.response(200, pageJSON("m-b", month: 9))])
         ScriptedProtocol.enqueue(path: "booking-requests", [.response(500, boom)])
         check(!(await refreshing.refreshWorkspace()), "A failed booking-requests read fails the workspace refresh")
-        check(refreshing.bookingSettingsStore.bookingPage?.slug == "m-a" && refreshing.monthDone == 4 && refreshing.lastError == "Boom" && refreshing.syncWarning == "Boom",
+        check(refreshing.bookingSettingsStore.bookingPage?.slug == "m-a" && refreshing.bookingsStore.monthDone == 4 && refreshing.lastError == "Boom" && refreshing.syncWarning == "Boom",
               "The previous page stays and the error is shown")
 
         // Refresh after a save: only a warning, and the page follows the same rule.
@@ -615,12 +615,12 @@ struct BackendTransportTests {
         try await loadFirstHistoryPage(afterSave, [h1])
         ScriptedProtocol.enqueue(path: "booking-page", [.response(200, pageJSON("m-b", month: 6))])
         check(try await refreshingSave(afterSave, history: .response(500, boom)), "A save succeeds when the history re-read fails")
-        check(afterSave.bookingSettingsStore.bookingPage?.slug == "m-b" && afterSave.monthDone == 6 && afterSave.syncWarning == L("backend.savedRefreshFailed") && afterSave.lastError == nil,
+        check(afterSave.bookingSettingsStore.bookingPage?.slug == "m-b" && afterSave.bookingsStore.monthDone == 6 && afterSave.syncWarning == L("backend.savedRefreshFailed") && afterSave.lastError == nil,
               "The page read before a failed history re-read stays applied")
         ScriptedProtocol.enqueue(path: "booking-page", [.response(200, pageJSON("m-c", month: 8))])
         ScriptedProtocol.enqueue(path: "booking-requests", [.response(500, boom)])
         check(try await refreshingSave(afterSave), "A save succeeds when the booking-requests re-read fails")
-        check(afterSave.bookingSettingsStore.bookingPage?.slug == "m-b" && afterSave.monthDone == 6 && afterSave.lastError == nil, "A failed re-read before the page keeps the previous page")
+        check(afterSave.bookingSettingsStore.bookingPage?.slug == "m-b" && afterSave.bookingsStore.monthDone == 6 && afterSave.lastError == nil, "A failed re-read before the page keeps the previous page")
 
         // A 401 on a toggle signs the master out.
         let (expiredToggle, expiredToggleMemory) = try await signedInState()
@@ -712,12 +712,12 @@ struct BackendTransportTests {
         await secondLoad.value
         check(requestReads(since: historyMark) == 1, "Two loads at once send one booking-requests read")
         check(waitingStore.incomingRequests.map(\.id) == [r2, r1] && waitingStore.hasPendingRequest, "Waiting requests are listed earliest first")
-        check(waiting.pendingBookings.map(\.id) == [r2, r1] && waiting.bookings.contains { $0.id == r3 && !$0.isPending }, "Every item reaches the shared bookings; only pending ones are waiting")
+        check(waiting.bookingsStore.pendingBookings.map(\.id) == [r2, r1] && waiting.bookingsStore.bookings.contains { $0.id == r3 && !$0.isPending }, "Every item reaches the shared bookings; only pending ones are waiting")
 
         // A pending booking that the next response no longer has leaves the shared list.
         ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage([requestEvent(r2, hours: 24)]))])
         await waitingStore.load()
-        check(waitingStore.incomingRequests.map(\.id) == [r2] && !waiting.bookings.contains { $0.id == r1 } && waiting.bookings.contains { $0.id == r3 }, "A gone request leaves; a confirmed booking stays")
+        check(waitingStore.incomingRequests.map(\.id) == [r2] && !waiting.bookingsStore.bookings.contains { $0.id == r1 } && waiting.bookingsStore.bookings.contains { $0.id == r3 }, "A gone request leaves; a confirmed booking stays")
 
         // A failed read shows the shared error and keeps the list.
         ScriptedProtocol.enqueue(path: "booking-requests", [.response(500, boom)])
@@ -742,7 +742,7 @@ struct BackendTransportTests {
         let puts = confirmPuts(since: historyMark, r2)
         check(puts.count == 1, "Confirm sends one PUT")
         check(try body(puts[0]).isEmpty, "Confirm sends an empty body")
-        check(waitingStore.incomingRequests.isEmpty && !waitingStore.hasPendingRequest && waiting.bookings.first { $0.id == r2 }?.isPending == false, "A confirmed request leaves the list and is no longer pending")
+        check(waitingStore.incomingRequests.isEmpty && !waitingStore.hasPendingRequest && waiting.bookingsStore.bookings.first { $0.id == r2 }?.isPending == false, "A confirmed request leaves the list and is no longer pending")
         check(homeReads(since: historyMark) == 1, "Confirm re-reads Home")
 
         // A busy lock refuses a second save without a request.
@@ -836,6 +836,226 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue(path: "notifications", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         await feed.reload()
         check(feed.loadError != nil && feedMemory.value != nil && feedState.screen == .registration && feedState.lastError == nil, "A 401 on the feed only shows on the screen")
+
+        // Bookings: the saves on one booking, the client's visits, the day replacement rules and the derived values.
+        func bookingPuts(since count: Int, _ id: UUID, _ action: String) -> [URLRequest] {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/bookings/\(id.uuidString)/\(action)") && $0.httpMethod == "PUT" }
+        }
+        func visitReads(since count: Int, _ client: UUID) -> Int {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/clients/\(client.uuidString)/visits") && $0.httpMethod == "GET" }.count
+        }
+        /// Puts events into the shared list through the requests read.
+        func loadRequests(_ target: AppState, _ events: [[String: Any]]) async throws {
+            ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage(events))])
+            await target.bookingRequestsStore.load()
+        }
+        func visitEvent(_ id: UUID, hoursAgo: Double, phone: String = "+77000000003", status: String = "completed", note: String = "") -> [String: Any] {
+            let start = Date().addingTimeInterval(-hoursAgo * 3600)
+            return ["id": id.uuidString, "kind": "booking", "clientName": "Client", "clientPhone": phone,
+                    "start": BackendDate.string(start), "end": BackendDate.string(start.addingTimeInterval(3600)),
+                    "services": [["id": UUID().uuidString, "name": "Cut", "minutes": 60, "priceMinor": 500_000]] as [[String: Any]],
+                    "note": note, "remindClient": false, "status": status]
+        }
+
+        // Cancel: one PUT with an empty body, the id joins the cancelled set, the request leaves, Home is re-read.
+        let (cancelling, cancellingMemory) = try await signedInState()
+        let cancelStore = cancelling.bookingsStore
+        let k1 = UUID(), k2 = UUID()
+        try await loadRequests(cancelling, [requestEvent(k1, hours: 24), requestEvent(k2, hours: 30)])
+        check(cancelling.bookingRequestsStore.incomingRequests.map(\.id) == [k1, k2], "Two requests wait before the cancel")
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage([requestEvent(k2, hours: 30)]))])
+        ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+        check(await cancelStore.cancelSavedAppointment(id: k1), "A cancel succeeds")
+        let cancelPuts = bookingPuts(since: historyMark, k1, "cancel")
+        check(cancelPuts.count == 1, "A cancel sends one PUT")
+        check(try body(cancelPuts[0]).isEmpty, "A cancel sends an empty body")
+        check(cancelStore.cancelledAppointmentIDs == [k1] && cancelling.lastError == nil, "The booking joins the cancelled set")
+        check(cancelling.bookingRequestsStore.incomingRequests.map(\.id) == [k2] && cancelling.bookingRequestsStore.hasPendingRequest, "A cancelled request leaves the waiting list")
+        check(homeReads(since: historyMark) == 1, "A cancel re-reads Home")
+
+        // A failed cancel keeps everything and shows the error.
+        ScriptedProtocol.enqueue([.response(500, boom)])
+        check(!(await cancelStore.cancelSavedAppointment(id: k2)), "A failed cancel returns false")
+        check(cancelStore.cancelledAppointmentIDs == [k1] && cancelling.lastError == "Boom" && cancelling.bookingRequestsStore.incomingRequests.map(\.id) == [k2],
+              "A failed cancel changes nothing and shows the error")
+
+        // Restore: one PUT with an empty body, the id leaves the cancelled set, Home is re-read.
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+        check(await cancelStore.restoreAppointment(id: k1), "A restore succeeds")
+        let restorePuts = bookingPuts(since: historyMark, k1, "restore")
+        check(restorePuts.count == 1, "A restore sends one PUT")
+        check(try body(restorePuts[0]).isEmpty, "A restore sends an empty body")
+        check(cancelStore.cancelledAppointmentIDs.isEmpty && homeReads(since: historyMark) == 1, "A restore clears the cancelled flag and re-reads Home")
+
+        // No-show: the set changes only after the server confirms.
+        let nsID = UUID()
+        try await loadRequests(cancelling, [requestEvent(nsID, hours: 24, status: "scheduled")])
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+        check(await cancelStore.setNoShow(id: nsID, true), "Marking a no-show succeeds")
+        let noShowPuts = bookingPuts(since: historyMark, nsID, "attendance")
+        check(noShowPuts.count == 1, "A no-show sends one PUT")
+        check(try body(noShowPuts[0])["noShow"] as? Bool == true, "A no-show sends noShow true")
+        check(cancelStore.noShowAppointmentIDs == [nsID], "A confirmed no-show joins the set")
+        check(homeReads(since: historyMark) == 1, "A no-show re-reads Home")
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+        check(await cancelStore.setNoShow(id: nsID, false), "Restoring a no-show succeeds")
+        let backPuts = bookingPuts(since: historyMark, nsID, "attendance")
+        check(backPuts.count == 1, "Restoring a no-show sends one PUT")
+        check(try body(backPuts[0])["noShow"] as? Bool == false, "Restoring sends noShow false")
+        check(cancelStore.noShowAppointmentIDs.isEmpty, "A restored no-show leaves the set")
+        ScriptedProtocol.enqueue([.response(500, boom)])
+        check(!(await cancelStore.setNoShow(id: nsID, true)) && cancelStore.noShowAppointmentIDs.isEmpty, "A failed no-show leaves the set alone")
+
+        // Note: trimmed, no re-read; a failure keeps the old note.
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK)])
+        check(await cancelStore.saveBookingNote(id: nsID, note: "  Bring ID \n"), "A note saves")
+        let notePuts = bookingPuts(since: historyMark, nsID, "note")
+        check(notePuts.count == 1, "A note sends one PUT")
+        check(try body(notePuts[0])["note"] as? String == "Bring ID", "The note is sent trimmed")
+        check(cancelStore.booking(id: nsID)?.note == "Bring ID" && homeReads(since: historyMark) == 0, "The local note follows and Home is not re-read")
+        ScriptedProtocol.enqueue([.response(500, boom)])
+        check(!(await cancelStore.saveBookingNote(id: nsID, note: "Other")) && cancelStore.booking(id: nsID)?.note == "Bring ID", "A failed note save keeps the old note")
+
+        // A 401 on cancel signs out.
+        let (expiredCancel, expiredCancelMemory) = try await signedInState()
+        ScriptedProtocol.enqueue([.response(401, Data(#"{"message":"Expired"}"#.utf8))])
+        check(!(await expiredCancel.bookingsStore.cancelSavedAppointment(id: UUID())), "A cancel fails on 401")
+        check(expiredCancelMemory.value == nil && expiredCancel.screen == .auth && cancellingMemory.value != nil, "A 401 on cancel signs the master out")
+
+        // Client visits: the phone's bookings are replaced by the page, in its order.
+        let cv = UUID()
+        let visitPath = "clients/\(cv.uuidString)/visits"
+        let v0 = UUID(), v1 = UUID(), v2 = UUID(), vA = UUID(), vB = UUID()
+        let (visiting, _) = try await signedInState()
+        try await loadRequests(visiting, [requestEvent(v0, hours: 24, status: "scheduled")])
+        ScriptedProtocol.enqueue(path: visitPath, [.response(200, try requestsPage([requestEvent(v1, hours: 5, status: "scheduled"), requestEvent(v2, hours: 6, status: "scheduled")]))])
+        await visiting.bookingsStore.loadClientVisits(cv)
+        check(visiting.bookingsStore.bookings.map(\.id) == [v1, v2] && visiting.lastError == nil, "Visits replace the client's bookings, in the page's order")
+        ScriptedProtocol.enqueue(path: visitPath, [.response(500, boom)])
+        await visiting.bookingsStore.loadClientVisits(cv)
+        check(visiting.lastError == "Boom" && visiting.bookingsStore.bookings.map(\.id) == [v1, v2], "A failed visits read shows the error and keeps the list")
+
+        // A read overtaken by a save is retried: two GETs, and the fresh answer is applied.
+        let (retrying, _) = try await signedInState()
+        ScriptedProtocol.enqueue(path: visitPath, [.held(200, try requestsPage([requestEvent(vA, hours: 5, status: "scheduled")])),
+                                                   .response(200, try requestsPage([requestEvent(vB, hours: 6, status: "scheduled")]))])
+        historyMark = ScriptedProtocol.requests().count
+        let retryLoad = Task { await retrying.bookingsStore.loadClientVisits(cv) }
+        try await awaitHeld()
+        ScriptedProtocol.enqueue([.response(200, historyOK)])
+        check(await retrying.bookingsStore.saveBookingNote(id: UUID(), note: "Between"), "A save runs while the visits read is held")
+        ScriptedProtocol.releaseHeld()
+        await retryLoad.value
+        check(visitReads(since: historyMark, cv) == 2, "A visits read overtaken by a save is sent again")
+        check(retrying.bookingsStore.bookings.map(\.id) == [vB] && retrying.lastError == nil, "The fresh answer is applied and the old one is not")
+
+        // A read superseded by a newer read of the same path is dropped silently.
+        let (newer, _) = try await signedInState()
+        ScriptedProtocol.enqueue(path: visitPath, [.held(200, try requestsPage([requestEvent(vA, hours: 5, status: "scheduled")])),
+                                                   .response(200, try requestsPage([requestEvent(vB, hours: 6, status: "scheduled")]))])
+        historyMark = ScriptedProtocol.requests().count
+        let slowVisits = Task { await newer.bookingsStore.loadClientVisits(cv) }
+        try await awaitHeld()
+        await newer.bookingsStore.loadClientVisits(cv)
+        ScriptedProtocol.releaseHeld()
+        await slowVisits.value
+        check(visitReads(since: historyMark, cv) == 2 && newer.bookingsStore.bookings.map(\.id) == [vB] && newer.lastError == nil,
+              "A visits read that a newer one overtook changes nothing and shows no error")
+
+        // A read from before a sign-out is dropped silently.
+        let (leaving, _) = try await signedInState()
+        ScriptedProtocol.enqueue(path: visitPath, [.held(200, try requestsPage([requestEvent(vA, hours: 5, status: "scheduled")]))])
+        historyMark = ScriptedProtocol.requests().count
+        let lateVisits = Task { await leaving.bookingsStore.loadClientVisits(cv) }
+        try await awaitHeld()
+        leaving.logOut()
+        ScriptedProtocol.releaseHeld()
+        await lateVisits.value
+        check(visitReads(since: historyMark, cv) == 1 && leaving.bookingsStore.bookings.isEmpty && leaving.lastError == nil,
+              "A visits read that answers after sign-out changes nothing and sends no further request")
+
+        // Day replacement. Home keeps waiting, cancelled and missed rows of its day; a day page keeps only the last two.
+        // The requests answer is held so the state can be read between the Home and the requests applying.
+        let dayD = BookingCalendar.calendar.startOfDay(for: Date())
+        let dayNext = BookingCalendar.calendar.date(byAdding: .day, value: 1, to: dayD)!
+        let nextKey = BackendDate.day(dayNext)
+        func dayEvent(_ id: UUID, on day: Date, minute: Int, status: String = "scheduled", kind: String = "booking") -> [String: Any] {
+            let start = BookingCalendar.date(on: day, minute: minute)!
+            return ["id": id.uuidString, "kind": kind, "clientName": "Client", "clientPhone": "+77000000003",
+                    "start": BackendDate.string(start), "end": BackendDate.string(start.addingTimeInterval(1800)),
+                    "services": [["id": UUID().uuidString, "name": "Cut", "minutes": 30, "priceMinor": 500_000]] as [[String: Any]],
+                    "note": "", "remindClient": false, "status": status]
+        }
+        func homeWith(_ events: [[String: Any]]) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["master": ["id": masterID.uuidString, "phone": "+77000000001", "profileComplete": false, "profile": [:]] as [String: Any],
+                "events": events, "closed": false, "day": BackendDate.day(dayD)])
+        }
+        func dayPage(_ day: Date, _ events: [[String: Any]]) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["day": BackendDate.day(day), "events": events, "closed": false])
+        }
+        let s1 = UUID(), s2 = UUID(), pp = UUID(), cc = UUID(), nn = UUID(), br1 = UUID(), br2 = UUID(), oo = UUID()
+        let dayMemory = MemorySession()
+        dayMemory.value = StoredSession(token: String(repeating: "d", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: masterID)
+        let dayState = AppState(backend: BackendClient(baseURL: url, session: session, store: dayMemory))
+        let dayStore = dayState.bookingsStore
+        let pendingRow = dayEvent(pp, on: dayD, minute: 660, status: "pending")
+        ScriptedProtocol.enqueue(path: "booking-requests", [.held(200, try requestsPage([pendingRow]))])
+        ScriptedProtocol.enqueue([.response(200, try homeWith([dayEvent(s1, on: dayD, minute: 600), pendingRow, dayEvent(cc, on: dayD, minute: 720, status: "cancelled"),
+                                                                dayEvent(nn, on: dayD, minute: 780, status: "no_show"), dayEvent(br1, on: dayD, minute: 840, kind: "break")]))])
+        await dayState.restoreSession()
+        try await awaitHeld()
+        check(Set(dayStore.bookings.map(\.id)) == [s1, pp, cc, nn], "Home puts its bookings in the list and its break outside it")
+        check(dayStore.cancelledAppointmentIDs == [cc] && dayStore.noShowAppointmentIDs == [nn] && dayState.addedBreaks.map(\.id) == [br1], "Home sets the statuses and the day's breaks")
+        ScriptedProtocol.releaseHeld()
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        // Another day's row.
+        ScriptedProtocol.enqueue(path: "days/\(nextKey)", [.response(200, try dayPage(dayNext, [dayEvent(oo, on: dayNext, minute: 600)]))])
+        await dayState.loadDay(dayNext)
+        check(dayStore.bookings.contains { $0.id == oo }, "A day page adds its row")
+
+        // A second Home: the waiting, cancelled and missed rows stay, the ordinary row is replaced, the breaks follow the response.
+        ScriptedProtocol.enqueue(path: "booking-requests", [.held(200, try requestsPage([pendingRow]))])
+        ScriptedProtocol.enqueue(path: "days/\(nextKey)", [.response(200, try dayPage(dayNext, [dayEvent(oo, on: dayNext, minute: 600)]))])
+        ScriptedProtocol.enqueue([.response(200, try homeWith([dayEvent(s2, on: dayD, minute: 900), dayEvent(br2, on: dayD, minute: 960, kind: "break")]))])
+        let secondHome = Task { await dayState.refreshWorkspace() }
+        try await awaitHeld()
+        check(Set(dayStore.bookings.map(\.id)) == [pp, cc, nn, s2, oo], "Home keeps a waiting, cancelled and missed row it no longer lists, drops the ordinary one, and leaves other days")
+        check(dayState.addedBreaks.map(\.id) == [br2] && !dayStore.bookings.contains { $0.id == br2 }, "The day's breaks are replaced and never enter the bookings")
+        check(dayStore.cancelledAppointmentIDs == [cc] && dayStore.noShowAppointmentIDs == [nn], "The statuses stay as they were")
+        ScriptedProtocol.releaseHeld()
+        _ = await secondHome.value
+
+        // A day page: the waiting row is replaced too; cancelled and missed rows stay.
+        ScriptedProtocol.enqueue(path: "days/\(BackendDate.day(dayD))", [.response(200, try dayPage(dayD, [dayEvent(s2, on: dayD, minute: 900)]))])
+        await dayState.loadDay(dayD)
+        check(Set(dayStore.bookings.map(\.id)) == [cc, nn, s2, oo], "A day page drops a waiting row it no longer lists, keeps cancelled and missed rows, and leaves other days")
+        check(dayState.addedBreaks.isEmpty, "A day page replaces the day's breaks")
+        // A listed row takes its status from the response.
+        ScriptedProtocol.enqueue(path: "days/\(BackendDate.day(dayD))", [.response(200, try dayPage(dayD, [dayEvent(s2, on: dayD, minute: 900), dayEvent(cc, on: dayD, minute: 720)]))])
+        await dayState.loadDay(dayD)
+        check(dayStore.cancelledAppointmentIDs.isEmpty && dayStore.noShowAppointmentIDs == [nn] && dayState.lastError == nil, "A listed row's status replaces the old flag")
+
+        // Derived values: waiting order with a cancelled row excluded, and the last visit with a note.
+        let (derived, _) = try await signedInState()
+        let derivedStore = derived.bookingsStore
+        let pa = UUID(), pb = UUID(), pc = UUID()
+        try await loadRequests(derived, [requestEvent(pa, hours: 48), requestEvent(pb, hours: 24), requestEvent(pc, hours: 30, status: "cancelled")])
+        check(derivedStore.pendingBookings.map(\.id) == [pb, pa], "Waiting bookings are earliest first and exclude cancelled ones")
+        check(derivedStore.appointmentStatus(derivedStore.booking(id: pa)!) == .pending && derivedStore.appointmentStatus(derivedStore.booking(id: pc)!) == .cancelled,
+              "A waiting request reads as pending and a cancelled one as cancelled")
+        let target = UUID(), older = UUID(), oldest = UUID(), plain = UUID(), dropped = UUID(), missed = UUID(), stranger = UUID(), later = UUID()
+        try await loadRequests(derived, [visitEvent(target, hoursAgo: 10, note: "Target"), visitEvent(older, hoursAgo: 30, note: "Older"), visitEvent(oldest, hoursAgo: 50, note: "Oldest"),
+                                         visitEvent(plain, hoursAgo: 20), visitEvent(dropped, hoursAgo: 25, status: "cancelled", note: "Cancelled"),
+                                         visitEvent(missed, hoursAgo: 22, status: "no_show", note: "Missed"), visitEvent(stranger, hoursAgo: 15, phone: "+77000000009", note: "Other"),
+                                         visitEvent(later, hoursAgo: 5, note: "Later")])
+        check(derivedStore.lastNotedVisit(before: derivedStore.booking(id: target)!)?.id == older,
+              "The last noted visit is the latest earlier completed visit of the same client that has a note")
 
         let instant = BackendDate.parse("2026-09-15T22:30:00.000Z")!
         check(BackendDate.day(instant) == "2026-09-16" && BookingCalendar.minuteOfDay(instant) == 210, "Business dates use Almaty regardless of the device timezone")

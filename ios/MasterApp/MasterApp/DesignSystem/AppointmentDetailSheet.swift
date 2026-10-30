@@ -114,7 +114,7 @@ struct AppointmentDetailOnTap: ViewModifier {
 
     func body(content: Content) -> some View {
         // Preview mocks have no booking behind them; nothing to show.
-        if isEnabled && appState.booking(id: bookingID) != nil {
+        if isEnabled && appState.bookingsStore.booking(id: bookingID) != nil {
             content
                 .contentShape(Rectangle())
                 .onTapGesture { isPresented = true }
@@ -175,8 +175,8 @@ struct AppointmentDetailSheet: View {
 
     var body: some View {
         Group {
-            if let booking = appState.booking(id: shownID) ?? appState.booking(id: bookingID) {
-                let status = appState.appointmentStatus(booking)
+            if let booking = appState.bookingsStore.booking(id: shownID) ?? appState.bookingsStore.booking(id: bookingID) {
+                let status = appState.bookingsStore.appointmentStatus(booking)
                 if editingNote { noteEditor(booking, status: status) } else { content(booking, status: status) }
             }
         }
@@ -289,7 +289,7 @@ struct AppointmentDetailSheet: View {
     /// Future visit: the permanent note about the client and the last visit's note.
     @ViewBuilder private func history(_ booking: Booking) -> some View {
         let about = appState.clientNote(for: booking)
-        let last = appState.lastNotedVisit(before: booking)
+        let last = appState.bookingsStore.lastNotedVisit(before: booking)
         if about != nil || last != nil {
             VStack(spacing: 8) {
                 if let about {
@@ -404,7 +404,7 @@ struct AppointmentDetailSheet: View {
     }
 
     private func startEditing() {
-        guard let booking = appState.booking(id: shownID) else { return }
+        guard let booking = appState.bookingsStore.booking(id: shownID) else { return }
         draft = booking.note.trimmingCharacters(in: .whitespacesAndNewlines)
         detent = .large
         withAnimation(.easeInOut(duration: 0.2)) { editingNote = true }
@@ -417,7 +417,7 @@ struct AppointmentDetailSheet: View {
         let note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let removed = note.isEmpty && !booking.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         Task {
-            if await appState.saveBookingNote(id: booking.id, note: note) {
+            if await appState.bookingsStore.saveBookingNote(id: booking.id, note: note) {
                 noteFocused = false
                 withAnimation(.easeInOut(duration: 0.2)) { editingNote = false; detent = fitted }
                 SuccessBanner.show(L(removed ? "banner.noteDeleted" : "banner.noteSaved"))
@@ -429,12 +429,12 @@ struct AppointmentDetailSheet: View {
 
     /// A future visit's "В прошлый раз" needs the client's earlier visits.
     private func loadClientHistory() async {
-        guard let booking = appState.booking(id: bookingID), booking.start > Date() else { return }
+        guard let booking = appState.bookingsStore.booking(id: bookingID), booking.start > Date() else { return }
         let digits = Client.phoneDigits(booking.clientPhone)
         let clients = appState.clientsStore
         if !clients.isLoaded { await clients.load() }
         guard let client = clients.client(withPhoneDigits: digits) else { return }
-        await appState.loadClientVisits(client.id)
+        await appState.bookingsStore.loadClientVisits(client.id)
     }
 
     private func shortDay(_ date: Date) -> String {
@@ -521,7 +521,7 @@ struct AppointmentDetailSheet: View {
         case .pending, .upcoming:
             if confirming {
                 confirmation(L("appointment.cancelConfirm"), yes: L("appointment.cancelYes")) {
-                    await appState.cancelSavedAppointment(id: booking.id) // Shows its own banner.
+                    await appState.bookingsStore.cancelSavedAppointment(id: booking.id) // Shows its own banner.
                 }
             } else {
                 actionButton(L("appointment.cancel"), foreground: Self.warningText, background: Self.warningTint) { confirming = true }
@@ -529,7 +529,7 @@ struct AppointmentDetailSheet: View {
         case .done:
             if confirming {
                 confirmation(L("appointment.noShowConfirm"), yes: L("history.noShowYes")) {
-                    let saved = await appState.setNoShow(id: booking.id, true)
+                    let saved = await appState.bookingsStore.setNoShow(id: booking.id, true)
                     if saved { SuccessBanner.show(L("banner.noShowMarked")) }
                     return saved
                 }
@@ -542,7 +542,7 @@ struct AppointmentDetailSheet: View {
         case .cancelled where booking.start > Date():
             actionButton(L("appointment.restore"), foreground: AppColor.brandTintText, background: AppColor.brandTint) {
                 run {
-                    let saved = await appState.restoreAppointment(id: booking.id)
+                    let saved = await appState.bookingsStore.restoreAppointment(id: booking.id)
                     if saved { SuccessBanner.show(L("banner.appointmentRestored")) }
                     return saved
                 }
@@ -550,7 +550,7 @@ struct AppointmentDetailSheet: View {
         case .noShow:
             actionButton(L("appointment.restoreDone"), foreground: AppColor.brandTintText, background: AppColor.brandTint) {
                 run {
-                    let saved = await appState.setNoShow(id: booking.id, false)
+                    let saved = await appState.bookingsStore.setNoShow(id: booking.id, false)
                     if saved { SuccessBanner.show(L("banner.statusChanged")) }
                     return saved
                 }

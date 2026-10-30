@@ -50,7 +50,7 @@ struct ClientsViewModelTests {
 
         // Detail: the card follows the roster row and its own client only.
         let aigerim = store.clients.first { $0.name == "Aigerim Bekova" }!
-        let detail = ClientDetailViewModel(client: aigerim, store: store)
+        let detail = ClientDetailViewModel(client: aigerim, store: store, bookings: requests.bookingsStore)
         check(detail.card == nil, "No card before it loads")
         await detail.loadCard()
         check(detail.card?.client.id == aigerim.id && detail.note == "Prefers mornings", "The card and its note load")
@@ -60,7 +60,7 @@ struct ClientsViewModelTests {
         check(await detail.saveDetails(name: "  Aigerim B.  ", phone: "8 700 000 00 01", note: " New note "), "Details save")
         check(repository.lastUpdate == ["Aigerim B.", "+77000000001", "New note"], "Details are trimmed and the phone is canonical")
         check(detail.client.name == "Aigerim B.", "The detail shows the saved row")
-        let other = ClientDetailViewModel(client: store.clients.first { $0.name == "Mira Ten" }!, store: store)
+        let other = ClientDetailViewModel(client: store.clients.first { $0.name == "Mira Ten" }!, store: store, bookings: requests.bookingsStore)
         check(other.card == nil, "Another client's card is not shown")
 
         // Groups: a draft previews, saving adopts it.

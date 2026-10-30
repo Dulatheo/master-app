@@ -4,9 +4,9 @@ import SwiftUI
 /// search, plus an inline form for a new client. Shared by New Appointment and
 /// the timeline's quick-create sheet. Calls `onPick` with the chosen client.
 struct ClientPickerView: View {
-    // TODO(arch): "recently booked" ordering reads AppState bookings until BookingsStore (module 6).
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var clients: ClientsStore
+    @EnvironmentObject private var bookings: BookingsStore
     var selectedID: UUID?
     let onPick: (Client) -> Void
 
@@ -16,7 +16,7 @@ struct ClientPickerView: View {
     @State private var newClientPhone = ""
 
     private var orderedClients: [Client] {
-        let phones = appState.bookings.reversed().map(\.clientPhone)
+        let phones = bookings.bookings.reversed().map(\.clientPhone)
         let all = clients.clients.sorted {
             (phones.firstIndex(of: $0.phone) ?? Int.max) < (phones.firstIndex(of: $1.phone) ?? Int.max)
         }
@@ -49,7 +49,7 @@ struct ClientPickerView: View {
                 }
             }
             .listRowBackground(AppColor.cardBackground)
-            Section(search.isEmpty && !appState.bookings.isEmpty ? Strings.NewAppointment.recentlyBookedSection : Strings.Clients.title) {
+            Section(search.isEmpty && !bookings.bookings.isEmpty ? Strings.NewAppointment.recentlyBookedSection : Strings.Clients.title) {
                 if clients.isLoading {
                     ProgressView().frame(maxWidth: .infinity)
                 } else if orderedClients.isEmpty {

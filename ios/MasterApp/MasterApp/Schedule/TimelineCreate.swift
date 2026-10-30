@@ -81,7 +81,7 @@ extension AppState {
         }
         createdAppointmentToReveal = nil
         appointmentNotice = nil // The dark toast below replaces the generic banner.
-        let id = bookings.first { $0.start == startDate && $0.clientName == client.name }?.id
+        let id = bookingsStore.bookings.first { $0.start == startDate && $0.clientName == client.name }?.id
         finishTimelineCreate(highlight: id, title: L("banner.appointmentAdded"),
                              subtitle: "\(client.name) · \(service.name) · \(when)")
         return true

@@ -71,11 +71,33 @@ final class AppState: ObservableObject {
 
     /// TODO(arch): created here until AppDependencies assembles stores (module 8).
     /// Its changes also redraw screens that still observe AppState, as before the split.
-    /// The month's count that comes with the page stays here (TODO(arch): BookingsStore, module 6).
+    /// The break closures reach the schedule's breaks (TODO(arch): module 7); a cancelled booking leaves the requests (module 8).
+    private(set) lazy var bookingsStore: BookingsStore = {
+        let repository: BookingsRepository
+        if let backend { repository = BackendBookingsRepository(backend: backend, requests: self) } else { repository = MockBookingsRepository() }
+        let store = BookingsStore(
+            repository: repository, requests: self, isRemote: backend != nil,
+            previewIDs: Set(HomeMocks.todayAppointments.map(\.id)),
+            onCancelled: { [weak self] id in
+                guard let self else { return }
+                self.bookingRequestsStore.removeAfterDecision(id, hasPending: !self.bookingsStore.pendingBookings.isEmpty)
+            },
+            removeChildBreaks: { [weak self] id in self?.addedBreaks.removeAll { $0.parentID == id } },
+            otherBreaks: { [weak self] id in self?.addedBreaks.filter { $0.parentID != id }.map(\.interval) ?? [] },
+            restoreChildBreak: { [weak self] booking in
+                guard let self, booking.bufferMinutes > 0, !self.addedBreaks.contains(where: { $0.parentID == booking.id }) else { return }
+                self.addedBreaks.append(ScheduleBreak(start: booking.end, minutes: booking.bufferMinutes, parentID: booking.id))
+            })
+        bookingsChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        return store
+    }()
+    private var bookingsChanges: AnyCancellable?
+
+    /// TODO(arch): created here until AppDependencies assembles stores (module 8).
+    /// Its changes also redraw screens that still observe AppState, as before the split.
     private(set) lazy var bookingSettingsStore: BookingSettingsStore = {
-        let onMonthDone: (Int) -> Void = { [weak self] count in self?.monthDone = count }
-        let store = backend.map { BookingSettingsStore(repository: BackendBookingSettingsRepository(backend: $0, requests: self), requests: self, isRemote: true, onMonthDone: onMonthDone) }
-            ?? BookingSettingsStore(repository: MockBookingSettingsRepository(), requests: self, isRemote: false, onMonthDone: onMonthDone)
+        let store = backend.map { BookingSettingsStore(repository: BackendBookingSettingsRepository(backend: $0, requests: self), requests: self, isRemote: true, bookings: bookingsStore) }
+            ?? BookingSettingsStore(repository: MockBookingSettingsRepository(), requests: self, isRemote: false, bookings: bookingsStore)
         bookingSettingsChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         return store
     }()
@@ -83,15 +105,10 @@ final class AppState: ObservableObject {
 
     /// TODO(arch): created here until AppDependencies assembles stores (module 8).
     /// Its changes also redraw screens that still observe AppState, as before the split.
-    /// The page closure puts history bookings into the shared list (TODO(arch): BookingsStore, module 6).
     private(set) lazy var historyStore: HistoryStore = {
-        let onPage: (HistoryPage) -> Void = { [unowned self] page in
-            for event in page.items { self.upsertBooking(event) }
-            self.monthDone = page.monthDone
-        }
         let store = backend != nil
-            ? HistoryStore(repository: BackendHistoryRepository(requests: self), requests: self, isRemote: true, onPage: onPage)
-            : HistoryStore(repository: MockHistoryRepository(), requests: self, isRemote: false, onPage: onPage)
+            ? HistoryStore(repository: BackendHistoryRepository(requests: self), requests: self, isRemote: true, bookings: bookingsStore)
+            : HistoryStore(repository: MockHistoryRepository(), requests: self, isRemote: false, bookings: bookingsStore)
         historyChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         return store
     }()
@@ -99,23 +116,9 @@ final class AppState: ObservableObject {
 
     /// TODO(arch): created here until AppDependencies assembles stores (module 8).
     /// Its changes also redraw screens that still observe AppState, as before the split.
-    /// The closures keep the pending bookings in the shared list (TODO(arch): BookingsStore, module 6).
     private(set) lazy var bookingRequestsStore: BookingRequestsStore = {
-        let onRequests: ([BackendEvent]) -> Void = { [weak self] items in
-            guard let self else { return }
-            let ids = Set(items.map(\.id))
-            self.bookings.removeAll { $0.isPending && !ids.contains($0.id) }
-            for event in items { self.upsertBooking(event) }
-        }
-        let onConfirmed: (UUID) -> Void = { [weak self] id in
-            guard let self, let index = self.bookings.firstIndex(where: { $0.id == id }) else { return }
-            self.bookings[index].isPending = false
-        }
-        let hasPendingBookings: () -> Bool = { [weak self] in self?.pendingBookings.isEmpty == false }
-        let store = backend.map { BookingRequestsStore(repository: BackendNotificationsRepository(backend: $0, requests: self), requests: self, isRemote: true,
-                                                       onRequests: onRequests, onConfirmed: onConfirmed, hasPendingBookings: hasPendingBookings) }
-            ?? BookingRequestsStore(repository: MockNotificationsRepository(), requests: self, isRemote: false,
-                                    onRequests: onRequests, onConfirmed: onConfirmed, hasPendingBookings: hasPendingBookings)
+        let store = backend.map { BookingRequestsStore(repository: BackendNotificationsRepository(backend: $0, requests: self), requests: self, isRemote: true, bookings: bookingsStore) }
+            ?? BookingRequestsStore(repository: MockNotificationsRepository(), requests: self, isRemote: false, bookings: bookingsStore)
         bookingRequestsChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         return store
     }()
@@ -210,16 +213,10 @@ final class AppState: ObservableObject {
     var createdAppointmentToReveal: UUID?
 
     // Loaded server data in the app; previews use their own in-memory values.
-    @Published private(set) var bookings: [Booking] = []
     @Published private(set) var addedBreaks: [ScheduleBreak] = []
     @Published private(set) var closedDays: Set<Date> = []
-    @Published private(set) var cancelledAppointmentIDs: Set<UUID> = []
-    /// Finished visits the client did not attend (server status `no_show`).
-    @Published private(set) var noShowAppointmentIDs: Set<UUID> = []
-    var pendingBookings: [Booking] { activeBookings.filter(\.isPending).sorted { $0.start < $1.start } }
     /// Dates with a scheduled visit. Drawn immediately from the last saved list, then replaced.
     @Published private(set) var markedDays: Set<Date> = []
-    @Published private(set) var monthDone = 0
     /// A day whose request failed. Until then a missing key is still loading.
     @Published private(set) var dayLoadFailed: String?
     @Published private var loadedDayKeys: Set<String> = []
@@ -252,24 +249,8 @@ final class AppState: ObservableObject {
         return true
     }
 
-    private var activeBookings: [Booking] {
-        bookings.filter { !cancelledAppointmentIDs.contains($0.id) }
-    }
-
     private var activeMockAppointments: [TodayAppointment] {
-        usesBackend ? [] : HomeMocks.todayAppointments.filter { !cancelledAppointmentIDs.contains($0.id) }
-    }
-
-    /// Cancel one occurrence, not the client or a recurring series. Keep the
-    /// original mock/session data so cancellation is distinct from deletion.
-    @discardableResult
-    func cancelAppointment(id: UUID) -> Bool {
-        guard !cancelledAppointmentIDs.contains(id),
-              bookings.contains(where: { $0.id == id }) || HomeMocks.todayAppointments.contains(where: { $0.id == id })
-        else { return false }
-        cancelledAppointmentIDs.insert(id)
-        addedBreaks.removeAll { $0.parentID == id } // Its break frees up too.
-        return true
+        usesBackend ? [] : HomeMocks.todayAppointments.filter { !bookingsStore.cancelledAppointmentIDs.contains($0.id) }
     }
 
     var bookingServices: [MockService] {
@@ -287,7 +268,7 @@ final class AppState: ObservableObject {
     var todayAppointments: [TodayAppointment] {
         guard usesBackend || !isDayClosed(Date()) else { return [] }
         // No-shows earn nothing, so they leave today's list and its totals.
-        let created = activeBookings.filter { !$0.isPending && !noShowAppointmentIDs.contains($0.id) && BookingCalendar.calendar.isDateInToday($0.start) }.map { booking in
+        let created = bookingsStore.activeBookings.filter { !$0.isPending && !bookingsStore.noShowAppointmentIDs.contains($0.id) && BookingCalendar.calendar.isDateInToday($0.start) }.map { booking in
             TodayAppointment(id: booking.id, time: BookingCalendar.time(booking.start),
                              name: booking.clientName, service: booking.serviceNames,
                              duration: Strings.Common.duration(booking.minutes), price: BookingCalendar.money(booking.price),
@@ -309,13 +290,13 @@ final class AppState: ObservableObject {
                               durationMinutes: BookingCalendar.durationMinutes($0.duration))
             } + (usesBackend ? [] : ScheduleMocks.todayEntries.filter(\.isBreak))
         }
-        let visible = includeInactive ? bookings : activeBookings.filter { !noShowAppointmentIDs.contains($0.id) }
+        let visible = includeInactive ? bookingsStore.bookings : bookingsStore.activeBookings.filter { !bookingsStore.noShowAppointmentIDs.contains($0.id) }
         entries += visible.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
             ScheduleEntry(id: $0.id, time: BookingCalendar.time($0.start), title: $0.clientName,
                           subtitle: "\($0.serviceNames) · \(Strings.Common.duration($0.minutes))", price: BookingCalendar.money($0.price),
                           fullPrice: $0.discount == nil ? nil : BookingCalendar.money($0.fullPrice),
                           isBreak: false, additionalInfo: $0.note.isEmpty ? nil : $0.note, durationMinutes: $0.minutes, workplace: $0.workplace?.label, serviceColor: $0.services.first?.resolvedColor ?? ServicePalette.colors[0],
-                          status: appointmentStatus($0),
+                          status: bookingsStore.appointmentStatus($0),
                           details: "\(BookingCalendar.time($0.start)) – \(BookingCalendar.time($0.end)) · \($0.serviceNames)")
         }
         entries += addedBreaks.filter { BookingCalendar.calendar.isDate($0.start, inSameDayAs: date) }.map {
@@ -355,7 +336,7 @@ final class AppState: ObservableObject {
     func availableStarts(on date: Date, minutes: Int, buffer: Int, now: Date = Date()) -> [Date] {
         let starts = availableStarts(on: date, minutes: minutes, now: now)
         guard buffer > 0 else { return starts }
-        let busy = activeBookings.map { DateInterval(start: $0.start, end: $0.end) } + addedBreaks.map(\.interval)
+        let busy = bookingsStore.activeBookings.map { DateInterval(start: $0.start, end: $0.end) } + addedBreaks.map(\.interval)
         return starts.filter { start in
             let from = start.addingTimeInterval(Double(minutes * 60)), to = from.addingTimeInterval(Double(buffer * 60))
             return !busy.contains { $0.start < to && $0.end > from }
@@ -365,7 +346,7 @@ final class AppState: ObservableObject {
     func availableStarts(on date: Date, minutes: Int, now: Date = Date()) -> [Date] {
         guard !isDayClosed(date) else { return [] }
         let hours = bookingHours
-        var busy = activeBookings.map { DateInterval(start: $0.start, end: $0.end) }
+        var busy = bookingsStore.activeBookings.map { DateInterval(start: $0.start, end: $0.end) }
         busy += addedBreaks.map(\.interval)
         if !usesBackend && BookingCalendar.calendar.isDate(date, inSameDayAs: now) {
             for appointment in activeMockAppointments {
@@ -414,7 +395,7 @@ final class AppState: ObservableObject {
                     services: services, note: note.trimmingCharacters(in: .whitespacesAndNewlines), remindClient: remindClient,
                     bufferMinutes: bufferMinutes, discount: discount?.booked(total: services.reduce(0) { $0 + $1.price }))
         }
-        bookings += created
+        for booking in created { bookingsStore.add(booking) }
         if bufferMinutes > 0 {
             addedBreaks += created.map { ScheduleBreak(start: $0.end, minutes: bufferMinutes, parentID: $0.id) }
         }
@@ -425,7 +406,7 @@ final class AppState: ObservableObject {
     }
 
     func revealCreatedAppointment(_ id: UUID) {
-        guard let booking = bookings.first(where: { $0.id == id }) else { return }
+        guard let booking = bookingsStore.booking(id: id) else { return }
         if screen != .home { scheduleDate = booking.start }
         timelineHighlight = id
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
@@ -449,16 +430,13 @@ final class AppState: ObservableObject {
         registrationDraft = RegistrationDraft()
         isNewAppointmentPresented = false
         openBookingSettings = false
-        bookings = []
+        bookingsStore.reset()
         bookingRequestsStore.reset()
         addedBreaks = []
         promotionsStore.reset()
         closedDays = []
-        cancelledAppointmentIDs = []
-        noShowAppointmentIDs = []
         if let id = backend?.credential?.masterID { UserDefaults.standard.removeObject(forKey: "markedDays." + id.uuidString) }
         markedDays = []
-        monthDone = 0
         loadedDayKeys = []
         activeDayKey = nil
         homeDayKey = nil
@@ -651,8 +629,8 @@ final class AppState: ObservableObject {
                 bufferMinutes: bufferMinutes, discount: discount?.request))
             guard result.ids.count == starts.count else { throw BackendError.invalidResponse }
             self.clientsStore.insert(contact.client())
-            for (id, start) in zip(result.ids, starts) where !self.bookings.contains(where: { $0.id == id }) {
-                self.bookings.append(Booking(id: id, clientName: contact.name, clientPhone: contact.phone, start: start,
+            for (id, start) in zip(result.ids, starts) {
+                self.bookingsStore.add(Booking(id: id, clientName: contact.name, clientPhone: contact.phone, start: start,
                     services: services, note: note, remindClient: remindClient, discount: booked))
             }
             self.createdAppointmentToReveal = result.ids.first
@@ -682,82 +660,6 @@ final class AppState: ObservableObject {
         return await perform {
             let _: EmptyResponse = try await backend.send("closed-days/\(BackendDate.day(date))", method: "PUT", body: ["closed": closed])
             self.setDayClosed(date, closed: closed)
-            await self.reloadAfterSave()
-        }
-    }
-
-    @discardableResult
-    func cancelSavedAppointment(id: UUID, banner: String = L("banner.appointmentCancelled")) async -> Bool {
-        let cancelled: Bool
-        if let backend {
-            cancelled = await perform {
-                let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/cancel", method: "PUT", body: [String: String]())
-                self.cancelledAppointmentIDs.insert(id)
-                self.bookingRequestsStore.removeAfterDecision(id, hasPending: !self.pendingBookings.isEmpty)
-                await self.reloadAfterSave()
-            }
-        } else {
-            cancelled = cancelAppointment(id: id)
-        }
-        if cancelled { SuccessBanner.show(banner) }
-        return cancelled
-    }
-
-    /// Marks a finished visit as a no-show, or restores it as completed.
-    @discardableResult
-    func setNoShow(id: UUID, _ noShow: Bool) async -> Bool {
-        guard let backend else {
-            if noShow { noShowAppointmentIDs.insert(id) } else { noShowAppointmentIDs.remove(id) }
-            return true
-        }
-        return await perform {
-            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/attendance", method: "PUT", body: ["noShow": noShow])
-            if noShow { self.noShowAppointmentIDs.insert(id) } else { self.noShowAppointmentIDs.remove(id) }
-            await self.reloadAfterSave()
-        }
-    }
-
-    /// Saves the master's note on one visit; an empty note removes it.
-    @discardableResult
-    func saveBookingNote(id: UUID, note: String) async -> Bool {
-        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let backend else { setBookingNote(id, note); return true }
-        return await perform {
-            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/note", method: "PUT", body: ["note": note])
-            self.setBookingNote(id, note)
-        }
-    }
-
-    private func setBookingNote(_ id: UUID, _ note: String) {
-        if let index = bookings.firstIndex(where: { $0.id == id }) { bookings[index].note = note }
-    }
-
-    /// Local twin of the server's restore: the visit must not have started, and its time plus
-    /// the break after it must still be free; then both come back.
-    private func restoreLocally(_ id: UUID) -> Bool {
-        guard cancelledAppointmentIDs.contains(id) else { return true }
-        guard let booking = booking(id: id), booking.start > Date() else { return false }
-        let until = booking.end.addingTimeInterval(Double(booking.bufferMinutes * 60))
-        let busy = activeBookings.filter { $0.id != id }.map { DateInterval(start: $0.start, end: $0.end) }
-            + addedBreaks.filter { $0.parentID != id }.map(\.interval)
-        guard !busy.contains(where: { $0.start < until && $0.end > booking.start }) else {
-            lastError = Strings.NewAppointment.timeUnavailableMessage
-            return false
-        }
-        cancelledAppointmentIDs.remove(id)
-        if booking.bufferMinutes > 0, !addedBreaks.contains(where: { $0.parentID == id }) {
-            addedBreaks.append(ScheduleBreak(start: booking.end, minutes: booking.bufferMinutes, parentID: id))
-        }
-        return true
-    }
-
-    /// Brings back a cancelled booking that has not started, if its time is still free.
-    @discardableResult
-    func restoreAppointment(id: UUID) async -> Bool {
-        guard let backend else { return restoreLocally(id) }
-        return await perform {
-            let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/restore", method: "PUT", body: [String: String]())
-            self.cancelledAppointmentIDs.remove(id)
             await self.reloadAfterSave()
         }
     }
@@ -867,7 +769,7 @@ final class AppState: ObservableObject {
         try check()
         if let id = backend.credential?.masterID { storeMarked(marks.days, master: id) }
         bookingSettingsStore.apply(page.bookingPage)
-        monthDone = page.monthDone
+        bookingsStore.setMonthDone(page.monthDone)
         bookingRequestsStore.apply(requests.items, ifCurrent: generation)
         let days = daysToRefresh.union([activeDayKey].compactMap { $0 })
         for day in days where day != homeDayKey {
@@ -961,17 +863,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    func loadClientVisits(_ id: UUID) async {
-        guard usesBackend else { return }
-        do {
-            let page: EventListPage = try await readPage("clients/\(id.uuidString)/visits")
-            let phones = Set(page.items.compactMap(\.clientPhone))
-            if !phones.isEmpty { bookings.removeAll { phones.contains($0.clientPhone) } }
-            for event in page.items { upsertBooking(event) }
-        } catch is CancellationError {
-        } catch { lastError = error.localizedDescription }
-    }
-
     func loadClosedDays() async {
         guard usesBackend else { return }
         do {
@@ -1014,29 +905,13 @@ final class AppState: ObservableObject {
         remember(page.day)
     }
 
-    /// Home keeps cancelled and no-show rows. A day request replaces everything still on the calendar.
+    /// The bookings of the day are replaced by the store; the day's breaks are replaced here.
     private func replaceDay(_ day: String, events: [BackendEvent], keepHistory: Bool) {
-        bookings.removeAll { booking in
-            BackendDate.day(booking.start) == day && (keepHistory
-                ? !booking.isPending && !cancelledAppointmentIDs.contains(booking.id) && !noShowAppointmentIDs.contains(booking.id)
-                : !cancelledAppointmentIDs.contains(booking.id) && !noShowAppointmentIDs.contains(booking.id))
-        }
+        bookingsStore.replaceDay(day, events: events, keepHistory: keepHistory)
         addedBreaks.removeAll { BackendDate.day($0.start) == day }
-        for event in events {
-            if event.kind == "break" {
-                addedBreaks.append(ScheduleBreak(id: event.id, start: event.start, minutes: Int(event.end.timeIntervalSince(event.start) / 60)))
-            } else if event.kind == "booking" {
-                upsertBooking(event)
-            }
+        for event in events where event.kind == "break" {
+            addedBreaks.append(ScheduleBreak(id: event.id, start: event.start, minutes: Int(event.end.timeIntervalSince(event.start) / 60)))
         }
-    }
-
-    private func upsertBooking(_ event: BackendEvent) {
-        let next = Booking(event: event)
-        if let index = bookings.firstIndex(where: { $0.id == event.id }) { bookings[index] = next }
-        else { bookings.append(next) }
-        if event.status == "cancelled" { cancelledAppointmentIDs.insert(event.id) } else { cancelledAppointmentIDs.remove(event.id) }
-        if event.status == "no_show" { noShowAppointmentIDs.insert(event.id) } else { noShowAppointmentIDs.remove(event.id) }
     }
 
     private func storeMarked(_ days: [String], master: UUID) {

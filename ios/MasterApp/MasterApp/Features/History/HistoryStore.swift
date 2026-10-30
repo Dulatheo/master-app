@@ -1,7 +1,7 @@
 import Foundation
 
 /// The History screen's loaded pages: which bookings are in the list, the server's totals and the
-/// cursor of the next page. The bookings themselves stay in AppState until BookingsStore (module 6).
+/// cursor of the next page. The bookings themselves live in BookingsStore.
 /// AppState owns this store because its refreshes re-read the first page after a save.
 @MainActor
 final class HistoryStore: ObservableObject {
@@ -16,18 +16,17 @@ final class HistoryStore: ObservableObject {
     let isRemote: Bool
     private let repository: HistoryRepository
     private unowned let requests: RequestCoordinator
-    private let onPage: (HistoryPage) -> Void
+    private let bookings: BookingsStore
     private var period: HistoryPeriod = .month
     private var filter: HistoryFilter = .all
     private var generation = 0
 
-    /// [onPage] puts a page's bookings into the shared booking list and sets the month's count.
-    /// TODO(arch): moves to BookingsStore (module 6).
-    init(repository: HistoryRepository, requests: RequestCoordinator, isRemote: Bool, onPage: @escaping (HistoryPage) -> Void) {
+    /// Every page's bookings go into [bookings], which also sets the month's count.
+    init(repository: HistoryRepository, requests: RequestCoordinator, isRemote: Bool, bookings: BookingsStore) {
         self.repository = repository
         self.requests = requests
         self.isRemote = isRemote
-        self.onPage = onPage
+        self.bookings = bookings
     }
 
     // MARK: Reads
@@ -73,7 +72,7 @@ final class HistoryStore: ObservableObject {
         cursor = page.nextCursor
         stats = page.stats
         isLoading = false
-        onPage(page)
+        bookings.apply(page)
     }
 
     /// Sign-out empties the list; the totals, period and filter stay as they were.

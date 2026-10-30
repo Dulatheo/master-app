@@ -104,6 +104,9 @@
 		E2AE6691F652D5B59BA1E774 /* AppointmentDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A325DF242141D060B8CDF9C4 /* AppointmentDetailSheet.swift */; };
 		E305D4DE86CC4E639D80521E /* ClientGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93ECD80ACEF945ED93B4DDF4 /* ClientGroups.swift */; };
 		E5D7E2287C568066CDA6428E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4CCFBDE1F69B12F9796726 /* RootView.swift */; };
+		6C2E8F1A5D3B4A7E9B0C4002 /* BookingsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C4001 /* BookingsRepository.swift */; };
+		6C2E8F1A5D3B4A7E9B0C4004 /* MockBookingsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C4003 /* MockBookingsRepository.swift */; };
+		6C2E8F1A5D3B4A7E9B0C4006 /* BookingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C4005 /* BookingsStore.swift */; };
 		6C2E8F1A5D3B4A7E9B0C3002 /* BookingRequestsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C3001 /* BookingRequestsStore.swift */; };
 		6C2E8F1A5D3B4A7E9B0C3004 /* NotificationFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C3003 /* NotificationFilter.swift */; };
 		6C2E8F1A5D3B4A7E9B0C3006 /* NotificationsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2E8F1A5D3B4A7E9B0C3005 /* NotificationsRepository.swift */; };
@@ -193,6 +196,9 @@
 		ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationDoneView.swift; sourceTree = "<group>"; };
 		B26E19CC69B0906F258D0055 /* FormFieldRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormFieldRow.swift; sourceTree = "<group>"; };
 		B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationCodeStepView.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C4001 /* BookingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingsRepository.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C4003 /* MockBookingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockBookingsRepository.swift; sourceTree = "<group>"; };
+		6C2E8F1A5D3B4A7E9B0C4005 /* BookingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingsStore.swift; sourceTree = "<group>"; };
 		6C2E8F1A5D3B4A7E9B0C3001 /* BookingRequestsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingRequestsStore.swift; sourceTree = "<group>"; };
 		6C2E8F1A5D3B4A7E9B0C3003 /* NotificationFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationFilter.swift; sourceTree = "<group>"; };
 		6C2E8F1A5D3B4A7E9B0C3005 /* NotificationsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsRepository.swift; sourceTree = "<group>"; };
@@ -252,6 +258,9 @@
 				5A7C1E0B93D24F6A8E1B0C01 /* PromotionsStore.swift */,
 				6C2E8F1A5D3B4A7E9B0C2001 /* BookingSettingsStore.swift */,
 				6C2E8F1A5D3B4A7E9B0C3001 /* BookingRequestsStore.swift */,
+				6C2E8F1A5D3B4A7E9B0C4005 /* BookingsStore.swift */,
+				6C2E8F1A5D3B4A7E9B0C4001 /* BookingsRepository.swift */,
+				6C2E8F1A5D3B4A7E9B0C4003 /* MockBookingsRepository.swift */,
 			);
 			path = Stores;
 			sourceTree = "<group>";
@@ -715,6 +724,9 @@
 				3573C5E914293710746D2807 /* ClientPickerView.swift in Sources */,
 				D8F2E96DB564354E965EE334 /* NotificationsView.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C3002 /* BookingRequestsStore.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C4006 /* BookingsStore.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C4002 /* BookingsRepository.swift in Sources */,
+				6C2E8F1A5D3B4A7E9B0C4004 /* MockBookingsRepository.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C3004 /* NotificationFilter.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C3006 /* NotificationsRepository.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C3008 /* MockNotificationsRepository.swift in Sources */,

@@ -263,10 +263,10 @@ struct MoreView: View {
         let now = Date()
         let count: Int
         if appState.usesBackend {
-            count = appState.monthDone
+            count = appState.bookingsStore.monthDone
         } else {
-            count = AppointmentHistory.entries(appState.bookings, cancelled: appState.cancelledAppointmentIDs,
-                                               noShow: appState.noShowAppointmentIDs, period: .all)
+            count = AppointmentHistory.entries(appState.bookingsStore.bookings, cancelled: appState.bookingsStore.cancelledAppointmentIDs,
+                                               noShow: appState.bookingsStore.noShowAppointmentIDs, period: .all)
                 .filter { $0.isDone && calendar.isDate($0.booking.start, equalTo: now, toGranularity: .month) }.count
         }
         guard count > 0 else { return nil }
@@ -278,7 +278,7 @@ struct MoreView: View {
 
     private var settingsGroup1: some View {
         group {
-            NavigationLink { HistoryView(store: appState.historyStore) } label: { rowLabel(L("history.title"), value: historyValue) }
+            NavigationLink { HistoryView(store: appState.historyStore, bookings: appState.bookingsStore) } label: { rowLabel(L("history.title"), value: historyValue) }
                 .buttonStyle(.plain)
             rowDivider
             settingsRow(.services, value: "\(draft.services.count)")
@@ -671,7 +671,7 @@ private struct AddressChangeReviewView: View {
                     List(preview.affected) { item in
                         VStack(alignment:.leading,spacing:8) {
                             if let client=source.clientsStore.clients.first(where:{$0.id==item.clientId}) {
-                                NavigationLink(item.clientName) { ClientDetailView(client:client, store:source.clientsStore, allowBooking:false).appEnvironment(source) }
+                                NavigationLink(item.clientName) { ClientDetailView(client:client, store:source.clientsStore, bookings:source.bookingsStore, allowBooking:false).appEnvironment(source) }
                             } else { Text(item.clientName) }
                             Text(BookingCalendar.display(item.start,date:.abbreviated,time:.shortened))
                             Text(L("places.old")+": "+(item.oldWorkplace?.label ?? ""))
