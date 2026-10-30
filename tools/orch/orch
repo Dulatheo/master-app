@@ -114,6 +114,7 @@ main() {
   parse_options "$@"
 
   preflight
+  open_tty
   start_run "$SCENARIO" "$TASK"
   if [ ${#ATTACH[@]} -gt 0 ]; then import_attachments "${ATTACH[@]}"; fi
   git switch -q -c "$BRANCH" "$BASE"
@@ -135,6 +136,7 @@ resume_run() { # <run-id> [options]
     git switch -q "$BRANCH"
   fi
   save_state
+  open_tty
   log "resuming $RUN_ID on $BRANCH (done:${DONE_STEPS:- nothing yet})"
   "scenario_$SCENARIO"
 }

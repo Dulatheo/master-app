@@ -189,7 +189,7 @@ new_repo() { # <name>: a repository with one commit on main
 orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no terminal
   local repo=$1; shift
   mkdir -p "$repo.stub"
-  (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=1 \
+  (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=${STUB_NO_TTY:-1} \
     ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_GITLEAKS="$work/gitleaks" ORCH_SEMGREP="$work/semgrep" \
     ORCH_NPM="$work/npm" ORCH_CHECKS_CMD=${STUB_CHECKS:-true} "$ORCH" "$@")
 }
@@ -487,5 +487,29 @@ set +e; orch_in "$repo" quick "Add a greeting" --attach "$work/shot.png" 2> "$wo
 [ $status = 1 ] && grep -q 'for a new bug run' "$work/attach.log" || fail "--attach was taken by quick"
 set +e; orch_in "$repo" bug "x" --attach "$work/missing.png" 2> "$work/attach.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'does not exist' "$work/attach.log" || fail "a missing attachment was not refused"
+
+# 19. The plan approval asks again on anything but y, n or e: a y typed in the Russian layout
+# ("н") and an empty line. The plan is shown once. Answers come from a file instead of a terminal.
+answered() { # <repo> <answers> <orch args...>: a run whose prompts read the answers given
+  local repo=$1; printf "$2" > "$repo.answers"; shift 2
+  STUB_NO_TTY=0 ORCH_TTY="$repo.answers" ORCH_TTY_OUT="$repo.screen" orch_in "$repo" "$@"
+}
+repo=$(new_repo layout)
+answered "$repo" '\320\275\n\ny\n' feature "Add a greeting" --no-design --no-pr 2> "$work/layout.log" \
+  || { cat "$work/layout.log"; fail "a mistyped answer stopped the plan approval"; }
+[ "$(grep -o 'Approve the plan?' "$repo.screen" | wc -l | tr -d ' ')" = 3 ] || fail "the approval was not asked three times"
+grep -q 'English keyboard layout' "$repo.screen" && grep -q 'Type y, n or e\.$' "$repo.screen" \
+  || fail "the re-ask does not say what to type"
+[ "$(grep -c '^===== plan v1' "$repo.screen")" = 1 ] || fail "the plan was shown more than once"
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the approved run did not commit"
+
+# 20. No answer at all pauses instead of rejecting, and resume asks again; only n rejects.
+repo=$(new_repo noanswer)
+set +e; answered "$repo" 'maybe\n' feature "Add a greeting" --no-design --no-pr 2> "$work/noanswer.log"; status=$?; set -e
+[ $status = 3 ] && grep -q 'no answer to the plan approval' "$work/noanswer.log" || { cat "$work/noanswer.log"; fail "running out of answers did not pause"; }
+answered "$repo" 'y\n' resume "$(run_id "$repo")" 2> "$work/noanswer2.log" || { cat "$work/noanswer2.log"; fail "the resumed approval did not finish"; }
+repo=$(new_repo declined)
+set +e; answered "$repo" 'n\n' feature "Add a greeting" --no-design --no-pr 2> "$work/declined.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'plan rejected' "$work/declined.log" || { cat "$work/declined.log"; fail "n did not reject the plan"; }
 
 echo "PASS orch smoke test"

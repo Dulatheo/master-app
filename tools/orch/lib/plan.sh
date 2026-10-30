@@ -64,9 +64,10 @@ revise_plan() { # <source> <feedback>
 }
 
 # The human approves, rejects, or sends feedback that Claude folds in before Codex checks again.
-# --approve-plan approves without asking unless a high finding is open.
+# --approve-plan approves without asking unless a high finding is open. Only an explicit n
+# rejects: anything else (Enter, or a y typed in another keyboard layout) asks again.
 step_approve_plan() {
-  local answer feedback high
+  local answer feedback high show=1
   while :; do
     high=$(jq '[.findings[] | select(.severity == "high")] | length' "$ARCH_REVIEW")
     if [ "$APPROVE_PLAN" = 1 ]; then
@@ -75,22 +76,33 @@ step_approve_plan() {
       return
     fi
     has_tty || pause "waiting for $(plan_label) approval: $RUN_DIR/plan.md"
-    {
-      printf '\n===== %s v%s (%s) =====\n\n' "$(plan_label)" "$PLAN_VERSION" "$RUN_DIR/plan.md"
-      cat "$RUN_DIR/plan.md"
-      printf '\n===== Codex review: %s =====\n' "$(jq -r '.verdict' "$ARCH_REVIEW")"
-      arch_findings
-    } > /dev/tty
-    answer=$(ask "Approve the $(plan_label)? [y]es / [n]o / [e]dit with feedback:")
+    if [ $show = 1 ]; then
+      {
+        printf '\n===== %s v%s (%s) =====\n\n' "$(plan_label)" "$PLAN_VERSION" "$RUN_DIR/plan.md"
+        cat "$RUN_DIR/plan.md"
+        printf '\n===== Codex review: %s =====\n' "$(jq -r '.verdict' "$ARCH_REVIEW")"
+        arch_findings
+      } >> "$ORCH_TTY_OUT"
+      show=0
+    fi
+    answer=$(ask "Approve the $(plan_label)? [y]es / [n]o / [e]dit with feedback:") \
+      || pause "no answer to the $(plan_label) approval: $RUN_DIR/plan.md"
     case "$answer" in
       y|Y|yes) log "$(plan_label) v$PLAN_VERSION approved"; return ;;
+      n|N|no) stop "$(plan_label) rejected; it stays in $RUN_DIR/plan.md" ;;
       e|E|edit)
-        feedback=$(ask "Your feedback (one line):")
+        feedback=$(ask "Your feedback (one line):") || feedback=
         [ -n "$feedback" ] || continue
         revise_plan "Feedback from the human reviewer" "$feedback"
         arch_check
-        save_state ;;
-      *) stop "$(plan_label) rejected; it stays in $RUN_DIR/plan.md" ;;
+        save_state
+        show=1 ;;
+      *)
+        if printf '%s' "$answer" | LC_ALL=C grep -q '[^ -~]'; then
+          printf 'Type y, n or e in the English keyboard layout ("%s" is not Latin).\n' "$answer" >> "$ORCH_TTY_OUT"
+        else
+          printf 'Type y, n or e.\n' >> "$ORCH_TTY_OUT"
+        fi ;;
     esac
   done
 }
