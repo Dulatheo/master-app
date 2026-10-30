@@ -14,7 +14,8 @@ open_issue() {
   local task title body="$RUN_DIR/issue-body.md"
   task=$(head -n 1 "$RUN_DIR/task.md")
   title=${task:0:100}
-  if [ "$title" != "$task" ]; then title="$title…"; fi
+  # Braces: bash 3.2 reads the bytes of "…" right after $title as part of the name.
+  if [ "$title" != "$task" ]; then title="${title}…"; fi
   issue_body > "$body"
   ISSUE_URL=$("$ORCH_GH" issue create --title "$title" --body-file "$body" 2> "$RUN_DIR/issue.err") \
     || die "could not open the issue (see $RUN_DIR/issue.err); run with --no-issue to go without one"
