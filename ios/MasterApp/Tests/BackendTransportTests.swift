@@ -78,6 +78,10 @@ private final class MemorySession: SessionStore {
     func clear() throws { value = nil }
 }
 
+private final class RefreshCounter {
+    var count = 0
+}
+
 @main
 struct BackendTransportTests {
     private static func check(_ condition: Bool, _ message: String) { if !condition { fatalError(message) } }
@@ -678,6 +682,160 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue([.response(200, historyOK)])
         check(await services.signOut(), "Sign-out succeeds")
         check(customStore.bookingPage == nil && customStore.customServices.isEmpty, "Sign-out empties the booking page and the custom services")
+
+        // Booking requests: Home's waiting list, its confirm save, and the Notifications feed.
+        func requestEvent(_ id: UUID, hours: Double, status: String = "pending", kind: String = "booking") -> [String: Any] {
+            let start = Date().addingTimeInterval(hours * 3600)
+            return ["id": id.uuidString, "kind": kind, "clientName": "Client", "clientPhone": "+77000000003",
+                    "start": BackendDate.string(start), "end": BackendDate.string(start.addingTimeInterval(3600)),
+                    "services": [["id": UUID().uuidString, "name": "Cut", "minutes": 60, "priceMinor": 500_000]] as [[String: Any]],
+                    "note": "", "remindClient": false, "status": status]
+        }
+        func requestsPage(_ events: [[String: Any]]) throws -> Data { try JSONSerialization.data(withJSONObject: ["items": events]) }
+        func requestReads(since count: Int) -> Int {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/booking-requests") && $0.httpMethod == "GET" }.count
+        }
+        func confirmPuts(since count: Int, _ id: UUID) -> [URLRequest] {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/bookings/\(id.uuidString)/confirm") && $0.httpMethod == "PUT" }
+        }
+
+        let (waiting, _) = try await signedInState()
+        let waitingStore = waiting.bookingRequestsStore
+        check(!waitingStore.hasPendingRequest && waitingStore.incomingRequests.isEmpty, "A real session starts with no waiting requests")
+        let r1 = UUID(), r2 = UUID(), r3 = UUID()
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage([requestEvent(r1, hours: 48), requestEvent(r2, hours: 24),
+                                                                                            requestEvent(r3, hours: 30, status: "scheduled")]))])
+        let firstLoad = Task { await waitingStore.load() }
+        let secondLoad = Task { await waitingStore.load() }
+        await firstLoad.value
+        await secondLoad.value
+        check(requestReads(since: historyMark) == 1, "Two loads at once send one booking-requests read")
+        check(waitingStore.incomingRequests.map(\.id) == [r2, r1] && waitingStore.hasPendingRequest, "Waiting requests are listed earliest first")
+        check(waiting.pendingBookings.map(\.id) == [r2, r1] && waiting.bookings.contains { $0.id == r3 && !$0.isPending }, "Every item reaches the shared bookings; only pending ones are waiting")
+
+        // A pending booking that the next response no longer has leaves the shared list.
+        ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage([requestEvent(r2, hours: 24)]))])
+        await waitingStore.load()
+        check(waitingStore.incomingRequests.map(\.id) == [r2] && !waiting.bookings.contains { $0.id == r1 } && waiting.bookings.contains { $0.id == r3 }, "A gone request leaves; a confirmed booking stays")
+
+        // A failed read shows the shared error and keeps the list.
+        ScriptedProtocol.enqueue(path: "booking-requests", [.response(500, boom)])
+        await waitingStore.load()
+        check(waiting.lastError == "Boom" && waitingStore.incomingRequests.map(\.id) == [r2], "A failed requests read sets the error and keeps the list")
+
+        // A response that was in flight during a decision is dropped.
+        ScriptedProtocol.enqueue(path: "booking-requests", [.held(200, try requestsPage([requestEvent(r1, hours: 48), requestEvent(r2, hours: 24)]))])
+        let slowLoad = Task { await waitingStore.load() }
+        try await awaitHeld()
+        waitingStore.removeAfterDecision(r2, hasPending: false)
+        ScriptedProtocol.releaseHeld()
+        await slowLoad.value
+        check(waitingStore.incomingRequests.isEmpty && !waitingStore.hasPendingRequest, "A load that a decision overtook does not bring the request back")
+
+        // Confirm from Home: the busy save, then the list and the shared booking follow.
+        ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage([requestEvent(r2, hours: 24)]))])
+        await waitingStore.load()
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+        check(await waitingStore.confirm(r2), "Confirm succeeds")
+        let puts = confirmPuts(since: historyMark, r2)
+        check(puts.count == 1, "Confirm sends one PUT")
+        check(try body(puts[0]).isEmpty, "Confirm sends an empty body")
+        check(waitingStore.incomingRequests.isEmpty && !waitingStore.hasPendingRequest && waiting.bookings.first { $0.id == r2 }?.isPending == false, "A confirmed request leaves the list and is no longer pending")
+        check(homeReads(since: historyMark) == 1, "Confirm re-reads Home")
+
+        // A busy lock refuses a second save without a request.
+        let holding = Task { await waiting.write { try await Task.sleep(nanoseconds: 300_000_000) } }
+        for _ in 0..<100 where !waiting.isBusy { try await Task.sleep(nanoseconds: 5_000_000) }
+        historyMark = ScriptedProtocol.requests().count
+        check(!(await waitingStore.confirm(r1)) && confirmPuts(since: historyMark, r1).isEmpty, "Confirm while another save runs sends nothing")
+        _ = await holding.value
+
+        // A failed confirm keeps the request; a 401 signs out.
+        let (failingConfirm, _) = try await signedInState()
+        let failingStore = failingConfirm.bookingRequestsStore
+        ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage([requestEvent(r1, hours: 48)]))])
+        await failingStore.load()
+        ScriptedProtocol.enqueue([.response(500, boom)])
+        check(!(await failingStore.confirm(r1)), "A failed confirm returns false")
+        let keptIDs: [UUID] = failingStore.incomingRequests.map { $0.id }
+        check(failingConfirm.lastError == "Boom" && keptIDs == [r1], "A failed confirm keeps the request and shows the error")
+        failingConfirm.logOut()
+        check(failingStore.incomingRequests.isEmpty && !failingStore.hasPendingRequest, "Sign-out empties the waiting requests")
+        let (expiring, expiringMemory) = try await signedInState()
+        ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage([requestEvent(r1, hours: 48)]))])
+        await expiring.bookingRequestsStore.load()
+        ScriptedProtocol.enqueue([.response(401, Data(#"{"message":"Expired"}"#.utf8))])
+        check(!(await expiring.bookingRequestsStore.confirm(r1)), "A confirm fails on 401")
+        check(expiringMemory.value == nil && expiring.screen == .auth && expiring.bookingRequestsStore.incomingRequests.isEmpty, "A 401 on confirm signs the master out")
+
+        // The Notifications feed goes straight to the backend, with no shared request rules.
+        func notification(_ id: UUID, eventID: UUID = UUID(), kind: String = "booking_request", status: String = "pending") -> [String: Any] {
+            ["id": id.uuidString, "kind": kind, "createdAt": BackendDate.string(Date()), "event": requestEvent(eventID, hours: 24, status: status)]
+        }
+        func feedPage(_ items: [[String: Any]], cursor: String? = nil, unread: Int = 0, pending: Int = 0) throws -> Data {
+            var page: [String: Any] = ["items": items, "unreadCount": unread, "pendingCount": pending]
+            if let cursor { page["nextCursor"] = cursor }
+            return try JSONSerialization.data(withJSONObject: page)
+        }
+        func feedQueries(since count: Int) -> [String] {
+            ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/notifications") }.map { $0.url!.query ?? "" }
+        }
+        let (feedState, feedMemory) = try await signedInState()
+        let refreshed = RefreshCounter()
+        let feed = NotificationsViewModel(store: feedState.bookingRequestsStore, settings: feedState.bookingSettingsStore, refreshWorkspace: { refreshed.count += 1 })
+        let n1 = UUID(), n2 = UUID(), n3 = UUID(), e1 = UUID()
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n1, eventID: e1), notification(n2, kind: "booking_cancelled", status: "cancelled")], cursor: "A B", unread: 2, pending: 1))])
+        await feed.reload()
+        check(feedQueries(since: historyMark) == ["filter=all&limit=20"], "The feed asks for the first page of all notifications")
+        check(feed.items.map(\.id) == [n1, n2] && feed.nextCursor == "A B" && feed.unreadCount == 2 && feed.pendingCount == 1 && feed.loadedFilter == "all" && feed.loadError == nil && !feed.loading, "A feed load sets the rows, cursor, counts and loaded filter")
+        check(feedState.lastError == nil, "A feed read shows no shared error")
+
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n2, kind: "booking_cancelled", status: "cancelled"), notification(n3)], unread: 3, pending: 2))])
+        await feed.loadMore()
+        check(feedQueries(since: historyMark) == ["filter=all&limit=20&cursor=A%20B"], "The next page sends the cursor percent-encoded")
+        check(feed.items.map(\.id) == [n1, n2, n3] && feed.nextCursor == nil && feed.unreadCount == 3 && feed.pendingCount == 2, "The next page skips rows already listed and updates the counts")
+
+        feed.select(.requests)
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n1, eventID: e1)], pending: 1))])
+        await feed.reload()
+        check(feedQueries(since: historyMark) == ["filter=requests&limit=20"] && feed.loadedFilter == "requests" && feed.items.map(\.id) == [n1], "A filter change reloads the first page of that filter")
+
+        // A reload that a newer one overtook is dropped.
+        ScriptedProtocol.enqueue(path: "notifications", [.held(200, try feedPage([notification(n2)])), .response(200, try feedPage([notification(n3)]))])
+        let slowFeed = Task { await feed.reload() }
+        try await awaitHeld()
+        await feed.reload()
+        ScriptedProtocol.releaseHeld()
+        await slowFeed.value
+        check(feed.items.map(\.id) == [n3], "A stale feed response is dropped")
+
+        // Deciding changes the card at once, sends the PUT and refreshes the workspace.
+        ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n1, eventID: e1)], pending: 1))])
+        await feed.reload()
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK)])
+        await feed.decide(feed.items[0], confirm: true)
+        let decisions = confirmPuts(since: historyMark, e1)
+        check(decisions.count == 1, "A feed confirm sends one PUT")
+        check(try body(decisions[0]).isEmpty, "A feed confirm sends an empty body")
+        check(feed.items[0].event.status == "scheduled" && feed.pendingCount == 0 && refreshed.count == 1 && !feed.acting && feedState.lastError == nil, "A feed confirm updates the card, refreshes once and sets no shared error")
+
+        // A failed decision shows the error on the screen and reloads the feed.
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(500, boom)])
+        ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n1, eventID: e1)], pending: 1))])
+        await feed.decide(feed.items[0], confirm: false)
+        check(feedQueries(since: historyMark).count == 1 && feed.items[0].event.status == "pending" && feed.pendingCount == 1 && refreshed.count == 1 && feedState.lastError == nil, "A failed feed decision reloads the feed and does not refresh")
+
+        // A 401 on the feed does not sign out.
+        ScriptedProtocol.enqueue(path: "notifications", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
+        await feed.reload()
+        check(feed.loadError != nil && feedMemory.value != nil && feedState.screen == .registration && feedState.lastError == nil, "A 401 on the feed only shows on the screen")
 
         let instant = BackendDate.parse("2026-09-15T22:30:00.000Z")!
         check(BackendDate.day(instant) == "2026-09-16" && BookingCalendar.minuteOfDay(instant) == 210, "Business dates use Almaty regardless of the device timezone")
