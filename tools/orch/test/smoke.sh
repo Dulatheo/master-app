@@ -628,4 +628,15 @@ set +e; STUB_CODEX_FAIL=other orch_in "$repo" refactor "Move greetings into a mo
 [ $status = 1 ] && grep -q 'codex failed at arch-review-1' "$work/codexbroken.log" || { cat "$work/codexbroken.log"; fail "a Codex error did not stop the run"; }
 [ ! -e "$repo.stub/cursor-calls" ] || fail "Cursor took over after an error that is not a usage limit"
 
+# 27. With a terminal that stays quiet, the approval keeps waiting past the poll timeout and takes
+# the answer that arrives in the issue meanwhile. Bash 3.2 reports a timeout like the end of input.
+repo=$(new_repo quiet)
+mkfifo "$repo.tty"
+sleep 8 > "$repo.tty" &
+( sleep 3; comment "$repo" tester /approve ) &
+STUB_ISSUE=1 STUB_NO_TTY=0 ORCH_TTY="$repo.tty" ORCH_TTY_OUT="$repo.screen" orch_in "$repo" refactor "Move greetings into a module" --no-pr \
+  2> "$work/quiet.log" || { cat "$work/quiet.log"; fail "a quiet terminal stopped the wait for the issue answer"; }
+grep -q 'approved in issue #12' "$work/quiet.log" || fail "the answer in the issue was not taken"
+wait
+
 echo "PASS orch smoke test"

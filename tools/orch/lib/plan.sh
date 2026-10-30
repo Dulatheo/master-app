@@ -137,7 +137,7 @@ show_plan() {
 # run pauses when nobody can answer: no terminal and no answer in the issue yet, or the terminal
 # input ended.
 plan_answer() {
-  local prompt status line
+  local prompt status line started
   prompt="Approve the $(plan_label)? [y]es / [n]o / [e]dit with feedback:"
   if [ -n "${ISSUE:-}" ]; then prompt="Approve the $(plan_label)? [y]es / [n]o / [e]dit, here or in issue #$ISSUE:"; fi
   if has_tty; then printf '%s ' "$prompt" >> "$ORCH_TTY_OUT"; fi
@@ -152,11 +152,13 @@ plan_answer() {
       { read -r line <&3; } 2>/dev/null || pause "no answer to the $(plan_label) approval: $RUN_DIR/plan.md"
       PLAN_ANSWER=$line; return
     fi
-    status=0
+    status=0; started=$SECONDS
     { read -r -t "$ORCH_POLL_SECONDS" line <&3; } 2>/dev/null || status=$?
     if [ $status = 0 ]; then PLAN_ANSWER=$line; return; fi
-    # A timeout reads the issue again; the end of the input means nobody is at the terminal.
-    [ $status -gt 128 ] || pause "no answer to the $(plan_label) approval: $ISSUE_URL"
+    # A timeout reads the issue again; the end of the input means nobody is at the terminal. Bash
+    # 3.2 returns 1 for both, so a read that failed before the timeout ran out is the end.
+    [ $status -gt 128 ] || [ $((SECONDS - started)) -ge "$ORCH_POLL_SECONDS" ] \
+      || pause "no answer to the $(plan_label) approval: $ISSUE_URL"
   done
 }
 
