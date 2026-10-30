@@ -84,6 +84,11 @@ EOF
 cat > "$work/codex" <<'EOF'
 #!/usr/bin/env bash
 prompt=$(cat)
+# STUB_CODEX_FAIL=limit fails every call on the usage limit, other fails it on something else.
+case "${STUB_CODEX_FAIL:-}" in
+  limit) echo call >> "$STUB_DIR/codex-failed"; echo "ERROR: You've hit your usage limit. Try again at 2:07 PM." >&2; exit 1 ;;
+  other) echo call >> "$STUB_DIR/codex-failed"; echo "ERROR: stream disconnected" >&2; exit 1 ;;
+esac
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out=$2 ;;
@@ -126,6 +131,17 @@ case "$schema" in
       jq -n --arg s medium "{verdict: \"approve\", summary: \"ok\", findings: [$finding]}" > "$out"
     fi ;;
 esac
+EOF
+
+# Stub Cursor CLI: keeps its arguments and prompts, answers an approval with its JSON inside prose
+# and a code fence. STUB_CURSOR_EDIT=1 makes it edit a file, which it must not.
+cat > "$work/cursor" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$STUB_DIR/cursor-calls"
+cat > "$STUB_DIR/cursor-prompt-$(wc -l < "$STUB_DIR/cursor-calls" | tr -d ' ')"
+if [ "${STUB_CURSOR_EDIT:-0}" = 1 ]; then echo edited >> README.md; fi
+jq -n '{type: "result", subtype: "success", is_error: false,
+  result: "Looks good.\n```json\n{\"verdict\": \"approve\", \"summary\": \"fine\", \"findings\": []}\n```"}'
 EOF
 
 # Stub gitleaks: reports every input line with STUB-SECRET, by line number like the real one.
@@ -193,7 +209,7 @@ case "$1 $2" in
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 EOF
-chmod +x "$work/claude" "$work/codex" "$work/copilot" "$work/gh" "$work/gitleaks" "$work/semgrep" "$work/npm"
+chmod +x "$work/claude" "$work/codex" "$work/cursor" "$work/copilot" "$work/gh" "$work/gitleaks" "$work/semgrep" "$work/npm"
 
 new_repo() { # <name>: a repository with one commit on main
   local repo="$work/$1"
@@ -208,7 +224,7 @@ orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no termi
   mkdir -p "$repo.stub"
   (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=${STUB_NO_TTY:-1} \
     ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_GITLEAKS="$work/gitleaks" ORCH_SEMGREP="$work/semgrep" \
-    ORCH_NPM="$work/npm" ORCH_GH="$work/gh" ORCH_COPILOT="$work/copilot" ORCH_ISSUE=${STUB_ISSUE:-0} ORCH_POLL_SECONDS=1 \
+    ORCH_NPM="$work/npm" ORCH_GH="$work/gh" ORCH_COPILOT="$work/copilot" ORCH_CURSOR="$work/cursor" ORCH_ISSUE=${STUB_ISSUE:-0} ORCH_POLL_SECONDS=1 \
     ORCH_CHECKS_CMD=${STUB_CHECKS:-true} "$ORCH" "$@")
 }
 
@@ -555,7 +571,7 @@ set +e; STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued2.log"; status
 grep -q 'Also move the farewells' "$repo/.orch/runs/$id/plan-2.prompt.md" || fail "the feedback from the issue did not reach Claude"
 ! grep -q 'stranger' "$repo/.orch/runs/$id/plan-2.prompt.md" || fail "a stranger's comment was taken as feedback"
 grep -q '^## Plan v2' "$repo.stub/issue-body.md" && grep -q 'Plan revised' "$repo.stub/issue-body.md" || fail "the revised plan is not in the issue"
-comment "$repo" tester "/approve"
+comment "$repo" tester "$(printf '> **Plan v2** is in the description.\n> Reply `/approve` to implement it.\n\n/approve')"
 STUB_ISSUE=1 orch_in "$repo" resume "$id" 2> "$work/issued3.log" || { cat "$work/issued3.log"; fail "/approve did not continue the run"; }
 [ "$(git -C "$repo" log -1 --format=%s)" = "#12: Add a greeting" ] || fail "the commit title has no issue number: $(git -C "$repo" log -1 --format=%s)"
 
@@ -585,5 +601,42 @@ LC_ALL=en_US.UTF-8 STUB_ISSUE=1 orch_in "$repo" quick "$long" --yes 2> "$work/is
 [ "$(git -C "$repo" log -1 --format=%s)" = "#12: Add a greeting" ] || fail "the quick commit has no issue number"
 grep -q -- '- Closes #12' "$repo.stub/pr-body.md" || fail "the PR does not close the issue"
 [ "$(cat "$repo.stub/issue-title")" = "${long:0:100}…" ] || fail "unexpected issue title: $(cat "$repo.stub/issue-title")"
+
+# 25. Codex at its usage limit: Cursor reviews the plan and the code for the rest of the run, in ask
+# mode with the schema in its prompt, and the reviews say who gave them. Codex is tried only once.
+repo=$(new_repo fallback)
+STUB_CODEX_FAIL=limit orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr 2> "$work/fallback.log" \
+  || { cat "$work/fallback.log"; fail "the run did not finish with Cursor reviewing"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+[ "$(wc -l < "$repo.stub/codex-failed" | tr -d ' ')" = 1 ] || fail "Codex was tried again after its usage limit"
+[ "$(wc -l < "$repo.stub/cursor-calls" | tr -d ' ')" = 2 ] || fail "expected Cursor to review the plan and the code"
+grep -q -- '-p --mode ask --trust --output-format json --model gemini-4-argon-high' "$repo.stub/cursor-calls" || fail "Cursor did not run read-only on the default model"
+grep -q '"verdict"' "$repo.stub/cursor-prompt-1" && grep -q 'architecture reviewer of a refactoring plan' "$repo.stub/cursor-prompt-1" \
+  || fail "the Cursor prompt lacks the review or the schema"
+[ "$(cat "$run/arch-review-1.reviewer")" = "Cursor (gemini-4-argon-high)" ] || fail "the plan review does not say Cursor gave it"
+grep -q '^REVIEWER=cursor$' "$run/state.env" || fail "the switch to Cursor is not saved for a resume"
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the run with Cursor reviewing did not commit"
+
+# 26. A Cursor review that edits the working tree stops the run; another Codex failure stops it
+# without falling back.
+repo=$(new_repo cursoredit)
+set +e; STUB_CODEX_FAIL=limit STUB_CURSOR_EDIT=1 orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr \
+  2> "$work/cursoredit.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'cursor changed the working tree' "$work/cursoredit.log" || { cat "$work/cursoredit.log"; fail "an edit by Cursor did not stop the run"; }
+repo=$(new_repo codexbroken)
+set +e; STUB_CODEX_FAIL=other orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr 2> "$work/codexbroken.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'codex failed at arch-review-1' "$work/codexbroken.log" || { cat "$work/codexbroken.log"; fail "a Codex error did not stop the run"; }
+[ ! -e "$repo.stub/cursor-calls" ] || fail "Cursor took over after an error that is not a usage limit"
+
+# 27. With a terminal that stays quiet, the approval keeps waiting past the poll timeout and takes
+# the answer that arrives in the issue meanwhile. Bash 3.2 reports a timeout like the end of input.
+repo=$(new_repo quiet)
+mkfifo "$repo.tty"
+sleep 8 > "$repo.tty" &
+( sleep 3; comment "$repo" tester /approve ) &
+STUB_ISSUE=1 STUB_NO_TTY=0 ORCH_TTY="$repo.tty" ORCH_TTY_OUT="$repo.screen" orch_in "$repo" refactor "Move greetings into a module" --no-pr \
+  2> "$work/quiet.log" || { cat "$work/quiet.log"; fail "a quiet terminal stopped the wait for the issue answer"; }
+grep -q 'approved in issue #12' "$work/quiet.log" || fail "the answer in the issue was not taken"
+wait
 
 echo "PASS orch smoke test"

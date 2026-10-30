@@ -80,9 +80,57 @@ claude_check() {
   jq '.structured_output' "$out" > "$RUN_DIR/$step.out.json"
 }
 
-# codex_run <step> <prompt-file> <schema-file> [image...]
-# Read-only sandbox; the answer must match the schema and lands in <step>.json.
+# The reviewer: Codex, and when it hits its usage limit the next one in ORCH_REVIEWERS, for the
+# rest of the run (REVIEWER is saved with the run, so a resume keeps it). Any other failure stops.
+# Cursor runs ORCH_CURSOR_MODEL, by default a model from neither the author's family nor Codex's.
+ORCH_REVIEWERS=${ORCH_REVIEWERS:-codex cursor}
+ORCH_CURSOR=${ORCH_CURSOR:-$(command -v agent 2>/dev/null || echo "$HOME/.local/bin/agent")}
+ORCH_CURSOR_MODEL=${ORCH_CURSOR_MODEL:-gemini-4-argon-high}
+
+# codex_run <step> <prompt-file> <schema-file> [image...]: the review answer in <step>.json, and
+# who gave it in <step>.reviewer. The name stays for the callers: Codex is the usual reviewer.
 codex_run() {
+  local step=$1 prompt=$2 schema=$3 reviewer status started=0
+  shift 3
+  for reviewer in $ORCH_REVIEWERS; do
+    if [ $started = 0 ] && [ -n "${REVIEWER:-}" ] && [ "$reviewer" != "$REVIEWER" ]; then continue; fi
+    started=1
+    status=0
+    case "$reviewer" in
+      codex) codex_call "$step" "$prompt" "$schema" "$@" || status=$? ;;
+      cursor) cursor_call "$step" "$prompt" "$schema" "$@" || status=$? ;;
+      *) die "unknown reviewer in ORCH_REVIEWERS: $reviewer" ;;
+    esac
+    if [ $status = 0 ]; then reviewer_label "$reviewer" > "$RUN_DIR/$step.reviewer"; return; fi
+    log "$reviewer hit its usage limit at $step; the next reviewer takes over for the rest of the run"
+  done
+  die "no reviewer left at $step: every one in ORCH_REVIEWERS ($ORCH_REVIEWERS) hit its limit"
+}
+
+# The REVIEWER for the rest of the run is the one after the reviewer that failed.
+next_reviewer() { # <reviewer>
+  local reviewer found=0
+  for reviewer in $ORCH_REVIEWERS; do
+    if [ $found = 1 ]; then echo "$reviewer"; return; fi
+    if [ "$reviewer" = "$1" ]; then found=1; fi
+  done
+}
+
+reviewer_label() { # <reviewer>
+  case "$1" in
+    cursor) echo "Cursor ($ORCH_CURSOR_MODEL)" ;;
+    *) echo Codex ;;
+  esac
+}
+
+# reviewed_by <answer-json>: who gave that review; runs before reviewers were recorded had Codex.
+reviewed_by() { cat "${1%.json}.reviewer" 2>/dev/null || echo Codex; }
+
+# hit_limit <log>: the reviewer failed on a usage or rate limit, not on the task.
+hit_limit() { grep -qiE 'usage limit|rate limit|quota|too many requests|(^|[^0-9])429([^0-9]|$)' "$1"; }
+
+# codex_call: read-only sandbox; the answer must match the schema. Exit 2: a usage limit.
+codex_call() {
   local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" image
   shift 3
   local args=(exec)
@@ -91,7 +139,46 @@ codex_run() {
   args+=(-s read-only --ephemeral --output-schema "$schema" -o "$out")
   if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
   log "codex: $step"
-  with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1 \
-    || die "codex failed at $step (see $RUN_DIR/$step.log)"
+  if ! with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1; then
+    if hit_limit "$RUN_DIR/$step.log"; then REVIEWER=$(next_reviewer codex); save_state; return 2; fi
+    die "codex failed at $step (see $RUN_DIR/$step.log)"
+  fi
   jq -e . "$out" >/dev/null 2>&1 || die "codex returned no valid JSON at $step (see $RUN_DIR/$step.log)"
 }
+
+# cursor_call: Cursor's CLI in ask mode, which does not edit. It has no schema or image options, so
+# the schema and the image paths go into the prompt and the JSON is cut out of the answer. A
+# working tree that changes during the call stops the run. Exit 2: a usage limit.
+cursor_call() {
+  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" raw="$RUN_DIR/$1.cursor.json"
+  local full="$RUN_DIR/$1.cursor.prompt.md" image before
+  shift 3
+  [ -x "$ORCH_CURSOR" ] || die "the Cursor CLI is not installed (ORCH_CURSOR=$ORCH_CURSOR); see tools/orch/README.md"
+  {
+    cat "$prompt"
+    if [ $# -gt 0 ]; then
+      printf '\n## Images\n\nLook at these files:\n'
+      for image in "$@"; do printf -- '- %s\n' "$image"; done
+    fi
+    printf '\n## Answer format\n\nAnswer with one JSON object and nothing else, matching this JSON schema:\n\n```json\n'
+    cat "$schema"
+    printf '\n```\n'
+  } > "$full"
+  before=$(tree_state)
+  log "cursor ($ORCH_CURSOR_MODEL): $step"
+  if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format json --model "$ORCH_CURSOR_MODEL" < "$full" > "$raw" 2> "$RUN_DIR/$step.log"; then
+    cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
+    if hit_limit "$RUN_DIR/$step.log"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
+    die "cursor failed at $step (see $RUN_DIR/$step.log)"
+  fi
+  [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"
+  # The JSON object between the first "{" and the last "}" of the answer, as with Copilot.
+  jq -r '.result // ""' "$raw" | awk '/\{/ && !s { s = 1 } s { print }' \
+    | awk '{ a[NR] = $0 } /\}/ { e = NR } END { for (i = 1; i <= e; i++) print a[i] }' \
+    | sed -e 's/^```json//' -e 's/^```//' > "$out"
+  jq -e --slurpfile schema "$schema" '. as $answer | type == "object" and ($schema[0].required // [] | all(. as $key | $answer | has($key)))' \
+    "$out" >/dev/null 2>&1 || die "cursor answered without the expected JSON at $step (see $raw)"
+}
+
+# The working tree's state: the status and the diff of tracked and intent-to-add files.
+tree_state() { { git status --porcelain; git diff; } | git hash-object --stdin; }

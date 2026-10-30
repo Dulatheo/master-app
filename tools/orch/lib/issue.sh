@@ -61,8 +61,8 @@ post_plan() {
   "$ORCH_GH" issue edit "$ISSUE" --body-file "$RUN_DIR/issue-body.md" >/dev/null 2>> "$RUN_DIR/issue.err" \
     || die "could not put the $(plan_label) into issue #$ISSUE (see $RUN_DIR/issue.err)"
   findings=$(arch_findings)
-  id=$(issue_comment "$(printf '**%s v%s** is in the description. Codex review: %s.\n\n%s\n\nReply `/approve` to implement it, `/reject` to stop the run, or write what to change: Claude revises the %s and Codex checks it again.' \
-    "$(plan_title)" "$PLAN_VERSION" "$(jq -r '.verdict' "$ARCH_REVIEW")" "${findings:-No findings.}" "$(plan_label)")") \
+  id=$(issue_comment "$(printf '**%s v%s** is in the description. %s review: %s.\n\n%s\n\nReply `/approve` to implement it, `/reject` to stop the run, or write what to change: Claude revises the %s and the reviewer checks it again.' \
+    "$(plan_title)" "$PLAN_VERSION" "$(reviewed_by "$ARCH_REVIEW")" "$(jq -r '.verdict' "$ARCH_REVIEW")" "${findings:-No findings.}" "$(plan_label)")") \
     || die "could not ask for the $(plan_label) approval in issue #$ISSUE (see $RUN_DIR/issue.err)"
   ISSUE_PLAN=$PLAN_VERSION; ISSUE_SEEN=$id
   save_state
@@ -87,7 +87,8 @@ issue_answer() {
   [ -n "$reply" ] || return 1
   ISSUE_REPLY_ID=$(printf '%s' "$reply" | jq -r '.id')
   body=$(printf '%s' "$reply" | jq -r '.body' | tr -d '\r')
-  word=$(printf '%s\n' "$body" | awk 'NF { print tolower($1); exit }')
+  # The command is the first word outside quotes: GitHub's "Quote reply" puts the question first.
+  word=$(printf '%s\n' "$body" | awk 'NF && $1 !~ /^>/ { print tolower($1); exit }')
   case "$word" in
     /approve) ISSUE_REPLY=approve ;;
     /reject) ISSUE_REPLY=reject ;;
