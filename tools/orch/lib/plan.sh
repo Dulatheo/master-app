@@ -122,11 +122,11 @@ show_plan() {
   {
     if [ -n "${ISSUE:-}" ]; then
       printf '\n===== %s v%s: issue #%s %s =====\n' "$(plan_label)" "$PLAN_VERSION" "$ISSUE" "$ISSUE_URL"
-      printf 'Codex review: %s\n' "$(jq -r '.verdict' "$ARCH_REVIEW")"
+      printf '%s review: %s\n' "$(reviewed_by "$ARCH_REVIEW")" "$(jq -r '.verdict' "$ARCH_REVIEW")"
     else
       printf '\n===== %s v%s (%s) =====\n\n' "$(plan_label)" "$PLAN_VERSION" "$RUN_DIR/plan.md"
       cat "$RUN_DIR/plan.md"
-      printf '\n===== Codex review: %s =====\n' "$(jq -r '.verdict' "$ARCH_REVIEW")"
+      printf '\n===== %s review: %s =====\n' "$(reviewed_by "$ARCH_REVIEW")" "$(jq -r '.verdict' "$ARCH_REVIEW")"
     fi
     arch_findings
   } >> "$ORCH_TTY_OUT"

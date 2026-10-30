@@ -39,7 +39,7 @@ open_pr() {
     echo "- Run: \`$RUN_ID\`, $rounds fix round(s); Claude at API prices: \$$(total_cost) (a subscription is not billed per dollar)"
     echo "- Checks:"
     sed 's/^/  - /' "$CHECK_SUMMARY"
-    echo "- Codex review: $(jq -r '.verdict' "$REVIEW")"
+    echo "- $(reviewed_by "$REVIEW") review: $(jq -r '.verdict' "$REVIEW")"
     open_findings | sed 's/^/  - /'
     if [ -s "$RUN_DIR/security.md" ]; then echo "- Security:"; sed 's/^/  /' "$RUN_DIR/security.md"; fi
     if [ "$SCENARIO" = bug ]; then echo "- Regression test before the fix: $(red_test_note)"; fi

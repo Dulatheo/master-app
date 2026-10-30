@@ -65,6 +65,10 @@ Environment:
   ORCH_CLAUDE_MODEL                     implement and fix (default: sonnet)
   ORCH_FINISH_MODEL                     commit and PR text (default: haiku)
   ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
+  ORCH_REVIEWERS                        reviewers in order; the next takes over when one hits its
+                                        usage limit (default: codex cursor)
+  ORCH_CURSOR, ORCH_CURSOR_MODEL        the Cursor CLI (default: agent) and its model
+                                        (default: gemini-4-argon-high)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
   ORCH_SEMGREP_REGISTRY                 semgrep registry rulesets (default: p/typescript p/nodejs)
   ORCH_ISSUE=0                          same as --no-issue
@@ -116,7 +120,7 @@ main() {
 
   BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; ORCH_YES=${ORCH_YES:-0}; SECURITY_STRICT=0
   DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; RED_TEST=; LAST_ROUND=0
-  DONE_STEPS=; ATTACH=(); USE_ISSUE=${ORCH_ISSUE:-1}; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0
+  DONE_STEPS=; ATTACH=(); USE_ISSUE=${ORCH_ISSUE:-1}; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=
   parse_options "$@"
 
   preflight
@@ -137,7 +141,7 @@ resume_run() { # <run-id> [options]
   [ -f "$RUN_DIR/state.env" ] || { RUN_DIR=; die "no resumable run $RUN_ID in .orch/runs/"; }
   ORCH_YES=${ORCH_YES:-0}; APPROVE_PLAN=0; ATTACH=()
   # Runs saved before issues existed have none.
-  USE_ISSUE=0; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0
+  USE_ISSUE=0; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=
   . "$RUN_DIR/state.env"
   parse_options "$@"
   if [ "$(git branch --show-current)" != "$BRANCH" ]; then

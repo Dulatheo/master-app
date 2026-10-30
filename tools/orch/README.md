@@ -33,6 +33,13 @@ tools/orch/orch security         # the security scans on the current branch, no 
 
 The reviewer is never the author: Claude writes, Codex and Copilot review.
 
+When Codex hits its usage limit, Cursor's CLI takes over every Codex step for the rest of the run
+(`ORCH_REVIEWERS`, default `codex cursor`; the switch is saved, so a resume keeps it). It runs
+`ORCH_CURSOR_MODEL` (default `gemini-4-argon-high`, from neither Claude's family nor Codex's) in
+ask mode, which does not edit; the schema and image paths go into its prompt, and the run stops
+if the working tree changes during its call. Any other Codex error stops the run as before. The
+issue, the terminal and the PR say who gave each review.
+
 Copilot runs after the PR opens. Findings on a line become line comments; the rest, or all of
 them when GitHub rejects a line outside the diff, go into the review body. A Copilot failure
 (not installed, not logged in, out of free-plan requests) is only a warning: run
@@ -203,7 +210,9 @@ dollar; a run uses the subscription's usage limits instead. The commit text step
 than the code ($0.64): resuming the implementation session with a schema missed the prompt cache.
 As a fresh Haiku call with no tools it costs about $0.002.
 
-Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once, and
+Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once, and for the fallback
+reviewer Cursor's CLI (`curl https://cursor.com/install -fsS | bash`, then `agent login`; orch
+finds it in `PATH` or `~/.local/bin`, or at `ORCH_CURSOR`), and
 `brew install gitleaks semgrep`. `ORCH_SEMGREP_REGISTRY` sets the registry rulesets (empty: none). Copilot CLI is
 `npm install -g @github/copilot`; trust this folder when it asks. orch runs each npm-installed
 CLI with the Node it was installed under, so another Node first in `PATH` (an older nvm version)
@@ -222,7 +231,7 @@ previous step's total.
 `tools/orch/test/smoke.sh` runs `quick`, `feature` (with and without a design, pauses and
 resume, an unsafe zip), `bug` (attachments, a regression test that fails first, one that never
 does), `refactor`, the security step (a secret, a semgrep fix round, offline semgrep, a
-sensitive path, `--strict`), plan approval in the run's issue (feedback, `/approve`, `/reject`,
+sensitive path, `--strict`), Cursor taking over from Codex at its usage limit, plan approval in the run's issue (feedback, `/approve`, `/reject`,
 a stranger's comment, the terminal), `orch security` and `review-pr` in throwaway repositories with stub
 agents, scanners and `gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
 
