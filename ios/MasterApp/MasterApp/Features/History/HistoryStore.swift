@@ -59,9 +59,11 @@ final class HistoryStore: ObservableObject {
     // TODO(arch): AppState calls these until Session leaves it (module 8).
 
     /// Starts a background re-read of the first page and returns its path; a load still in
-    /// flight is dropped. AppState reads it with its own error handling, then calls `apply`.
+    /// flight is dropped and its spinner ends here, since the dropped load no longer can.
+    /// AppState reads it with its own error handling, then calls `apply`.
     func beginRefresh() -> String {
         generation += 1
+        isLoading = false
         return BackendHistoryRepository.path(period: period, filter: filter)
     }
 
