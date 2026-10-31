@@ -23,6 +23,8 @@ final class ProfileStore: ObservableObject {
     private let repository: ProfileRepository
     private unowned let requests: RequestCoordinator
     private var addressDecision: CheckedContinuation<Bool, Never>?
+    /// Counts address decisions, so a delayed alert for one that sign-out rejected never shows.
+    private var addressDecisionID = 0
 
     init(repository: ProfileRepository, requests: RequestCoordinator, isRemote: Bool) {
         self.repository = repository
@@ -48,8 +50,11 @@ final class ProfileStore: ObservableObject {
         masterPhone = other.masterPhone
     }
 
-    /// Sign-out.
+    /// Sign-out. A save waiting for the address decision is rejected, so it never submits this
+    /// account's profile under the next session.
     func reset() {
+        addressDecisionID += 1
+        resolveAddressChange(false)
         masterPhone = ""
         draft = RegistrationDraft()
     }
@@ -75,12 +80,15 @@ final class ProfileStore: ObservableObject {
             if !preview.affected.isEmpty {
                 let confirmed = await withCheckedContinuation { continuation in
                     addressDecision = continuation
+                    addressDecisionID += 1
+                    let decision = addressDecisionID
                     // RootView disables presented UI while busy. Allow that
                     // environment to re-enable before creating the alert, or
                     // UIKit keeps its actions disabled. Reserve the decision
                     // first so another save cannot start during this pause.
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 50_000_000)
+                        guard decision == addressDecisionID, addressDecision != nil else { return }
                         pendingAddressChange = PendingAddressChange(preview: preview)
                     }
                 }
