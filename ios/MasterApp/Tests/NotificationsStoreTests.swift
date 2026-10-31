@@ -29,9 +29,9 @@ struct NotificationsStoreTests {
         // The mock session starts with the preview request card and nothing to fetch.
         check(!store.isRemote && store.hasPendingRequest && store.incomingRequests.isEmpty && !store.notificationsRead, "The mock session starts with the preview request card")
         await store.load()
-        check(store.incomingRequests.isEmpty && store.hasPendingRequest && state.lastError == nil, "The mock session loads no requests")
+        check(store.incomingRequests.isEmpty && store.hasPendingRequest && state.session.lastError == nil, "The mock session loads no requests")
         let confirmed = await store.confirm(UUID())
-        check(!confirmed && !state.isBusy && state.lastError == nil, "The mock session confirms nothing and takes no busy lock")
+        check(!confirmed && !state.session.isBusy && state.session.lastError == nil, "The mock session confirms nothing and takes no busy lock")
 
         // The preview card goes away, and sign-out brings it back.
         store.dismissPreviewRequest()
@@ -39,7 +39,7 @@ struct NotificationsStoreTests {
         store.reset()
         check(store.hasPendingRequest && store.incomingRequests.isEmpty && !store.notificationsRead, "Reset restores the preview request card")
         store.dismissPreviewRequest()
-        state.logOut()
+        state.session.logOut()
         check(store.hasPendingRequest, "Sign-out restores the preview request card")
 
         // A real session starts without the card.
@@ -70,7 +70,7 @@ struct NotificationsStoreTests {
         check(viewModel.items.isEmpty && viewModel.loadedFilter == nil && viewModel.nextCursor == nil && viewModel.loadError == nil
               && !viewModel.loading && !viewModel.loadingMore && !viewModel.acting && viewModel.pendingCount == 0 && viewModel.unreadCount == 0,
               "Reload, next page and decide change nothing in the mock session")
-        check(refreshed.count == 0 && state.lastError == nil && !state.isBusy, "The mock session refreshes nothing and sets no error")
+        check(refreshed.count == 0 && state.session.lastError == nil && !state.session.isBusy, "The mock session refreshes nothing and sets no error")
 
         // The filter names the feed request.
         check(viewModel.apiFilter == "all" && viewModel.selectedFilter == nil, "The feed starts on all notifications")

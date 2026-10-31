@@ -3,6 +3,7 @@ import SwiftUI
 /// Draft values are sent for saving only when Create is confirmed.
 struct NewAppointmentView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var model: NewAppointmentViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -192,7 +193,7 @@ struct NewAppointmentView: View {
                                     isAddingService = true
                                 } label: { Image(systemName: "plus") }
                                 .accessibilityLabel(Strings.Registration.addService)
-                                .disabled(appState.isBusy)
+                                .disabled(session.isBusy)
                             }
                         }
                     }
@@ -635,7 +636,7 @@ struct NewAppointmentView: View {
     }
 
     /// `AddServiceView` appends to the profile draft; persist it like More does.
-    /// TODO(arch): the profile draft and its save stay in AppState until Registration leaves it (module 8);
+    /// TODO(arch): the profile draft and its save stay in AppState until Registration leaves it (module 8b);
     /// then this moves behind NewAppointmentViewModel.
     private func saveAddedService() {
         let before = servicesBeforeAdd
@@ -648,7 +649,7 @@ struct NewAppointmentView: View {
                 }
             } else {
                 appState.registrationDraft.services = before
-                errorMessage = appState.lastError ?? L("backend.requestFailed")
+                errorMessage = session.lastError ?? L("backend.requestFailed")
             }
         }
     }
@@ -689,7 +690,7 @@ struct NewAppointmentView: View {
             } else {
                 isCreating = false
                 revalidateTime()
-                errorMessage = appState.lastError ?? Strings.NewAppointment.timeUnavailableMessage
+                errorMessage = session.lastError ?? Strings.NewAppointment.timeUnavailableMessage
             }
         }
     }

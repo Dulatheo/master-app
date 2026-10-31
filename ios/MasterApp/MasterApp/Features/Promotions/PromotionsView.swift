@@ -155,7 +155,7 @@ enum PromotionFormat {
 
 /// "Новая акция" / "Акция": name, discount, period and audience; editing adds "Завершить" and "Удалить".
 struct PromotionEditor: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     let promotion: Promotion?
     @ObservedObject var viewModel: PromotionsViewModel
@@ -270,7 +270,7 @@ struct PromotionEditor: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 20)
-                .disabled(appState.isBusy)
+                .disabled(session.isBusy)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(AppColor.screenBackground.ignoresSafeArea())
@@ -279,7 +279,7 @@ struct PromotionEditor: View {
             .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("promotions.cancel")) { dismiss() } } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                PrimaryButton(title: L("promotions.save"), style: input == nil || appState.isBusy ? .disabled : .dark) { save() }
+                PrimaryButton(title: L("promotions.save"), style: input == nil || session.isBusy ? .disabled : .dark) { save() }
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(Color.white)
                     .accessibilityIdentifier("promotion-save")
@@ -295,7 +295,7 @@ struct PromotionEditor: View {
             } message: { Text(L("promotions.deleteBody")) }
             .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
                 Button(Strings.Registration.done, role: .cancel) {}
-            } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+            } message: { Text(session.lastError ?? L("backend.requestFailed")) }
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)

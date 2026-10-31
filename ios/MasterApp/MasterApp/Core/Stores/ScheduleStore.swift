@@ -36,7 +36,7 @@ final class ScheduleStore: ObservableObject {
     private var bookingsChanges: AnyCancellable?
     private var breaksChanges: AnyCancellable?
 
-    /// TODO(arch): [profile] (working hours, places) and [isOnHome] come from Session and Router once they leave AppState (module 8).
+    /// TODO(arch): [profile] (working hours, places) and [isOnHome] come from Registration and Router once they leave AppState (module 8b).
     init(repository: ScheduleRepository, requests: RequestCoordinator, isRemote: Bool, bookings: BookingsStore, breaks: BreaksStore,
          previewAppointments: [TodayAppointment] = [], previewBreaks: [ScheduleEntry] = [],
          profile: @escaping () -> RegistrationDraft, isOnHome: @escaping () -> Bool) {
@@ -274,8 +274,7 @@ final class ScheduleStore: ObservableObject {
         }
     }
 
-    // MARK: Updates from AppState
-    // TODO(arch): AppState calls these until Session leaves it (module 8).
+    // MARK: Updates from the session
 
     /// The Home response: its day replaces the day's bookings (keeping the waiting, cancelled and missed
     /// ones) and breaks, and sets whether the day is closed.

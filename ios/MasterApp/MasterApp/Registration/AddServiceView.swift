@@ -273,6 +273,7 @@ private struct DurationPickerSheet: View {
 /// master's own services, which are stored on the server for this master only.
 private struct ServiceCatalogPicker: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     let selected: String?
     let onSelect: (String) -> Void
@@ -317,7 +318,7 @@ private struct ServiceCatalogPicker: View {
             }
         }
         .tint(AppColor.brand)
-        .disabled(appState.isBusy)
+        .disabled(session.isBusy)
         .sheet(isPresented: Binding(get: { customDraft != nil }, set: { if !$0 { customDraft = nil } })) {
             CustomValueSheet(title: Strings.Registration.customServiceTitle, placeholder: Strings.Registration.customServicePlaceholder,
                              initialValue: customDraft ?? "") { value in
@@ -327,7 +328,7 @@ private struct ServiceCatalogPicker: View {
         .alert(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { service in
             Button(L("registration.deleteService"), role: .destructive) {
-                Task { if !(await appState.bookingSettingsStore.deleteCustomService(service)) { errorMessage = appState.lastError } }
+                Task { if !(await appState.bookingSettingsStore.deleteCustomService(service)) { errorMessage = session.lastError } }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         }
@@ -403,7 +404,7 @@ private struct ServiceCatalogPicker: View {
     private func addCustom(_ name: String) async {
         guard let created = await appState.bookingSettingsStore.addCustomService(named: name) else {
             customDraft = nil
-            errorMessage = appState.lastError ?? L("backend.requestFailed")
+            errorMessage = session.lastError ?? L("backend.requestFailed")
             return
         }
         customDraft = nil

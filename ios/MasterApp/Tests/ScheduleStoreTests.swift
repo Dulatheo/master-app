@@ -88,7 +88,7 @@ struct ScheduleStoreTests {
         schedule.setDayClosed(tomorrow, closed: true)
         newAppointment.open(client: client, date: tomorrow, start: at(tomorrow, 900), services: service)
         check(newAppointment.isPresented && newAppointment.client?.id == client.id, "The sheet is open for the client")
-        state.logOut()
+        state.session.logOut()
         check(breaks.breaks.isEmpty && !schedule.isDayClosed(tomorrow) && schedule.markedDays.isEmpty, "Sign-out empties the breaks, closed days and marks")
         check(calendar.isDateInToday(schedule.scheduleDate), "Sign-out returns the Schedule to today")
         check(!newAppointment.isPresented && newAppointment.client == nil && newAppointment.appointmentNotice == nil

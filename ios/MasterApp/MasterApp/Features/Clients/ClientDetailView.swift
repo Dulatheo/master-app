@@ -6,6 +6,7 @@ import SwiftUI
 /// system menu. Pushed onto `ClientsListView`'s `NavigationStack`.
 struct ClientDetailView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var newAppointment: NewAppointmentStore
     @StateObject private var viewModel: ClientDetailViewModel
     @Environment(\.openURL) private var openURL
@@ -82,7 +83,7 @@ struct ClientDetailView: View {
         } message: { Text(L(client.blocked ? "clients.unblockHint" : "clients.blockHint")) }
         .alert(L("backend.errorTitle"), isPresented: $actionFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
         .alert(Strings.Clients.contactUnavailableTitle, isPresented: $contactUnavailable) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(Strings.Clients.contactUnavailableMessage) }
@@ -204,7 +205,7 @@ struct ClientDetailView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .underline()
                 .foregroundColor(ClientGroupStyle.blocked.text)
-                .disabled(appState.isBusy)
+                .disabled(session.isBusy)
         }
         .padding(.vertical, 13)
         .padding(.horizontal, 16)
@@ -288,7 +289,7 @@ struct ClientDetailView: View {
                         withAnimation(.easeInOut(duration: 0.2)) { editingNote = false }
                     }
                     pill(L("clientCard.save"), foreground: .white, background: AppColor.brand) { saveNote() }
-                        .disabled(appState.isBusy)
+                        .disabled(session.isBusy)
                 }
                 .padding(.top, 10)
             } else if note.isEmpty {
@@ -610,6 +611,7 @@ struct ClientDetailView: View {
 /// "Изменить данные": name, phone and the note.
 private struct ClientEditSheet: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ClientDetailViewModel
     @State private var name: String
@@ -662,12 +664,12 @@ private struct ClientEditSheet: View {
                             } else { failed = true }
                         }
                     }
-                    .disabled(!valid || appState.isBusy)
+                    .disabled(!valid || session.isBusy)
                 }
             }
             .alert(L("backend.errorTitle"), isPresented: $failed) {
                 Button(Strings.Registration.done, role: .cancel) {}
-            } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+            } message: { Text(session.lastError ?? L("backend.requestFailed")) }
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)

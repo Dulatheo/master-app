@@ -4,7 +4,7 @@ import SwiftUI
 /// verification screen onto Auth's `NavigationStack` via
 /// `AppState.advanceAuthStep()`.
 struct PhoneEntryStepView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @State private var phoneText: String = ""
     @State private var showError = false
 
@@ -24,7 +24,7 @@ struct PhoneEntryStepView: View {
                 phoneField
                     .padding(.top, 22)
 
-                if appState.backend?.baseURL?.scheme == "http" {
+                if session.backend?.baseURL?.scheme == "http" {
                     Text(L("backend.testCodeHint")).font(.caption).foregroundColor(AppColor.textSecondary).padding(.top, 12)
                 }
 
@@ -42,9 +42,9 @@ struct PhoneEntryStepView: View {
                     .font(.system(size: 11.5))
                     .foregroundColor(AppColor.textMuted)
 
-                PrimaryButton(title: appState.isBusy ? L("backend.wait") : Strings.Auth.getCode,
-                              style: Client.phoneDigits(phoneText).count == 10 && !appState.isBusy ? .brand : .disabled) {
-                    Task { showError = !(await appState.requestCode(phone: "+7" + Client.phoneDigits(phoneText))) }
+                PrimaryButton(title: session.isBusy ? L("backend.wait") : Strings.Auth.getCode,
+                              style: Client.phoneDigits(phoneText).count == 10 && !session.isBusy ? .brand : .disabled) {
+                    Task { showError = !(await session.requestCode(phone: "+7" + Client.phoneDigits(phoneText))) }
                 }
             }
             .padding(.horizontal, Spacing.lg)
@@ -53,7 +53,7 @@ struct PhoneEntryStepView: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $showError) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private var phoneField: some View {

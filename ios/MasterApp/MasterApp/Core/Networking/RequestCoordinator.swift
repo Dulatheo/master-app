@@ -3,7 +3,7 @@ import Foundation
 /// The app-wide request rules every feature goes through: one save at a time with
 /// the UI held busy, reads that wait for a save and can never undo it, responses
 /// from an earlier session dropped, and a 401 signing the master out.
-/// TODO(arch): implemented by AppState until Session and Router leave it (module 8).
+/// Implemented by `AuthSession`.
 @MainActor
 protocol RequestCoordinator: AnyObject {
     /// A screen read. Waits for a running save; a response made stale by a save,

@@ -647,6 +647,7 @@ private struct ScheduleTimelineDayPage: View {
     var onDragEnd: (CGFloat, CGFloat) -> Void
 
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var model: ScheduleViewModel
     @State private var confirmCloseDay = false
     @State private var closeDayFailed = false
@@ -710,7 +711,7 @@ private struct ScheduleTimelineDayPage: View {
             Text(ScheduleCalendarFormatting.fullDate(date))
                 .font(AppFont.cardTitle).foregroundColor(AppColor.ink)
                 .padding(.vertical, 12)
-            if appState.usesBackend && !model.hasLoadedDay(date) && model.dayLoadFailed != BackendDate.day(date) {
+            if session.usesBackend && !model.hasLoadedDay(date) && model.dayLoadFailed != BackendDate.day(date) {
                 ProgressView()
                     .tint(AppColor.brand)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -972,7 +973,7 @@ private struct ScheduleTimelineDayPage: View {
             }
         }
         .buttonStyle(AppButtonStyle(variant: .destructive))
-        .disabled(appState.isBusy)
+        .disabled(session.isBusy)
         .padding(.horizontal, Spacing.lg)
         .padding(.top, 8)
         .alert(Strings.Schedule.closeDayConfirmTitle, isPresented: $confirmCloseDay) {
@@ -985,7 +986,7 @@ private struct ScheduleTimelineDayPage: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $closeDayFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private func scrollToStart(_ proxy: ScrollViewProxy) {

@@ -80,7 +80,7 @@ struct HistoryStoreTests {
         let mock = coordinator.historyStore
         check(!mock.isRemote, "A session without a backend is not remote")
         await mock.load()
-        check(mock.ids.isEmpty && !mock.isLoading && !mock.isLoaded && coordinator.lastError == nil, "The mock session never loads")
+        check(mock.ids.isEmpty && !mock.isLoading && !mock.isLoaded && coordinator.session.lastError == nil, "The mock session never loads")
         let mockModel = HistoryViewModel(store: mock, bookings: coordinator.bookingsStore)
         let done = UUID(), cancelled = UUID(), missed = UUID()
         let all = [booking(done, hoursAgo: 3), booking(cancelled, hoursAgo: 6), booking(missed, hoursAgo: 9, price: 4000)]
@@ -94,7 +94,7 @@ struct HistoryStoreTests {
 
         // A remote store over the stub repository.
         let repository = StubHistoryRepository()
-        let store = HistoryStore(repository: repository, requests: coordinator, isRemote: true, bookings: coordinator.bookingsStore)
+        let store = HistoryStore(repository: repository, requests: coordinator.session, isRemote: true, bookings: coordinator.bookingsStore)
         let model = HistoryViewModel(store: store, bookings: coordinator.bookingsStore)
         let a = UUID(), b = UUID(), c = UUID(), d = UUID()
 
@@ -148,7 +148,7 @@ struct HistoryStoreTests {
         _ = store.beginRefresh()
         repository.release()
         await stale.value
-        check(coordinator.lastError == nil && store.ids == [d, a], "A superseded load shows no error and changes nothing")
+        check(coordinator.session.lastError == nil && store.ids == [d, a], "A superseded load shows no error and changes nothing")
         repository.failure = nil
 
         repository.holdNext = true
@@ -179,10 +179,10 @@ struct HistoryStoreTests {
         // Errors: cancellation is silent, a failed load is reported and keeps the rows.
         repository.failure = CancellationError()
         await store.load()
-        check(coordinator.lastError == nil && store.ids == [c] && !store.isLoading, "A cancelled load is silent")
+        check(coordinator.session.lastError == nil && store.ids == [c] && !store.isLoading, "A cancelled load is silent")
         repository.failure = URLError(.timedOut)
         await store.load()
-        check(coordinator.lastError != nil && store.ids == [c] && !store.isLoading, "A failed load is reported and keeps the rows")
+        check(coordinator.session.lastError != nil && store.ids == [c] && !store.isLoading, "A failed load is reported and keeps the rows")
         repository.failure = nil
 
         // Sign-out empties the list and the loaded flag; the totals stay.
@@ -194,7 +194,7 @@ struct HistoryStoreTests {
         let rows = (0..<12).map { _ in UUID() }
         let pager = StubHistoryRepository()
         pager.pages = [try page(rows, cursor: "X"), try page([], cursor: nil)]
-        let pagedStore = HistoryStore(repository: pager, requests: coordinator, isRemote: true, bookings: coordinator.bookingsStore)
+        let pagedStore = HistoryStore(repository: pager, requests: coordinator.session, isRemote: true, bookings: coordinator.bookingsStore)
         let pagedModel = HistoryViewModel(store: pagedStore, bookings: coordinator.bookingsStore)
         await pagedStore.load()
         pagedModel.loadMoreIfNeeded(after: rows[2])

@@ -10,7 +10,7 @@ struct ContactDraft: Identifiable {
 /// Design "Добавить клиента из контактов": a bottom sheet confirming the picked contact.
 /// Name and phone can be corrected; "Добавить" stays pale until both are valid.
 struct AddContactSheet: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var clients: ClientsStore
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
@@ -152,7 +152,7 @@ struct AddContactSheet: View {
                 dismiss()
                 SuccessBanner.show(L("banner.clientAdded"))
             } else {
-                saveError = appState.lastError ?? Strings.AddClient.saveError
+                saveError = session.lastError ?? Strings.AddClient.saveError
             }
         }
     }

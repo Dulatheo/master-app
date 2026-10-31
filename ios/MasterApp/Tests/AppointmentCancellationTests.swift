@@ -43,7 +43,7 @@ struct AppointmentCancellationTests {
         assert(state.scheduleStore.availableStarts(on: start, minutes: 30).contains(start))
         assert(state.bookingsStore.bookings.count == 2, "Cancellation retains the original session data")
         assert(state.newAppointmentStore.createBookings(client: client, services: services, starts: [start], note: "", remindClient: false))
-        state.logOut()
+        state.session.logOut()
         assert(state.bookingsStore.cancelledAppointmentIDs.isEmpty)
         assert(state.scheduleStore.todayAppointments.count == originalCount)
         print("Appointment cancellation: Home/Schedule sync, freed slots, independent appointments, breaks, idempotence and reset passed")

@@ -9,7 +9,7 @@ struct ClientsViewModelTests {
     static func main() async {
         let repository = FakeClientsRepository()
         let requests = AppState()
-        let store = ClientsStore(repository: repository, requests: requests, isRemote: true)
+        let store = ClientsStore(repository: repository, requests: requests.session, isRemote: true)
         await store.load()
         check(store.isLoaded && !store.isLoading && store.clients.count == 4, "The roster loads from the repository")
 
@@ -114,7 +114,7 @@ struct ClientsViewModelTests {
         check(preview.counts?.new == 21, "An older draft's counts do not replace the current draft's")
 
         // Mock session: duplicates are rejected, sign-out restores the seed.
-        let mockStore = ClientsStore(repository: MockClientsRepository(), requests: requests, isRemote: false, seed: ClientMocks.all)
+        let mockStore = ClientsStore(repository: MockClientsRepository(), requests: requests.session, isRemote: false, seed: ClientMocks.all)
         let existing = ClientMocks.all[0]
         check(!(await mockStore.create(id: UUID(), name: "Copy", phone: existing.phone, note: "")), "The mock rejects a duplicate phone")
         check(await mockStore.create(id: UUID(), name: "Mock New", phone: "+77000000077", note: ""), "The mock creates a client")

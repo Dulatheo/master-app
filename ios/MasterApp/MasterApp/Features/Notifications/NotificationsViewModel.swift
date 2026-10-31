@@ -24,8 +24,7 @@ final class NotificationsViewModel: ObservableObject {
     @Published private(set) var loadingMore = false
     @Published private(set) var acting = false
 
-    /// [refreshWorkspace] re-reads the workspace after a decision.
-    /// TODO(arch): comes from Session once it leaves AppState (module 8).
+    /// [refreshWorkspace] re-reads the workspace after a decision; it is the session's.
     init(store: BookingRequestsStore, settings: BookingSettingsStore, refreshWorkspace: @escaping () async -> Void) {
         self.store = store
         self.settings = settings

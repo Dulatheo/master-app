@@ -10,6 +10,7 @@ import UIKit
 /// Registration.
 struct MoreView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @State private var showQRSheet = false
     @State private var destination: SettingsDestination?
     @State private var confirmLogOut = false
@@ -72,7 +73,7 @@ struct MoreView: View {
         }
         .alert(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut) {
             Button(Strings.More.logOut, role: .destructive) {
-                Task { saveFailed = !(await appState.signOut()) }
+                Task { saveFailed = !(await session.signOut()) }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         } message: {
@@ -80,7 +81,7 @@ struct MoreView: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
         .onAppear { presentBookingSettingsIfNeeded() }
         .onChange(of: appState.openBookingSettings) { _ in presentBookingSettingsIfNeeded() }
     }
@@ -262,7 +263,7 @@ struct MoreView: View {
         let calendar = BookingCalendar.calendar
         let now = Date()
         let count: Int
-        if appState.usesBackend {
+        if session.usesBackend {
             count = appState.bookingsStore.monthDone
         } else {
             count = AppointmentHistory.entries(appState.bookingsStore.bookings, cancelled: appState.bookingsStore.cancelledAppointmentIDs,
@@ -407,7 +408,7 @@ private struct SettingsDetailSheet: View {
     init(destination: SettingsDestination, state: AppState) {
         self.destination = destination
         _source = ObservedObject(wrappedValue: state)
-        let draftState = AppState(backend: state.backend)
+        let draftState = AppState(backend: state.session.backend)
         draftState.registrationDraft = state.registrationDraft
         draftState.notifyBookingRequests = state.notifyBookingRequests
         draftState.notifyCancellations = state.notifyCancellations
@@ -444,6 +445,7 @@ private struct SettingsDetailSheet: View {
             content
                 .disabled(savingWorkplace)
                 .environmentObject(editor)
+                .environmentObject(editor.session)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AppColor.screenBackground.ignoresSafeArea())
                 .navigationTitle(destination.title)
@@ -493,7 +495,7 @@ private struct SettingsDetailSheet: View {
         }
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .interactiveDismissDisabled(hasChanges || source.isBusy || savingWorkplace)
+        .interactiveDismissDisabled(hasChanges || source.session.isBusy || savingWorkplace)
         .onChange(of: editor.registrationDraft.services) { services in
             guard destination == .services, services != source.registrationDraft.services else { return }
             Task {
@@ -525,7 +527,7 @@ private struct SettingsDetailSheet: View {
                 savingWorkplace = false
             }
         }
-        .disabled(source.isBusy)
+        .disabled(source.session.isBusy)
         .onDisappear { source.adoptCustomServices(from: editor) }
         .alert(L("places.review"), isPresented: Binding(
             get: { source.pendingAddressChange != nil && !showAddressClients },
@@ -556,7 +558,7 @@ private struct SettingsDetailSheet: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(source.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(source.session.lastError ?? L("backend.requestFailed")) }
     }
 
     @ViewBuilder
@@ -582,7 +584,7 @@ private struct SettingsDetailSheet: View {
             ScrollView {
                 Card {
                     // The editor copy is in the environment; the saves and their errors belong to `source`.
-                    BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), state: source)
+                    BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), session: source.session)
                 }.padding(Spacing.lg)
             }
         case .bookingPage:

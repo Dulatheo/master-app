@@ -135,6 +135,7 @@ struct AppointmentDetailOnTap: ViewModifier {
 /// (except restoring) asks for confirmation, then closes with a banner.
 struct AppointmentDetailSheet: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     let bookingID: UUID
     @State private var confirming = false
@@ -188,7 +189,7 @@ struct AppointmentDetailSheet: View {
         .presentationCornerRadius(28)
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private var fitted: PresentationDetent {
@@ -593,7 +594,7 @@ struct AppointmentDetailSheet: View {
                 .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(appState.isBusy)
+        .disabled(session.isBusy)
     }
 
     /// Runs a save; success closes the sheet, failure shows the error.

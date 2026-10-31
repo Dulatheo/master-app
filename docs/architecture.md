@@ -44,8 +44,8 @@ Rules:
 
 ### Current
 
-- `RootView` creates a single `AppState(backend: BackendClient())` and hands it to every screen via `@EnvironmentObject`. Previews create `AppState(backend: nil)`: everything then runs on mocks (`usesBackend == false`, `Mocks/`).
-- `App/AppState.swift` (~1400 lines, ~90 methods, used in 40 files) holds **everything**: navigation (`screen`, `go`), sign-in and registration, schedule and free slots, bookings, clients, groups, discounts, promotions, booking settings, notifications, day cache, errors and banners.
+- `RootView` creates an `AppDependencies(backend: BackendClient())` (the session, the stores and the long-lived ViewModels) and a single `AppState` on top of it, and hands them to every screen via `@EnvironmentObject`. Previews create `AppState(backend: nil)`: everything then runs on mocks (`session.usesBackend == false`, `Mocks/`).
+- `App/AppState.swift` is what is left of the former god object: navigation (`screen`, `go`), onboarding, registration and the profile save, plus read-only accessors to the stores for legacy views. Both go in module 8b.
 - `App/BackendClient.swift` is the shared HTTP client (`get`, `send`, `delete`, `create`), with the session in Keychain behind the `SessionStore` protocol. This layer is fine and stays.
 - `DesignSystem/` holds shared components and tokens (`Color+Tokens`, `Font+Tokens`, `Spacing`). Also stays.
 - Screens live in feature folders (`Clients/`, `Schedule/`, `Home/`...), but have no logic of their own: they read and call `appState` directly.
@@ -117,15 +117,16 @@ One module per PR. After each PR the app builds and works, and behavior does not
 | 5 | Notifications | incoming requests, confirmation |
 | 6 | `Core/Stores/BookingsStore` | the shared booking list, cancellation, no-show, notes |
 | 7 | Schedule + New appointment | day, free slots (`FreeSlots`), booking creation, breaks, closed days — done: `ScheduleStore`, `BreaksStore`, `NewAppointmentStore` in `Core/Stores`; `ScheduleViewModel`, `NewAppointmentViewModel` |
-| 8 | Session + Router + Registration | sign-in, navigation, onboarding; then `AppState` is deleted |
+| 8a | Session | sign-in, restore, workspace refresh, sign-out, busy/error/sync state, the `RequestCoordinator`, store assembly — done: `AuthSession` in `Core/Session`, `AppDependencies` in `App` |
+| 8b | Router + Registration | navigation, onboarding, registration, the profile save (and `AuthSession.setBusy`), the notification toggles; then `AppState` is deleted |
 
 Rules during the migration:
 - No new code in `AppState`.
 - Before moving logic, pin its behavior with a test (in `ios/MasterApp/Tests/`) if there is none.
-- Until module 8 is extracted, new ViewModels may temporarily get what they lack from `AppState`. Mark those spots with `// TODO(arch): ...` so they can be found later.
-- Requests keep the `AppState` rules (busy lock, `lastError`, sign-out on 401, dropping stale reads) by going through `RequestCoordinator`. `AppState` implements it until module 8 (`TODO(arch)`); repositories and stores take it in `init`.
+- Until module 8b is extracted, new ViewModels may temporarily get what they lack from `AppState`. Mark those spots with `// TODO(arch): ...` so they can be found later.
+- Requests keep the session rules (busy lock, `lastError`, sign-out on 401, dropping stale reads) by going through `RequestCoordinator`. `AuthSession` implements it; repositories and stores take it in `init`.
 - Data that other features also read (the client roster) lives in a `Core/Stores` store, not in the feature's ViewModel. `AppState` keeps a reference to it and forwards its `objectWillChange`, so legacy views that still observe `AppState` redraw.
-- Views may still read cross-cutting `AppState` state (`isBusy`, `lastError`, navigation) until module 8. Small sheets that only save may call the shared store directly instead of a ViewModel.
+- Views read `isBusy`, `lastError` and the other session state from `AuthSession` (an `@EnvironmentObject`); navigation is still read from `AppState` until module 8b. Small sheets that only save may call the shared store directly instead of a ViewModel.
 - When you move a file, update `project.pbxproj` and `ios/MasterApp/Tests/host-test-sources.txt` (read by both test runners).
 
 A module is done when: its properties and methods are removed from `AppState`; its Views talk only to their ViewModel; a `Mock...Repository` exists and previews work; the build and tests pass.

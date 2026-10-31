@@ -70,8 +70,7 @@ final class PromotionsStore: ObservableObject {
         return await requests.write(work)
     }
 
-    // MARK: Updates from AppState
-    // TODO(arch): AppState calls this until Session leaves it (module 8).
+    // MARK: Updates from the session
 
     /// Sign-out empties the list; the master's today stays as it was.
     func reset() {

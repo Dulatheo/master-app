@@ -38,7 +38,7 @@ struct TimelineCreateOverlay: View {
 }
 
 private struct TimelineCreateSheet: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var model: ScheduleViewModel
     let close: () -> Void
     @State private var pickingClient = false
@@ -112,7 +112,7 @@ private struct TimelineCreateSheet: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $failed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private var header: some View {

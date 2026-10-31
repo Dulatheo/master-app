@@ -23,7 +23,7 @@ struct ClientGroupStyle {
 // MARK: - Screen
 
 struct ClientGroupsView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @StateObject private var viewModel: ClientGroupsViewModel
     @State private var editing: Field?
     /// New and long-ago limit each other; the hint goes to the one changed last.
@@ -108,7 +108,7 @@ struct ClientGroupsView: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     // MARK: Card
@@ -189,7 +189,7 @@ struct ClientGroupsView: View {
     // MARK: Save
 
     private var saveBar: some View {
-        let enabled = value.isValid && !appState.isBusy
+        let enabled = value.isValid && !session.isBusy
         return Button {
             Task {
                 if await viewModel.save() {

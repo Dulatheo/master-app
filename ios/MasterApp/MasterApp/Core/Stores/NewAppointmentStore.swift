@@ -24,7 +24,7 @@ final class NewAppointmentStore: ObservableObject {
     private let schedule: ScheduleStore
     private let profile: () -> RegistrationDraft
 
-    /// TODO(arch): [profile] (the service catalog and places) comes from Session once it leaves AppState (module 8).
+    /// TODO(arch): [profile] (the service catalog and places) comes from Registration once it leaves AppState (module 8b).
     init(requests: RequestCoordinator, isRemote: Bool, bookings: BookingsStore, clients: ClientsStore, breaks: BreaksStore,
          schedule: ScheduleStore, profile: @escaping () -> RegistrationDraft) {
         self.requests = requests
