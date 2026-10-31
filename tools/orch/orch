@@ -94,6 +94,7 @@ parse_options() {
     esac
   done
   case "$MAX_ROUNDS" in ''|*[!0-9]*) die "--rounds must be a number" ;; esac
+  case "$ORCH_COPILOT_ROUNDS" in ''|*[!0-9]*) die "ORCH_COPILOT_ROUNDS must be a number" ;; esac
   if [ "$SCENARIO" != feature ] && { [ "$DESIGN_MODE" != auto ] || [ -n "$DESIGN_SRC" ]; }; then
     die "--design and --no-design are for the feature scenario"
   fi

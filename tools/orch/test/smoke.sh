@@ -689,6 +689,12 @@ grep -q 'resuming Copilot fix round 1' "$work/copilotresume.log" || fail "the re
 [ "$(wc -l < "$repo.stub/copilot-calls" | tr -d ' ')" = 2 ] && [ ! -e "$run/copilot-fix-2.prompt.md" ] \
   || fail "the resume asked Copilot or Claude again before pushing the fix"
 
+# 30b. A Copilot round count that is not a number is refused before anything runs.
+repo=$(new_repo copilotrounds)
+set +e; ORCH_COPILOT_ROUNDS=two orch_in "$repo" quick "Add a greeting" 2> "$work/copilotrounds.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'ORCH_COPILOT_ROUNDS must be a number' "$work/copilotrounds.log" || { cat "$work/copilotrounds.log"; fail "a bad ORCH_COPILOT_ROUNDS was not refused"; }
+[ ! -e "$repo.stub/claude-calls" ] || fail "an agent ran with a bad ORCH_COPILOT_ROUNDS"
+
 # 31. Two identical findings on the same line get one comment each, in order.
 stub=$(review_pr duplicate STUB_COPILOT=duplicate)
 [ "$(jq -c '[.[].comment]' "$work/duplicate/.orch/runs/"*/copilot-review.threads.json)" = "[600,601]" ] \
