@@ -264,6 +264,6 @@ struct ClientsListView: View {
 }
 
 #Preview {
-    let state = AppState()
+    let state = AppDependencies()
     return ClientsListView(store: state.clientsStore, bookings: state.bookingsStore).appEnvironment(state)
 }

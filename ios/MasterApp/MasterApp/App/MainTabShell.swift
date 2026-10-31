@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Hosts five stable sections in the native tab bar. `AppState.screen` is
+/// Hosts five stable sections in the native tab bar. `AppRouter.screen` is
 /// both "which top-level screen is showing" and
 /// "which tab is selected" for the 5 root tabs -- see `AppTab.screen`.
 /// "New appointment" is a `.sheet` attached once here, the common ancestor
@@ -10,7 +10,11 @@ import SwiftUI
 /// `NavigationStack` push, so the tab bar stays visible there, matching
 /// standard iOS tab+stack navigation.
 struct MainTabShell: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var clients: ClientsStore
+    @EnvironmentObject private var bookings: BookingsStore
+    @EnvironmentObject private var bookingRequests: BookingRequestsStore
+    @EnvironmentObject private var bookingSettings: BookingSettingsStore
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var schedule: ScheduleStore
     @EnvironmentObject private var newAppointment: NewAppointmentStore
@@ -23,9 +27,9 @@ struct MainTabShell: View {
             case .schedule:
                 ScheduleView()
             case .clients:
-                ClientsListView(store: appState.clientsStore, bookings: appState.bookingsStore)
+                ClientsListView(store: clients, bookings: bookings)
             case .notifications:
-                NotificationsView(store: appState.bookingRequestsStore, settings: appState.bookingSettingsStore,
+                NotificationsView(store: bookingRequests, settings: bookingSettings,
                                   refreshWorkspace: { await session.refreshWorkspace() })
             case .more:
                 MoreView()
@@ -48,17 +52,17 @@ struct MainTabShell: View {
 
     private var tabSelection: Binding<AppTab> {
         Binding(
-            get: { AppTab.allCases.first { $0.screen == appState.screen } ?? .home },
+            get: { AppTab.allCases.first { $0.screen == router.screen } ?? .home },
             set: { tab in
-                if tab == .schedule && appState.screen != .schedule {
+                if tab == .schedule && router.screen != .schedule {
                     schedule.scheduleDate = Date()
                 }
-                appState.go(to: tab.screen)
+                router.go(to: tab.screen)
             }
         )
     }
 }
 
 #Preview {
-    MainTabShell().appEnvironment(AppState())
+    MainTabShell().appEnvironment(AppDependencies())
 }

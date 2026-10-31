@@ -4,7 +4,8 @@ import SwiftUI
 /// cancellations, loaded a page at a time. Without a server, the preview
 /// keeps the local sample rows.
 struct NotificationsView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var bookingsStore: BookingsStore
     @EnvironmentObject private var session: AuthSession
     @StateObject private var viewModel: NotificationsViewModel
     @State private var declining: BackendNotification?
@@ -18,8 +19,8 @@ struct NotificationsView: View {
 
     private var feedKey: String {
         guard session.usesBackend else { return "preview" }
-        let bookings = appState.bookingsStore.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
-        let cancelled = appState.bookingsStore.cancelledAppointmentIDs.map(\.uuidString).sorted().joined(separator: ",")
+        let bookings = bookingsStore.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
+        let cancelled = bookingsStore.cancelledAppointmentIDs.map(\.uuidString).sorted().joined(separator: ",")
         return "\(viewModel.apiFilter)|\(bookings)|\(cancelled)|\(viewModel.autoConfirm)"
     }
 
@@ -69,10 +70,10 @@ struct NotificationsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.light, for: .navigationBar)
             .task(id: feedKey) {
-                guard appState.screen == .notifications else { return }
+                guard router.screen == .notifications else { return }
                 await viewModel.appear()
             }
-            .onChange(of: appState.screen) { screen in
+            .onChange(of: router.screen) { screen in
                 guard screen == .notifications else { return }
                 Task { await viewModel.reload() }
             }
@@ -389,7 +390,7 @@ struct NotificationsView: View {
                 decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) { previewDecline = true }
                 decisionButton(L("notifications.confirm"), background: AppColor.brand, foreground: .white) {
                     viewModel.dismissPreviewRequest()
-                    appState.go(to: .schedule)
+                    router.go(to: .schedule)
                 }
             }
         }
@@ -444,7 +445,7 @@ private struct NotificationVisual {
 }
 
 #Preview {
-    let state = AppState()
+    let state = AppDependencies()
     NotificationsView(store: state.bookingRequestsStore, settings: state.bookingSettingsStore, refreshWorkspace: {})
         .appEnvironment(state)
 }

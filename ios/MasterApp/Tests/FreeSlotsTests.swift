@@ -58,9 +58,9 @@ struct FreeSlotsTests {
         check(starts(60, intervals: []).isEmpty, "A day without intervals offers nothing")
 
         // The same rules in the mock session. The sample events of the mock session occupy today only.
-        let state = AppState()
-        state.registrationDraft.selectedWeekdays = Set(0...6)
-        state.registrationDraft.workStart = RegistrationDraft.defaultTime(9, 0)
+        let state = AppDependencies()
+        state.profile.draft.selectedWeekdays = Set(0...6)
+        state.profile.draft.workStart = RegistrationDraft.defaultTime(9, 0)
         let schedule = state.scheduleStore
         let todayStarts = schedule.availableStarts(on: today, minutes: 30, now: today)
         check(!todayStarts.contains(at(today, 600)) && !todayStarts.contains(at(today, 585)), "The visit avoids the sample appointment at 10:00")
@@ -74,7 +74,7 @@ struct FreeSlotsTests {
         let sampleBreak = ScheduleEntry(time: "13:30", title: "Sample", subtitle: "30 мин", price: nil, isBreak: true, additionalInfo: nil)
         let sampleStore = ScheduleStore(repository: MockScheduleRepository(), requests: state.session, isRemote: false,
                                         bookings: state.bookingsStore, breaks: state.breaksStore, previewBreaks: [sampleBreak],
-                                        profile: { state.registrationDraft }, isOnHome: { false })
+                                        profile: state.profile, isOnHome: { false })
         check(!sampleStore.availableStarts(on: today, minutes: 30, now: today).contains(at(today, 795)), "The visit avoids the sample break")
         check(sampleStore.availableStarts(on: today, minutes: 30, now: today).contains(at(today, 780)), "A visit ending where the sample break starts is offered")
         check(sampleStore.availableStarts(on: today, minutes: 30, buffer: 15, now: today).contains(at(today, 780)),

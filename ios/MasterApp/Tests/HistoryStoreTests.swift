@@ -74,7 +74,7 @@ struct HistoryStoreTests {
     @MainActor
     static func main() async throws {
         // Only the request coordinator: no backend, so this is the mock session.
-        let coordinator = AppState()
+        let coordinator = AppDependencies()
 
         // Mock session: nothing is fetched; rows and totals come from the bookings themselves.
         let mock = coordinator.historyStore
@@ -163,7 +163,7 @@ struct HistoryStoreTests {
         check(store.ids == [c] && store.cursor == "C3" && store.stats.done == 7 && !store.isLoading && coordinator.bookingsStore.monthDone == 9,
               "A refreshed page replaces the list, cursor and totals")
 
-        // A load dropped by a refresh whose own read then fails (AppState never calls apply) must not leave the spinner on.
+        // A load dropped by a refresh whose own read then fails (the session never calls apply) must not leave the spinner on.
         repository.pages = [try page([b]), try page([], cursor: nil, done: 7, cancelled: 2, revenue: 100)]
         repository.holdNext = true
         let dropped = Task { await store.load() }

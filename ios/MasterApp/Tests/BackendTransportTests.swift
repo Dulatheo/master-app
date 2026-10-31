@@ -8,6 +8,12 @@ private final class ScriptedProtocol: URLProtocol {
     private static var captured: [URLRequest] = []
     private static var heldResponses: [() -> Void] = []
     static var hasHeldResponse: Bool { lock.lock(); defer { lock.unlock() }; return !heldResponses.isEmpty }
+    static var heldCount: Int { lock.lock(); defer { lock.unlock() }; return heldResponses.count }
+    /// Releases only the oldest held response; the others stay held.
+    static func releaseOldestHeld() {
+        lock.lock(); let reply = heldResponses.isEmpty ? nil : heldResponses.removeFirst(); lock.unlock()
+        reply?()
+    }
     static func releaseHeld() {
         lock.lock(); let replies = heldResponses; heldResponses = []; lock.unlock()
         replies.forEach { $0() }
@@ -104,7 +110,7 @@ struct BackendTransportTests {
         let masterID = UUID()
         store.value = StoredSession(token: String(repeating: "a", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: masterID)
         let api = BackendClient(baseURL: url, session: session, store: store)
-        let state = AppState(backend: api)
+        let state = AppDependencies(backend: api)
         let id = UUID()
         let contact: [String: Any] = ["id": id.uuidString, "name": "Retry client", "phone": "+77000000003", "note": ""]
         func home() throws -> Data {
@@ -171,7 +177,7 @@ struct BackendTransportTests {
         check(refreshedDays.count == 1, "A save refreshes the visible day, not all visited dates")
 
         // Promotions go through the same request rules. This block comes before the session
-        // expires: a signed-out AppState cannot sign in again in this test.
+        // expires: a signed-out session cannot sign in again in this test.
         func promo(_ name: String, _ id: UUID = UUID(), from: String = "2026-05-01", to: String = "2026-05-31", stopped: Bool = false) -> [String: Any] {
             ["id": id.uuidString, "name": name, "kind": "percent", "value": 10, "startsOn": from, "endsOn": to, "stopped": stopped]
         }
@@ -306,13 +312,13 @@ struct BackendTransportTests {
         ScriptedProtocol.releaseHeld()
         await previousSessionRead.value
         await expiringPromotionsRead.value
-        check(store.value == nil && state.screen == .auth && state.clientsStore.clients.isEmpty, "Expired credentials and private state stay cleared after delayed responses")
+        check(store.value == nil && state.router.screen == .auth && state.clientsStore.clients.isEmpty, "Expired credentials and private state stay cleared after delayed responses")
         check(promotions.promotions.isEmpty, "A promotions read that arrives after sign-out does not repopulate the list")
 
         // History is read on three paths with different error rules: the History screen (any error
         // is shown, nothing else happens), a workspace refresh (401 signs out, other errors warn)
         // and the refresh after a save (a failure only warns). Each case group has its own signed-in
-        // AppState, because a 401 signs one out for good.
+        // set of dependencies, because a 401 signs one out for good.
         let historyOK = Data(#"{"ok":true}"#.utf8)
         func historyEvent(_ id: UUID, status: String = "completed") -> [String: Any] {
             let start = Date().addingTimeInterval(-3 * 3600)
@@ -332,23 +338,23 @@ struct BackendTransportTests {
         func homeReads(since count: Int) -> Int {
             ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/home") }.count
         }
-        func signedInState() async throws -> (state: AppState, memory: MemorySession) {
+        func signedInState() async throws -> (state: AppDependencies, memory: MemorySession) {
             let memory = MemorySession()
             memory.value = StoredSession(token: String(repeating: "c", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: masterID)
-            let fresh = AppState(backend: BackendClient(baseURL: url, session: session, store: memory))
+            let fresh = AppDependencies(backend: BackendClient(baseURL: url, session: session, store: memory))
             ScriptedProtocol.enqueue([.response(200, try home())])
             await fresh.session.restoreSession()
             try await Task.sleep(nanoseconds: 100_000_000)
-            check(!fresh.session.isRestoringSession && fresh.screen == .registration && fresh.session.lastError == nil, "A signed-in state is ready for the history cases")
+            check(!fresh.session.isRestoringSession && fresh.router.screen == .registration && fresh.session.lastError == nil, "A signed-in state is ready for the history cases")
             return (fresh, memory)
         }
         /// A save that refreshes Home and the open screens afterwards; [history] answers the history re-read, if any.
-        func refreshingSave(_ target: AppState, history response: ScriptedProtocol.Step? = nil) async throws -> Bool {
+        func refreshingSave(_ target: AppDependencies, history response: ScriptedProtocol.Step? = nil) async throws -> Bool {
             ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
             if let response { ScriptedProtocol.enqueue(path: "history", [response]) }
             return await target.scheduleStore.saveDayClosed(Date(), closed: true)
         }
-        func loadFirstHistoryPage(_ target: AppState, _ ids: [UUID], cursor: String? = nil, done: Int = 2) async throws {
+        func loadFirstHistoryPage(_ target: AppDependencies, _ ids: [UUID], cursor: String? = nil, done: Int = 2) async throws {
             ScriptedProtocol.enqueue(path: "history", [.response(200, try historyPage(ids.map { historyEvent($0) }, cursor: cursor, done: done))])
             await target.historyStore.load()
             check(target.historyStore.ids == ids && target.historyStore.isLoaded, "History is loaded before the refresh cases")
@@ -413,10 +419,10 @@ struct BackendTransportTests {
         await directStore.load()
         check(direct.session.lastError == "Boom" && directStore.ids == [h3, h4] && !directStore.isLoading && direct.session.syncWarning == nil,
               "A failed history load shows the error, keeps the rows and sets no sync warning")
-        let screenBeforeExpiry = direct.screen
+        let screenBeforeExpiry = direct.router.screen
         ScriptedProtocol.enqueue(path: "history", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         await directStore.load()
-        check(direct.session.lastError == "Expired" && direct.session.syncWarning == nil && direct.screen == screenBeforeExpiry && directMemory.value != nil && directStore.ids == [h3, h4],
+        check(direct.session.lastError == "Expired" && direct.session.syncWarning == nil && direct.router.screen == screenBeforeExpiry && directMemory.value != nil && directStore.ids == [h3, h4],
               "A 401 on a history load shows the error and does not sign out")
 
         // Workspace refresh (pull to refresh, retry, returning to the app).
@@ -445,7 +451,7 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue([.response(200, try home())])
         ScriptedProtocol.enqueue(path: "history", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         check(!(await expired.session.refreshWorkspace()), "A 401 on the history re-read fails the workspace refresh")
-        check(expiredMemory.value == nil && expired.screen == .auth && expired.session.lastError == L("backend.sessionExpired"), "A 401 on the history re-read signs the master out")
+        check(expiredMemory.value == nil && expired.router.screen == .auth && expired.session.lastError == L("backend.sessionExpired"), "A 401 on the history re-read signs the master out")
         check(expired.historyStore.ids.isEmpty && expired.historyStore.cursor == nil && !expired.historyStore.isLoading && !expired.historyStore.isLoaded
               && expired.historyStore.stats.done == 2, "Sign-out empties history and keeps its totals")
 
@@ -455,7 +461,7 @@ struct BackendTransportTests {
         ScriptedProtocol.enqueue(path: "booking-page", [.response(200, Data(#"{"bookingPage":{"slug":"m-eleven","enabled":true,"autoConfirm":true},"monthDone":11}"#.utf8))])
         ScriptedProtocol.enqueue(path: "history", [.response(500, Data(#"{"message":"Boom"}"#.utf8))])
         check(!(await failing.session.refreshWorkspace()), "A failed history re-read fails the workspace refresh")
-        check(failing.session.lastError == "Boom" && failing.session.syncWarning == "Boom" && failing.screen == .registration, "Another history error shows the error and the sync warning, without signing out")
+        check(failing.session.lastError == "Boom" && failing.session.syncWarning == "Boom" && failing.router.screen == .registration, "Another history error shows the error and the sync warning, without signing out")
         check(failing.historyStore.ids == [h1, h2] && failing.bookingsStore.monthDone == 11, "History is not applied, while the reads before it are")
         check(failing.bookingSettingsStore.bookingPage?.slug == "m-eleven" && failing.bookingSettingsStore.bookingPage?.autoConfirm == true,
               "The booking page stays applied when a later read fails")
@@ -515,11 +521,11 @@ struct BackendTransportTests {
         let (warnedExpired, warnedExpiredMemory) = try await signedInState()
         try await loadFirstHistoryPage(warnedExpired, [h1])
         check(try await refreshingSave(warnedExpired, history: .response(401, Data(#"{"message":"Expired"}"#.utf8))), "A save still succeeds when the history re-read answers 401")
-        check(warnedExpired.session.syncWarning == L("backend.savedRefreshFailed") && warnedExpired.session.lastError == nil && warnedExpired.screen == .registration
+        check(warnedExpired.session.syncWarning == L("backend.savedRefreshFailed") && warnedExpired.session.lastError == nil && warnedExpired.router.screen == .registration
               && warnedExpiredMemory.value != nil && warnedExpired.historyStore.ids == [h1], "A 401 on the re-read after a save only warns and does not sign out")
 
         // The mock session never reads history.
-        let mockHistory = AppState()
+        let mockHistory = AppDependencies()
         historyMark = ScriptedProtocol.requests().count
         await mockHistory.historyStore.load(period: .week, filter: .done)
         check(ScriptedProtocol.requests().count == historyMark && !mockHistory.historyStore.isLoading && !mockHistory.historyStore.isLoaded, "The mock session sends no history request")
@@ -591,14 +597,14 @@ struct BackendTransportTests {
               && !ScriptedProtocol.requests().dropFirst(historyMark).contains { $0.url!.path.hasSuffix("/custom-services") }, "A refused save sends no request")
 
         // A failed toggle keeps the page and reports on the state that ran it, not on a copy.
-        let editorCopy = AppState(backend: retry.session.backend)
+        let editorCopy = AppDependencies(backend: retry.session.backend)
         ScriptedProtocol.enqueue(path: "booking-page", [.response(500, boom)])
         check(!(await retry.bookingSettingsStore.setClientsOnly(true)), "A failed toggle returns false")
         check(retry.bookingSettingsStore.bookingPage?.slug == "m-new" && retry.session.lastError == "Boom" && editorCopy.session.lastError == nil, "A failed toggle keeps the page and sets the error on its own state")
         // A different message proves the read itself reported, not the earlier failed save.
         ScriptedProtocol.enqueue(path: "booking-page", [.response(500, Data(#"{"message":"Page read failed"}"#.utf8))])
         await retry.bookingSettingsStore.loadPage()
-        check(retry.session.lastError == "Page read failed" && retry.screen == .registration, "A failed page read shows its own error and does not sign out")
+        check(retry.session.lastError == "Page read failed" && retry.router.screen == .registration, "A failed page read shows its own error and does not sign out")
 
         // Workspace refresh: a failure before the page is applied keeps the previous page.
         let (refreshing, _) = try await signedInState()
@@ -627,7 +633,7 @@ struct BackendTransportTests {
         let (expiredToggle, expiredToggleMemory) = try await signedInState()
         ScriptedProtocol.enqueue(path: "booking-page", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         check(!(await expiredToggle.bookingSettingsStore.setEnabled(false)), "A toggle fails on 401")
-        check(expiredToggleMemory.value == nil && expiredToggle.screen == .auth && expiredToggle.session.lastError == L("backend.sessionExpired"), "A 401 on a toggle signs the master out")
+        check(expiredToggleMemory.value == nil && expiredToggle.router.screen == .auth && expiredToggle.session.lastError == L("backend.sessionExpired"), "A 401 on a toggle signs the master out")
 
         // Custom services.
         let (services, _) = try await signedInState()
@@ -769,7 +775,7 @@ struct BackendTransportTests {
         await expiring.bookingRequestsStore.load()
         ScriptedProtocol.enqueue([.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         check(!(await expiring.bookingRequestsStore.confirm(r1)), "A confirm fails on 401")
-        check(expiringMemory.value == nil && expiring.screen == .auth && expiring.bookingRequestsStore.incomingRequests.isEmpty, "A 401 on confirm signs the master out")
+        check(expiringMemory.value == nil && expiring.router.screen == .auth && expiring.bookingRequestsStore.incomingRequests.isEmpty, "A 401 on confirm signs the master out")
 
         // The Notifications feed goes straight to the backend, with no shared request rules.
         func notification(_ id: UUID, eventID: UUID = UUID(), kind: String = "booking_request", status: String = "pending") -> [String: Any] {
@@ -836,7 +842,7 @@ struct BackendTransportTests {
         // A 401 on the feed does not sign out.
         ScriptedProtocol.enqueue(path: "notifications", [.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         await feed.reload()
-        check(feed.loadError != nil && feedMemory.value != nil && feedState.screen == .registration && feedState.session.lastError == nil, "A 401 on the feed only shows on the screen")
+        check(feed.loadError != nil && feedMemory.value != nil && feedState.router.screen == .registration && feedState.session.lastError == nil, "A 401 on the feed only shows on the screen")
 
         // Bookings: the saves on one booking, the client's visits, the day replacement rules and the derived values.
         func bookingPuts(since count: Int, _ id: UUID, _ action: String) -> [URLRequest] {
@@ -846,7 +852,7 @@ struct BackendTransportTests {
             ScriptedProtocol.requests().dropFirst(count).filter { $0.url!.path.hasSuffix("/clients/\(client.uuidString)/visits") && $0.httpMethod == "GET" }.count
         }
         /// Puts events into the shared list through the requests read.
-        func loadRequests(_ target: AppState, _ events: [[String: Any]]) async throws {
+        func loadRequests(_ target: AppDependencies, _ events: [[String: Any]]) async throws {
             ScriptedProtocol.enqueue(path: "booking-requests", [.response(200, try requestsPage(events))])
             await target.bookingRequestsStore.load()
         }
@@ -926,7 +932,7 @@ struct BackendTransportTests {
         let (expiredCancel, expiredCancelMemory) = try await signedInState()
         ScriptedProtocol.enqueue([.response(401, Data(#"{"message":"Expired"}"#.utf8))])
         check(!(await expiredCancel.bookingsStore.cancelSavedAppointment(id: UUID())), "A cancel fails on 401")
-        check(expiredCancelMemory.value == nil && expiredCancel.screen == .auth && cancellingMemory.value != nil, "A 401 on cancel signs the master out")
+        check(expiredCancelMemory.value == nil && expiredCancel.router.screen == .auth && cancellingMemory.value != nil, "A 401 on cancel signs the master out")
 
         // Client visits: the phone's bookings are replaced by the page, in its order.
         let cv = UUID()
@@ -1002,7 +1008,7 @@ struct BackendTransportTests {
         let s1 = UUID(), s2 = UUID(), pp = UUID(), cc = UUID(), nn = UUID(), br1 = UUID(), br2 = UUID(), oo = UUID()
         let dayMemory = MemorySession()
         dayMemory.value = StoredSession(token: String(repeating: "d", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: masterID)
-        let dayState = AppState(backend: BackendClient(baseURL: url, session: session, store: dayMemory))
+        let dayState = AppDependencies(backend: BackendClient(baseURL: url, session: session, store: dayMemory))
         let dayStore = dayState.bookingsStore
         let pendingRow = dayEvent(pp, on: dayD, minute: 660, status: "pending")
         ScriptedProtocol.enqueue(path: "booking-requests", [.held(200, try requestsPage([pendingRow]))])
@@ -1180,7 +1186,7 @@ struct BackendTransportTests {
 
             // A timeline booking the server rejects keeps the draft open and shows the error.
             let (timeline, _) = try await signedInState()
-            timeline.registrationDraft.services = [MockService(id: cut.id, name: "Cut", duration: "30 мин", price: "1 000 ₸")]
+            timeline.profile.draft.services = [MockService(id: cut.id, name: "Cut", duration: "30 мин", price: "1 000 ₸")]
             let draft = TimelineDraft(day: bookDay, start: 600, minutes: 60, client: visitor, serviceID: cut.id)
             timeline.scheduleViewModel.timelineDraft = draft
             ScriptedProtocol.enqueue([.response(409, Data(#"{"message":"Conflict"}"#.utf8))])
@@ -1194,12 +1200,12 @@ struct BackendTransportTests {
         // Sign-in by code, sign-out and a rejected restore.
         do {
             let anonymousMemory = MemorySession()
-            let anonymous = AppState(backend: BackendClient(baseURL: url, session: session, store: anonymousMemory))
+            let anonymous = AppDependencies(backend: BackendClient(baseURL: url, session: session, store: anonymousMemory))
             var mark = ScriptedProtocol.requests().count
             check(!(await anonymous.session.verifyCode("123456")) && anonymous.session.lastError != nil && ScriptedProtocol.requests().count == mark, "A code without a challenge fails and sends nothing")
 
             ScriptedProtocol.enqueue([.failure])
-            check(!(await anonymous.session.requestCode(phone: "+77000000001")) && anonymous.session.lastError != nil && !anonymous.isVerificationCodePresented, "A failed code request shows the error and stays on phone entry")
+            check(!(await anonymous.session.requestCode(phone: "+77000000001")) && anonymous.session.lastError != nil && !anonymous.router.isVerificationCodePresented, "A failed code request shows the error and stays on phone entry")
 
             let challengeID = UUID()
             let challenge = try JSONSerialization.data(withJSONObject: ["challengeId": challengeID.uuidString, "expiresAt": BackendDate.string(Date().addingTimeInterval(300)), "retryAfterSeconds": 30] as [String: Any])
@@ -1208,12 +1214,12 @@ struct BackendTransportTests {
             check(await anonymous.session.requestCode(phone: "+77000000001"), "A code request succeeds")
             let codeRequest = ScriptedProtocol.requests().dropFirst(mark).first { $0.url!.path.hasSuffix("/auth/request-code") }!
             check(try body(codeRequest) as NSDictionary == ["phone": "+77000000001"] as NSDictionary && codeRequest.value(forHTTPHeaderField: "Authorization") == nil, "A code request sends only the phone, unauthenticated")
-            check(anonymous.session.authPhone == "+77000000001" && anonymous.isVerificationCodePresented && abs(anonymous.session.resendAvailableAt.timeIntervalSinceNow - 30) < 5, "The code step opens and the resend timer starts")
+            check(anonymous.session.authPhone == "+77000000001" && anonymous.router.isVerificationCodePresented && abs(anonymous.session.resendAvailableAt.timeIntervalSinceNow - 30) < 5, "The code step opens and the resend timer starts")
 
             var redraws = 0
-            let redrawSubscription = anonymous.objectWillChange.sink { redraws += 1 }
+            let redrawSubscription = anonymous.session.objectWillChange.sink { redraws += 1 }
             anonymous.session.report(BackendError.server(500, "Boom"))
-            check(redraws > 0 && anonymous.session.lastError == "Boom", "A session change redraws the views that observe AppState")
+            check(redraws > 0 && anonymous.session.lastError == "Boom", "A session change redraws the views that observe the session")
             redrawSubscription.cancel()
 
             let verified = try JSONSerialization.data(withJSONObject: ["token": String(repeating: "a", count: 43), "expiresAt": BackendDate.string(Date().addingTimeInterval(3600)),
@@ -1224,25 +1230,25 @@ struct BackendTransportTests {
             let verifyRequest = ScriptedProtocol.requests().dropFirst(mark).first { $0.url!.path.hasSuffix("/auth/verify") }!
             check(try body(verifyRequest) as NSDictionary == ["challengeId": challengeID.uuidString.lowercased(), "code": "123456"] as NSDictionary && verifyRequest.value(forHTTPHeaderField: "Authorization") == nil,
                   "The challenge id is lowercase and the request is unauthenticated")
-            check(anonymousMemory.value != nil && anonymous.screen == .registration && !anonymous.isVerificationCodePresented && anonymous.session.isRestoringSession && anonymous.session.startupError != nil,
+            check(anonymousMemory.value != nil && anonymous.router.screen == .registration && !anonymous.router.isVerificationCodePresented && anonymous.session.isRestoringSession && anonymous.session.startupError != nil,
                   "A failed first download keeps the session and offers a retry")
 
             let (revoked, revokedMemory) = try await signedInState()
             ScriptedProtocol.enqueue([.response(401, Data(#"{"message":"Expired"}"#.utf8))])
-            check(await revoked.session.signOut() && revokedMemory.value == nil && revoked.screen == .auth && revoked.session.authPhone.isEmpty && revoked.session.syncWarning == nil, "A session the server already revoked still signs out")
+            check(await revoked.session.signOut() && revokedMemory.value == nil && revoked.router.screen == .auth && revoked.session.authPhone.isEmpty && revoked.session.syncWarning == nil, "A session the server already revoked still signs out")
 
             let (refused, refusedMemory) = try await signedInState()
             mark = ScriptedProtocol.requests().count
             ScriptedProtocol.enqueue([.response(500, boom)])
-            check(!(await refused.session.signOut()) && refusedMemory.value != nil && refused.screen == .registration && refused.session.lastError == "Boom", "A failed sign-out keeps the session and shows the error")
+            check(!(await refused.session.signOut()) && refusedMemory.value != nil && refused.router.screen == .registration && refused.session.lastError == "Boom", "A failed sign-out keeps the session and shows the error")
             check(ScriptedProtocol.requests().dropFirst(mark).contains { $0.httpMethod == "DELETE" && $0.url!.path.hasSuffix("/auth/session") }, "Sign-out revokes the server session")
 
             let rejectedMemory = MemorySession()
             rejectedMemory.value = StoredSession(token: String(repeating: "d", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: masterID)
-            let rejected = AppState(backend: BackendClient(baseURL: url, session: session, store: rejectedMemory))
+            let rejected = AppDependencies(backend: BackendClient(baseURL: url, session: session, store: rejectedMemory))
             ScriptedProtocol.enqueue([.response(401, Data(#"{"message":"Expired"}"#.utf8))])
             await rejected.session.restoreSession()
-            check(rejectedMemory.value == nil && !rejected.session.isRestoringSession && rejected.screen == .auth && rejected.session.lastError == nil && rejected.session.startupError == nil, "A rejected restore signs out without an error")
+            check(rejectedMemory.value == nil && !rejected.session.isRestoringSession && rejected.router.screen == .auth && rejected.session.lastError == nil && rejected.session.startupError == nil, "A rejected restore signs out without an error")
 
             // Two refreshes that overlap share one request: the second waits for the first.
             let (sharing, _) = try await signedInState()
@@ -1276,18 +1282,18 @@ struct BackendTransportTests {
             let seeded = saver.session.lastError
             var mark = ScriptedProtocol.requests().count
             ScriptedProtocol.enqueue(path: "profile/preview", [.held(401, Data(#"{"message":"Expired"}"#.utf8))])
-            let previewSave = Task { await saver.saveProfile(draft) }
+            let previewSave = Task { await saver.profile.save(draft) }
             try await awaitHeld()
             check(saver.session.isBusy && saver.session.lastError == seeded, "The preview holds the busy lock and keeps an earlier error")
             let heldCreate = await saver.clientsStore.create(id: UUID(), name: "Held", phone: "+77000000003", note: "")
             let heldWrite = await saver.session.write {}
-            let secondSave = await saver.saveProfile(draft)
+            let secondSave = await saver.profile.save(draft)
             check(!heldCreate && !heldWrite && !secondSave, "Other saves are refused while the preview runs")
             check(previewRequests(since: mark).count == 1 && !ScriptedProtocol.requests().dropFirst(mark).contains { $0.httpMethod == "POST" && $0.url!.path.hasSuffix("/clients") },
                   "A refused save sends nothing")
             ScriptedProtocol.releaseHeld()
             check(!(await previewSave.value) && !saver.session.isBusy && saver.session.lastError == "Expired", "A failed preview releases the lock and shows its error")
-            check(saverMemory.value != nil && saver.screen == .registration && saver.session.syncWarning == nil, "A preview 401 does not sign out")
+            check(saverMemory.value != nil && saver.router.screen == .registration && saver.session.syncWarning == nil, "A preview 401 does not sign out")
             check(profileRequests(since: mark, "PUT").isEmpty && !ScriptedProtocol.requests().dropFirst(mark).contains { $0.httpMethod == "DELETE" }, "A failed preview sends no profile save and no sign-out")
 
             // A read in flight across a failed preview is not sent again: the preview does not count as a save.
@@ -1297,16 +1303,70 @@ struct BackendTransportTests {
             let spanningRead = Task { await reader.bookingSettingsStore.loadPage() }
             try await awaitHeld()
             ScriptedProtocol.enqueue(path: "profile/preview", [.response(500, boom)])
-            check(!(await reader.saveProfile(draft)) && reader.session.lastError == "Boom", "A failed preview returns false")
+            check(!(await reader.profile.save(draft)) && reader.session.lastError == "Boom", "A failed preview returns false")
             ScriptedProtocol.releaseHeld()
             await spanningRead.value
             check(bookingPageRequests(since: mark, "GET").count == 1 && reader.bookingSettingsStore.bookingPage?.slug == "m-span", "The read is applied and sent once")
+
+            // A read whose response arrives while the preview holds the lock is not applied: it is sent again afterwards.
+            let (overlap, _) = try await signedInState()
+            mark = ScriptedProtocol.requests().count
+            ScriptedProtocol.enqueue(path: "booking-page", [.held(200, pageJSON("m-early", month: 2)), .response(200, pageJSON("m-late", month: 3))])
+            let overlappingRead = Task { await overlap.bookingSettingsStore.loadPage() }
+            try await awaitHeld()
+            ScriptedProtocol.enqueue(path: "profile/preview", [.held(500, boom)])
+            let overlappingSave = Task { await overlap.profile.save(draft) }
+            for _ in 0..<100 where ScriptedProtocol.heldCount < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+            check(ScriptedProtocol.heldCount == 2 && overlap.session.isBusy, "The read and the preview are both in flight")
+            ScriptedProtocol.releaseOldestHeld()
+            try await Task.sleep(nanoseconds: 150_000_000)
+            check(overlap.bookingSettingsStore.bookingPage?.slug != "m-early" && bookingPageRequests(since: mark, "GET").count == 1,
+                  "A response that arrives during the preview is not applied and not yet sent again")
+            ScriptedProtocol.releaseHeld()
+            _ = await overlappingSave.value
+            await overlappingRead.value
+            check(bookingPageRequests(since: mark, "GET").count == 2 && overlap.bookingSettingsStore.bookingPage?.slug == "m-late",
+                  "The read is sent again once the lock clears and its fresh response is applied")
+
+            // A confirmed save sends the previewed body to the confirmed token, takes the server's profile and re-reads Home.
+            let (confirming, _) = try await signedInState()
+            mark = ScriptedProtocol.requests().count
+            var confirmedDraft = RegistrationDraft()
+            confirmedDraft.firstName = "Saved"
+            let confirmedBody = try JSONEncoder().encode(try BackendProfile(confirmedDraft))
+            ScriptedProtocol.enqueue(path: "profile/preview", [.response(200, try JSONSerialization.data(withJSONObject: ["token": "tok", "affected": []] as [String: Any]))])
+            ScriptedProtocol.enqueue(path: "profile", [.response(200, try JSONSerialization.data(withJSONObject: ["profile": try JSONSerialization.jsonObject(with: confirmedBody)]))])
+            ScriptedProtocol.enqueue([.response(200, try home())])
+            check(await confirming.profile.save(confirmedDraft) && confirming.profile.draft.firstName == "Saved", "A confirmed save takes the server's profile")
+            let puts = profileRequests(since: mark, "PUT")
+            check(puts.count == 1 && puts[0].url!.query == "confirmationToken=tok" && previewRequests(since: mark).count == 1, "The save is sent once, with the preview's token")
+            check(try body(puts[0]) as NSDictionary == (try JSONSerialization.jsonObject(with: confirmedBody) as! NSDictionary), "The save sends the same body as the preview")
+            check(homeReads(since: mark) >= 1, "Home is re-read after the save")
+
+            // Add service: nothing added sends nothing; a saved profile that lacks the service offers nothing to select.
+            let (adding, _) = try await signedInState()
+            let kept = MockService(name: "Kept", duration: "30 мин", price: "1 000 ₸")
+            let addedService = MockService(name: "Added", duration: "30 мин", price: "2 000 ₸")
+            adding.profile.draft.services = [kept]
+            let servicesBefore = adding.newAppointmentViewModel.profileServices
+            mark = ScriptedProtocol.requests().count
+            check(await adding.newAppointmentViewModel.saveAddedService(before: servicesBefore) == .unchanged && ScriptedProtocol.requests().count == mark
+                  && adding.profile.draft.services == [kept], "Nothing added sends no request and keeps the services")
+            adding.profile.draft.services = [kept, addedService]
+            var omitted = RegistrationDraft()
+            omitted.services = [kept]
+            let omittedProfile = try JSONSerialization.jsonObject(with: JSONEncoder().encode(try BackendProfile(omitted)))
+            ScriptedProtocol.enqueue(path: "profile/preview", [.response(200, try JSONSerialization.data(withJSONObject: ["token": "tok", "affected": []] as [String: Any]))])
+            ScriptedProtocol.enqueue(path: "profile", [.response(200, try JSONSerialization.data(withJSONObject: ["profile": omittedProfile]))])
+            ScriptedProtocol.enqueue([.response(200, try home())])
+            check(await adding.newAppointmentViewModel.saveAddedService(before: servicesBefore) == .saved(selectable: nil) && adding.profile.draft.services.map(\.id) == [kept.id],
+                  "A saved profile without the added service offers nothing to select")
 
             // A read started during the preview waits for it.
             let (waiting, _) = try await signedInState()
             mark = ScriptedProtocol.requests().count
             ScriptedProtocol.enqueue(path: "profile/preview", [.held(500, boom)])
-            let waitingSave = Task { await waiting.saveProfile(draft) }
+            let waitingSave = Task { await waiting.profile.save(draft) }
             try await awaitHeld()
             ScriptedProtocol.enqueue(path: "booking-page", [.response(200, pageJSON("m-wait", month: 5))])
             let waitingRead = Task { await waiting.bookingSettingsStore.loadPage() }
@@ -1322,12 +1382,12 @@ struct BackendTransportTests {
             mark = ScriptedProtocol.requests().count
             let impact: [String: Any] = ["id": UUID().uuidString, "clientId": UUID().uuidString, "clientName": "Affected", "start": BackendDate.string(Date().addingTimeInterval(86_400))]
             ScriptedProtocol.enqueue(path: "profile/preview", [.response(200, try JSONSerialization.data(withJSONObject: ["token": "tok", "affected": [impact]] as [String: Any]))])
-            let decision = Task { await deciding.saveProfile(draft) }
-            for _ in 0..<100 where deciding.pendingAddressChange == nil { try await Task.sleep(nanoseconds: 5_000_000) }
-            check(deciding.pendingAddressChange != nil && !deciding.session.isBusy, "The address decision waits with the lock released")
-            check(!(await deciding.saveProfile(draft)), "A second profile save is refused while a decision is pending")
-            deciding.resolveAddressChange(false)
-            check(!(await decision.value) && deciding.profileSaveCancelled && profileRequests(since: mark, "PUT").isEmpty, "Declining cancels the save without sending it")
+            let decision = Task { await deciding.profile.save(draft) }
+            for _ in 0..<100 where deciding.profile.pendingAddressChange == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+            check(deciding.profile.pendingAddressChange != nil && !deciding.session.isBusy, "The address decision waits with the lock released")
+            check(!(await deciding.profile.save(draft)), "A second profile save is refused while a decision is pending")
+            deciding.profile.resolveAddressChange(false)
+            check(!(await decision.value) && deciding.profile.profileSaveCancelled && profileRequests(since: mark, "PUT").isEmpty, "Declining cancels the save without sending it")
         }
 
         // Derived values: waiting order with a cancelled row excluded, and the last visit with a note.

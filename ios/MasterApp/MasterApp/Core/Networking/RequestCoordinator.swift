@@ -6,6 +6,11 @@ import Foundation
 /// Implemented by `AuthSession`.
 @MainActor
 protocol RequestCoordinator: AnyObject {
+    /// True while a save (or a held check) runs and the UI is disabled.
+    var isBusy: Bool { get }
+    /// Holds the busy lock around [work] without a save's bookkeeping: no revision bump, no error
+    /// reset, no pause. The lock is released when [work] returns or throws.
+    func hold<T>(_ work: () async throws -> T) async throws -> T
     /// A screen read. Waits for a running save; a response made stale by a save,
     /// a newer read of the same path or another session throws `CancellationError`.
     func read<T: Decodable>(_ path: String) async throws -> T

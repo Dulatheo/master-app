@@ -2,7 +2,7 @@ import Foundation
 
 /// The booking requests that wait for the master: the list Home shows, the confirm save, and the
 /// feed calls of the Notifications screen. The bookings themselves live in BookingsStore.
-/// AppState owns this store because its refreshes re-read the requests after a save.
+/// The session refreshes this store after a save to re-read the requests.
 @MainActor
 final class BookingRequestsStore: ObservableObject {
     /// Waiting requests for Home, earliest start first.

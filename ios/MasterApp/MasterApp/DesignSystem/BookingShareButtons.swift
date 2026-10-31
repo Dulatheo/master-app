@@ -5,11 +5,12 @@ import UIKit
 /// "Share link" + "QR code" pair for empty states. Without a published
 /// booking page both open More → Appointment settings, where online booking is switched on.
 struct BookingShareButtons: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var bookingSettings: BookingSettingsStore
     var qrTitle: String = Strings.Home.showQRCode
     @State private var showQR = false
 
-    private var link: URL? { appState.bookingSettingsStore.bookingPage?.enabled == true ? appState.bookingSettingsStore.bookingURL : nil }
+    private var link: URL? { bookingSettings.bookingPage?.enabled == true ? bookingSettings.bookingURL : nil }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -28,8 +29,8 @@ struct BookingShareButtons: View {
     }
 
     private func openBookingSettings() {
-        appState.openBookingSettings = true
-        appState.go(to: .more)
+        router.openBookingSettings = true
+        router.go(to: .more)
     }
 }
 

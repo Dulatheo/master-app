@@ -11,7 +11,7 @@ struct BookingSettingsStoreTests {
 
     @MainActor
     static func main() async {
-        let state = AppState()
+        let state = AppDependencies()
         let store = state.bookingSettingsStore
 
         // The mock session has no page to save or read.
@@ -50,12 +50,12 @@ struct BookingSettingsStoreTests {
         _ = await holding.value
 
         // A settings copy starts from the source's list and hands its own back.
-        let editor = AppState()
-        editor.adoptCustomServices(from: state)
+        let editor = AppDependencies()
+        editor.bookingSettingsStore.adoptCustomServices(from: state.bookingSettingsStore)
         let copied = await editor.bookingSettingsStore.addCustomService(named: "wax")
         check(copied?.id == wax?.id && editor.bookingSettingsStore.customServices.count == 1, "A copy does not add a service the source already has")
         let deleted = await editor.bookingSettingsStore.deleteCustomService(wax!)
-        state.adoptCustomServices(from: editor)
+        state.bookingSettingsStore.adoptCustomServices(from: editor.bookingSettingsStore)
         check(deleted && store.customServices.isEmpty, "A deletion in the copy reaches the source")
         let renewed = await store.addCustomService(named: "Wax")
         check(renewed?.id != wax?.id && store.customServices == [renewed!], "A deleted service is not remembered anywhere")

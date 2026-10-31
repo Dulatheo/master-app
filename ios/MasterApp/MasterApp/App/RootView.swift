@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Owns the app's dependencies and routes to the current `Screen`.
+struct RootView: View {
+    @StateObject private var dependencies: AppDependencies
+
+    init(preview: Bool = false) {
+        _dependencies = StateObject(wrappedValue: AppDependencies(backend: preview ? nil : BackendClient()))
+    }
+
+    var body: some View {
+        RootContent().appEnvironment(dependencies)
+    }
+}
+
 /// Routes to the current `Screen`. Deliberately exhaustive (no `default`
 /// branch): every `Screen` case now has a real view, so if a future case
 /// is added without wiring it up here, this fails to compile instead of
@@ -15,16 +28,14 @@ import SwiftUI
 ///
 /// Cross-fades only fire when the *root destination* changes (Intro, Auth,
 /// Registration, Done, Main). Tab switches inside MainTabShell stay instant.
-struct RootView: View {
-    @StateObject private var appState: AppState
+private struct RootContent: View {
+    @EnvironmentObject private var session: AuthSession
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var registration: RegistrationFlow
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var localization = LocalizationManager.shared
     /// Static launch icon covering the initial session restore.
     @State private var isSplashVisible = true
-
-    init(preview: Bool = false) {
-        _appState = StateObject(wrappedValue: AppState(dependencies: AppDependencies(backend: preview ? nil : BackendClient())))
-    }
 
     var body: some View {
         ZStack {
@@ -61,16 +72,15 @@ struct RootView: View {
         // Forces every already-rendered Text/label in the switch above to
         // re-evaluate against the newly active language -- `Strings.*`
         // values are computed properties, but SwiftUI still needs a
-        // reason to redraw views it already built. `appState` itself
-        // lives on this struct, not inside this identified subtree, so
-        // switching languages mid-session doesn't lose it.
+        // reason to redraw views it already built. The dependencies
+        // live on `RootView`, not inside this identified subtree, so
+        // switching languages mid-session doesn't lose them.
         .id(localization.currentLanguage)
         .animation(isSplashVisible ? nil : .easeInOut(duration: 0.3), value: destination)
         .background(AppColor.screenBackground.ignoresSafeArea())
         // Our palette is deliberately light; system chrome must match it.
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
-        .appEnvironment(appState)
         .environment(\.calendar, BookingCalendar.calendar)
         .environment(\.timeZone, BookingCalendar.calendar.timeZone)
         .disabled(session.isBusy)
@@ -106,14 +116,12 @@ struct RootView: View {
         }
     }
 
-    private var session: AuthSession { appState.session }
-
     /// Coarser than `Screen`: the three mutually exclusive roots. Using
     /// this as the animation key avoids fading MainTabShell on every tab tap.
     private var destination: RootDestination {
-        if appState.isRegistrationDonePresented { return .registrationDone }
-        switch appState.screen {
-        case .auth: return appState.hasSeenIntro ? .auth : .intro
+        if registration.isRegistrationDonePresented { return .registrationDone }
+        switch router.screen {
+        case .auth: return registration.hasSeenIntro ? .auth : .intro
         case .registration: return .registration
         case .home, .schedule, .clients, .notifications, .more: return .main
         }

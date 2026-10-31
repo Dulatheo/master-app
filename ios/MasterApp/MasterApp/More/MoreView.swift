@@ -4,19 +4,26 @@ import UIKit
 /// Settings, built strictly to the final design (no Subscription /
 /// Payment method rows -- those were in an earlier draft and were
 /// deliberately cut). Several values here read straight off
-/// `AppState.registrationDraft` (services count, workplace address,
+/// `ProfileStore.draft` (services count, workplace address,
 /// work hours, profile name) instead of the prototype's
 /// hardcoded example values, since that data now genuinely exists from
 /// Registration.
 struct MoreView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var profile: ProfileStore
+    @EnvironmentObject private var bookingSettings: BookingSettingsStore
+    @EnvironmentObject private var bookingsStore: BookingsStore
+    @EnvironmentObject private var historyStore: HistoryStore
+    @EnvironmentObject private var promotionsStore: PromotionsStore
+    @EnvironmentObject private var clientsStore: ClientsStore
     @EnvironmentObject private var session: AuthSession
     @State private var showQRSheet = false
     @State private var destination: SettingsDestination?
     @State private var confirmLogOut = false
     @State private var saveFailed = false
 
-    private var draft: RegistrationDraft { appState.registrationDraft }
+    private var draft: RegistrationDraft { profile.draft }
 
     private var displayName: String {
         let full = "\(draft.firstName) \(draft.lastName)".trimmingCharacters(in: .whitespaces)
@@ -33,8 +40,6 @@ struct MoreView: View {
         let location = KZLocations.display(city: draft.city, region: "")
         return location.isEmpty ? role : "\(role) · \(location)"
     }
-
-    private var bookingSettings: BookingSettingsStore { appState.bookingSettingsStore }
 
     private var bookingSlug: String { bookingSettings.bookingURL?.absoluteString ?? "" }
 
@@ -69,7 +74,7 @@ struct MoreView: View {
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
         .sheet(item: $destination) { destination in
-            SettingsDetailSheet(destination: destination, state: appState)
+            SettingsDetailSheet(destination: destination, source: dependencies)
         }
         .alert(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut) {
             Button(Strings.More.logOut, role: .destructive) {
@@ -83,12 +88,12 @@ struct MoreView: View {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(session.lastError ?? L("backend.requestFailed")) }
         .onAppear { presentBookingSettingsIfNeeded() }
-        .onChange(of: appState.openBookingSettings) { _ in presentBookingSettingsIfNeeded() }
+        .onChange(of: router.openBookingSettings) { _ in presentBookingSettingsIfNeeded() }
     }
 
     private func presentBookingSettingsIfNeeded() {
-        guard appState.openBookingSettings else { return }
-        appState.openBookingSettings = false
+        guard router.openBookingSettings else { return }
+        router.openBookingSettings = false
         destination = .bookingSettings
     }
 
@@ -264,10 +269,10 @@ struct MoreView: View {
         let now = Date()
         let count: Int
         if session.usesBackend {
-            count = appState.bookingsStore.monthDone
+            count = bookingsStore.monthDone
         } else {
-            count = AppointmentHistory.entries(appState.bookingsStore.bookings, cancelled: appState.bookingsStore.cancelledAppointmentIDs,
-                                               noShow: appState.bookingsStore.noShowAppointmentIDs, period: .all)
+            count = AppointmentHistory.entries(bookingsStore.bookings, cancelled: bookingsStore.cancelledAppointmentIDs,
+                                               noShow: bookingsStore.noShowAppointmentIDs, period: .all)
                 .filter { $0.isDone && calendar.isDate($0.booking.start, equalTo: now, toGranularity: .month) }.count
         }
         guard count > 0 else { return nil }
@@ -279,16 +284,16 @@ struct MoreView: View {
 
     private var settingsGroup1: some View {
         group {
-            NavigationLink { HistoryView(store: appState.historyStore, bookings: appState.bookingsStore) } label: { rowLabel(L("history.title"), value: historyValue) }
+            NavigationLink { HistoryView(store: historyStore, bookings: bookingsStore) } label: { rowLabel(L("history.title"), value: historyValue) }
                 .buttonStyle(.plain)
             rowDivider
             settingsRow(.services, value: "\(draft.services.count)")
             rowDivider
-            NavigationLink { PromotionsView(store: appState.promotionsStore) } label: {
-                rowLabel(L("promotions.title"), value: appState.promotionsStore.activeCount > 0 ? "\(appState.promotionsStore.activeCount)" : nil, discountIcon: true)
+            NavigationLink { PromotionsView(store: promotionsStore) } label: {
+                rowLabel(L("promotions.title"), value: promotionsStore.activeCount > 0 ? "\(promotionsStore.activeCount)" : nil, discountIcon: true)
             }
             .buttonStyle(.plain)
-            .task { await appState.promotionsStore.load() }
+            .task { await promotionsStore.load() }
             rowDivider
             settingsRow(.workplace, value: workplaceValue)
             rowDivider
@@ -300,7 +305,7 @@ struct MoreView: View {
             rowDivider
             settingsRow(.bookingPage)
             rowDivider
-            NavigationLink { ClientGroupsView(store: appState.clientsStore) } label: { rowLabel(L("more.clientGroups"), value: nil) }
+            NavigationLink { ClientGroupsView(store: clientsStore) } label: { rowLabel(L("more.clientGroups"), value: nil) }
                 .buttonStyle(.plain)
         }
     }
@@ -394,8 +399,7 @@ private enum SettingsDestination: String, Identifiable {
 /// Cancel discards edits; Save commits once without replaying registration.
 private struct SettingsDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var source: AppState
-    @StateObject private var editor: AppState
+    @StateObject private var editor: SettingsEditor
     @ObservedObject private var localization = LocalizationManager.shared
     @State private var saveFailed = false
     @State private var confirmDiscard = false
@@ -405,30 +409,33 @@ private struct SettingsDetailSheet: View {
     @State private var showAddressClients = false
     let destination: SettingsDestination
 
-    init(destination: SettingsDestination, state: AppState) {
+    init(destination: SettingsDestination, source: AppDependencies) {
         self.destination = destination
-        _source = ObservedObject(wrappedValue: state)
-        let draftState = AppState(backend: state.session.backend)
-        draftState.registrationDraft = state.registrationDraft
-        draftState.notifyBookingRequests = state.notifyBookingRequests
-        draftState.notifyCancellations = state.notifyCancellations
-        draftState.adoptCustomServices(from: state)
-        _editor = StateObject(wrappedValue: draftState)
+        _editor = StateObject(wrappedValue: SettingsEditor(source: source))
     }
+
+    /// The real state; the edits live in `editor.copy`.
+    private var source: AppDependencies { editor.source }
+    private var editedDraft: RegistrationDraft {
+        get { editor.copy.profile.draft }
+        nonmutating set { editor.copy.profile.draft = newValue }
+    }
+    private var editedNotifications: NotificationPreferences { editor.copy.notificationPreferences }
 
     private var hasChanges: Bool {
         switch destination {
         case .notifications:
-            return editor.notifyBookingRequests != source.notifyBookingRequests || editor.notifyCancellations != source.notifyCancellations
+            return editedNotifications.notifyBookingRequests != source.notificationPreferences.notifyBookingRequests
+                || editedNotifications.notifyCancellations != source.notificationPreferences.notifyCancellations
         case .profile, .hours:
-            return editor.registrationDraft != source.registrationDraft
+            return editedDraft != source.profile.draft
         default:
             return false
         }
     }
 
     private var hoursValid: Bool {
-        let draft = editor.registrationDraft
+        let draft = editedDraft
         let start = BookingCalendar.minuteOfDay(draft.workStart)
         let end = BookingCalendar.minuteOfDay(draft.workEnd)
         let breakStart = BookingCalendar.minuteOfDay(draft.breakStart)
@@ -444,8 +451,12 @@ private struct SettingsDetailSheet: View {
         NavigationStack {
             content
                 .disabled(savingWorkplace)
-                .environmentObject(editor)
-                .environmentObject(editor.session)
+                // The edited copy of what the content reads; the saves and their errors belong to `source`.
+                .environmentObject(editor.copy)
+                .environmentObject(editor.copy.session)
+                .environmentObject(editor.copy.profile)
+                .environmentObject(editor.copy.bookingSettingsStore)
+                .environmentObject(editor.copy.notificationPreferences)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AppColor.screenBackground.ignoresSafeArea())
                 .navigationTitle(destination.title)
@@ -466,25 +477,25 @@ private struct SettingsDetailSheet: View {
                         .padding(Spacing.lg)
                         .background(.bar)
                     } else if destination == .workplace {
-                        PrimaryButton(title: L("places.add"), style: (editor.registrationDraft.workplaces ?? []).count < 30 ? .brand : .disabled) {
+                        PrimaryButton(title: L("places.add"), style: (editedDraft.workplaces ?? []).count < 30 ? .brand : .disabled) {
                             addWorkplaceRequest += 1
                         }.padding(Spacing.lg).background(.bar)
                     } else if destination.isEditable {
                         VStack(spacing: 8) {
-                            if destination == .hours && (editor.registrationDraft.workIntervals ?? []).isEmpty {
+                            if destination == .hours && (editedDraft.workIntervals ?? []).isEmpty {
                                 Text(Strings.More.hoursValidationHint)
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
                             }
-                            PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && (editor.registrationDraft.workIntervals ?? []).isEmpty ? .disabled : .brand) {
+                            PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && (editedDraft.workIntervals ?? []).isEmpty ? .disabled : .brand) {
                                 Task {
                                     if destination == .notifications {
-                                        source.notifyBookingRequests = editor.notifyBookingRequests
-                                        source.notifyCancellations = editor.notifyCancellations
+                                        source.notificationPreferences.notifyBookingRequests = editedNotifications.notifyBookingRequests
+                                        source.notificationPreferences.notifyCancellations = editedNotifications.notifyCancellations
                                         dismiss()
-                                    } else if await source.saveProfile(editor.registrationDraft) {
+                                    } else if await source.profile.save(editedDraft) {
                                         if destination == .hours { SuccessBanner.show(L("banner.hoursUpdated")) }
                                         dismiss()
-                                    } else if !source.profileSaveCancelled { saveFailed = true }
+                                    } else if !source.profile.profileSaveCancelled { saveFailed = true }
                                 }
                             }
                         }
@@ -496,56 +507,56 @@ private struct SettingsDetailSheet: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .interactiveDismissDisabled(hasChanges || source.session.isBusy || savingWorkplace)
-        .onChange(of: editor.registrationDraft.services) { services in
-            guard destination == .services, services != source.registrationDraft.services else { return }
+        .onChange(of: editedDraft.services) { services in
+            guard destination == .services, services != source.profile.draft.services else { return }
             Task {
-                let before = source.registrationDraft.services
-                var draft = source.registrationDraft
+                let before = source.profile.draft.services
+                var draft = source.profile.draft
                 draft.services = services
-                if await source.saveProfile(draft) {
+                if await source.profile.save(draft) {
                     SuccessBanner.show(SuccessBanner.listChange(from: before, to: services,
                         added: L("banner.serviceAdded"), updated: L("banner.serviceUpdated"), deleted: L("banner.serviceDeleted")))
-                    editor.registrationDraft = source.registrationDraft
+                    editedDraft = source.profile.draft
                 } else {
-                    editor.registrationDraft.services = source.registrationDraft.services
+                    editedDraft.services = source.profile.draft.services
                     saveFailed = true
                 }
             }
         }
-        .onChange(of: editor.registrationDraft) { draft in
-            guard destination == .workplace, !savingWorkplace, draft != source.registrationDraft else { return }
+        .onChange(of: editedDraft) { draft in
+            guard destination == .workplace, !savingWorkplace, draft != source.profile.draft else { return }
             savingWorkplace = true
-            let before = source.registrationDraft.workplaces ?? []
+            let before = source.profile.draft.workplaces ?? []
             Task {
-                let saved = await source.saveProfile(draft)
+                let saved = await source.profile.save(draft)
                 if saved {
                     SuccessBanner.show(SuccessBanner.listChange(from: before, to: draft.workplaces ?? [],
                         added: L("banner.addressAdded"), updated: L("banner.addressUpdated"), deleted: L("banner.addressDeleted")))
                 }
-                editor.registrationDraft = source.registrationDraft
-                if !saved && !source.profileSaveCancelled { saveFailed = true }
+                editedDraft = source.profile.draft
+                if !saved && !source.profile.profileSaveCancelled { saveFailed = true }
                 savingWorkplace = false
             }
         }
         .disabled(source.session.isBusy)
-        .onDisappear { source.adoptCustomServices(from: editor) }
+        .onDisappear { editor.adoptBack() }
         .alert(L("places.review"), isPresented: Binding(
-            get: { source.pendingAddressChange != nil && !showAddressClients },
+            get: { source.profile.pendingAddressChange != nil && !showAddressClients },
             set: { _ in }
         )) {
             Button(L("places.showClients")) { showAddressClients = true }
             Button(L("places.cancel"), role: .cancel) {
-                editor.registrationDraft = source.registrationDraft
-                source.resolveAddressChange(false)
+                editedDraft = source.profile.draft
+                source.profile.resolveAddressChange(false)
             }
         } message: { Text(L("places.reviewHint")) }
         .sheet(isPresented: $showAddressClients, onDismiss: {
-            source.resolveAddressChange(false)
+            source.profile.resolveAddressChange(false)
         }) {
-            if let pending = source.pendingAddressChange {
-                AddressChangeReviewView(preview: pending.preview, source: source) { confirmed in
-                    if !confirmed { editor.registrationDraft = source.registrationDraft }
-                    source.resolveAddressChange(confirmed)
+            if let pending = source.profile.pendingAddressChange {
+                AddressChangeReviewView(preview: pending.preview, source: source, clients: source.clientsStore) { confirmed in
+                    if !confirmed { editedDraft = source.profile.draft }
+                    source.profile.resolveAddressChange(confirmed)
                     showAddressClients = false
                 }
             }
@@ -573,8 +584,10 @@ private struct SettingsDetailSheet: View {
             ScrollView {
                 Card {
                     VStack(alignment: .leading, spacing: 18) {
-                        Toggle(Strings.More.notifyBookingRequestsToggle, isOn: $editor.notifyBookingRequests)
-                        Toggle(Strings.Notifications.filterCancellations, isOn: $editor.notifyCancellations)
+                        Toggle(Strings.More.notifyBookingRequestsToggle, isOn: Binding(
+                            get: { editedNotifications.notifyBookingRequests }, set: { editedNotifications.notifyBookingRequests = $0 }))
+                        Toggle(Strings.Notifications.filterCancellations, isOn: Binding(
+                            get: { editedNotifications.notifyCancellations }, set: { editedNotifications.notifyCancellations = $0 }))
                         Text(Strings.More.notificationsPreviewNote)
                             .font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     }
@@ -660,20 +673,21 @@ private struct SettingsDetailSheet: View {
 }
 
 #Preview {
-    MoreView().appEnvironment(AppState())
+    MoreView().appEnvironment(AppDependencies())
 }
 
 private struct AddressChangeReviewView: View {
     let preview: AddressPreview
-    @ObservedObject var source: AppState
+    let source: AppDependencies
+    @ObservedObject var clients: ClientsStore
     let resolve: (Bool)->Void
     var body: some View {
         NavigationStack {
             VStack {
                     List(preview.affected) { item in
                         VStack(alignment:.leading,spacing:8) {
-                            if let client=source.clientsStore.clients.first(where:{$0.id==item.clientId}) {
-                                NavigationLink(item.clientName) { ClientDetailView(client:client, store:source.clientsStore, bookings:source.bookingsStore, allowBooking:false).appEnvironment(source) }
+                            if let client=clients.clients.first(where:{$0.id==item.clientId}) {
+                                NavigationLink(item.clientName) { ClientDetailView(client:client, store:clients, bookings:source.bookingsStore, allowBooking:false).appEnvironment(source) }
                             } else { Text(item.clientName) }
                             Text(BookingCalendar.display(item.start,date:.abbreviated,time:.shortened))
                             Text(L("places.old")+": "+(item.oldWorkplace?.label ?? ""))

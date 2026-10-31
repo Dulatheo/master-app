@@ -30,7 +30,7 @@ enum AppTab: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// The root `Screen` this tab shows. `AppState.screen` doubles as
+    /// The root `Screen` this tab shows. `AppRouter.screen` doubles as
     /// "which tab is selected" for the 5 root tabs -- there's no separate
     /// tab-selection state to keep in sync with it.
     var screen: Screen {

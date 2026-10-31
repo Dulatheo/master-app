@@ -1,10 +1,10 @@
 import Foundation
 
 /// Everything the Registration flow collects, in one place. Backing every
-/// step's fields with a single struct on `AppState` (rather than each
+/// step's fields with a single struct on `ProfileStore` (rather than each
 /// step's own local `@State`) means the data survives a step's view being
 /// torn down and rebuilt -- which matters once the pager stops keeping
-/// all 4 steps alive at once (see `RegistrationView`). AppState saves the
+/// all 4 steps alive at once (see `RegistrationView`). ProfileStore saves the
 /// profile and photos through the API after confirmation.
 struct RegistrationDraft: Equatable {
     // About you

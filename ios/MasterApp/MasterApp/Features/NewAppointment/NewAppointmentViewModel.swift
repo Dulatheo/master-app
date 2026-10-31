@@ -4,19 +4,31 @@ import Foundation
 /// The "New appointment" sheet: the free times it offers, the service catalog, the promotions that apply
 /// to the chosen date, and the save. The form's fields stay in the View. The bookings themselves are
 /// created by NewAppointmentStore.
+/// What closing "Add service" led to.
+enum AddedServiceOutcome: Equatable {
+    /// Nothing was added: nothing was saved.
+    case unchanged
+    /// The profile was saved; [selectable] is the added service in the refreshed catalog, if it is there.
+    case saved(selectable: MockService?)
+    /// The save failed; the services were rolled back and the reason is in the shared error alert.
+    case failed
+}
+
 @MainActor
 final class NewAppointmentViewModel: ObservableObject {
     private let store: NewAppointmentStore
     private let schedule: ScheduleStore
     private let promotionsStore: PromotionsStore
+    private let profile: ProfileStore
     private var storeChanges: AnyCancellable?
     private var scheduleChanges: AnyCancellable?
     private var promotionsChanges: AnyCancellable?
 
-    init(store: NewAppointmentStore, schedule: ScheduleStore, promotions: PromotionsStore) {
+    init(store: NewAppointmentStore, schedule: ScheduleStore, promotions: PromotionsStore, profile: ProfileStore) {
         self.store = store
         self.schedule = schedule
         self.promotionsStore = promotions
+        self.profile = profile
         storeChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         scheduleChanges = schedule.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         promotionsChanges = promotions.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
@@ -24,6 +36,19 @@ final class NewAppointmentViewModel: ObservableObject {
 
     var isRemote: Bool { store.isRemote }
     var catalog: [MockService] { store.catalog }
+
+    /// The profile's services, read when "Add service" opens to tell later what it added.
+    var profileServices: [MockService] { profile.draft.services }
+
+    /// "Add service" appends to the profile draft; this persists it. [before] is the services when the sheet opened.
+    func saveAddedService(before: [MockService]) async -> AddedServiceOutcome {
+        guard let added = profile.draft.services.first(where: { new in !before.contains { $0.id == new.id } }) else { return .unchanged }
+        if await profile.save(profile.draft) {
+            return .saved(selectable: catalog.first { $0.id == added.id })
+        }
+        profile.draft.services = before
+        return .failed
+    }
 
     /// Promotions a visit on [date] can use.
     func promotions(on date: Date) -> [Promotion] { promotionsStore.promotions(on: date) }

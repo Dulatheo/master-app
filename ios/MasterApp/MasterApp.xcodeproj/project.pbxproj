@@ -25,6 +25,14 @@
 		7A0700000000000000001009 /* NewAppointmentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000009 /* NewAppointmentViewModel.swift */; };
 		F927EC46BC59338FB60EBE34 /* RequestCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */; };
 		7A0800000000000000000001 /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0800000000000000000002 /* AuthSession.swift */; };
+		7C0100000000000000000002 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0100000000000000000001 /* AppRouter.swift */; };
+		7C0100000000000000000004 /* RegistrationFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0100000000000000000003 /* RegistrationFlow.swift */; };
+		7C0100000000000000000006 /* ProfileRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0100000000000000000005 /* ProfileRepository.swift */; };
+		7C0100000000000000000008 /* MockProfileRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0100000000000000000007 /* MockProfileRepository.swift */; };
+		7C010000000000000000000A /* ProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0100000000000000000009 /* ProfileStore.swift */; };
+		7C010000000000000000000C /* NotificationPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C010000000000000000000B /* NotificationPreferences.swift */; };
+		7C010000000000000000000E /* AppSessionHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C010000000000000000000D /* AppSessionHost.swift */; };
+		7C0100000000000000000010 /* SettingsEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C010000000000000000000F /* SettingsEditor.swift */; };
 		7A0800000000000000000003 /* AppDependencies.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0800000000000000000004 /* AppDependencies.swift */; };
 		C10BCA2B79A204015BC1FB35 /* PhoneFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B428F4F04A6FBE9A4B07F584 /* PhoneFormat.swift */; };
 		32B2ACE22713F3EFA64F0332 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = 464CBB561E668B126D582C56 /* Client.swift */; };
@@ -68,7 +76,6 @@
 		849D944BA4A71EC9B49201A2 /* AppCalendarSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7513DC19D57D0F64A5923B /* AppCalendarSheet.swift */; };
 		87731D63214B60E1A2CE5244 /* SecondaryButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D14AA26201766C8CF034FB9 /* SecondaryButton.swift */; };
 		8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E9189C1FAE625BA17353CB /* AddClientView.swift */; };
-		9463B34F597D22F82098A64D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF2B423F51FA2E6527CA963 /* AppState.swift */; };
 		97677F691AE74338BA601A27 /* PromotionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BF23D4C37C34C2796060BF0 /* PromotionsView.swift */; };
 		5A7C1E0B93D24F6A8E1B0C02 /* PromotionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C01 /* PromotionsStore.swift */; };
 		5A7C1E0B93D24F6A8E1B0C04 /* PromotionsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C1E0B93D24F6A8E1B0C03 /* PromotionsRepository.swift */; };
@@ -239,7 +246,14 @@
 		CA1E00000000000000000022 /* CancelAppointmentButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelAppointmentButton.swift; sourceTree = "<group>"; };
 		CA7513DC19D57D0F64A5923B /* AppCalendarSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCalendarSheet.swift; sourceTree = "<group>"; };
 		CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingRequestsSection.swift; sourceTree = "<group>"; };
-		CCF2B423F51FA2E6527CA963 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		7C0100000000000000000001 /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
+		7C0100000000000000000003 /* RegistrationFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationFlow.swift; sourceTree = "<group>"; };
+		7C0100000000000000000005 /* ProfileRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileRepository.swift; sourceTree = "<group>"; };
+		7C0100000000000000000007 /* MockProfileRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockProfileRepository.swift; sourceTree = "<group>"; };
+		7C0100000000000000000009 /* ProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStore.swift; sourceTree = "<group>"; };
+		7C010000000000000000000B /* NotificationPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPreferences.swift; sourceTree = "<group>"; };
+		7C010000000000000000000D /* AppSessionHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSessionHost.swift; sourceTree = "<group>"; };
+		7C010000000000000000000F /* SettingsEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsEditor.swift; sourceTree = "<group>"; };
 		CED3541D4B0558808B64BBD6 /* locations.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = locations.json; path = ../../localization/locations.json; sourceTree = SOURCE_ROOT; };
 		D19A98B948D74CAB98F51002 /* HTTPDebugLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPDebugLog.swift; sourceTree = "<group>"; };
 		D37C5EA41C774C61828986FE /* DiscountViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscountViews.swift; sourceTree = "<group>"; };
@@ -289,6 +303,7 @@
 				7A0700000000000000000004 /* MockScheduleRepository.swift */,
 				7A0700000000000000000005 /* ScheduleStore.swift */,
 				7A0700000000000000000006 /* NewAppointmentStore.swift */,
+				7C0100000000000000000009 /* ProfileStore.swift */,
 			);
 			path = Stores;
 			sourceTree = "<group>";
@@ -309,9 +324,28 @@
 			path = Session;
 			sourceTree = "<group>";
 		};
+		7C0100000000000000000011 /* Navigation */ = {
+			isa = PBXGroup;
+			children = (
+				7C0100000000000000000001 /* AppRouter.swift */,
+			);
+			path = Navigation;
+			sourceTree = "<group>";
+		};
+		7C0100000000000000000012 /* Registration */ = {
+			isa = PBXGroup;
+			children = (
+				7C0100000000000000000003 /* RegistrationFlow.swift */,
+				7C0100000000000000000005 /* ProfileRepository.swift */,
+				7C0100000000000000000007 /* MockProfileRepository.swift */,
+			);
+			path = Registration;
+			sourceTree = "<group>";
+		};
 		612BFE30B8F12EA06BC01130 /* Core */ = {
 			isa = PBXGroup;
 			children = (
+				7C0100000000000000000011 /* Navigation */,
 				BA01BFA45F7F49CE9C920319 /* Networking */,
 				7A0800000000000000000005 /* Session */,
 				F4D5EDE386EEC18DC79297E1 /* Stores */,
@@ -380,6 +414,7 @@
 				FFE172CC1E1D166FD1660E51 /* NewAppointment */,
 				57FE3DA829CB73432E6D3964 /* Notifications */,
 				A67ACB9A75DB4A80E2F31233 /* Promotions */,
+				7C0100000000000000000012 /* Registration */,
 				EF42C67C786BC879E4B0E181 /* Schedule */,
 			);
 			path = Features;
@@ -392,7 +427,7 @@
 				FA1200000000000000000002 /* InstallationSessionReset.swift */,
 				D19A98B948D74CAB98F51002 /* HTTPDebugLog.swift */,
 				BE0100000000000000000004 /* BackendModels.swift */,
-				CCF2B423F51FA2E6527CA963 /* AppState.swift */,
+				7C010000000000000000000D /* AppSessionHost.swift */,
 				AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */,
 				695BE665CE82410F4659C4D8 /* LocalizationManager.swift */,
 				E2EFAF580F375B8A72F7AD4A /* MainTabShell.swift */,
@@ -453,6 +488,7 @@
 			isa = PBXGroup;
 			children = (
 				EA81C5002160EAB5BD721E99 /* MoreView.swift */,
+				7C010000000000000000000F /* SettingsEditor.swift */,
 			);
 			path = More;
 			sourceTree = "<group>";
@@ -465,6 +501,7 @@
 				6C2E8F1A5D3B4A7E9B0C3005 /* NotificationsRepository.swift */,
 				6C2E8F1A5D3B4A7E9B0C3007 /* MockNotificationsRepository.swift */,
 				6C2E8F1A5D3B4A7E9B0C3003 /* NotificationFilter.swift */,
+				7C010000000000000000000B /* NotificationPreferences.swift */,
 			);
 			path = Notifications;
 			sourceTree = "<group>";
@@ -713,7 +750,14 @@
 				FA1200000000000000000001 /* InstallationSessionReset.swift in Sources */,
 				D19A98B948D74CAB98F51001 /* HTTPDebugLog.swift in Sources */,
 				BE0100000000000000000003 /* BackendModels.swift in Sources */,
-				9463B34F597D22F82098A64D /* AppState.swift in Sources */,
+				7C0100000000000000000002 /* AppRouter.swift in Sources */,
+				7C0100000000000000000004 /* RegistrationFlow.swift in Sources */,
+				7C0100000000000000000006 /* ProfileRepository.swift in Sources */,
+				7C0100000000000000000008 /* MockProfileRepository.swift in Sources */,
+				7C010000000000000000000A /* ProfileStore.swift in Sources */,
+				7C010000000000000000000C /* NotificationPreferences.swift in Sources */,
+				7C010000000000000000000E /* AppSessionHost.swift in Sources */,
+				7C0100000000000000000010 /* SettingsEditor.swift in Sources */,
 				BDB60D4DCF561D5AEFF315E4 /* Bundle+Language.swift in Sources */,
 				FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */,
 				78E92E38B15D968D1CA47393 /* MainTabShell.swift in Sources */,

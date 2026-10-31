@@ -66,11 +66,11 @@ In this version, working time is always computed in **Asia/Almaty**, even if the
 
 ## For developers
 
-`App/BackendClient.swift` handles requests, Keychain, and retrying requests with the same identifier after an ambiguous network error. `App/BackendModels.swift` maps API models to screen models. `App/AppState.swift` saves changes through the API and updates UI state. It is being split into feature modules — see [architecture](../docs/architecture.md).
+`App/BackendClient.swift` handles requests, Keychain, and retrying requests with the same identifier after an ambiguous network error. `App/BackendModels.swift` maps API models to screen models. `Core/Session/AuthSession.swift` signs in and out and runs the request rules; the stores in `Core/Stores` and the feature folders save changes through the API — see [architecture](../docs/architecture.md).
 
 The server address can be set with the `MASTERAPP_API_URL` launch variable or the `MasterAppAPIURL` string in Info.plist; it must be HTTPS and include `/v1`. If no address is set, the app shows a configuration error. HTTP is allowed only for the loopback servers of `npm run test:ios` tests (DEBUG flag); in the app itself App Transport Security blocks it.
 
-The demo `AppState()` remains for SwiftUI Previews and older checks. The normal `RootView()` always creates the state with a `BackendClient`; an arbitrary sign-in code does not bypass it.
+The demo `AppDependencies()` (no backend, mocks) remains for SwiftUI Previews and older checks. The normal `RootView()` always creates the dependencies with a `BackendClient`; an arbitrary sign-in code does not bypass it.
 
 From the `backend` folder:
 

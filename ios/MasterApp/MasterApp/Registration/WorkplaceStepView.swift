@@ -2,13 +2,13 @@ import SwiftUI
 
 /// Registration step 3 content: workplace address.
 struct AddressFieldsStepView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var profile: ProfileStore
     @StateObject private var detector = LocationDetector()
     @State private var showLocationPicker = false
     @State private var detected = false
 
     private var locationValue: String {
-        KZLocations.display(city: appState.registrationDraft.city, region: appState.registrationDraft.region)
+        KZLocations.display(city: profile.draft.city, region: profile.draft.region)
     }
 
     var body: some View {
@@ -34,13 +34,13 @@ struct AddressFieldsStepView: View {
                                 .padding(.bottom, 10)
                         }
                         CardRowDivider()
-                        FormFieldRow(label: Strings.Registration.address, text: $appState.registrationDraft.address, placeholder: Strings.Registration.addressPlaceholder)
+                        FormFieldRow(label: Strings.Registration.address, text: $profile.draft.address, placeholder: Strings.Registration.addressPlaceholder)
                         CardRowDivider()
-                        FormFieldRow(label: Strings.Registration.apartment, text: $appState.registrationDraft.apartment, placeholder: Strings.Registration.apartmentPlaceholder)
+                        FormFieldRow(label: Strings.Registration.apartment, text: $profile.draft.apartment, placeholder: Strings.Registration.apartmentPlaceholder)
                         CardRowDivider()
                         HStack(spacing: 14) {
-                            FormFieldRow(label: Strings.Registration.floor, text: $appState.registrationDraft.floor, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
-                            FormFieldRow(label: Strings.Registration.entrance, text: $appState.registrationDraft.entrance, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
+                            FormFieldRow(label: Strings.Registration.floor, text: $profile.draft.floor, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
+                            FormFieldRow(label: Strings.Registration.entrance, text: $profile.draft.entrance, placeholder: Strings.Registration.dashPlaceholder, keyboardType: .numberPad)
                         }
                     }
                 }
@@ -54,9 +54,9 @@ struct AddressFieldsStepView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showLocationPicker) {
-            LocationPickerView(initialRegion: appState.registrationDraft.city.isEmpty ? KZLocations.region(named: appState.registrationDraft.region) : nil) { place in
-                appState.registrationDraft.city = place.storedName
-                appState.registrationDraft.region = place.storedRegion
+            LocationPickerView(initialRegion: profile.draft.city.isEmpty ? KZLocations.region(named: profile.draft.region) : nil) { place in
+                profile.draft.city = place.storedName
+                profile.draft.region = place.storedRegion
                 detected = false
             }
         }
@@ -65,16 +65,16 @@ struct AddressFieldsStepView: View {
 
     /// Suggests the current settlement once, only while nothing is chosen.
     private func detectLocation() {
-        let draft = appState.registrationDraft
+        let draft = profile.draft
         guard draft.city.isEmpty && draft.region.isEmpty, detector.hasPermission || detector.canAsk else { return }
         detector.detect { result in
-            guard appState.registrationDraft.city.isEmpty && appState.registrationDraft.region.isEmpty else { return }
+            guard profile.draft.city.isEmpty && profile.draft.region.isEmpty else { return }
             switch result {
             case .place(let place):
-                appState.registrationDraft.city = place.storedName
-                appState.registrationDraft.region = place.storedRegion
+                profile.draft.city = place.storedName
+                profile.draft.region = place.storedRegion
             case .region(let region):
-                appState.registrationDraft.region = region.names[0]
+                profile.draft.region = region.names[0]
             }
             detected = true
         }
@@ -85,14 +85,14 @@ struct AddressFieldsStepView: View {
             VStack(alignment: .leading, spacing: 7) {
                 EyebrowText(text: Strings.Registration.additionalInfo)
                 ZStack(alignment: .topLeading) {
-                    if appState.registrationDraft.additionalInfo.isEmpty {
+                    if profile.draft.additionalInfo.isEmpty {
                         Text(Strings.Registration.additionalInfoPlaceholder)
                             .font(.system(size: 14.5, weight: .medium))
                             .foregroundColor(AppColor.textMuted)
                             .padding(.top, 8)
                             .allowsHitTesting(false)
                     }
-                    TextEditor(text: $appState.registrationDraft.additionalInfo)
+                    TextEditor(text: $profile.draft.additionalInfo)
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundColor(AppColor.ink)
                         .scrollContentBackground(.hidden)
@@ -106,16 +106,16 @@ struct AddressFieldsStepView: View {
 }
 
 #Preview {
-    WorkplaceStepView().appEnvironment(AppState())
+    WorkplaceStepView().appEnvironment(AppDependencies())
 }
 
 struct WorkplaceStepView: View {
     var showAddButton = true
     var addRequest = 0
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var profile: ProfileStore
     @State private var editing: Workplace?
     @State private var removing: Workplace?
-    private var places: [Workplace] { appState.registrationDraft.workplaces ?? [] }
+    private var places: [Workplace] { profile.draft.workplaces ?? [] }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -143,18 +143,18 @@ struct WorkplaceStepView: View {
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: addRequest) { _ in editing = Workplace() }
         .sheet(item: $editing) { place in
-            WorkplaceForm(place: place, original: appState.registrationDraft, isAdding: !places.contains { $0.id == place.id }) { updated in
-                if let index = appState.registrationDraft.workplaces?.firstIndex(where: { $0.id == updated.id }) {
-                    appState.registrationDraft.workplaces?[index] = updated
-                } else { appState.registrationDraft.workplaces = places + [updated] }
-                if appState.registrationDraft.defaultWorkplaceId == nil { appState.registrationDraft.defaultWorkplaceId = updated.id }
-                if appState.registrationDraft.workIntervals == nil {
-                    appState.registrationDraft.workIntervals = appState.registrationDraft.selectedWeekdays.sorted().flatMap {
-                        let hours = appState.registrationDraft.hours(on: $0)
+            WorkplaceForm(place: place, original: profile.draft, isAdding: !places.contains { $0.id == place.id }) { updated in
+                if let index = profile.draft.workplaces?.firstIndex(where: { $0.id == updated.id }) {
+                    profile.draft.workplaces?[index] = updated
+                } else { profile.draft.workplaces = places + [updated] }
+                if profile.draft.defaultWorkplaceId == nil { profile.draft.defaultWorkplaceId = updated.id }
+                if profile.draft.workIntervals == nil {
+                    profile.draft.workIntervals = profile.draft.selectedWeekdays.sorted().flatMap {
+                        let hours = profile.draft.hours(on: $0)
                         let day = $0
                         let start = BookingCalendar.minuteOfDay(hours.start), end = BookingCalendar.minuteOfDay(hours.end)
-                        let pauseStart = BookingCalendar.minuteOfDay(appState.registrationDraft.breakStart)
-                        let pauseEnd = BookingCalendar.minuteOfDay(appState.registrationDraft.breakEnd)
+                        let pauseStart = BookingCalendar.minuteOfDay(profile.draft.breakStart)
+                        let pauseEnd = BookingCalendar.minuteOfDay(profile.draft.breakEnd)
                         let spans = pauseEnd > pauseStart ? [(start, min(end, pauseStart)), (max(start, pauseEnd), end)] : [(start, end)]
                         return spans.filter { $0.1 > $0.0 }.map { WorkInterval(weekday: day, start: $0.0, end: $0.1, workplaceId: updated.id) }
                     }
@@ -177,7 +177,7 @@ struct WorkplaceStepView: View {
                 Text(place.label)
                     .font(AppFont.rowTitle)
                     .foregroundColor(AppColor.ink)
-                if place.id == appState.registrationDraft.defaultWorkplaceId {
+                if place.id == profile.draft.defaultWorkplaceId {
                     Text(L("places.default"))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(AppColor.brand)
@@ -192,8 +192,8 @@ struct WorkplaceStepView: View {
                 Button { editing = place } label: {
                     Label(L("registration.editService"), systemImage: "pencil")
                 }
-                if place.id != appState.registrationDraft.defaultWorkplaceId {
-                    Button(L("places.makeDefault")) { appState.registrationDraft.defaultWorkplaceId = place.id }
+                if place.id != profile.draft.defaultWorkplaceId {
+                    Button(L("places.makeDefault")) { profile.draft.defaultWorkplaceId = place.id }
                 }
                 if places.count > 1 {
                     Button(L("places.delete"), role: .destructive) {
@@ -232,37 +232,52 @@ struct WorkplaceStepView: View {
         )
     }
     private func remove(_ place: Workplace, replacing target: Workplace) {
-        appState.registrationDraft.workplaces = places.filter { $0.id != place.id }
-        if appState.registrationDraft.defaultWorkplaceId == place.id { appState.registrationDraft.defaultWorkplaceId = target.id }
-        appState.registrationDraft.workIntervals = appState.registrationDraft.workIntervals?.map {
+        profile.draft.workplaces = places.filter { $0.id != place.id }
+        if profile.draft.defaultWorkplaceId == place.id { profile.draft.defaultWorkplaceId = target.id }
+        profile.draft.workIntervals = profile.draft.workIntervals?.map {
             var interval = $0
             if interval.workplaceId == place.id { interval.workplaceId = target.id }
             return interval
         }
     }
 }
+/// Owns the form's isolated (mock) copy of the profile; the content below observes its store.
 private struct WorkplaceForm: View {
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var editor: AppState
+    @StateObject private var scope: AppDependencies
     let isAdding: Bool
     let place: Workplace
     let onSave: (Workplace) -> Void
     init(place: Workplace, original: RegistrationDraft, isAdding: Bool, onSave: @escaping (Workplace) -> Void) {
         self.place=place; self.onSave=onSave; self.isAdding=isAdding
-        let state=AppState(); state.registrationDraft=place.fields(original)
-        _editor=StateObject(wrappedValue: state)
+        _scope = StateObject(wrappedValue: {
+            let scope = AppDependencies()
+            scope.profile.draft = place.fields(original)
+            return scope
+        }())
     }
+    var body: some View {
+        WorkplaceFormContent(profile: scope.profile, place: place, isAdding: isAdding, onSave: onSave)
+    }
+}
+
+/// Observes the edited profile, so the Save button follows the city and address as they are typed.
+private struct WorkplaceFormContent: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var profile: ProfileStore
+    let place: Workplace
+    let isAdding: Bool
+    let onSave: (Workplace) -> Void
     var body: some View {
         NavigationStack {
             AddressFieldsStepView()
-                .environmentObject(editor)
+                .environmentObject(profile)
                 .background(AppColor.screenBackground.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(Strings.Registration.cancel) { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton(title: isAdding ? L("registration.add") : Strings.More.saveChanges, style: editor.registrationDraft.city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || editor.registrationDraft.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .disabled : .brand) {
-                    let d=editor.registrationDraft
+                PrimaryButton(title: isAdding ? L("registration.add") : Strings.More.saveChanges, style: profile.draft.city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || profile.draft.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .disabled : .brand) {
+                    let d=profile.draft
                     onSave(Workplace(id: place.id, name: place.name, city: d.city, region: d.region, address: d.address, apartment: d.apartment, floor: d.floor, entrance: d.entrance, additionalInfo: d.additionalInfo))
                     dismiss()
                 }

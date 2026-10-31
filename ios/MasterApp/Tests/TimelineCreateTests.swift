@@ -16,10 +16,10 @@ struct TimelineCreateTests {
         let emptyDay = calendar.date(byAdding: .day, value: 5, to: today)!
         func at(_ day: Date, _ minute: Int) -> Date { BookingCalendar.date(on: day, minute: minute)! }
 
-        let state = AppState()
-        state.registrationDraft.selectedWeekdays = Set(0...6)
+        let state = AppDependencies()
+        state.profile.draft.selectedWeekdays = Set(0...6)
         let cut = MockService(name: "Cut", duration: "1 ч", price: "9 000 ₸")
-        state.registrationDraft.services = [cut]
+        state.profile.draft.services = [cut]
         let model = state.scheduleViewModel
         let schedule = state.scheduleStore
         let newAppointment = state.newAppointmentStore

@@ -3,7 +3,7 @@ import Foundation
 
 /// Host-side checks of ScheduleStore and BreaksStore in the mock session: closed days, the timeline's
 /// range, the regular breaks, revealing a new block, sign-out, and redraws of the screens that
-/// still observe AppState. Requests through the real BackendClient are pinned in BackendTransportTests.
+/// observe the store. Requests through the real BackendClient are pinned in BackendTransportTests.
 @main
 struct ScheduleStoreTests {
     private static func check(_ condition: Bool, _ message: String) { if !condition { fatalError(message) } }
@@ -15,8 +15,8 @@ struct ScheduleStoreTests {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         func at(_ day: Date, _ minute: Int) -> Date { BookingCalendar.date(on: day, minute: minute)! }
 
-        let state = AppState()
-        state.registrationDraft.selectedWeekdays = Set(0...6)
+        let state = AppDependencies()
+        state.profile.draft.selectedWeekdays = Set(0...6)
         let schedule = state.scheduleStore
         let newAppointment = state.newAppointmentStore
         let breaks = state.breaksStore
@@ -37,21 +37,21 @@ struct ScheduleStoreTests {
         // The timeline range follows the working hours in the mock session.
         check(schedule.timelineRange(on: tomorrow) == 600..<1200, "The range is the working hours")
         check(schedule.bookingHours.range(on: tomorrow) == 600..<1200, "The booking hours are the working hours")
-        state.registrationDraft.selectedWeekdays = []
+        state.profile.draft.selectedWeekdays = []
         check(schedule.timelineRange(on: tomorrow) == nil, "A day off has no range")
-        state.registrationDraft.selectedWeekdays = Set(0...6)
+        state.profile.draft.selectedWeekdays = Set(0...6)
 
         // Regular breaks: the classic lunch, or the gaps between the day's intervals.
         check(schedule.regularBreaks(on: tomorrow) == [840..<900], "The lunch break is a regular break")
         let weekday = (calendar.component(.weekday, from: tomorrow) + 5) % 7
         let place = UUID()
-        state.registrationDraft.workIntervals = [
+        state.profile.draft.workIntervals = [
             WorkInterval(weekday: weekday, start: 600, end: 720, workplaceId: place),
             WorkInterval(weekday: weekday, start: 780, end: 840, workplaceId: place),
             WorkInterval(weekday: weekday, start: 840, end: 900, workplaceId: place),
         ]
         check(schedule.regularBreaks(on: tomorrow) == [720..<780], "The gaps between intervals are regular breaks")
-        state.registrationDraft.workIntervals = nil
+        state.profile.draft.workIntervals = nil
 
         // A break takes the time it is added on, and cancelling is not its business.
         let breakStart = at(tomorrow, 660)
@@ -67,7 +67,7 @@ struct ScheduleStoreTests {
         schedule.revealCreatedAppointment(created.id)
         check(schedule.scheduleDate == created.start && schedule.timelineHighlight == created.id, "Off Home the Schedule jumps to the new block and lights it")
         schedule.timelineHighlight = nil
-        state.go(to: .home)
+        state.router.go(to: .home)
         schedule.scheduleDate = today
         schedule.revealCreatedAppointment(created.id)
         check(schedule.scheduleDate == today && schedule.timelineHighlight == created.id, "On Home the Schedule stays and the block is lit")
@@ -98,14 +98,17 @@ struct ScheduleStoreTests {
         check(model.timelineDraft != nil && model.timelineQuickCreate && schedule.timelineHighlight == lit,
               "Sign-out leaves the timeline draft, the quick-create flag and the highlight")
 
-        // The screens that still observe AppState redraw when a store changes.
+        // The screens that observe the schedule store redraw when it, the breaks or the profile change.
         var redraws = 0
-        let sink = state.objectWillChange.sink { redraws += 1 }
+        let sink = schedule.objectWillChange.sink { redraws += 1 }
         schedule.scheduleDate = today
-        check(redraws > 0, "A schedule change redraws AppState's observers")
+        check(redraws > 0, "A schedule change redraws the schedule store's observers")
         redraws = 0
         breaks.add(ScheduleBreak(start: at(tomorrow, 660), minutes: 15))
-        check(redraws > 0, "A breaks change redraws AppState's observers")
+        check(redraws > 0, "A breaks change redraws the schedule store's observers")
+        redraws = 0
+        state.profile.draft.workIntervals = nil
+        check(redraws > 0, "A profile change redraws the schedule store's observers")
         sink.cancel()
         print("Schedule store: closed days, range, regular breaks, reveal, sign-out and redraws passed")
     }

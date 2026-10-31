@@ -4,7 +4,6 @@ import SwiftUI
 /// search, plus an inline form for a new client. Shared by New Appointment and
 /// the timeline's quick-create sheet. Calls `onPick` with the chosen client.
 struct ClientPickerView: View {
-    @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var clients: ClientsStore
     @EnvironmentObject private var bookings: BookingsStore
     var selectedID: UUID?

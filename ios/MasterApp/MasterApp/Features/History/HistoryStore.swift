@@ -2,7 +2,7 @@ import Foundation
 
 /// The History screen's loaded pages: which bookings are in the list, the server's totals and the
 /// cursor of the next page. The bookings themselves live in BookingsStore.
-/// AppState owns this store because its refreshes re-read the first page after a save.
+/// The session refreshes this store after a save to re-read the first page.
 @MainActor
 final class HistoryStore: ObservableObject {
     @Published private(set) var ids: [UUID] = []

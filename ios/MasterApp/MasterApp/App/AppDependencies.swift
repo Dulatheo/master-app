@@ -1,10 +1,17 @@
 import Foundation
 
-/// Creates the session, the stores and the long-lived ViewModels once. The real backend client
+/// Creates the session, the router, the stores and the long-lived ViewModels once. The real backend client
 /// gives repositories that talk to the API; without one, everything runs on mocks (previews, tests).
+/// It never publishes: views observe the object they read, not this one.
 @MainActor
-final class AppDependencies {
+final class AppDependencies: ObservableObject {
     let session: AuthSession
+    let router: AppRouter
+    let registration: RegistrationFlow
+    let profile: ProfileStore
+    let notificationPreferences: NotificationPreferences
+    /// The session holds its host weakly, so it is kept here.
+    private let sessionHost: AppSessionHost
     let clientsStore: ClientsStore
     let promotionsStore: PromotionsStore
     let breaksStore: BreaksStore
@@ -21,6 +28,12 @@ final class AppDependencies {
     init(backend: BackendClient? = nil) {
         let session = AuthSession(backend: backend)
         self.session = session
+
+        let router = AppRouter()
+        let registration = RegistrationFlow(router: router)
+        let notificationPreferences = NotificationPreferences()
+        let profile = backend.map { ProfileStore(repository: BackendProfileRepository(backend: $0), requests: session, isRemote: true) }
+            ?? ProfileStore(repository: MockProfileRepository(), requests: session, isRemote: false)
 
         let clients = backend.map { ClientsStore(repository: BackendClientsRepository(backend: $0, requests: session), requests: session, isRemote: true) }
             ?? ClientsStore(repository: MockClientsRepository(), requests: session, isRemote: false, seed: ClientMocks.all)
@@ -43,17 +56,15 @@ final class AppDependencies {
 
         let scheduleRepository: ScheduleRepository
         if let backend { scheduleRepository = BackendScheduleRepository(backend: backend, requests: session) } else { scheduleRepository = MockScheduleRepository() }
-        // The working hours come from the profile draft and the Home check from the screen, which stay in AppState until module 8b.
         let schedule = ScheduleStore(
             repository: scheduleRepository, requests: session, isRemote: backend != nil, bookings: bookings, breaks: breaks,
             previewAppointments: backend == nil ? HomeMocks.todayAppointments : [],
             previewBreaks: backend == nil ? ScheduleMocks.todayEntries.filter(\.isBreak) : [],
-            profile: { [weak session] in session?.host?.profile ?? RegistrationDraft() },
-            isOnHome: { [weak session] in session?.host?.isOnHome ?? false })
+            profile: profile, isOnHome: { [weak router] in router?.screen == .home })
 
         let newAppointment = NewAppointmentStore(
             requests: session, isRemote: backend != nil, bookings: bookings, clients: clients, breaks: breaks,
-            schedule: schedule, profile: { [weak session] in session?.host?.profile ?? RegistrationDraft() })
+            schedule: schedule, profile: profile)
 
         let bookingSettings = backend.map { BookingSettingsStore(repository: BackendBookingSettingsRepository(backend: $0, requests: session), requests: session, isRemote: true, bookings: bookings) }
             ?? BookingSettingsStore(repository: MockBookingSettingsRepository(), requests: session, isRemote: false, bookings: bookings)
@@ -65,6 +76,13 @@ final class AppDependencies {
         let bookingRequests = backend.map { BookingRequestsStore(repository: BackendNotificationsRepository(backend: $0, requests: session), requests: session, isRemote: true, bookings: bookings) }
             ?? BookingRequestsStore(repository: MockNotificationsRepository(), requests: session, isRemote: false, bookings: bookings)
 
+        self.router = router
+        self.registration = registration
+        self.profile = profile
+        self.notificationPreferences = notificationPreferences
+        let host = AppSessionHost(router: router, registration: registration, profile: profile, notifications: notificationPreferences)
+        sessionHost = host
+        session.host = host
         clientsStore = clients
         promotionsStore = promotions
         breaksStore = breaks
@@ -75,7 +93,7 @@ final class AppDependencies {
         historyStore = history
         bookingRequestsStore = bookingRequests
         scheduleViewModel = ScheduleViewModel(schedule: schedule, newAppointment: newAppointment, bookings: bookings, breaks: breaks)
-        newAppointmentViewModel = NewAppointmentViewModel(store: newAppointment, schedule: schedule, promotions: promotions)
+        newAppointmentViewModel = NewAppointmentViewModel(store: newAppointment, schedule: schedule, promotions: promotions, profile: profile)
 
         session.attach(SessionStores(
             clients: clients, promotions: promotions, breaks: breaks, bookings: bookings, schedule: schedule,

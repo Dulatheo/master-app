@@ -22,7 +22,7 @@ struct PromotionsStoreTests {
     @MainActor
     static func main() async {
         // Mock session: memory only, never busy-locked, never failing.
-        let state = AppState()
+        let state = AppDependencies()
         let mock = state.promotionsStore
         await mock.load()
         check(mock.promotions.isEmpty, "The mock session starts without promotions")
@@ -62,7 +62,7 @@ struct PromotionsStoreTests {
 
         // Remote store over an in-memory repository: derived lists and failures.
         let repository = FakePromotionsRepository()
-        let requests = AppState()
+        let requests = AppDependencies()
         let store = PromotionsStore(repository: repository, requests: requests.session, isRemote: true)
         let active = promotion("Active", from: "2026-05-01", to: "2026-05-31", id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!)
         let sameStart = promotion("Same start", from: "2026-05-01", to: "2026-05-20", id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)

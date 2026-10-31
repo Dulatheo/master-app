@@ -6,7 +6,7 @@ import SwiftUI
 /// slide (or "Sign in" on the first) marks the intro as seen and hands
 /// over to Auth.
 struct OnboardingView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var registration: RegistrationFlow
     @State private var step = 0
 
     private static let slideCount = 3
@@ -87,7 +87,7 @@ struct OnboardingView: View {
         HStack(spacing: 4) {
             Text(Strings.Onboarding.haveAccount)
                 .foregroundColor(AppColor.textSecondary)
-            Button(Strings.Onboarding.signIn) { appState.finishIntro() }
+            Button(Strings.Onboarding.signIn) { registration.finishIntro() }
                 .fontWeight(.semibold)
                 .foregroundColor(AppColor.brand)
         }
@@ -100,7 +100,7 @@ struct OnboardingView: View {
     }
 
     private func advance() {
-        if step < Self.slideCount - 1 { go(to: step + 1) } else { appState.finishIntro() }
+        if step < Self.slideCount - 1 { go(to: step + 1) } else { registration.finishIntro() }
     }
 
     private func go(to newStep: Int) {
@@ -109,5 +109,5 @@ struct OnboardingView: View {
 }
 
 #Preview {
-    OnboardingView().appEnvironment(AppState())
+    OnboardingView().appEnvironment(AppDependencies())
 }

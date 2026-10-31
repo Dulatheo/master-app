@@ -2,7 +2,7 @@ import SwiftUI
 
 /// "Акции" (More → Акции): running, planned and finished promotions; "+" opens the editor.
 struct PromotionsView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
     @StateObject private var viewModel: PromotionsViewModel
     @State private var editing: Promotion?
     @State private var creating = false
@@ -51,8 +51,8 @@ struct PromotionsView: View {
         }
         .task { await viewModel.load() }
         .refreshable { await viewModel.load() }
-        .sheet(isPresented: $creating) { PromotionEditor(promotion: nil, viewModel: viewModel).appEnvironment(appState) }
-        .sheet(item: $editing) { PromotionEditor(promotion: $0, viewModel: viewModel).appEnvironment(appState) }
+        .sheet(isPresented: $creating) { PromotionEditor(promotion: nil, viewModel: viewModel).appEnvironment(dependencies) }
+        .sheet(item: $editing) { PromotionEditor(promotion: $0, viewModel: viewModel).appEnvironment(dependencies) }
     }
 
     private var empty: some View {

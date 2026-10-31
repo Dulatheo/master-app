@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// The booking flow: the "New appointment" sheet's request (who, when, which services), the service
@@ -22,11 +23,11 @@ final class NewAppointmentStore: ObservableObject {
     private let clients: ClientsStore
     private let breaks: BreaksStore
     private let schedule: ScheduleStore
-    private let profile: () -> RegistrationDraft
+    private let profile: ProfileStore
+    private var profileChanges: AnyCancellable?
 
-    /// TODO(arch): [profile] (the service catalog and places) comes from Registration once it leaves AppState (module 8b).
     init(requests: RequestCoordinator, isRemote: Bool, bookings: BookingsStore, clients: ClientsStore, breaks: BreaksStore,
-         schedule: ScheduleStore, profile: @escaping () -> RegistrationDraft) {
+         schedule: ScheduleStore, profile: ProfileStore) {
         self.requests = requests
         self.isRemote = isRemote
         self.bookings = bookings
@@ -34,6 +35,8 @@ final class NewAppointmentStore: ObservableObject {
         self.breaks = breaks
         self.schedule = schedule
         self.profile = profile
+        // The service catalog and places come from the profile draft.
+        profileChanges = profile.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     // MARK: Sheet
@@ -65,7 +68,7 @@ final class NewAppointmentStore: ObservableObject {
 
     /// The services the master offers; the mock session falls back to samples while the profile has none.
     var catalog: [MockService] {
-        let services = profile().services
+        let services = profile.draft.services
         return !isRemote && services.isEmpty ? NewAppointmentMocks.services : services
     }
 
@@ -117,7 +120,7 @@ final class NewAppointmentStore: ObservableObject {
         let contact = BackendContact(client)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return await requests.write {
-            let draft = profile()
+            let draft = profile.draft
             let ids = try await bookings.create(CreateBookingsRequest(expectedWorkplaces: starts.map { draft.workplace(at: $0, minutes: services.reduce(0) { $0 + $1.minutes }) }, client: contact,
                 services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient,
                 bufferMinutes: bufferMinutes, discount: discount?.request))
