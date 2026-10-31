@@ -29,6 +29,8 @@ step_security() {
 }
 
 resume_hint() {
+  # A Copilot fix resumes in every scenario: the resume checks and scans it again before the push.
+  if [ "${COPILOT_FIXING:-0}" = 1 ]; then echo " Fix by hand, leave it uncommitted, and run: tools/orch/orch resume $RUN_ID"; return; fi
   case "$SCENARIO" in quick|feature) echo " Fix by hand and run: tools/orch/orch resume $RUN_ID" ;; esac
 }
 

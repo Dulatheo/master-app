@@ -4,7 +4,7 @@
 # then the shared review, security, commit and publish steps.
 
 scenario_feature() {
-  run_steps codex_opinion claude_opinion design plan arch_review approve_plan implement_plan review security commit publish
+  run_steps codex_opinion claude_opinion design plan arch_review approve_plan implement_plan review security commit publish copilot
 }
 
 step_codex_opinion() {

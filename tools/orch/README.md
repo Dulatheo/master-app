@@ -2,7 +2,8 @@
 
 `tools/orch/orch` runs a task through the same steps a human would drive by hand:
 Claude writes the code, the checks from `AGENTS.md` run, Codex reviews, Claude fixes, the
-security scans run, and the result becomes a commit and a pull request.
+security scans run, and the result becomes a commit and a pull request; Copilot reviews the PR,
+and Claude fixes what it finds and replies to it.
 
 ```bash
 tools/orch/orch quick "Show the client's phone on the booking card"
@@ -10,7 +11,7 @@ tools/orch/orch feature "Let clients cancel a booking from the web page"
 tools/orch/orch bug "Booking with a discount shows the full price" --attach ~/Desktop/shot.png
 tools/orch/orch refactor "Move promotions out of AppState (iOS migration plan, module 2)"
 tools/orch/orch resume <run-id> --design ~/Downloads/design.zip
-tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on the PR
+tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on the PR, no fixes
 tools/orch/orch security         # the security scans on the current branch, no fixes
 ```
 
@@ -28,8 +29,9 @@ tools/orch/orch security         # the security scans on the current branch, no 
 | Review | Codex (`codex exec`) | read only; answers in JSON (`schemas/review.json`) |
 | Security scans | the script | gitleaks, semgrep, npm audit (see [Security](#security)) |
 | Security review | Codex; with `--strict` also a fresh Claude (Opus) | read only; JSON (`schemas/review.json`) |
-| Commit, push, PR | the script | push only after your yes |
-| Final PR review | Copilot CLI (`copilot -p`) | read only, no GitHub tools; the script posts its findings as a PR review from your account |
+| Commit, push, PR | the script | pushes and opens the PR without asking (`--no-pr` stops at the commit) |
+| PR review | Copilot CLI (`copilot -p`) | read only, no GitHub tools; the script posts its findings as a PR review from your account |
+| Copilot fix and replies | Claude (Sonnet for the fix, Haiku for the replies) | edits as in a fix round; the script runs the checks, commits, pushes and posts the replies |
 
 The reviewer is never the author: Claude writes, Codex and Copilot review.
 
@@ -41,9 +43,18 @@ if the working tree changes during its call. Any other Codex error stops the run
 issue, the terminal and the PR say who gave each review.
 
 Copilot runs after the PR opens. Findings on a line become line comments; the rest, or all of
-them when GitHub rejects a line outside the diff, go into the review body. A Copilot failure
-(not installed, not logged in, out of free-plan requests) is only a warning: run
-`orch review-pr <number>` later.
+them when GitHub rejects a line outside the diff, go into the review body. While it has findings,
+Claude works on them in the run's session: it fixes each one or says why not. The checks run on
+the fix, and the security scans of [Security](#security). A failure or a blocker stops the run
+with the fix uncommitted: finish it by hand, leave it uncommitted, and `orch resume <run-id>` runs
+the checks and scans on it again before the commit and push. Then the fix is committed as
+`#<issue>: ...` and pushed, and each finding gets Claude's reply: in the thread of its line
+comment, or in one PR conversation comment for the rest. Then Copilot reviews the PR again, up to
+`ORCH_COPILOT_ROUNDS` fix rounds (default 2). Findings left after the last round, or after a
+round where Claude changed nothing, stay on the PR for you; they do not fail the run. A Copilot
+failure (not installed, not logged in, out of free-plan requests) is only a warning: run
+`orch review-pr <number>` later. The Copilot fixes get no Codex code review and no security fix
+round: Copilot's next review checks the code.
 
 ## The run's issue
 
@@ -159,12 +170,12 @@ working tree without fixing anything: exit 0 when nothing blocks, 2 otherwise.
 
 | Exit | Meaning |
 |---|---|
-| 0 | committed (and a PR opened, if you agreed) |
+| 0 | committed, and unless `--no-pr`, pushed with a PR and Copilot's rounds on it |
 | 1 | could not start or an agent failed: a dirty working tree, a missing tool, a CLI error |
 | 2 | needs a human: checks still fail or a high finding is still open after the last round, a security blocker remains, a bug's regression test does not fail before the fix, Claude made no changes, or you rejected the plan. The changes stay uncommitted on the run's branch: fix them by hand and `orch resume <run-id>`. |
-| 3 | paused: waiting for a design, a plan approval or a push approval with no terminal to ask in. `orch resume <run-id>` with what it asks for (`--design`, `--approve-plan`, `--yes`), or after you answer the plan in its issue. |
+| 3 | paused: waiting for a design or a plan approval with no terminal to ask in. `orch resume <run-id>` with what it asks for (`--design`, `--approve-plan`), or after you answer the plan in its issue. |
 
-`--yes` and `--approve-plan` apply only to the invocation that passes them; they are not saved,
+`--approve-plan` applies only to the invocation that passes it; it is not saved,
 so a resume after a stop asks again. Every finished step is recorded in
 `.orch/runs/<id>/state.env`, so `resume` skips it. A resumed
 review starts again from round 0 on the current working tree.
@@ -188,8 +199,7 @@ Medium and low findings that are still open do not stop the run; they are listed
 ```
 --base <ref>     start from and open the PR against this branch (default: main)
 --rounds <n>     fix rounds after the first review (default: 2)
---no-pr          stop after the commit
---yes            do not ask before pushing
+--no-pr          stop after the commit (by default the branch is pushed and a PR opened)
 --no-issue       no GitHub issue: the plan is approved in the terminal, no issue number in the commit
 --design [<path>]  feature: a design is needed, or here it is (zip or folder)
 --no-design      feature: no design
@@ -203,6 +213,7 @@ Medium and low findings that are still open do not stop the run; they are listed
 Models: `ORCH_PLAN_MODEL` (opinion, design brief, plan, diagnosis and the `--strict` review, default `opus`), `ORCH_CLAUDE_MODEL`
 (implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
 and PR text, default `haiku`), `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` (CLI defaults).
+`ORCH_COPILOT_ROUNDS` sets the Copilot fix rounds (default 2; 0 only posts the review).
 For a large task, `ORCH_CLAUDE_MODEL=opus` is worth it.
 
 Cost: orch prints Claude's cost at API prices. With a claude.ai subscription nothing is billed per
@@ -232,7 +243,7 @@ previous step's total.
 resume, an unsafe zip), `bug` (attachments, a regression test that fails first, one that never
 does), `refactor`, the security step (a secret, a semgrep fix round, offline semgrep, a
 sensitive path, `--strict`), Cursor taking over from Codex at its usage limit, plan approval in the run's issue (feedback, `/approve`, `/reject`,
-a stranger's comment, the terminal), `orch security` and `review-pr` in throwaway repositories with stub
+a stranger's comment, the terminal), the PR with Copilot's fix rounds and replies, `orch security` and `review-pr` in throwaway repositories with stub
 agents, scanners and `gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
 
 The script targets the macOS system Bash (3.2), so it avoids associative arrays and `mapfile`.

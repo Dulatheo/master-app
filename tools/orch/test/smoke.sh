@@ -33,6 +33,13 @@ case " $* " in
               findings: [{severity: "low", file: "greeting.txt", line: null, title: "Claude low note", detail: "d"}]}}'
       exit ;;
     esac
+    case "$prompt" in "Copilot reviewed a pull request"*)
+      printf '%s' "$prompt" > "$STUB_DIR/claude-copilot-reply-prompt"
+      jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-reply", result: "",
+              total_cost_usd: 0.01, structured_output: {commit_title: "Address the Copilot review", commit_body: "",
+              replies: [{finding: 1, fixed: true, reply: "Said it on the line."}, {finding: 2, fixed: false, reply: "The README stays."}]}}'
+      exit ;;
+    esac
     jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-finish", result: "",
             total_cost_usd: 0.01, structured_output: {commit_title: "Add a greeting", commit_body: "",
             pr_title: "Add a greeting", pr_body: "## Summary\n- greeting"}}'
@@ -70,6 +77,8 @@ case "$prompt" in
     if [ -f tests/regression.txt ]; then echo fixed > fixed.txt; fi
     if [ "${STUB_TOUCH_TESTS:-0}" = 1 ]; then mkdir -p Tests && echo changed >> Tests/fixture.json && echo changed >> GreetingTests.swift; fi
     if [ "${STUB_SECRET:-0}" = 1 ]; then echo "key = STUB-SECRET" >> greeting.txt; fi
+    # STUB_COPILOT_SECRET=1 puts a secret into the fix of Copilot's findings only.
+    case "${STUB_COPILOT_SECRET:-0} $prompt" in "1 Copilot reviewed the pull request"*) echo "key = STUB-SECRET" >> greeting.txt ;; esac
     # STUB_BIG=1 also writes a file larger than the diff limit in the prompts.
     if [ "${STUB_BIG:-0}" = 1 ]; then head -c 300000 /dev/zero | tr '\0' x | fold -w 100 > big.txt; fi
     answer "Added a greeting." ;;
@@ -177,15 +186,29 @@ cat > "$work/npm" <<'EOF'
 jq -n --argjson h "${STUB_AUDIT:-0}" '{metadata: {vulnerabilities: {high: $h, critical: 0}}}'
 EOF
 
-# Stub Copilot: wraps its JSON in prose and a code fence, as a chat model may.
+# Stub Copilot: wraps its JSON in prose and a code fence, as a chat model may. The first review
+# has two findings, later ones none; STUB_COPILOT=always keeps the findings in every review, and
+# duplicate reports the same line finding twice.
 cat > "$work/copilot" <<'EOF'
 #!/usr/bin/env bash
+echo call >> "$STUB_DIR/copilot-calls"
+if [ "${STUB_COPILOT:-once}" = duplicate ]; then
+  finding='{"severity": "medium", "file": "greeting.txt", "line": 1, "title": "Same note", "detail": "Twice."}'
+  printf '{"verdict": "changes", "summary": "twice", "findings": [%s, %s]}\n' "$finding" "$finding"
+  exit
+fi
+if [ "${STUB_COPILOT:-once}" = once ] && [ "$(wc -l < "$STUB_DIR/copilot-calls" | tr -d ' ')" -gt 1 ]; then
+  printf '%s\n' '{"verdict": "approve", "summary": "fine", "findings": []}'
+  exit
+fi
 printf 'Here is the review:\n```json\n%s\n```\n' '{"verdict": "changes", "summary": "two notes",
   "findings": [{"severity": "medium", "file": "greeting.txt", "line": 1, "title": "Inline note", "detail": "On a line."},
                {"severity": "low", "file": "README.md", "line": null, "title": "General note", "detail": "Not on a line."}]}'
 EOF
 
-# Stub gh: prints a PR diff and stores each posted review; STUB_REJECT_LINES=1 rejects line comments.
+# Stub gh: prints a PR diff and stores each posted review as posted-<n>.json with the id 500+n, its
+# line comments numbered from 600; STUB_REJECT_LINES=1 rejects line comments. Replies to a comment
+# land in replies.jsonl, PR conversation comments in pr-comments.jsonl.
 # Issue #12: its description in issue-body.md, its comments in comments.jsonl (orch's and the
 # ones a test adds with comment), from the account "tester". The PR body lands in pr-body.md.
 cat > "$work/gh" <<'EOF'
@@ -206,9 +229,16 @@ case "$1 $2" in
   "pr diff") printf 'diff --git a/greeting.txt b/greeting.txt\n+hello\n' ;;
   "api repos/{owner}/{repo}/pulls/7/reviews")
     while [ $# -gt 0 ]; do [ "$1" = --input ] && input=$2; shift; done
-    n=$(ls "$STUB_DIR" | grep -c posted)
+    n=$(ls "$STUB_DIR" | grep -c posted || true)
     cp "$input" "$STUB_DIR/posted-$n.json"
-    if [ "${STUB_REJECT_LINES:-0}" = 1 ] && jq -e '(.comments // []) | length > 0' "$input" >/dev/null; then exit 1; fi ;;
+    if [ "${STUB_REJECT_LINES:-0}" = 1 ] && jq -e '(.comments // []) | length > 0' "$input" >/dev/null; then exit 1; fi
+    echo $((500 + n)) ;;
+  "api repos/{owner}/{repo}/pulls/7/reviews/"*/comments)
+    n=${2#*/reviews/}; n=$((${n%%/*} - 500))
+    jq '[(.comments // []) | to_entries[] | {id: (600 + .key), path: .value.path, line: .value.line, body: .value.body}]' "$STUB_DIR/posted-$n.json" ;;
+  "api repos/{owner}/{repo}/pulls/7/comments/"*/replies)
+    id=${2#*/comments/}; jq -c --arg id "${id%%/*}" '{to: $id, body}' >> "$STUB_DIR/replies.jsonl" ;;
+  "api repos/{owner}/{repo}/issues/7/comments") jq -c '{body}' >> "$STUB_DIR/pr-comments.jsonl" ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 EOF
@@ -600,10 +630,75 @@ repo=$(new_repo issuepr)
 git init -q --bare "$work/issuepr-origin.git" && git -C "$repo" remote add origin "$work/issuepr-origin.git"
 long="Add a greeting $(printf 'and more %.0s' 1 2 3 4 5 6 7 8 9 10 11 12)"
 # A UTF-8 locale, as in a real terminal: there bash 3.2 takes the bytes of "…" for a name.
-LC_ALL=en_US.UTF-8 STUB_ISSUE=1 orch_in "$repo" quick "$long" --yes 2> "$work/issuepr.log" || { cat "$work/issuepr.log"; fail "the quick run with an issue did not finish"; }
-[ "$(git -C "$repo" log -1 --format=%s)" = "#12: Add a greeting" ] || fail "the quick commit has no issue number"
+LC_ALL=en_US.UTF-8 STUB_ISSUE=1 orch_in "$repo" quick "$long" 2> "$work/issuepr.log" || { cat "$work/issuepr.log"; fail "the quick run with an issue did not finish"; }
+[ "$(git -C "$repo" log -2 --format=%s)" = "$(printf '#12: Address the Copilot review\n#12: Add a greeting')" ] \
+  || fail "the commits have no issue number: $(git -C "$repo" log -2 --format=%s)"
 grep -q -- '- Closes #12' "$repo.stub/pr-body.md" || fail "the PR does not close the issue"
 [ "$(cat "$repo.stub/issue-title")" = "${long:0:100}…" ] || fail "unexpected issue title: $(cat "$repo.stub/issue-title")"
+
+# 28. With no terminal and no option, the run pushes and opens the PR. Copilot's findings go to
+# Claude, whose fix is checked, committed and pushed; each finding gets a reply (the line comment
+# in its thread, the other in the PR conversation), and Copilot reviews again and approves.
+run="$repo/.orch/runs/$(run_id "$repo")"
+[ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$work/issuepr-origin.git" rev-parse "$(git -C "$repo" branch --show-current)")" ] \
+  || fail "the Copilot fix was not pushed"
+[ "$(wc -l < "$repo.stub/copilot-calls" | tr -d ' ')" = 2 ] || fail "Copilot did not review the pushed fix"
+grep -q '1\. \[medium\] greeting.txt:1 Inline note' "$run/copilot-fix-1.prompt.md" && grep -q '2\. \[low\] README.md:- General note' "$run/copilot-fix-1.prompt.md" \
+  || fail "the fix prompt does not number Copilot's findings"
+[ -f "$run/checks-copilot-1.txt" ] || fail "the checks did not run on the Copilot fix"
+grep -q 'gitleaks: no secrets' "$run/security-copilot-1.md" || fail "the security scans did not run on the Copilot fix"
+grep -q '^+hello' "$repo.stub/claude-copilot-reply-prompt" || fail "the reply prompt has no diff of the fix"
+jq -e --arg sha "$(git -C "$repo" rev-parse --short HEAD)" 'select(.to == "600") | .body | startswith("**Claude**") and contains("Said it on the line.") and contains("Fixed in \($sha).")' \
+  "$repo.stub/replies.jsonl" >/dev/null || fail "the line finding got no reply in its thread: $(cat "$repo.stub/replies.jsonl" 2>/dev/null)"
+[ "$(wc -l < "$repo.stub/replies.jsonl" | tr -d ' ')" = 1 ] || fail "expected one reply in a thread"
+jq -e '.body | contains("**General note**: The README stays.") and (contains("Fixed in") | not)' "$repo.stub/pr-comments.jsonl" >/dev/null \
+  || fail "the finding without a line got no reply in the PR conversation"
+grep -q 'Copilot has no findings on PR #7' "$work/issuepr.log" || fail "the second Copilot review did not approve"
+grep -q '^PR=7$' "$run/state.env" && grep -q '^COPILOT_ROUND=1$' "$run/state.env" || fail "the PR and the Copilot round are not saved for a resume"
+
+# 29. Findings that survive every Copilot round stay on the PR, and the run still finishes.
+repo=$(new_repo copilotstays)
+git init -q --bare "$work/copilotstays-origin.git" && git -C "$repo" remote add origin "$work/copilotstays-origin.git"
+STUB_COPILOT=always ORCH_COPILOT_ROUNDS=1 orch_in "$repo" quick "Add a greeting" 2> "$work/copilotstays.log" \
+  || { cat "$work/copilotstays.log"; fail "open Copilot findings failed the run"; }
+[ "$(wc -l < "$repo.stub/copilot-calls" | tr -d ' ')" = 2 ] || fail "expected a review, one fix round and a last review"
+grep -q 'still open after 1 fix round(s); they stay on PR #7' "$work/copilotstays.log" || fail "the open findings were not reported"
+grep -q '^\[orch .*\] done: branch .*, PR #7;' "$work/copilotstays.log" || fail "the run did not finish"
+
+# 30. A secret in the Copilot fix stops the run before the commit: nothing is pushed or replied.
+# Once the secret is removed by hand, resume scans the fix again, then commits, pushes and replies,
+# without asking Claude or Copilot again first.
+repo=$(new_repo copilotsecret)
+git init -q --bare "$work/copilotsecret-origin.git" && git -C "$repo" remote add origin "$work/copilotsecret-origin.git"
+set +e; STUB_COPILOT_SECRET=1 orch_in "$repo" quick "Add a greeting" 2> "$work/copilotsecret.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'gitleaks found possible secrets' "$work/copilotsecret.log" \
+  || { cat "$work/copilotsecret.log"; fail "a secret in the Copilot fix did not stop the run"; }
+grep -q 'leave it uncommitted, and run: tools/orch/orch resume' "$work/copilotsecret.log" || fail "the stop does not point at resume"
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the Copilot fix with a secret was committed"
+[ ! -e "$repo.stub/replies.jsonl" ] && [ ! -e "$repo.stub/pr-comments.jsonl" ] || fail "Copilot got replies to a fix that was not pushed"
+run="$repo/.orch/runs/$(run_id "$repo")"
+grep -v STUB-SECRET "$repo/greeting.txt" > "$repo/greeting.tmp" && mv "$repo/greeting.tmp" "$repo/greeting.txt"
+orch_in "$repo" resume "$(run_id "$repo")" 2> "$work/copilotresume.log" || { cat "$work/copilotresume.log"; fail "the resumed Copilot fix did not finish"; }
+grep -q 'resuming Copilot fix round 1' "$work/copilotresume.log" || fail "the resume did not pick up the fix in the working tree"
+[ "$(grep -c 'security: gitleaks' "$work/copilotresume.log")" = 1 ] || fail "the resume did not scan the fix again"
+[ "$(git -C "$repo" log -1 --format=%s)" = "Address the Copilot review" ] && ! git -C "$repo" show HEAD | grep -q STUB-SECRET \
+  || fail "the fixed Copilot round was not committed"
+[ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$work/copilotsecret-origin.git" rev-parse "$(git -C "$repo" branch --show-current)")" ] \
+  || fail "the resumed Copilot fix was not pushed"
+[ -s "$repo.stub/replies.jsonl" ] || fail "the resumed Copilot fix posted no replies"
+[ "$(wc -l < "$repo.stub/copilot-calls" | tr -d ' ')" = 2 ] && [ ! -e "$run/copilot-fix-2.prompt.md" ] \
+  || fail "the resume asked Copilot or Claude again before pushing the fix"
+
+# 30b. A Copilot round count that is not a number is refused before anything runs.
+repo=$(new_repo copilotrounds)
+set +e; ORCH_COPILOT_ROUNDS=two orch_in "$repo" quick "Add a greeting" 2> "$work/copilotrounds.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'ORCH_COPILOT_ROUNDS must be a number' "$work/copilotrounds.log" || { cat "$work/copilotrounds.log"; fail "a bad ORCH_COPILOT_ROUNDS was not refused"; }
+[ ! -e "$repo.stub/claude-calls" ] || fail "an agent ran with a bad ORCH_COPILOT_ROUNDS"
+
+# 31. Two identical findings on the same line get one comment each, in order.
+stub=$(review_pr duplicate STUB_COPILOT=duplicate)
+[ "$(jq -c '[.[].comment]' "$work/duplicate/.orch/runs/"*/copilot-review.threads.json)" = "[600,601]" ] \
+  || fail "identical findings share a comment: $(cat "$work/duplicate/.orch/runs/"*/copilot-review.threads.json)"
 
 # 25. Codex at its usage limit: Cursor reviews the plan and the code for the rest of the run, in ask
 # mode with the schema in its prompt, and the reviews say who gave them. Codex is tried only once.

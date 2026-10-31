@@ -4,5 +4,5 @@
 # file is called out in the PR.
 
 scenario_refactor() {
-  run_steps plan arch_review approve_plan implement_plan review security commit publish
+  run_steps plan arch_review approve_plan implement_plan review security commit publish copilot
 }

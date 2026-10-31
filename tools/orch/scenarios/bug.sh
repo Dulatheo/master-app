@@ -3,7 +3,7 @@
 # the checks must fail on it; then Claude fixes the bug and the shared steps follow.
 
 scenario_bug() {
-  run_steps plan arch_review approve_plan red_test implement_plan review security commit publish
+  run_steps plan arch_review approve_plan red_test implement_plan review security commit publish copilot
 }
 
 # The regression test has to fail before the fix, or it does not reproduce the bug. Only test

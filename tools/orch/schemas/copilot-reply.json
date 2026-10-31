@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["commit_title", "commit_body", "replies"],
+  "properties": {
+    "commit_title": { "type": "string", "maxLength": 72 },
+    "commit_body": { "type": "string" },
+    "replies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["finding", "fixed", "reply"],
+        "properties": {
+          "finding": { "type": "integer", "minimum": 1 },
+          "fixed": { "type": "boolean" },
+          "reply": { "type": "string" }
+        }
+      }
+    }
+  }
+}
