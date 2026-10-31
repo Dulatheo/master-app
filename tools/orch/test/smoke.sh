@@ -77,6 +77,8 @@ case "$prompt" in
     if [ -f tests/regression.txt ]; then echo fixed > fixed.txt; fi
     if [ "${STUB_TOUCH_TESTS:-0}" = 1 ]; then mkdir -p Tests && echo changed >> Tests/fixture.json && echo changed >> GreetingTests.swift; fi
     if [ "${STUB_SECRET:-0}" = 1 ]; then echo "key = STUB-SECRET" >> greeting.txt; fi
+    # STUB_COPILOT_SECRET=1 puts a secret into the fix of Copilot's findings only.
+    case "${STUB_COPILOT_SECRET:-0} $prompt" in "1 Copilot reviewed the pull request"*) echo "key = STUB-SECRET" >> greeting.txt ;; esac
     # STUB_BIG=1 also writes a file larger than the diff limit in the prompts.
     if [ "${STUB_BIG:-0}" = 1 ]; then head -c 300000 /dev/zero | tr '\0' x | fold -w 100 > big.txt; fi
     answer "Added a greeting." ;;
@@ -185,10 +187,16 @@ jq -n --argjson h "${STUB_AUDIT:-0}" '{metadata: {vulnerabilities: {high: $h, cr
 EOF
 
 # Stub Copilot: wraps its JSON in prose and a code fence, as a chat model may. The first review
-# has two findings, later ones none; STUB_COPILOT=always keeps the findings in every review.
+# has two findings, later ones none; STUB_COPILOT=always keeps the findings in every review, and
+# duplicate reports the same line finding twice.
 cat > "$work/copilot" <<'EOF'
 #!/usr/bin/env bash
 echo call >> "$STUB_DIR/copilot-calls"
+if [ "${STUB_COPILOT:-once}" = duplicate ]; then
+  finding='{"severity": "medium", "file": "greeting.txt", "line": 1, "title": "Same note", "detail": "Twice."}'
+  printf '{"verdict": "changes", "summary": "twice", "findings": [%s, %s]}\n' "$finding" "$finding"
+  exit
+fi
 if [ "${STUB_COPILOT:-once}" = once ] && [ "$(wc -l < "$STUB_DIR/copilot-calls" | tr -d ' ')" -gt 1 ]; then
   printf '%s\n' '{"verdict": "approve", "summary": "fine", "findings": []}'
   exit
@@ -638,6 +646,7 @@ run="$repo/.orch/runs/$(run_id "$repo")"
 grep -q '1\. \[medium\] greeting.txt:1 Inline note' "$run/copilot-fix-1.prompt.md" && grep -q '2\. \[low\] README.md:- General note' "$run/copilot-fix-1.prompt.md" \
   || fail "the fix prompt does not number Copilot's findings"
 [ -f "$run/checks-copilot-1.txt" ] || fail "the checks did not run on the Copilot fix"
+grep -q 'gitleaks: no secrets' "$run/security-copilot-1.md" || fail "the security scans did not run on the Copilot fix"
 grep -q '^+hello' "$repo.stub/claude-copilot-reply-prompt" || fail "the reply prompt has no diff of the fix"
 jq -e --arg sha "$(git -C "$repo" rev-parse --short HEAD)" 'select(.to == "600") | .body | startswith("**Claude**") and contains("Said it on the line.") and contains("Fixed in \($sha).")' \
   "$repo.stub/replies.jsonl" >/dev/null || fail "the line finding got no reply in its thread: $(cat "$repo.stub/replies.jsonl" 2>/dev/null)"
@@ -655,6 +664,20 @@ STUB_COPILOT=always ORCH_COPILOT_ROUNDS=1 orch_in "$repo" quick "Add a greeting"
 [ "$(wc -l < "$repo.stub/copilot-calls" | tr -d ' ')" = 2 ] || fail "expected a review, one fix round and a last review"
 grep -q 'still open after 1 fix round(s); they stay on PR #7' "$work/copilotstays.log" || fail "the open findings were not reported"
 grep -q '^\[orch .*\] done: branch .*, PR #7;' "$work/copilotstays.log" || fail "the run did not finish"
+
+# 30. A secret in the Copilot fix stops the run before the commit: nothing is pushed or replied.
+repo=$(new_repo copilotsecret)
+git init -q --bare "$work/copilotsecret-origin.git" && git -C "$repo" remote add origin "$work/copilotsecret-origin.git"
+set +e; STUB_COPILOT_SECRET=1 orch_in "$repo" quick "Add a greeting" 2> "$work/copilotsecret.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'gitleaks found possible secrets' "$work/copilotsecret.log" \
+  || { cat "$work/copilotsecret.log"; fail "a secret in the Copilot fix did not stop the run"; }
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the Copilot fix with a secret was committed"
+[ ! -e "$repo.stub/replies.jsonl" ] && [ ! -e "$repo.stub/pr-comments.jsonl" ] || fail "Copilot got replies to a fix that was not pushed"
+
+# 31. Two identical findings on the same line get one comment each, in order.
+stub=$(review_pr duplicate STUB_COPILOT=duplicate)
+[ "$(jq -c '[.[].comment]' "$work/duplicate/.orch/runs/"*/copilot-review.threads.json)" = "[600,601]" ] \
+  || fail "identical findings share a comment: $(cat "$work/duplicate/.orch/runs/"*/copilot-review.threads.json)"
 
 # 25. Codex at its usage limit: Cursor reviews the plan and the code for the rest of the run, in ask
 # mode with the schema in its prompt, and the reviews say who gave them. Codex is tried only once.

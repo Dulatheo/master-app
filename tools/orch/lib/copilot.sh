@@ -60,14 +60,22 @@ post_review() {
 }
 
 # review_threads <number> <review-id> <review-json> <threads-json>: finds the line comment of each
-# finding by its text. A finding whose comment is not found gets its reply in the PR conversation.
+# finding by its file, line and text; each comment goes to one finding, so two identical findings
+# get one comment each. A finding whose comment is not found gets its reply in the PR conversation.
 review_threads() {
   local comments="${3%.json}.comments.json"
   "$ORCH_GH" api "repos/{owner}/{repo}/pulls/$1/reviews/$2/comments" > "$comments" 2>>"$RUN_DIR/copilot-post.err" \
     || { log "warning: could not read the comments of the Copilot review; replies go into the PR conversation"; return 0; }
-  jq --slurpfile posted "$comments" '[.findings[] | {comment: (if .line == null then null
-      else ("**[\(.severity)] \(.title)**\n\n\(.detail)") as $body | [$posted[0][] | select(.body == $body) | .id][0] end)}]' \
-    "$3" > "$4"
+  jq --slurpfile posted "$comments" 'reduce .findings[] as $f ({used: [], threads: []};
+      . as $acc
+      | (if $f.line == null then null
+         else ("**[\($f.severity)] \($f.title)**\n\n\($f.detail)") as $body
+           | [$posted[0][] | select(.path == $f.file and .line == $f.line and .body == $body) | .id
+              | select(. as $id | $acc.used | any(. == $id) | not)][0]
+         end) as $id
+      | .threads += [{comment: $id}]
+      | if $id == null then . else .used += [$id] end)
+    | .threads' "$3" > "$4"
 }
 
 # copilot_rounds: after an orch PR, Copilot reviews it; while it has findings, Claude works on them
@@ -92,8 +100,8 @@ copilot_rounds() {
   done
 }
 
-# copilot_fix <round> <review-json>: Claude works on the findings; with a change, the checks run and
-# it is committed and pushed. Then each finding gets Claude's reply. Fails when nothing changed, as
+# copilot_fix <round> <review-json>: Claude works on the findings; with a change, the checks and the
+# security scans run and it is committed and pushed. Then each finding gets Claude's reply. Fails when nothing changed, as
 # another review of the same code would only repeat itself.
 copilot_fix() {
   local round=$1 review=$2 step="copilot-fix-$1" answer="$RUN_DIR/copilot-reply-$1.out.json" changed=0 sha=
@@ -102,8 +110,12 @@ copilot_fix() {
   claude_run "$step" "$RUN_DIR/$step.prompt.md"
   git add -A -N
   if [ -n "$(git status --porcelain)" ]; then changed=1; fi
-  if [ $changed = 1 ] && ! run_checks "copilot-$round"; then
-    stop "checks fail after Copilot fix round $round; see $CHECK_SUMMARY. Fix by hand, commit and push, then run: tools/orch/orch review-pr $PR"
+  if [ $changed = 1 ]; then
+    run_checks "copilot-$round" \
+      || stop "checks fail after Copilot fix round $round; see $CHECK_SUMMARY. Fix by hand, commit and push, then run: tools/orch/orch review-pr $PR"
+    # The same scans as before every commit (lib/security.sh); a blocker stops for a human.
+    security_scan "copilot-$round" \
+      || stop "security findings after Copilot fix round $round; see $BLOCKERS. Fix by hand, commit and push, then run: tools/orch/orch review-pr $PR"
   fi
   copilot_reply_prompt "$round" "$review"
   claude_answer "copilot-reply-$round" "$RUN_DIR/copilot-reply-$round.prompt.md" "$ORCH_DIR/schemas/copilot-reply.json"

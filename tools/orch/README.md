@@ -45,14 +45,15 @@ issue, the terminal and the PR say who gave each review.
 Copilot runs after the PR opens. Findings on a line become line comments; the rest, or all of
 them when GitHub rejects a line outside the diff, go into the review body. While it has findings,
 Claude works on them in the run's session: it fixes each one or says why not. The checks run on
-the fix (a failure stops the run with the fix uncommitted), the fix is committed as
+the fix, and the security scans of [Security](#security) (a failure or a blocker stops the run
+with the fix uncommitted), the fix is committed as
 `#<issue>: ...` and pushed, and each finding gets Claude's reply: in the thread of its line
 comment, or in one PR conversation comment for the rest. Then Copilot reviews the PR again, up to
 `ORCH_COPILOT_ROUNDS` fix rounds (default 2). Findings left after the last round, or after a
 round where Claude changed nothing, stay on the PR for you; they do not fail the run. A Copilot
 failure (not installed, not logged in, out of free-plan requests) is only a warning: run
-`orch review-pr <number>` later. The Copilot fixes get no Codex review and no security step:
-Copilot's next review is their check.
+`orch review-pr <number>` later. The Copilot fixes get no Codex code review and no security fix
+round: Copilot's next review checks the code.
 
 ## The run's issue
 
