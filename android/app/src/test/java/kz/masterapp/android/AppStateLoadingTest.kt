@@ -29,10 +29,13 @@ class AppStateLoadingTest {
     @Volatile private var holdHistory = false
     @Volatile private var failHistory = false
     @Volatile private var expired = false
+    @Volatile private var holdPreview = false
     private val held = CountDownLatch(1)
     private val release = CountDownLatch(1)
     private val heldHistory = CountDownLatch(1)
     private val releaseHistory = CountDownLatch(1)
+    private val heldPreview = CountDownLatch(1)
+    private val releasePreview = CountDownLatch(1)
     private val paths = CopyOnWriteArrayList<String>()
 
     @Before fun setup() {
@@ -68,6 +71,15 @@ class AppStateLoadingTest {
                     }
                     path.endsWith("/block") -> { person = person.copy(blocked = true); "{\"ok\":true}" }
                     path == "/v1/auth/session" -> "{\"ok\":true}"
+                    path == "/v1/profile/preview" -> {
+                        if (holdPreview) {
+                            holdPreview = false
+                            heldPreview.countDown()
+                            check(releasePreview.await(10, TimeUnit.SECONDS))
+                        }
+                        // Moving a workplace touches a booked visit, so the save waits for confirmation.
+                        wireJson.encodeToString(AddressPreview("token", listOf(AddressImpact(newId(), person.id, person.name, startAt(today().plusDays(1), 600)))))
+                    }
                     else -> error("Unexpected request $path")
                 }
                 return MockResponse().setBody(body)
@@ -80,7 +92,7 @@ class AppStateLoadingTest {
         store.put("state", state)
         until { state.workspace != null && !state.refreshing }
     }
-    @After fun teardown() { release.countDown(); releaseHistory.countDown(); store.clear(); server.shutdown() }
+    @After fun teardown() { release.countDown(); releaseHistory.countDown(); releasePreview.countDown(); store.clear(); server.shutdown() }
     private fun until(check: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (System.nanoTime() < deadline) {
@@ -153,6 +165,29 @@ class AppStateLoadingTest {
         until { oldRead.isCompleted }
         Assert.assertNull(state.workspace)
         Assert.assertFalse(state.clientsLoaded)
+    }
+
+    @Test fun logoutDropsPendingAddressChange() {
+        state.openProfile()
+        state.saveProfile()
+        until { !state.busy && state.pendingAddressChange != null }
+        state.logout()
+        until { !state.busy && !state.signedIn }
+        Assert.assertNull("The next account must not see or confirm this save", state.pendingAddressChange)
+    }
+
+    @Test fun profileSaveInFlightWhenSessionEndsLeavesNoConfirmation() {
+        state.openProfile()
+        holdPreview = true
+        state.saveProfile()
+        until { heldPreview.count == 0L }
+        // What any request answered with 401 does while the save waits.
+        state.api!!.clearSession()
+        state.fail(ApiFailure(401, "backend.sessionExpired"))
+        Assert.assertFalse(state.signedIn)
+        releasePreview.countDown()
+        until { !state.busy }
+        Assert.assertNull("A save from the ended session must not set a confirmation", state.pendingAddressChange)
     }
 
     @Test fun unauthorizedReadStillClearsTheSession() {
