@@ -385,20 +385,23 @@ class AppState @JvmOverloads constructor(
     }
     private var writes = 0
     private suspend fun reload(api: Api) {
-        val home = api.home()
+        // A response that lands after the session ended belongs to no one; drop it before it touches state.
+        val epoch = sessionEpoch
+        suspend fun <T> fresh(request: suspend () -> T): T = request().also { if (epoch != sessionEpoch) throw CancellationException() }
+        val home = fresh { api.home() }
         applyHome(home)
-        applyMarked(api.markedDays(), home.master.id)
+        applyMarked(fresh { api.markedDays() }, home.master.id)
         // Other cached days are invalidated and fetched when opened again.
         val visibleDays = setOfNotNull(home.day, activeDay) + changedDays
         loadedDays = loadedDays.intersect(visibleDays)
-        for (day in visibleDays) if (day != home.day) applyDay(api.day(day))
-        if (clientsLoaded) applyClients(api.clientList())
-        if (historyLoaded) { historyGeneration++; historyLoading = false; applyHistory(api.history(historyPeriod, historyFilter)) }
-        if (closedLoaded) applyClosed(api.closedDays())
-        if (pageLoaded) applyPage(api.bookingPageView())
-        if (servicesLoaded) applyServices(api.customServices())
+        for (day in visibleDays) if (day != home.day) applyDay(fresh { api.day(day) })
+        if (clientsLoaded) applyClients(fresh { api.clientList() })
+        if (historyLoaded) { historyGeneration++; historyLoading = false; applyHistory(fresh { api.history(historyPeriod, historyFilter) }) }
+        if (closedLoaded) applyClosed(fresh { api.closedDays() })
+        if (pageLoaded) applyPage(fresh { api.bookingPageView() })
+        if (servicesLoaded) applyServices(fresh { api.customServices() })
         val generation = pendingGeneration
-        val items = api.bookingRequests()
+        val items = fresh { api.bookingRequests() }
         if (generation == pendingGeneration) pendingRequests = items
         changedDays = emptySet()
     }
@@ -533,6 +536,7 @@ class AppState @JvmOverloads constructor(
         markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false; clientGroups = ClientGroupSettings.Defaults; clientGroupCounts = null; groupsScreen = false
         promotionsScreen = false; promotions = emptyList()
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
+        pendingAddressChange = null
         historyGeneration++; historyItems = emptyList(); historyCursor = null; historyLoading = false; historyStats = HistoryStats(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
@@ -573,6 +577,7 @@ class AppState @JvmOverloads constructor(
         if (busy) return
         if (pendingAddressChange == null) addressSaveStaysInEditor = stayInEditor
         val finishesRegistration = workspace?.master?.profileComplete == false
+        val epoch = sessionEpoch
         run { api ->
             val keepEditor = addressSaveStaysInEditor
             val before = workspace?.master?.profile
@@ -580,11 +585,14 @@ class AppState @JvmOverloads constructor(
             try {
                 val draft = pendingAddressChange?.first ?: editProfile
                 val preview = api.previewProfile(draft)
+                // A save that outlives its session must not leave a confirmation for the next account.
+                if (epoch != sessionEpoch) throw CancellationException()
                 if (preview.affected.isNotEmpty() && confirmationToken != preview.token) {
                     pendingAddressChange = draft to preview
                     return@run
                 }
                 val result = api.profile(draft, confirmationToken)
+                if (epoch != sessionEpoch) throw CancellationException()
                 workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
                 editProfile = result.profile
                 pendingAddressChange = null
@@ -601,7 +609,7 @@ class AppState @JvmOverloads constructor(
                 }
                 reload(api)
             } catch (error: Exception) {
-                if (keepEditor) { editProfile = workspace!!.master.profile; pendingAddressChange = null }
+                if (keepEditor && epoch == sessionEpoch) { editProfile = workspace!!.master.profile; pendingAddressChange = null }
                 throw error
             }
         }
