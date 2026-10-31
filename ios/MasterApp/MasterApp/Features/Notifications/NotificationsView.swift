@@ -5,6 +5,7 @@ import SwiftUI
 /// keeps the local sample rows.
 struct NotificationsView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @StateObject private var viewModel: NotificationsViewModel
     @State private var declining: BackendNotification?
     @State private var previewDecline = false
@@ -16,7 +17,7 @@ struct NotificationsView: View {
     private var selectedFilter: NotificationFilter? { viewModel.selectedFilter }
 
     private var feedKey: String {
-        guard appState.usesBackend else { return "preview" }
+        guard session.usesBackend else { return "preview" }
         let bookings = appState.bookingsStore.bookings.map { "\($0.id.uuidString):\($0.isPending)" }.sorted().joined(separator: ",")
         let cancelled = appState.bookingsStore.cancelledAppointmentIDs.map(\.uuidString).sorted().joined(separator: ",")
         return "\(viewModel.apiFilter)|\(bookings)|\(cancelled)|\(viewModel.autoConfirm)"
@@ -53,7 +54,7 @@ struct NotificationsView: View {
                     .padding(.top, 14)
                     .padding(.bottom, 14)
                 ScrollView {
-                    if appState.usesBackend {
+                    if session.usesBackend {
                         backendFeed
                     } else {
                         previewList
@@ -221,11 +222,11 @@ struct NotificationsView: View {
                     decisionButton(L("notifications.decline"), background: AppColor.screenBackground, foreground: Color(hex: 0x5B646D)) {
                         declining = item
                     }
-                    .disabled(viewModel.acting || appState.isBusy)
+                    .disabled(viewModel.acting || session.isBusy)
                     decisionButton(L("notifications.confirm"), background: AppColor.brand, foreground: .white) {
                         Task { await viewModel.decide(item, confirm: true) }
                     }
-                    .disabled(viewModel.acting || appState.isBusy || item.event.start <= Date())
+                    .disabled(viewModel.acting || session.isBusy || item.event.start <= Date())
                 }
             }
             if let status = style.status {

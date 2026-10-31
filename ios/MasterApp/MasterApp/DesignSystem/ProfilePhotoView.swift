@@ -27,7 +27,7 @@ extension ProfilePhoto {
 
 /// Authenticated, in-memory image loading. No public URLs or disk cache.
 struct ProfilePhotoView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     let photo: ProfilePhoto
     @State private var image: UIImage?
     @State private var failed = false
@@ -53,7 +53,7 @@ struct ProfilePhotoView: View {
             do {
                 let data: Data
                 if let local = photo.data { data = local }
-                else if let backend = appState.backend { data = try await backend.photoData(photo) }
+                else if let backend = session.backend { data = try await backend.photoData(photo) }
                 else { throw BackendError.invalidResponse }
                 try Task.checkCancellation()
                 guard let decoded = UIImage(data: data) else { throw BackendError.invalidResponse }

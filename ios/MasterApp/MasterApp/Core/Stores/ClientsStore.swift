@@ -125,8 +125,7 @@ final class ClientsStore: ObservableObject {
         if !clients.contains(where: { $0.id == client.id }) { clients.insert(client, at: 0) }
     }
 
-    // MARK: Updates from AppState
-    // TODO(arch): AppState calls these until Session leaves it (module 8).
+    // MARK: Updates from the session
 
     /// A roster read by a save replaces the roster and wins over reads still in flight.
     func apply(_ roster: ClientRoster) {

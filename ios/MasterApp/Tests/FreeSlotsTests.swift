@@ -72,7 +72,7 @@ struct FreeSlotsTests {
         // A sample break (13:30-14:00, with its length spelled out) occupies the visit but not the break after it;
         // a real break at the same time refuses both.
         let sampleBreak = ScheduleEntry(time: "13:30", title: "Sample", subtitle: "30 мин", price: nil, isBreak: true, additionalInfo: nil)
-        let sampleStore = ScheduleStore(repository: MockScheduleRepository(), requests: state, isRemote: false,
+        let sampleStore = ScheduleStore(repository: MockScheduleRepository(), requests: state.session, isRemote: false,
                                         bookings: state.bookingsStore, breaks: state.breaksStore, previewBreaks: [sampleBreak],
                                         profile: { state.registrationDraft }, isOnHome: { false })
         check(!sampleStore.availableStarts(on: today, minutes: 30, now: today).contains(at(today, 795)), "The visit avoids the sample break")

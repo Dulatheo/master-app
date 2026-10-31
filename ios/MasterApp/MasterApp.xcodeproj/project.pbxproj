@@ -24,6 +24,8 @@
 		7A0700000000000000001008 /* ScheduleViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000008 /* ScheduleViewModel.swift */; };
 		7A0700000000000000001009 /* NewAppointmentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0700000000000000000009 /* NewAppointmentViewModel.swift */; };
 		F927EC46BC59338FB60EBE34 /* RequestCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */; };
+		7A0800000000000000000001 /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0800000000000000000002 /* AuthSession.swift */; };
+		7A0800000000000000000003 /* AppDependencies.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0800000000000000000004 /* AppDependencies.swift */; };
 		C10BCA2B79A204015BC1FB35 /* PhoneFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B428F4F04A6FBE9A4B07F584 /* PhoneFormat.swift */; };
 		32B2ACE22713F3EFA64F0332 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = 464CBB561E668B126D582C56 /* Client.swift */; };
 		00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */; };
@@ -149,6 +151,8 @@
 		7A0700000000000000000008 /* ScheduleViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleViewModel.swift; sourceTree = "<group>"; };
 		7A0700000000000000000009 /* NewAppointmentViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppointmentViewModel.swift; sourceTree = "<group>"; };
 		A45D99932A1DB2EF62C57B8C /* RequestCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestCoordinator.swift; sourceTree = "<group>"; };
+		7A0800000000000000000002 /* AuthSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSession.swift; sourceTree = "<group>"; };
+		7A0800000000000000000004 /* AppDependencies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDependencies.swift; sourceTree = "<group>"; };
 		B428F4F04A6FBE9A4B07F584 /* PhoneFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneFormat.swift; sourceTree = "<group>"; };
 		464CBB561E668B126D582C56 /* Client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Client.swift; sourceTree = "<group>"; };
 		0043F8FB5158DBA97EC6063B /* ProgressDots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressDots.swift; sourceTree = "<group>"; };
@@ -297,10 +301,19 @@
 			path = Networking;
 			sourceTree = "<group>";
 		};
+		7A0800000000000000000005 /* Session */ = {
+			isa = PBXGroup;
+			children = (
+				7A0800000000000000000002 /* AuthSession.swift */,
+			);
+			path = Session;
+			sourceTree = "<group>";
+		};
 		612BFE30B8F12EA06BC01130 /* Core */ = {
 			isa = PBXGroup;
 			children = (
 				BA01BFA45F7F49CE9C920319 /* Networking */,
+				7A0800000000000000000005 /* Session */,
 				F4D5EDE386EEC18DC79297E1 /* Stores */,
 			);
 			path = Core;
@@ -387,6 +400,7 @@
 				250DEBDDC3C0E28349B1BDE3 /* RegistrationDraft.swift */,
 				4D4CCFBDE1F69B12F9796726 /* RootView.swift */,
 				5E598B2088E770DE64382F04 /* AppEnvironment.swift */,
+				7A0800000000000000000004 /* AppDependencies.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -689,6 +703,8 @@
 				7A0700000000000000001008 /* ScheduleViewModel.swift in Sources */,
 				7A0700000000000000001009 /* NewAppointmentViewModel.swift in Sources */,
 				F927EC46BC59338FB60EBE34 /* RequestCoordinator.swift in Sources */,
+				7A0800000000000000000001 /* AuthSession.swift in Sources */,
+				7A0800000000000000000003 /* AppDependencies.swift in Sources */,
 				C10BCA2B79A204015BC1FB35 /* PhoneFormat.swift in Sources */,
 				32B2ACE22713F3EFA64F0332 /* Client.swift in Sources */,
 				48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */,

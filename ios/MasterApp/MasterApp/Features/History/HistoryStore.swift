@@ -54,12 +54,11 @@ final class HistoryStore: ObservableObject {
         } catch { if current == generation { requests.report(error) } }
     }
 
-    // MARK: Updates from AppState
-    // TODO(arch): AppState calls these until Session leaves it (module 8).
+    // MARK: Updates from the session
 
     /// Starts a background re-read of the first page and returns its path; a load still in
     /// flight is dropped and its spinner ends here, since the dropped load no longer can.
-    /// AppState reads it with its own error handling, then calls `apply`.
+    /// The session reads it with its own error handling, then calls `apply`.
     func beginRefresh() -> String {
         generation += 1
         isLoading = false

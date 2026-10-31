@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Standalone client creation. The draft enters the roster after saving succeeds.
 struct AddClientView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var clients: ClientsStore
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
@@ -128,7 +128,7 @@ struct AddClientView: View {
         .alert(Strings.AddClient.saveError, isPresented: $showSaveError) {
             Button(Strings.AddClient.done, role: .cancel) {}
         } message: {
-            Text(appState.lastError ?? validationMessage ?? Strings.AddClient.checkDetails)
+            Text(session.lastError ?? validationMessage ?? Strings.AddClient.checkDetails)
         }
     }
 

@@ -29,6 +29,7 @@ struct CancelAppointmentButton: View {
 
 private struct AppointmentCancellationConfirmation: ViewModifier {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     let appointmentID: UUID
     let clientName: String
     @Binding var showsConfirmation: Bool
@@ -50,6 +51,6 @@ private struct AppointmentCancellationConfirmation: ViewModifier {
             }
             .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
                 Button(Strings.Registration.done, role: .cancel) {}
-            } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+            } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 }

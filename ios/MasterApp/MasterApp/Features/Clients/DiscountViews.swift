@@ -158,7 +158,7 @@ struct DiscountValueEditor: View {
 
 /// "Персональная скидка": create, edit or remove the client's discount.
 struct ClientDiscountSheet: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ClientDetailViewModel
     private var client: Client { viewModel.client }
@@ -215,7 +215,7 @@ struct ClientDiscountSheet: View {
                 HStack(spacing: 8) {
                     sheetButton(L("discount.cancel"), foreground: Color(hex: 0x5B646D), background: AppColor.screenBackground) { dismiss() }
                     sheetButton(L("discount.save"), foreground: .white, background: draft == nil ? Color(hex: 0xA9D8C6) : AppColor.brand) { save(draft) }
-                        .disabled(draft == nil || appState.isBusy)
+                        .disabled(draft == nil || session.isBusy)
                         .accessibilityIdentifier("discount-save")
                 }
                 .padding(.top, 18)
@@ -225,7 +225,7 @@ struct ClientDiscountSheet: View {
                         .foregroundColor(Color(hex: 0xB0532F))
                         .frame(maxWidth: .infinity)
                         .padding(.top, 14)
-                        .disabled(appState.isBusy)
+                        .disabled(session.isBusy)
                 }
             }
             .padding(.horizontal, 20)
@@ -245,7 +245,7 @@ struct ClientDiscountSheet: View {
         } message: { Text(L("discount.removeBody")) }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private func save(_ discount: ClientDiscount?) {

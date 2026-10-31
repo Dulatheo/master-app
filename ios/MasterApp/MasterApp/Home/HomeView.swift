@@ -7,13 +7,14 @@ import SwiftUI
 /// the next one.
 struct HomeView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var schedule: ScheduleStore
     @EnvironmentObject private var newAppointment: NewAppointmentStore
     @State private var date = BookingCalendar.calendar.startOfDay(for: Date())
 
     /// Days with an appointment, for the calendar's dots.
     private var markedDays: Set<Date> {
-        if appState.usesBackend { return schedule.markedDays }
+        if session.usesBackend { return schedule.markedDays }
         let calendar = BookingCalendar.calendar
         return Set(appState.bookingsStore.bookings.filter { !$0.isPending && appState.bookingsStore.appointmentStatus($0).isOff == false }
             .map { calendar.startOfDay(for: $0.start) })
@@ -26,7 +27,7 @@ struct HomeView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 14)
 
-            if appState.usesBackend && !appState.bookingRequestsStore.incomingRequests.isEmpty {
+            if session.usesBackend && !appState.bookingRequestsStore.incomingRequests.isEmpty {
                 PendingRequestsSection(requests: appState.bookingRequestsStore.incomingRequests)
                     .padding(.bottom, 6)
             }
@@ -159,7 +160,7 @@ private struct HomeItem: Identifiable {
 /// (the last visit once all are over), and follows smoothly as visits finish;
 /// other days open at the top.
 private struct HomeItemList: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var schedule: ScheduleStore
     let date: Date
     let items: [HomeItem]
@@ -179,7 +180,7 @@ private struct HomeItemList: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 6) {
                     Color.clear.frame(height: 0).id(Self.top)
-                    if appState.usesBackend && !schedule.hasLoadedDay(date) && schedule.dayLoadFailed != BackendDate.day(date) {
+                    if session.usesBackend && !schedule.hasLoadedDay(date) && schedule.dayLoadFailed != BackendDate.day(date) {
                         ProgressView()
                             .tint(AppColor.brand)
                             .frame(maxWidth: .infinity)
@@ -204,7 +205,7 @@ private struct HomeItemList: View {
             // Pull to reload bookings and requests from the server.
             // The workspace refresh also reloads the waiting requests; a second
             // request for them here would only supersede that read.
-            .refreshable { await appState.refreshWorkspace() }
+            .refreshable { await session.refreshWorkspace() }
             .overlay(alignment: .top) {
                 LinearGradient(colors: [Self.fade, Self.fade.opacity(0)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 28)

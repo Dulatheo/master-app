@@ -85,8 +85,7 @@ final class BookingRequestsStore: ObservableObject {
         hasPendingRequest = false
     }
 
-    // MARK: Updates from AppState
-    // TODO(arch): AppState calls these until Session leaves it (module 8).
+    // MARK: Updates from the session
 
     /// The generation to hand to `apply` with a response read by the workspace refresh.
     func beginRefresh() -> Int { generation }

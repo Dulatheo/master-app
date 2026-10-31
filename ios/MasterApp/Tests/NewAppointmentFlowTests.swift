@@ -116,9 +116,9 @@ struct NewAppointmentFlowTests {
 
         // The mock session saves locally: no busy lock, no error.
         let saved = await store.saveBookings(client: known, services: service, starts: [at(later, 1080)], note: "", remindClient: false)
-        check(saved && !state.isBusy && state.lastError == nil, "The mock session saves without the busy lock or an error")
+        check(saved && !state.session.isBusy && state.session.lastError == nil, "The mock session saves without the busy lock or an error")
         let refusedSave = await store.saveBookings(client: known, services: service, starts: [at(later, 1080)], note: "", remindClient: false)
-        check(!refusedSave && state.lastError == nil, "A refused local save leaves no error")
+        check(!refusedSave && state.session.lastError == nil, "A refused local save leaves no error")
 
         // The screens that still observe AppState redraw when the store changes.
         var redraws = 0

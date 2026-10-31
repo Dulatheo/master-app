@@ -11,6 +11,7 @@ import SwiftUI
 /// standard iOS tab+stack navigation.
 struct MainTabShell: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var schedule: ScheduleStore
     @EnvironmentObject private var newAppointment: NewAppointmentStore
 
@@ -25,7 +26,7 @@ struct MainTabShell: View {
                 ClientsListView(store: appState.clientsStore, bookings: appState.bookingsStore)
             case .notifications:
                 NotificationsView(store: appState.bookingRequestsStore, settings: appState.bookingSettingsStore,
-                                  refreshWorkspace: { await appState.refreshWorkspace() })
+                                  refreshWorkspace: { await session.refreshWorkspace() })
             case .more:
                 MoreView()
             }

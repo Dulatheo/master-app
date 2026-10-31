@@ -21,7 +21,7 @@ struct BookingSettingsStoreTests {
         check(!enabled && !autoConfirm && !clientsOnly && store.bookingPage == nil && store.bookingURL == nil, "The mock session saves no page")
         await store.loadPage()
         await store.loadCustomServices()
-        check(store.bookingPage == nil && store.customServices.isEmpty && state.lastError == nil, "The mock session reads nothing")
+        check(store.bookingPage == nil && store.customServices.isEmpty && state.session.lastError == nil, "The mock session reads nothing")
 
         // Custom services: trimmed, deduplicated without regard to case, deletable.
         let blank = await store.addCustomService(named: "  \n ")
@@ -37,16 +37,16 @@ struct BookingSettingsStoreTests {
         check(removed && removedUnknown && store.customServices == [wax!], "Delete removes the entry; an unknown one changes nothing")
 
         // The mock ignores the busy lock and the shared error.
-        let holding = Task { await state.write { try await Task.sleep(nanoseconds: 300_000_000) } }
-        for _ in 0..<100 where !state.isBusy { try? await Task.sleep(nanoseconds: 5_000_000) }
-        check(state.isBusy, "A save holds the busy lock")
+        let holding = Task { await state.session.write { try await Task.sleep(nanoseconds: 300_000_000) } }
+        for _ in 0..<100 where !state.session.isBusy { try? await Task.sleep(nanoseconds: 5_000_000) }
+        check(state.session.isBusy, "A save holds the busy lock")
         // The save cleared the error when it started, so show one now.
-        state.report(CancellationError())
-        let shownError = state.lastError
+        state.session.report(CancellationError())
+        let shownError = state.session.lastError
         check(shownError != nil, "An error is showing")
         let busyAdd = await store.addCustomService(named: "Busy")
         let busyDelete = await store.deleteCustomService(busyAdd!)
-        check(busyDelete && store.customServices == [wax!] && state.isBusy && state.lastError == shownError, "The mock leaves the busy lock and the error alone")
+        check(busyDelete && store.customServices == [wax!] && state.session.isBusy && state.session.lastError == shownError, "The mock leaves the busy lock and the error alone")
         _ = await holding.value
 
         // A settings copy starts from the source's list and hands its own back.
@@ -64,7 +64,7 @@ struct BookingSettingsStoreTests {
         store.apply(BackendBookingPage(slug: "m-test", enabled: true, autoConfirm: true, clientsOnly: false))
         check(store.bookingPage?.slug == "m-test" && store.bookingURL == nil, "A page is applied; the mock session builds no link")
         let before = await store.addCustomService(named: "Brows")
-        state.logOut()
+        state.session.logOut()
         check(store.bookingPage == nil && store.customServices.isEmpty, "Sign-out empties the page and the custom services")
         let after = await store.addCustomService(named: "Brows")
         check(after?.id != before?.id && store.customServices == [after!], "A name added after sign-out is a new entry")

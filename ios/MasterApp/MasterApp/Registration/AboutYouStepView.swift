@@ -6,6 +6,7 @@ import SwiftUI
 /// lost if this view is torn down and rebuilt while paging.
 struct AboutYouStepView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @State private var showBirthDateSheet = false
     @State private var photoError: String?
 
@@ -71,7 +72,7 @@ struct AboutYouStepView: View {
                     Text(Strings.Registration.photoSubtitle)
                         .font(.system(size: 12))
                         .foregroundColor(AppColor.textSecondary)
-                    if appState.usesBackend {
+                    if session.usesBackend {
                         Text(L("backend.photosSaveHint")).font(.caption).foregroundColor(AppColor.textMuted)
                     }
                     Text(appState.registrationDraft.photos.avatar != nil ? Strings.Registration.photoChange : Strings.Registration.photoUpload)

@@ -19,6 +19,8 @@ Mocks/ClientMocks.swift
 Mocks/RegistrationMocks.swift
 Mocks/NewAppointmentMocks.swift
 Core/Networking/RequestCoordinator.swift
+Core/Session/AuthSession.swift
+App/AppDependencies.swift
 Core/Stores/BookingsRepository.swift
 Core/Stores/MockBookingsRepository.swift
 Core/Stores/BookingsStore.swift

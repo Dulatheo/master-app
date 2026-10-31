@@ -1,12 +1,11 @@
 import SwiftUI
 
 /// Publication is explicit: a saved private profile does not publish a page.
-/// [state] is the AppState that runs the saves, not the one in the environment: the settings
+/// [session] is the session that runs the saves, not the one in the environment: the settings
 /// sheet puts its editor copy there. It supplies `isBusy` and `lastError` only.
-/// TODO(arch): both move to the request coordinator's own state (module 8).
 struct BookingSettingsView: View {
     @ObservedObject var viewModel: BookingSettingsViewModel
-    @ObservedObject var state: AppState
+    @ObservedObject var session: AuthSession
     @State private var saveFailed = false
 
     private var onlineHint: String { L("bookingPage.publicInfo") }
@@ -40,13 +39,13 @@ struct BookingSettingsView: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(state.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private func setting(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(title, isOn: isOn)
-                .disabled(state.isBusy || !viewModel.canEdit)
+                .disabled(session.isBusy || !viewModel.canEdit)
             Text(hint)
                 .font(AppFont.bodySmall)
                 .foregroundColor(AppColor.textSecondary)

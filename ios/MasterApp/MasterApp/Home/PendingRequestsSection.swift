@@ -115,6 +115,7 @@ struct PendingRequestsSection: View {
 
 private struct PendingRequestCard: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     let booking: Booking
     let open: () -> Void
     @State private var failed = false
@@ -162,12 +163,12 @@ private struct PendingRequestCard: View {
                 pill(Strings.Home.confirm, weight: .semibold, foreground: .white, background: AppColor.brand) {
                     Task { failed = !(await appState.bookingRequestsStore.confirm(booking.id)) }
                 }
-                .disabled(appState.isBusy || isPast)
+                .disabled(session.isBusy || isPast)
                 .opacity(isPast ? 0.5 : 1)
                 pill(Strings.Home.decline, weight: .medium, foreground: Self.label, background: AppColor.screenBackground) {
                     confirmDecline = true
                 }
-                .disabled(appState.isBusy)
+                .disabled(session.isBusy)
             }
             if isPast {
                 Text(L("bookingPage.pastRequest"))
@@ -191,7 +192,7 @@ private struct PendingRequestCard: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $failed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private func pill(_ title: String, weight: Font.Weight, foreground: Color, background: Color, action: @escaping () -> Void) -> some View {
@@ -244,6 +245,7 @@ private struct PendingRequestCard: View {
 /// same Confirm / Decline. Closes after either action; the banner reports it.
 private struct PendingRequestSheet: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     let booking: Booking
@@ -326,12 +328,12 @@ private struct PendingRequestSheet: View {
                     button(Strings.Home.confirm, weight: .bold, foreground: .white, background: AppColor.brand) {
                         await appState.bookingRequestsStore.confirm(booking.id)
                     }
-                    .disabled(appState.isBusy || isPast)
+                    .disabled(session.isBusy || isPast)
                     .opacity(isPast ? 0.5 : 1)
                     button(Strings.Home.decline, weight: .semibold, foreground: Self.label, background: AppColor.screenBackground) {
                         confirmDecline = true
                     }
-                    .disabled(appState.isBusy)
+                    .disabled(session.isBusy)
                 }
                 .padding(.top, 18)
                 if isPast {
@@ -360,7 +362,7 @@ private struct PendingRequestSheet: View {
         }
         .alert(L("backend.errorTitle"), isPresented: $failed) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private var divider: some View { Rectangle().fill(Self.divider).frame(height: 1) }

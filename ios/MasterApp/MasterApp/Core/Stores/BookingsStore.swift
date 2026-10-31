@@ -21,7 +21,7 @@ final class BookingsStore: ObservableObject {
     private let onCancelled: (UUID) -> Void
 
     /// [breaks] holds the break that follows a booking: cancelling frees it, restoring takes it back.
-    /// TODO(arch): [onCancelled] tells the requests store a booking was cancelled; it goes when Session assembles the stores (module 8).
+    /// [onCancelled] tells the requests store a booking was cancelled; `AppDependencies` wires it.
     init(repository: BookingsRepository, requests: RequestCoordinator, isRemote: Bool, previewIDs: Set<UUID> = [],
          breaks: BreaksStore, onCancelled: @escaping (UUID) -> Void) {
         self.repository = repository
@@ -177,8 +177,7 @@ final class BookingsStore: ObservableObject {
         var errorDescription: String? { Strings.NewAppointment.timeUnavailableMessage }
     }
 
-    // MARK: Updates from AppState
-    // TODO(arch): AppState and the other stores call these until Session leaves AppState (module 8).
+    // MARK: Updates from the session and the other stores
 
     func setMonthDone(_ count: Int) { monthDone = count }
 

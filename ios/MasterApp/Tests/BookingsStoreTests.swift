@@ -56,7 +56,7 @@ struct BookingsStoreTests {
         check(store.cancelAppointment(id: first.id), "The first visit is cancelled again")
         let taker = book(minute: 600)
         check(!(await store.restoreAppointment(id: first.id)), "A taken time refuses the restore")
-        check(state.lastError == Strings.NewAppointment.timeUnavailableMessage, "The refusal says the time is unavailable")
+        check(state.session.lastError == Strings.NewAppointment.timeUnavailableMessage, "The refusal says the time is unavailable")
         check(store.cancelledAppointmentIDs == [first.id], "A refused restore leaves the visit cancelled")
 
         // Restore: a break that is not its own in the way.
@@ -124,7 +124,7 @@ struct BookingsStoreTests {
 
         // Sign-out empties the list, both sets and the month's count.
         store.setMonthDone(5)
-        state.logOut()
+        state.session.logOut()
         check(store.bookings.isEmpty && store.cancelledAppointmentIDs.isEmpty && store.noShowAppointmentIDs.isEmpty && store.monthDone == 0,
               "Sign-out empties the bookings, both sets and the month's count")
         print("Bookings store: mock cancel, restore, no-show, note, status order and reset passed")

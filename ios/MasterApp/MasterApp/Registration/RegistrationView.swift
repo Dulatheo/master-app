@@ -16,6 +16,7 @@ import SwiftUI
 /// typed is lost.
 struct RegistrationView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var session: AuthSession
     @State private var isMovingForward = true
     @State private var showError = false
 
@@ -42,10 +43,10 @@ struct RegistrationView: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
-        .disabled(appState.isBusy)
+        .disabled(session.isBusy)
         .alert(L("backend.errorTitle"), isPresented: $showError) {
             Button(Strings.Registration.done, role: .cancel) {}
-        } message: { Text(appState.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
     }
 
     private var registrationContent: some View {
@@ -100,15 +101,15 @@ struct RegistrationView: View {
     }
 
     private var primaryButtonTitle: String {
-        if appState.isBusy { return L("backend.wait") }
+        if session.isBusy { return L("backend.wait") }
         return appState.registrationStep == .workingHours ? Strings.Registration.done : Strings.Registration.next
     }
 
     private var primaryButtonStyle: PrimaryButton.Style {
-        if appState.isBusy { return .disabled }
+        if session.isBusy { return .disabled }
         if appState.registrationStep == .workplace && (appState.registrationDraft.workplaces ?? []).isEmpty { return .disabled }
         if appState.registrationStep == .workingHours && (appState.registrationDraft.workIntervals ?? []).isEmpty { return .disabled }
-        if appState.usesBackend && appState.registrationStep == .aboutYou && appState.registrationDraft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .disabled }
+        if session.usesBackend && appState.registrationStep == .aboutYou && appState.registrationDraft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .disabled }
         return appState.registrationStep == .workingHours ? .dark : .brand
     }
 

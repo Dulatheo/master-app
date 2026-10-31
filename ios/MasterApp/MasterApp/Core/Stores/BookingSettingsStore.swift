@@ -98,8 +98,7 @@ final class BookingSettingsStore: ObservableObject {
         customServices.first { $0.name.lowercased() == name.lowercased() }
     }
 
-    // MARK: Updates from AppState
-    // TODO(arch): AppState calls these until Session leaves it (module 8).
+    // MARK: Updates from the session
 
     /// A refresh read the page itself, so it is applied here.
     func apply(_ page: BackendBookingPage?) {

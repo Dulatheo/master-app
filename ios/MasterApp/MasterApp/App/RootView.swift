@@ -23,16 +23,16 @@ struct RootView: View {
     @State private var isSplashVisible = true
 
     init(preview: Bool = false) {
-        _appState = StateObject(wrappedValue: AppState(backend: preview ? nil : BackendClient()))
+        _appState = StateObject(wrappedValue: AppState(dependencies: AppDependencies(backend: preview ? nil : BackendClient())))
     }
 
     var body: some View {
         ZStack {
-            if appState.isRestoringSession {
+            if session.isRestoringSession {
                 VStack(spacing: 18) {
-                    if let error = appState.startupError {
+                    if let error = session.startupError {
                         Text(error).multilineTextAlignment(.center)
-                        Button(L("backend.retry")) { Task { await appState.restoreSession() } }
+                        Button(L("backend.retry")) { Task { await session.restoreSession() } }
                     } else {
                         ProgressView(L("backend.loading"))
                     }
@@ -73,17 +73,17 @@ struct RootView: View {
         .appEnvironment(appState)
         .environment(\.calendar, BookingCalendar.calendar)
         .environment(\.timeZone, BookingCalendar.calendar.timeZone)
-        .disabled(appState.isBusy)
+        .disabled(session.isBusy)
         .overlay {
-            if appState.isBusy && !appState.isRestoringSession {
+            if session.isBusy && !session.isRestoringSession {
                 ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
         }
         .safeAreaInset(edge: .top) {
-            if let warning = appState.syncWarning, destination == .main {
+            if let warning = session.syncWarning, destination == .main {
                 HStack {
                     Text(warning).font(.caption)
-                    Button(L("backend.retry")) { Task { await appState.refreshWorkspace() } }
+                    Button(L("backend.retry")) { Task { await session.refreshWorkspace() } }
                 }.padding(12).background(AppColor.brandTint)
             }
         }
@@ -91,7 +91,7 @@ struct RootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if isSplashVisible {
-                SplashView(isLoading: appState.isRestoringSession && appState.startupError == nil) {
+                SplashView(isLoading: session.isRestoringSession && session.startupError == nil) {
                     isSplashVisible = false
                 }
             }
@@ -99,12 +99,14 @@ struct RootView: View {
         .task {
             // City list for the profile/address screens is parsed off the main thread ahead of use.
             Task.detached(priority: .utility) { _ = KZLocations.cities }
-            await appState.restoreSession()
+            await session.restoreSession()
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { Task { await appState.refreshWorkspace() } }
+            if phase == .active { Task { await session.refreshWorkspace() } }
         }
     }
+
+    private var session: AuthSession { appState.session }
 
     /// Coarser than `Screen`: the three mutually exclusive roots. Using
     /// this as the animation key avoids fading MainTabShell on every tab tap.

@@ -39,31 +39,31 @@ struct PromotionsStoreTests {
         check(await mock.delete(autumn.id) && mock.promotions.map(\.name) == ["Spring"], "Delete removes the promotion")
 
         // The mock ignores the busy lock and the shared error.
-        state.report(CancellationError())
-        let shownError = state.lastError
+        state.session.report(CancellationError())
+        let shownError = state.session.lastError
         check(shownError != nil, "An error is showing")
-        let holding = Task { await state.write { try await Task.sleep(nanoseconds: 300_000_000) } }
-        for _ in 0..<100 where !state.isBusy { try? await Task.sleep(nanoseconds: 5_000_000) }
-        check(state.isBusy, "A save holds the busy lock")
-        state.report(CancellationError())
-        let heldError = state.lastError
+        let holding = Task { await state.session.write { try await Task.sleep(nanoseconds: 300_000_000) } }
+        for _ in 0..<100 where !state.session.isBusy { try? await Task.sleep(nanoseconds: 5_000_000) }
+        check(state.session.isBusy, "A save holds the busy lock")
+        state.session.report(CancellationError())
+        let heldError = state.session.lastError
         let busyBefore = mock.promotions.count
         check(await mock.save(id: nil, input("Busy", from: "2026-05-01", to: "2026-05-31")), "A mock save succeeds while busy")
         check(await mock.stop(mock.promotions[0].id), "A mock stop succeeds while busy")
         check(await mock.delete(mock.promotions[0].id), "A mock delete succeeds while busy")
-        check(mock.promotions.count == busyBefore && state.isBusy && state.lastError == heldError, "The mock leaves the busy lock and the error alone")
+        check(mock.promotions.count == busyBefore && state.session.isBusy && state.session.lastError == heldError, "The mock leaves the busy lock and the error alone")
         _ = await holding.value
 
         // Sign-out empties the list and keeps the master's today.
         check(await mock.save(id: nil, input("Keep", from: "2026-05-01", to: "2026-05-31")), "The mock saves before sign-out")
         let todayBefore = mock.today
-        state.logOut()
+        state.session.logOut()
         check(mock.promotions.isEmpty && mock.today == todayBefore, "Sign-out empties the list and keeps today")
 
         // Remote store over an in-memory repository: derived lists and failures.
         let repository = FakePromotionsRepository()
         let requests = AppState()
-        let store = PromotionsStore(repository: repository, requests: requests, isRemote: true)
+        let store = PromotionsStore(repository: repository, requests: requests.session, isRemote: true)
         let active = promotion("Active", from: "2026-05-01", to: "2026-05-31", id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!)
         let sameStart = promotion("Same start", from: "2026-05-01", to: "2026-05-20", id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
         let planned = promotion("Planned", from: "2026-06-01", to: "2026-06-30")
@@ -86,18 +86,18 @@ struct PromotionsStoreTests {
         check(viewModel.items(.finished).map(\.name) == ["Finished", "Stopped"], "Finished includes stopped promotions")
 
         // Failures leave the list alone and show the shared error.
-        requests.report(CancellationError())
+        requests.session.report(CancellationError())
         repository.fails = true
         check(!(await store.save(id: nil, input("New", from: "2026-05-01", to: "2026-05-31"))), "A failed save reports failure")
         check(!(await store.stop(active.id)), "A failed stop reports failure")
         check(!(await store.delete(active.id)), "A failed delete reports failure")
         check(store.promotions.count == 5 && !store.promotions.contains { $0.stopped && $0.id == active.id }, "Failed writes leave the list unchanged")
-        check(requests.lastError != nil, "A failed write shows the shared error")
-        _ = await requests.write {}
-        check(requests.lastError == nil, "The error is cleared before the read")
+        check(requests.session.lastError != nil, "A failed write shows the shared error")
+        _ = await requests.session.write {}
+        check(requests.session.lastError == nil, "The error is cleared before the read")
         await store.load()
         check(store.promotions.count == 5 && store.today == "2026-05-10", "A failed read keeps the list and today")
-        check(requests.lastError != nil, "A failed read shows the shared error")
+        check(requests.session.lastError != nil, "A failed read shows the shared error")
         repository.fails = false
         repository.cancels = true
         await store.load()
