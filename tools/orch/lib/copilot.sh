@@ -84,6 +84,15 @@ review_threads() {
 copilot_rounds() {
   [ -n "${PR:-}" ] || return 0
   local round=${COPILOT_ROUND:-0} review
+  # A resume after a fix round stopped on its checks or scans: the fix waits uncommitted in the
+  # working tree, perhaps changed by hand. It goes through the checks and scans again before the push.
+  if [ -f "$RUN_DIR/copilot-fix-$((round + 1)).md" ] && [ -n "$(git status --porcelain)" ]; then
+    log "resuming Copilot fix round $((round + 1)) with the changes in the working tree"
+    copilot_fix $((round + 1)) "$RUN_DIR/copilot-review-$round.json" resume || return 0
+    round=$((round + 1))
+    COPILOT_ROUND=$round
+    save_state
+  fi
   while :; do
     review="$RUN_DIR/copilot-review-$round.json"
     copilot_review_pr "$PR" "copilot-review-$round" \
@@ -100,22 +109,28 @@ copilot_rounds() {
   done
 }
 
-# copilot_fix <round> <review-json>: Claude works on the findings; with a change, the checks and the
-# security scans run and it is committed and pushed. Then each finding gets Claude's reply. Fails when nothing changed, as
-# another review of the same code would only repeat itself.
+# copilot_fix <round> <review-json> [resume]: Claude works on the findings (with resume, the fix is
+# already in the working tree); with a change, the checks and the security scans run and it is
+# committed and pushed. Then each finding gets Claude's reply. Fails when nothing changed, as
+# another review of the same code would only repeat itself. A failed check or a security blocker
+# stops the run with the fix uncommitted, for a human to finish and resume.
 copilot_fix() {
   local round=$1 review=$2 step="copilot-fix-$1" answer="$RUN_DIR/copilot-reply-$1.out.json" changed=0 sha=
-  prompt_file "$step" "$ORCH_DIR/prompts/copilot-fix.md"
-  copilot_findings "$review" >> "$RUN_DIR/$step.prompt.md"
-  claude_run "$step" "$RUN_DIR/$step.prompt.md"
+  if [ "${3:-}" != resume ]; then
+    prompt_file "$step" "$ORCH_DIR/prompts/copilot-fix.md"
+    copilot_findings "$review" >> "$RUN_DIR/$step.prompt.md"
+    claude_run "$step" "$RUN_DIR/$step.prompt.md"
+  fi
   git add -A -N
   if [ -n "$(git status --porcelain)" ]; then changed=1; fi
   if [ $changed = 1 ]; then
+    COPILOT_FIXING=1
     run_checks "copilot-$round" \
-      || stop "checks fail after Copilot fix round $round; see $CHECK_SUMMARY. Fix by hand, commit and push, then run: tools/orch/orch review-pr $PR"
+      || stop "checks fail after Copilot fix round $round; see $CHECK_SUMMARY.$(resume_hint)"
     # The same scans as before every commit (lib/security.sh); a blocker stops for a human.
     security_scan "copilot-$round" \
-      || stop "security findings after Copilot fix round $round; see $BLOCKERS. Fix by hand, commit and push, then run: tools/orch/orch review-pr $PR"
+      || stop "security findings after Copilot fix round $round; see $BLOCKERS.$(resume_hint)"
+    COPILOT_FIXING=0
   fi
   copilot_reply_prompt "$round" "$review"
   claude_answer "copilot-reply-$round" "$RUN_DIR/copilot-reply-$round.prompt.md" "$ORCH_DIR/schemas/copilot-reply.json"

@@ -666,13 +666,28 @@ grep -q 'still open after 1 fix round(s); they stay on PR #7' "$work/copilotstay
 grep -q '^\[orch .*\] done: branch .*, PR #7;' "$work/copilotstays.log" || fail "the run did not finish"
 
 # 30. A secret in the Copilot fix stops the run before the commit: nothing is pushed or replied.
+# Once the secret is removed by hand, resume scans the fix again, then commits, pushes and replies,
+# without asking Claude or Copilot again first.
 repo=$(new_repo copilotsecret)
 git init -q --bare "$work/copilotsecret-origin.git" && git -C "$repo" remote add origin "$work/copilotsecret-origin.git"
 set +e; STUB_COPILOT_SECRET=1 orch_in "$repo" quick "Add a greeting" 2> "$work/copilotsecret.log"; status=$?; set -e
 [ $status = 2 ] && grep -q 'gitleaks found possible secrets' "$work/copilotsecret.log" \
   || { cat "$work/copilotsecret.log"; fail "a secret in the Copilot fix did not stop the run"; }
+grep -q 'leave it uncommitted, and run: tools/orch/orch resume' "$work/copilotsecret.log" || fail "the stop does not point at resume"
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the Copilot fix with a secret was committed"
 [ ! -e "$repo.stub/replies.jsonl" ] && [ ! -e "$repo.stub/pr-comments.jsonl" ] || fail "Copilot got replies to a fix that was not pushed"
+run="$repo/.orch/runs/$(run_id "$repo")"
+grep -v STUB-SECRET "$repo/greeting.txt" > "$repo/greeting.tmp" && mv "$repo/greeting.tmp" "$repo/greeting.txt"
+orch_in "$repo" resume "$(run_id "$repo")" 2> "$work/copilotresume.log" || { cat "$work/copilotresume.log"; fail "the resumed Copilot fix did not finish"; }
+grep -q 'resuming Copilot fix round 1' "$work/copilotresume.log" || fail "the resume did not pick up the fix in the working tree"
+[ "$(grep -c 'security: gitleaks' "$work/copilotresume.log")" = 1 ] || fail "the resume did not scan the fix again"
+[ "$(git -C "$repo" log -1 --format=%s)" = "Address the Copilot review" ] && ! git -C "$repo" show HEAD | grep -q STUB-SECRET \
+  || fail "the fixed Copilot round was not committed"
+[ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$work/copilotsecret-origin.git" rev-parse "$(git -C "$repo" branch --show-current)")" ] \
+  || fail "the resumed Copilot fix was not pushed"
+[ -s "$repo.stub/replies.jsonl" ] || fail "the resumed Copilot fix posted no replies"
+[ "$(wc -l < "$repo.stub/copilot-calls" | tr -d ' ')" = 2 ] && [ ! -e "$run/copilot-fix-2.prompt.md" ] \
+  || fail "the resume asked Copilot or Claude again before pushing the fix"
 
 # 31. Two identical findings on the same line get one comment each, in order.
 stub=$(review_pr duplicate STUB_COPILOT=duplicate)

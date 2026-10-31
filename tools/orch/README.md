@@ -45,8 +45,9 @@ issue, the terminal and the PR say who gave each review.
 Copilot runs after the PR opens. Findings on a line become line comments; the rest, or all of
 them when GitHub rejects a line outside the diff, go into the review body. While it has findings,
 Claude works on them in the run's session: it fixes each one or says why not. The checks run on
-the fix, and the security scans of [Security](#security) (a failure or a blocker stops the run
-with the fix uncommitted), the fix is committed as
+the fix, and the security scans of [Security](#security). A failure or a blocker stops the run
+with the fix uncommitted: finish it by hand, leave it uncommitted, and `orch resume <run-id>` runs
+the checks and scans on it again before the commit and push. Then the fix is committed as
 `#<issue>: ...` and pushed, and each finding gets Claude's reply: in the thread of its line
 comment, or in one PR conversation comment for the rest. Then Copilot reviews the PR again, up to
 `ORCH_COPILOT_ROUNDS` fix rounds (default 2). Findings left after the last round, or after a
