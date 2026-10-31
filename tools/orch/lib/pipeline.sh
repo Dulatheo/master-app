@@ -44,14 +44,13 @@ step_publish() {
   REVIEW="$RUN_DIR/review-$LAST_ROUND.json"; CHECK_SUMMARY="$RUN_DIR/checks-$LAST_ROUND.txt"
   # A security fix reran the checks after the review.
   if [ -f "$RUN_DIR/checks-security.txt" ]; then CHECK_SUMMARY="$RUN_DIR/checks-security.txt"; fi
-  if [ "$OPEN_PR" = 1 ]; then
-    if confirm "Push $BRANCH and open a PR against ${BASE#origin/}?"; then
-      open_pr "$RUN_DIR/finish.out.json" "$LAST_ROUND"
-    else
-      log "not pushed; the commit stays on $BRANCH"
-    fi
-  fi
-  log "done: branch $BRANCH${PR_URL:+, $PR_URL}; Claude at API prices: \$$(total_cost); logs in $RUN_DIR"
+  if [ "$OPEN_PR" = 1 ]; then open_pr "$RUN_DIR/finish.out.json" "$LAST_ROUND"; fi
+}
+
+# The last step: Copilot's rounds on the PR (lib/copilot.sh), then the summary line.
+step_copilot() {
+  copilot_rounds
+  log "done: branch $BRANCH${PR:+, PR #$PR}; Claude at API prices: \$$(total_cost); logs in $RUN_DIR"
 }
 
 # The implementer's latest summary: the last fix round's, or the implementation's.
@@ -71,13 +70,14 @@ finish_prompt() {
   printf '```\n' >> "$out"
 }
 
-# The diff against the base, cut at 200,000 characters with a note. Cutting in the shell rather
-# than with `| head` keeps git from dying of SIGPIPE, which pipefail would turn into a failed run.
+# diff_excerpt [ref]: the diff against the base (or ref), cut at 200,000 characters with a note.
+# Cutting in the shell rather than with `| head` keeps git from dying of SIGPIPE, which pipefail
+# would turn into a failed run.
 diff_excerpt() {
-  local limit=200000 diff
-  diff=$(git diff "$BASE")
+  local limit=200000 diff ref=${1:-$BASE}
+  diff=$(git diff "$ref")
   if [ ${#diff} -gt $limit ]; then
-    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${diff:0:$limit}" "$limit" "$BASE"
+    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${diff:0:$limit}" "$limit" "$ref"
   else
     printf '%s\n' "$diff"
   fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a task through the agent pipeline: Claude writes the code, the checks from AGENTS.md
-# run, Codex reviews, Claude fixes, the security scans run; then a commit and, after a yes, a
-# pull request.
+# run, Codex reviews, Claude fixes, the security scans run; then a commit, a pull request, and
+# Copilot's review rounds on it.
 # Usage: tools/orch/orch <scenario> "<task>" [options]. See tools/orch/README.md.
 set -euo pipefail
 
@@ -30,7 +30,7 @@ Usage: orch <scenario> "<task>" [options]
        orch security [--base <ref>] [--strict]
 
 Scenarios:
-  quick       a small, clear change: implement, check, review, fix, PR
+  quick       a small, clear change: implement, check, review, fix, PR, Copilot rounds
   feature     opinions from Codex and Claude, an optional design, a plan with an architecture
               review and your approval, then implement, check, review, fix, PR
   bug         a diagnosis checked by Codex and approved by you, a regression test that must
@@ -40,14 +40,13 @@ Scenarios:
 
 Commands:
   resume      continue a paused or stopped run (run ids are the folders in .orch/runs/)
-  review-pr   a Copilot review of an open PR, posted on the PR (runs after every orch PR)
+  review-pr   a Copilot review of an open PR, posted on the PR, with no fixes
   security    the security scans of the pipeline on the current branch and working tree, no fixes
 
 Options:
   --base <ref>         branch to start from and open the PR against (default: main)
   --rounds <n>         review-and-fix rounds after the first review (default: 2)
-  --no-pr              stop after the commit
-  --yes                do not ask before pushing
+  --no-pr              stop after the commit (by default the branch is pushed and a PR opened)
   --no-issue           no GitHub issue for the run: the plan is approved in the terminal and the
                        commit title has no issue number
   --design [<path>]    feature: a design is needed (pause for it), or here it is (zip or folder)
@@ -71,6 +70,7 @@ Environment:
                                         (default: gemini-4-argon-high)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
   ORCH_SEMGREP_REGISTRY                 semgrep registry rulesets (default: p/typescript p/nodejs)
+  ORCH_COPILOT_ROUNDS                   fix rounds after Copilot's PR review (default: 2)
   ORCH_ISSUE=0                          same as --no-issue
   ORCH_POLL_SECONDS                     how often the issue is read for a plan answer (default: 20)
 USAGE
@@ -82,7 +82,6 @@ parse_options() {
       --base) BASE=${2:?--base needs a value}; shift 2 ;;
       --rounds) MAX_ROUNDS=${2:?--rounds needs a value}; shift 2 ;;
       --no-pr) OPEN_PR=0; shift ;;
-      --yes) ORCH_YES=1; shift ;;
       --no-issue) USE_ISSUE=0; shift ;;
       --design)
         if [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; then DESIGN_SRC=$(abs_path "$2"); shift 2
@@ -118,9 +117,10 @@ main() {
   [ $# -ge 1 ] && [ -n "$1" ] || die "a task is required"
   TASK=$1; shift
 
-  BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; ORCH_YES=${ORCH_YES:-0}; SECURITY_STRICT=0
+  BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; SECURITY_STRICT=0
   DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; RED_TEST=; LAST_ROUND=0
   DONE_STEPS=; ATTACH=(); USE_ISSUE=${ORCH_ISSUE:-1}; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=
+  PR=; COPILOT_ROUND=0
   parse_options "$@"
 
   preflight
@@ -139,9 +139,9 @@ resume_run() { # <run-id> [options]
   RUN_ID=${1%/}; RUN_ID=${RUN_ID##*/}; shift
   RUN_DIR="$REPO_ROOT/.orch/runs/$RUN_ID"
   [ -f "$RUN_DIR/state.env" ] || { RUN_DIR=; die "no resumable run $RUN_ID in .orch/runs/"; }
-  ORCH_YES=${ORCH_YES:-0}; APPROVE_PLAN=0; ATTACH=()
-  # Runs saved before issues existed have none.
-  USE_ISSUE=0; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=
+  APPROVE_PLAN=0; ATTACH=()
+  # Runs saved before issues (or Copilot rounds) existed have none.
+  USE_ISSUE=0; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=; PR=; COPILOT_ROUND=0
   . "$RUN_DIR/state.env"
   parse_options "$@"
   if [ "$(git branch --show-current)" != "$BRANCH" ]; then

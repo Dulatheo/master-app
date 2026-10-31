@@ -91,14 +91,6 @@ ask() {
   printf '%s\n' "$answer"
 }
 
-# confirm <question>: yes only on an explicit yes, or with --yes. Without a terminal the run
-# pauses, so it can be resumed with --yes.
-confirm() {
-  if [ "$ORCH_YES" = 1 ]; then return 0; fi
-  has_tty || pause "$1 There is no terminal to answer." --yes
-  case "$(ask "$1 [y/N]")" in y|Y|yes) return 0 ;; *) return 1 ;; esac
-}
-
 # choose <question> <y|n>: the human's answer, or the default when nobody can answer.
 choose() {
   local hint=[y/N] answer

@@ -28,7 +28,8 @@ commit_title() {
   jq -r '.commit_title' "$1"
 }
 
-# open_pr <finish-json> <rounds>: pushes the branch and opens a PR against the base branch.
+# open_pr <finish-json> <rounds>: pushes the branch and opens a PR against the base branch, without
+# asking: the plan approval (or the task itself, for quick) is the go-ahead. --no-pr skips it.
 open_pr() {
   local finish=$1 rounds=$2 base=${BASE#origin/} body="$RUN_DIR/pr-body.md" url
   {
@@ -60,9 +61,8 @@ open_pr() {
   git push -q -u origin "$BRANCH"
   url=$("$ORCH_GH" pr create --base "$base" --head "$BRANCH" --title "$(jq -r '.pr_title' "$finish")" --body-file "$body")
   log "opened $url"
-  PR_URL=$url
-  # The final review must not undo a finished run: a Copilot failure is only a warning.
-  copilot_review_pr "${url##*/}" || log "warning: the Copilot review did not run; run tools/orch/orch review-pr ${url##*/} later"
+  PR=${url##*/}
+  save_state
 }
 
 # One line per finding the last review left open.
