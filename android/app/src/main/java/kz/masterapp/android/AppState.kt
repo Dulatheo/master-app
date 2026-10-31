@@ -385,20 +385,23 @@ class AppState @JvmOverloads constructor(
     }
     private var writes = 0
     private suspend fun reload(api: Api) {
-        val home = api.home()
+        // A response that lands after the session ended belongs to no one; drop it before it touches state.
+        val epoch = sessionEpoch
+        suspend fun <T> fresh(request: suspend () -> T): T = request().also { if (epoch != sessionEpoch) throw CancellationException() }
+        val home = fresh { api.home() }
         applyHome(home)
-        applyMarked(api.markedDays(), home.master.id)
+        applyMarked(fresh { api.markedDays() }, home.master.id)
         // Other cached days are invalidated and fetched when opened again.
         val visibleDays = setOfNotNull(home.day, activeDay) + changedDays
         loadedDays = loadedDays.intersect(visibleDays)
-        for (day in visibleDays) if (day != home.day) applyDay(api.day(day))
-        if (clientsLoaded) applyClients(api.clientList())
-        if (historyLoaded) { historyGeneration++; historyLoading = false; applyHistory(api.history(historyPeriod, historyFilter)) }
-        if (closedLoaded) applyClosed(api.closedDays())
-        if (pageLoaded) applyPage(api.bookingPageView())
-        if (servicesLoaded) applyServices(api.customServices())
+        for (day in visibleDays) if (day != home.day) applyDay(fresh { api.day(day) })
+        if (clientsLoaded) applyClients(fresh { api.clientList() })
+        if (historyLoaded) { historyGeneration++; historyLoading = false; applyHistory(fresh { api.history(historyPeriod, historyFilter) }) }
+        if (closedLoaded) applyClosed(fresh { api.closedDays() })
+        if (pageLoaded) applyPage(fresh { api.bookingPageView() })
+        if (servicesLoaded) applyServices(fresh { api.customServices() })
         val generation = pendingGeneration
-        val items = api.bookingRequests()
+        val items = fresh { api.bookingRequests() }
         if (generation == pendingGeneration) pendingRequests = items
         changedDays = emptySet()
     }

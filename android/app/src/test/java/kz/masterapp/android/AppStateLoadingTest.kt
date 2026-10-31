@@ -30,12 +30,16 @@ class AppStateLoadingTest {
     @Volatile private var failHistory = false
     @Volatile private var expired = false
     @Volatile private var holdPreview = false
+    @Volatile private var addressAffectsVisits = true
+    @Volatile private var holdHome = false
     private val held = CountDownLatch(1)
     private val release = CountDownLatch(1)
     private val heldHistory = CountDownLatch(1)
     private val releaseHistory = CountDownLatch(1)
     private val heldPreview = CountDownLatch(1)
     private val releasePreview = CountDownLatch(1)
+    private val heldHome = CountDownLatch(1)
+    private val releaseHome = CountDownLatch(1)
     private val paths = CopyOnWriteArrayList<String>()
 
     @Before fun setup() {
@@ -45,7 +49,14 @@ class AppStateLoadingTest {
                 paths.add(path)
                 if (expired) return MockResponse().setResponseCode(401).setBody("{\"message\":\"Expired\"}")
                 val body = when {
-                    path == "/v1/home" -> wireJson.encodeToString(HomePage(master, day = today().toString()))
+                    path == "/v1/home" -> {
+                        if (holdHome) {
+                            holdHome = false
+                            heldHome.countDown()
+                            check(releaseHome.await(10, TimeUnit.SECONDS))
+                        }
+                        wireJson.encodeToString(HomePage(master, day = today().toString()))
+                    }
                     path == "/v1/marked-days" -> "{\"days\":[]}"
                     path == "/v1/booking-requests" -> "{\"items\":[]}"
                     request.requestUrl?.encodedPath == "/v1/history" -> {
@@ -78,8 +89,10 @@ class AppStateLoadingTest {
                             check(releasePreview.await(10, TimeUnit.SECONDS))
                         }
                         // Moving a workplace touches a booked visit, so the save waits for confirmation.
-                        wireJson.encodeToString(AddressPreview("token", listOf(AddressImpact(newId(), person.id, person.name, startAt(today().plusDays(1), 600)))))
+                        val affected = if (addressAffectsVisits) listOf(AddressImpact(newId(), person.id, person.name, startAt(today().plusDays(1), 600))) else emptyList()
+                        wireJson.encodeToString(AddressPreview("token", affected))
                     }
+                    path == "/v1/profile" -> wireJson.encodeToString(ProfileResult(Profile(firstName = "Saved"), true))
                     else -> error("Unexpected request $path")
                 }
                 return MockResponse().setBody(body)
@@ -92,7 +105,7 @@ class AppStateLoadingTest {
         store.put("state", state)
         until { state.workspace != null && !state.refreshing }
     }
-    @After fun teardown() { release.countDown(); releaseHistory.countDown(); releasePreview.countDown(); store.clear(); server.shutdown() }
+    @After fun teardown() { release.countDown(); releaseHistory.countDown(); releasePreview.countDown(); releaseHome.countDown(); store.clear(); server.shutdown() }
     private fun until(check: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (System.nanoTime() < deadline) {
@@ -188,6 +201,20 @@ class AppStateLoadingTest {
         releasePreview.countDown()
         until { !state.busy }
         Assert.assertNull("A save from the ended session must not set a confirmation", state.pendingAddressChange)
+    }
+
+    @Test fun reloadAfterProfileSaveCannotRepopulateEndedSession() {
+        addressAffectsVisits = false
+        state.openProfile()
+        holdHome = true
+        state.saveProfile()
+        until { heldHome.count == 0L }
+        // What any request answered with 401 does while the save's reload waits.
+        state.api!!.clearSession()
+        state.fail(ApiFailure(401, "backend.sessionExpired"))
+        releaseHome.countDown()
+        until { !state.busy }
+        Assert.assertNull("A reload from the ended session must not bring its workspace back", state.workspace)
     }
 
     @Test fun unauthorizedReadStillClearsTheSession() {
