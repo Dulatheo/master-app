@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// Sheet presented from My Services for adding or editing one service.
-/// Doesn't touch `AppState.screen` -- dismissing it (Cancel or Save) just
+/// Doesn't touch `AppRouter.screen` -- dismissing it (Cancel or Save) just
 /// closes the sheet, leaving whichever Registration step was showing underneath.
 struct AddServiceView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var profile: ProfileStore
     @Environment(\.dismiss) private var dismiss
 
     private let editing: MockService?
@@ -132,7 +132,7 @@ struct AddServiceView: View {
     }
 
     private var durationChoices: [String] {
-        let known = RegistrationMocks.durationOptions + appState.registrationDraft.customDurations
+        let known = RegistrationMocks.durationOptions + profile.draft.customDurations
         guard let duration, !duration.isEmpty, !known.contains(duration) else { return known }
         return known + [duration]
     }
@@ -175,9 +175,9 @@ struct AddServiceView: View {
     }
 
     private func addCustomDuration(_ label: String) {
-        let known = RegistrationMocks.durationOptions + appState.registrationDraft.customDurations
+        let known = RegistrationMocks.durationOptions + profile.draft.customDurations
         if !known.contains(label) {
-            appState.registrationDraft.customDurations.append(label)
+            profile.draft.customDurations.append(label)
         }
         duration = label
     }
@@ -186,10 +186,10 @@ struct AddServiceView: View {
         guard let serviceName else { return }
         let formattedPrice = price.isEmpty ? "0 \(Strings.Registration.currency)" : "\(price) \(Strings.Registration.currency)"
         let service = MockService(id: editing?.id ?? UUID(), name: serviceName, duration: duration ?? "", price: formattedPrice, color: color)
-        if let index = appState.registrationDraft.services.firstIndex(where: { $0.id == service.id }) {
-            appState.registrationDraft.services[index] = service
+        if let index = profile.draft.services.firstIndex(where: { $0.id == service.id }) {
+            profile.draft.services[index] = service
         } else {
-            appState.registrationDraft.services.append(service)
+            profile.draft.services.append(service)
         }
         dismiss()
     }
@@ -272,7 +272,7 @@ private struct DurationPickerSheet: View {
 /// Catalog grouped into sections that open their own list, plus the
 /// master's own services, which are stored on the server for this master only.
 private struct ServiceCatalogPicker: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var bookingSettings: BookingSettingsStore
     @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     let selected: String?
@@ -292,7 +292,7 @@ private struct ServiceCatalogPicker: View {
                         ForEach(RegistrationMocks.serviceCatalog) { section in
                             NavigationLink(value: section.id) { sectionLabel(section.title, count: section.items.count) }
                         }
-                        NavigationLink(value: Self.customID) { sectionLabel(L("serviceCatalog.custom"), count: appState.bookingSettingsStore.customServices.count) }
+                        NavigationLink(value: Self.customID) { sectionLabel(L("serviceCatalog.custom"), count: bookingSettings.customServices.count) }
                     }
                     Section { addCustomRow("") }
                 } else {
@@ -328,19 +328,19 @@ private struct ServiceCatalogPicker: View {
         .alert(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { service in
             Button(L("registration.deleteService"), role: .destructive) {
-                Task { if !(await appState.bookingSettingsStore.deleteCustomService(service)) { errorMessage = session.lastError } }
+                Task { if !(await bookingSettings.deleteCustomService(service)) { errorMessage = session.lastError } }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         }
         .alert(L("backend.errorTitle"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
-        .task { await appState.bookingSettingsStore.loadCustomServices() }
+        .task { await bookingSettings.loadCustomServices() }
     }
 
     private var searchResults: [String] {
         let key = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let all = RegistrationMocks.serviceCatalog.flatMap(\.items) + appState.bookingSettingsStore.customServices.map(\.name)
+        let all = RegistrationMocks.serviceCatalog.flatMap(\.items) + bookingSettings.customServices.map(\.name)
         var seen = Set<String>()
         return all.filter { $0.lowercased().contains(key) && seen.insert($0.lowercased()).inserted }
     }
@@ -366,7 +366,7 @@ private struct ServiceCatalogPicker: View {
     private var customList: some View {
         List {
             Section {
-                ForEach(appState.bookingSettingsStore.customServices) { service in
+                ForEach(bookingSettings.customServices) { service in
                     optionRow(service.name)
                         .swipeActions {
                             Button(L("registration.deleteService"), role: .destructive) { pendingDelete = service }
@@ -376,7 +376,7 @@ private struct ServiceCatalogPicker: View {
                         }
                 }
             } footer: {
-                if appState.bookingSettingsStore.customServices.isEmpty { Text(L("serviceCatalog.customEmpty")) }
+                if bookingSettings.customServices.isEmpty { Text(L("serviceCatalog.customEmpty")) }
             }
             Section { addCustomRow("") }
         }
@@ -402,7 +402,7 @@ private struct ServiceCatalogPicker: View {
     }
 
     private func addCustom(_ name: String) async {
-        guard let created = await appState.bookingSettingsStore.addCustomService(named: name) else {
+        guard let created = await bookingSettings.addCustomService(named: name) else {
             customDraft = nil
             errorMessage = session.lastError ?? L("backend.requestFailed")
             return
@@ -418,5 +418,5 @@ private struct ServiceCatalogPicker: View {
 }
 
 #Preview {
-    AddServiceView().appEnvironment(AppState())
+    AddServiceView().appEnvironment(AppDependencies())
 }

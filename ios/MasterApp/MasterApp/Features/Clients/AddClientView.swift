@@ -148,5 +148,5 @@ struct AddClientView: View {
 }
 
 #Preview {
-    AddClientView().appEnvironment(AppState())
+    AddClientView().appEnvironment(AppDependencies())
 }

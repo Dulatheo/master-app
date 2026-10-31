@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Cancel button with confirmation, used in the Schedule timeline details.
 struct CancelAppointmentButton: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var bookings: BookingsStore
     let appointmentID: UUID
     let clientName: String
     var onCancelled: () -> Void = {}
@@ -19,7 +19,7 @@ struct CancelAppointmentButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(appState.bookingsStore.cancelledAppointmentIDs.contains(appointmentID))
+        .disabled(bookings.cancelledAppointmentIDs.contains(appointmentID))
         .modifier(
             AppointmentCancellationConfirmation(
                 appointmentID: appointmentID, clientName: clientName,
@@ -28,7 +28,7 @@ struct CancelAppointmentButton: View {
 }
 
 private struct AppointmentCancellationConfirmation: ViewModifier {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var bookings: BookingsStore
     @EnvironmentObject private var session: AuthSession
     let appointmentID: UUID
     let clientName: String
@@ -42,7 +42,7 @@ private struct AppointmentCancellationConfirmation: ViewModifier {
                 Button(Strings.AppointmentCancellation.keep, role: .cancel) {}
                 Button(Strings.AppointmentCancellation.confirm, role: .destructive) {
                     Task {
-                        if await appState.bookingsStore.cancelSavedAppointment(id: appointmentID) { onCancelled() }
+                        if await bookings.cancelSavedAppointment(id: appointmentID) { onCancelled() }
                         else { saveFailed = true }
                     }
                 }

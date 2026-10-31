@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Draft values are sent for saving only when Create is confirmed.
 struct NewAppointmentView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
+    @EnvironmentObject private var profile: ProfileStore
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var model: NewAppointmentViewModel
     @Environment(\.dismiss) private var dismiss
@@ -88,7 +89,7 @@ struct NewAppointmentView: View {
     }
 
     private var appointmentAddress: String {
-        let draft = appState.registrationDraft
+        let draft = profile.draft
         if let start = selectedStart { return draft.workplace(at: start, minutes: totalMinutes)?.label ?? L("places.noInterval") }
         let intervals = draft.intervals(on: selectedDate)
         let places = intervals.compactMap { interval in draft.workplaces?.first { $0.id == interval.workplaceId } }
@@ -189,7 +190,7 @@ struct NewAppointmentView: View {
                                 Button(Strings.NewAppointment.done) { activeSheet = nil }
                             } else {
                                 Button {
-                                    servicesBeforeAdd = appState.registrationDraft.services
+                                    servicesBeforeAdd = model.profileServices
                                     isAddingService = true
                                 } label: { Image(systemName: "plus") }
                                 .accessibilityLabel(Strings.Registration.addService)
@@ -621,7 +622,7 @@ struct NewAppointmentView: View {
         .background(AppColor.screenBackground)
         // Same editor as "My services" in More; the new service is saved and selected.
         .sheet(isPresented: $isAddingService, onDismiss: saveAddedService) {
-            AddServiceView().appEnvironment(appState).appSheetStyle(showDragIndicator: false)
+            AddServiceView().appEnvironment(dependencies).appSheetStyle(showDragIndicator: false)
         }
         .navigationTitle(Strings.NewAppointment.chooseServicesTitle)
     }
@@ -636,19 +637,18 @@ struct NewAppointmentView: View {
     }
 
     /// `AddServiceView` appends to the profile draft; persist it like More does.
-    /// TODO(arch): the profile draft and its save stay in AppState until Registration leaves it (module 8b);
-    /// then this moves behind NewAppointmentViewModel.
     private func saveAddedService() {
         let before = servicesBeforeAdd
-        guard let added = appState.registrationDraft.services.first(where: { new in !before.contains { $0.id == new.id } }) else { return }
         Task {
-            if await appState.saveProfile(appState.registrationDraft) {
+            switch await model.saveAddedService(before: before) {
+            case .unchanged:
+                break
+            case .saved(let selectable):
                 SuccessBanner.show(L("banner.serviceAdded"))
-                if let saved = model.catalog.first(where: { $0.id == added.id }), !services.contains(where: { $0.id == saved.id }) {
+                if let saved = selectable, !services.contains(where: { $0.id == saved.id }) {
                     selectService(saved)
                 }
-            } else {
-                appState.registrationDraft.services = before
+            case .failed:
                 errorMessage = session.lastError ?? L("backend.requestFailed")
             }
         }
@@ -697,5 +697,5 @@ struct NewAppointmentView: View {
 }
 
 #Preview {
-    NewAppointmentView().appEnvironment(AppState())
+    NewAppointmentView().appEnvironment(AppDependencies())
 }

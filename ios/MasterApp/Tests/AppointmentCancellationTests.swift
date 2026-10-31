@@ -1,12 +1,12 @@
 import Foundation
 
-/// Host-side integration checks of the real AppState, without an iOS simulator.
+/// Host-side integration checks of the real dependencies, without an iOS simulator.
 @main
 struct AppointmentCancellationTests {
     @MainActor
     static func main() {
-        let state = AppState()
-        state.registrationDraft.selectedWeekdays = Set(0...6)
+        let state = AppDependencies()
+        state.profile.draft.selectedWeekdays = Set(0...6)
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         let mock = HomeMocks.todayAppointments[0]

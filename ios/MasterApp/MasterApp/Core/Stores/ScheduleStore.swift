@@ -26,7 +26,7 @@ final class ScheduleStore: ObservableObject {
     /// The mock session's sample appointments and breaks, which occupy today; empty with a server.
     private let previewAppointments: [TodayAppointment]
     private let previewBreaks: [ScheduleEntry]
-    private let profile: () -> RegistrationDraft
+    private let profile: ProfileStore
     private let isOnHome: () -> Bool
     private var dayGeneration = 0
     private var activeDayKey: String?
@@ -35,11 +35,11 @@ final class ScheduleStore: ObservableObject {
     private var availabilityCache: [String: [Date]] = [:]
     private var bookingsChanges: AnyCancellable?
     private var breaksChanges: AnyCancellable?
+    private var profileChanges: AnyCancellable?
 
-    /// TODO(arch): [profile] (working hours, places) and [isOnHome] come from Registration and Router once they leave AppState (module 8b).
     init(repository: ScheduleRepository, requests: RequestCoordinator, isRemote: Bool, bookings: BookingsStore, breaks: BreaksStore,
          previewAppointments: [TodayAppointment] = [], previewBreaks: [ScheduleEntry] = [],
-         profile: @escaping () -> RegistrationDraft, isOnHome: @escaping () -> Bool) {
+         profile: ProfileStore, isOnHome: @escaping () -> Bool) {
         self.repository = repository
         self.requests = requests
         self.isRemote = isRemote
@@ -52,6 +52,8 @@ final class ScheduleStore: ObservableObject {
         // The day's rows are built from the bookings and the breaks, so screens that observe this store redraw with them.
         bookingsChanges = bookings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         breaksChanges = breaks.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        // The working hours and places come from the profile draft.
+        profileChanges = profile.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     // MARK: Derived
@@ -65,7 +67,7 @@ final class ScheduleStore: ObservableObject {
     }
 
     var bookingHours: BookingHours {
-        let draft = profile()
+        let draft = profile.draft
         return BookingHours(weekdays: draft.selectedWeekdays,
                                  start: BookingCalendar.minuteOfDay(draft.workStart),
                                  end: BookingCalendar.minuteOfDay(draft.workEnd),
@@ -76,7 +78,7 @@ final class ScheduleStore: ObservableObject {
 
     /// Gaps between the day's work intervals, or the classic lunch break.
     func regularBreaks(on date: Date) -> [Range<Int>] {
-        let draft = profile()
+        let draft = profile.draft
         if draft.workIntervals != nil {
             let intervals = draft.intervals(on: date)
             return zip(intervals, intervals.dropFirst()).compactMap { $0.end < $1.start ? $0.end..<$1.start : nil }
@@ -165,7 +167,7 @@ final class ScheduleStore: ObservableObject {
                 }
             }
         }
-        let draft = profile()
+        let draft = profile.draft
         return FreeSlots.starts(on: date, minutes: minutes, buffer: buffer, now: now, isClosed: isDayClosed(date),
                                 hours: bookingHours, intervals: draft.workIntervals != nil ? draft.intervals(on: date) : nil,
                                 visitBusy: visitBusy, bufferBusy: active)

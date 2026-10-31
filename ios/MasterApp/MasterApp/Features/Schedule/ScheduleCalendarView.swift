@@ -394,7 +394,8 @@ private struct ScheduleDayTimelineView: View {
     let revealProgress: CGFloat
     let hidesWeekDates: Bool
     let sourceRowBottom: CGFloat
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
+    @EnvironmentObject private var bookings: BookingsStore
     @EnvironmentObject private var model: ScheduleViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGFloat = 0
@@ -430,9 +431,9 @@ private struct ScheduleDayTimelineView: View {
             }
         }
         .sheet(item: $selectedEntry) { entry in
-            if !entry.isBreak, appState.bookingsStore.booking(id: entry.id) != nil {
+            if !entry.isBreak, bookings.booking(id: entry.id) != nil {
                 // Same details sheet as the Schedule list and Home.
-                AppointmentDetailSheet(bookingID: entry.id).appEnvironment(appState)
+                AppointmentDetailSheet(bookingID: entry.id).appEnvironment(dependencies)
             } else {
                 entryDetails(entry)
             }
@@ -646,7 +647,7 @@ private struct ScheduleTimelineDayPage: View {
     var onDrag: (CGFloat) -> Void
     var onDragEnd: (CGFloat, CGFloat) -> Void
 
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var profile: ProfileStore
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var model: ScheduleViewModel
     @State private var confirmCloseDay = false
@@ -726,8 +727,8 @@ private struct ScheduleTimelineDayPage: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(Set(appState.registrationDraft.intervals(on: date).map(\.workplaceId))), id: \.self) { workplaceId in
-                            if let place = appState.registrationDraft.workplaces?.first(where: { $0.id == workplaceId }) {
+                        ForEach(Array(Set(profile.draft.intervals(on: date).map(\.workplaceId))), id: \.self) { workplaceId in
+                            if let place = profile.draft.workplaces?.first(where: { $0.id == workplaceId }) {
                                 Text("\(Strings.Registration.address): \(place.label)")
                                     .font(.caption).foregroundColor(AppColor.textSecondary).padding(.horizontal)
                             }
@@ -792,7 +793,7 @@ private struct ScheduleTimelineDayPage: View {
         guard !model.timelineIsPast(date, minute: minute),
               let hours = model.bookingHours.range(on: date),
               hours.contains(minute), !model.isDayClosed(date) else { return }
-        if appState.registrationDraft.workIntervals != nil && appState.registrationDraft.workplace(at: start, minutes: 1) == nil { return }
+        if profile.draft.workIntervals != nil && profile.draft.workplace(at: start, minutes: 1) == nil { return }
         // A tap on an occupied slot does nothing.
         guard model.timelineConflicts(on: date, start: minute, end: minute + 15).isEmpty else { return }
         model.openTimelineDraft(day: date, start: minute)

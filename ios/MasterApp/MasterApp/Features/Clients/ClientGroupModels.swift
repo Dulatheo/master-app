@@ -1,7 +1,7 @@
 import Foundation
 
 // Thresholds, counts and plural forms for "Группы клиентов". Kept free of
-// SwiftUI so AppState and the command-line tests compile without the views.
+// SwiftUI so the stores and the command-line tests compile without the views.
 
 struct ClientGroupSettings: Codable, Equatable {
     var newDays: Int

@@ -1,7 +1,7 @@
 import Foundation
 
 // Host-test substitute for the UIKit-backed registration draft. Cancellation
-// tests compile the real AppState; images and registration UI are out of scope.
+// tests compile the real stores; images and registration UI are out of scope.
 // Do not add this file to the app target.
 struct RegistrationDraft {
     var services: [MockService] = []

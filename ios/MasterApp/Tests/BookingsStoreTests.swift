@@ -27,8 +27,8 @@ struct BookingsStoreTests {
 
     @MainActor
     static func main() async throws {
-        let state = AppState()
-        state.registrationDraft.selectedWeekdays = Set(0...6)
+        let state = AppDependencies()
+        state.profile.draft.selectedWeekdays = Set(0...6)
         let store = state.bookingsStore
         let calendar = BookingCalendar.calendar
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))!

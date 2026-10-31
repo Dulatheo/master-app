@@ -8,7 +8,7 @@ struct ClientsViewModelTests {
     @MainActor
     static func main() async {
         let repository = FakeClientsRepository()
-        let requests = AppState()
+        let requests = AppDependencies()
         let store = ClientsStore(repository: repository, requests: requests.session, isRemote: true)
         await store.load()
         check(store.isLoaded && !store.isLoading && store.clients.count == 4, "The roster loads from the repository")

@@ -6,7 +6,9 @@ import SwiftUI
 /// part. Finished visits turn grey; the list opens on the visit in progress or
 /// the next one.
 struct HomeView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var bookings: BookingsStore
+    @EnvironmentObject private var bookingRequests: BookingRequestsStore
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var schedule: ScheduleStore
     @EnvironmentObject private var newAppointment: NewAppointmentStore
@@ -16,7 +18,7 @@ struct HomeView: View {
     private var markedDays: Set<Date> {
         if session.usesBackend { return schedule.markedDays }
         let calendar = BookingCalendar.calendar
-        return Set(appState.bookingsStore.bookings.filter { !$0.isPending && appState.bookingsStore.appointmentStatus($0).isOff == false }
+        return Set(bookings.bookings.filter { !$0.isPending && bookings.appointmentStatus($0).isOff == false }
             .map { calendar.startOfDay(for: $0.start) })
     }
 
@@ -27,8 +29,8 @@ struct HomeView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 14)
 
-            if session.usesBackend && !appState.bookingRequestsStore.incomingRequests.isEmpty {
-                PendingRequestsSection(requests: appState.bookingRequestsStore.incomingRequests)
+            if session.usesBackend && !bookingRequests.incomingRequests.isEmpty {
+                PendingRequestsSection(requests: bookingRequests.incomingRequests)
                     .padding(.bottom, 6)
             }
 
@@ -46,25 +48,25 @@ struct HomeView: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .onChange(of: schedule.timelineHighlight) { id in
-            if appState.screen == .home, let id, let booking = appState.bookingsStore.bookings.first(where: { $0.id == id }) {
+            if router.screen == .home, let id, let booking = bookings.bookings.first(where: { $0.id == id }) {
                 date = BookingCalendar.calendar.startOfDay(for: booking.start)
             }
         }
-        .onAppear { schedule.selectHomeDay(date); Task { await appState.bookingRequestsStore.load() } }
+        .onAppear { schedule.selectHomeDay(date); Task { await bookingRequests.load() } }
         .onChange(of: date) { newDate in Task { await schedule.loadDay(newDate) } }
-        .onChange(of: appState.screen) { screen in
+        .onChange(of: router.screen) { screen in
             // Coming back to Home starts from today and reloads the waiting requests.
             if screen == .home {
                 date = BookingCalendar.calendar.startOfDay(for: Date())
                 schedule.selectHomeDay(date)
-                Task { await appState.bookingRequestsStore.load() }
+                Task { await bookingRequests.load() }
             }
         }
     }
 }
 
 #Preview {
-    HomeView().appEnvironment(AppState())
+    HomeView().appEnvironment(AppDependencies())
 }
 
 /// The selected day's title, count and total over its appointment list.
@@ -261,7 +263,8 @@ private struct HomeItemList: View {
 /// A visit of the day: grey once finished, outlined with a progress bar while
 /// it runs. Breaks have a dashed border and no price.
 private struct HomeItemRow: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
+    @EnvironmentObject private var bookings: BookingsStore
     let item: HomeItem
     @State private var writingNote = false
 
@@ -282,7 +285,7 @@ private struct HomeItemRow: View {
     private var done: Bool { item.phase == .done }
     private var now: Bool { item.phase == .now }
     private var hasNote: Bool {
-        !(appState.bookingsStore.booking(id: entry.id)?.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        !(bookings.booking(id: entry.id)?.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
 
     var body: some View {
@@ -341,7 +344,7 @@ private struct HomeItemRow: View {
                     }
                 }
                 // A finished visit without a note: one tap opens the sheet ready to write.
-                if done && !entry.isBreak && !hasNote && appState.bookingsStore.booking(id: entry.id) != nil {
+                if done && !entry.isBreak && !hasNote && bookings.booking(id: entry.id) != nil {
                     Button { writingNote = true } label: {
                         Text(L("visitNote.homeChip"))
                             .font(.system(size: 11, weight: .semibold))
@@ -375,7 +378,7 @@ private struct HomeItemRow: View {
         .animation(.easeInOut(duration: 0.6), value: item.phase)
         .modifier(AppointmentDetailOnTap(bookingID: entry.id, isEnabled: !entry.isBreak))
         .sheet(isPresented: $writingNote) {
-            AppointmentDetailSheet(bookingID: entry.id, startEditing: true).appEnvironment(appState)
+            AppointmentDetailSheet(bookingID: entry.id, startEditing: true).appEnvironment(dependencies)
         }
     }
 

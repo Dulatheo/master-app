@@ -5,7 +5,7 @@ import SwiftUI
 /// "Repeat". The navigation bar keeps the app's native style; "•••" opens the
 /// system menu. Pushed onto `ClientsListView`'s `NavigationStack`.
 struct ClientDetailView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var newAppointment: NewAppointmentStore
     @StateObject private var viewModel: ClientDetailViewModel
@@ -72,10 +72,10 @@ struct ClientDetailView: View {
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
         .sheet(isPresented: $editingDetails) {
-            ClientEditSheet(viewModel: viewModel).appEnvironment(appState)
+            ClientEditSheet(viewModel: viewModel).appEnvironment(dependencies)
         }
         .sheet(isPresented: $editingDiscount) {
-            ClientDiscountSheet(viewModel: viewModel).appEnvironment(appState)
+            ClientDiscountSheet(viewModel: viewModel).appEnvironment(dependencies)
         }
         .alert(L(client.blocked ? "clients.unblockQuestion" : "clients.blockQuestion"), isPresented: $confirmBlock) {
             Button(L(client.blocked ? "clients.unblock" : "clients.block"), role: client.blocked ? nil : .destructive) { toggleBlock() }
@@ -610,7 +610,6 @@ struct ClientDetailView: View {
 
 /// "Изменить данные": name, phone and the note.
 private struct ClientEditSheet: View {
-    @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ClientDetailViewModel
@@ -677,6 +676,6 @@ private struct ClientEditSheet: View {
 }
 
 #Preview {
-    let state = AppState()
+    let state = AppDependencies()
     return NavigationStack { ClientDetailView(client: ClientMocks.all[0], store: state.clientsStore, bookings: state.bookingsStore).appEnvironment(state) }
 }

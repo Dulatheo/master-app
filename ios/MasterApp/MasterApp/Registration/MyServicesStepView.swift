@@ -2,11 +2,11 @@ import SwiftUI
 
 /// Registration step 2 content: the service list clients will book from.
 /// Adding and editing use a sheet presented from here -- it doesn't touch
-/// `AppState.screen`, so returning from it lands back on this same step.
+/// `AppRouter.screen`, so returning from it lands back on this same step.
 struct MyServicesStepView: View {
     var showAddButton = true
     var addRequest = 0
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var profile: ProfileStore
     @State private var editorTarget: EditorTarget?
     @State private var pendingDelete: MockService?
 
@@ -30,11 +30,11 @@ struct MyServicesStepView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 14)
 
-                if appState.registrationDraft.services.isEmpty {
+                if profile.draft.services.isEmpty {
                     emptyState
                 } else {
                     VStack(spacing: 8) {
-                        ForEach(appState.registrationDraft.services) { service in
+                        ForEach(profile.draft.services) { service in
                             serviceRow(service)
                         }
                     }
@@ -62,7 +62,7 @@ struct MyServicesStepView: View {
         .alert(String(format: L("registration.deleteServiceQuestion"), pendingDelete?.name ?? ""),
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { service in
             Button(L("registration.deleteService"), role: .destructive) {
-                appState.registrationDraft.services.removeAll { $0.id == service.id }
+                profile.draft.services.removeAll { $0.id == service.id }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
         } message: { _ in
@@ -124,5 +124,5 @@ struct MyServicesStepView: View {
 }
 
 #Preview {
-    MyServicesStepView().appEnvironment(AppState())
+    MyServicesStepView().appEnvironment(AppDependencies())
 }

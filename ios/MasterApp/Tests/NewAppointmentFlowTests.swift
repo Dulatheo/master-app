@@ -26,8 +26,8 @@ struct NewAppointmentFlowTests {
         let later = calendar.date(byAdding: .day, value: 2, to: today)!
         func at(_ day: Date, _ minute: Int) -> Date { BookingCalendar.date(on: day, minute: minute)! }
 
-        let state = AppState()
-        state.registrationDraft.selectedWeekdays = Set(0...6)
+        let state = AppDependencies()
+        state.profile.draft.selectedWeekdays = Set(0...6)
         let store = state.newAppointmentStore
         let schedule = state.scheduleStore
         let bookings = state.bookingsStore
@@ -51,9 +51,9 @@ struct NewAppointmentFlowTests {
         check(store.catalog.map(\.id) == NewAppointmentMocks.services.map(\.id), "The mock session offers the sample services")
         let cut = MockService(name: "Cut", duration: "45 мин", price: "9 000 ₸")
         let color = MockService(name: "Color", duration: "1 ч 30 мин", price: "12 000 ₸")
-        state.registrationDraft.services = [cut, color]
+        state.profile.draft.services = [cut, color]
         check(store.catalog == [cut, color], "The profile's services replace the samples")
-        let real = AppState(backend: BackendClient(baseURL: URL(string: "http://127.0.0.1:1/v1"), store: MemorySession()))
+        let real = AppDependencies(backend: BackendClient(baseURL: URL(string: "http://127.0.0.1:1/v1"), store: MemorySession()))
         check(real.newAppointmentStore.catalog.isEmpty, "A real session without services offers none")
 
         // Repeat: the visit's services at today's catalog.
@@ -65,12 +65,12 @@ struct NewAppointmentFlowTests {
         check(repeated[0].id == cut.id && repeated[0].name == "Cut" && repeated[0].minutes == 45 && repeated[0].price == 9000, "A service found by id takes the catalog's name, length and price")
         check(repeated[1].id == color.id && repeated[1].minutes == 90 && repeated[1].price == 12000, "A service found by name takes the catalog's values")
         check(repeated[2] == gone && repeated[2].minutes == 20 && repeated[2].price == 5, "A service no longer offered keeps its own")
-        state.registrationDraft.services = [MockService(name: "Quick", duration: "3 мин", price: "free")]
+        state.profile.draft.services = [MockService(name: "Quick", duration: "3 мин", price: "free")]
         let quick = BookingService(name: "Quick", minutes: 30, price: 777)
         let floored = store.repeatServices(of: Booking(clientName: "A", clientPhone: "+77000000001", start: at(tomorrow, 600),
                                                        services: [quick], note: "", remindClient: false))
         check(floored[0].minutes == 5 && floored[0].price == 777, "A short length becomes 5 minutes and a price without digits keeps the old one")
-        state.registrationDraft.services = []
+        state.profile.draft.services = []
 
         // Refusals change nothing.
         func snapshot() -> [Int] { [bookings.bookings.count, clients.clients.count, breaks.breaks.count] }
@@ -120,11 +120,35 @@ struct NewAppointmentFlowTests {
         let refusedSave = await store.saveBookings(client: known, services: service, starts: [at(later, 1080)], note: "", remindClient: false)
         check(!refusedSave && state.session.lastError == nil, "A refused local save leaves no error")
 
-        // The screens that still observe AppState redraw when the store changes.
+        // "Add service" appends to the profile draft and saves it; the outcome tells the sheet what to do.
+        let model = state.newAppointmentViewModel
+        let servicesBefore = model.profileServices
+        check(await model.saveAddedService(before: servicesBefore) == .unchanged && state.profile.draft.services == servicesBefore,
+              "Closing Add service without adding anything changes and saves nothing")
+        let added = MockService(name: "Peeling", duration: "30 мин", price: "5 000 ₸")
+        state.profile.draft.services = servicesBefore + [added]
+        check(await model.saveAddedService(before: servicesBefore) == .saved(selectable: added) && !state.session.isBusy && state.session.lastError == nil,
+              "A saved service comes back as selectable when the catalog has it")
+        check(await model.saveAddedService(before: state.profile.draft.services) == .unchanged, "A service that was already there is not an addition")
+        state.profile.draft.services = []
+
+        // The real session's save fails here (nothing listens), so the services are rolled back.
+        let offline = AppDependencies(backend: BackendClient(baseURL: URL(string: "http://127.0.0.1:1/v1"), store: MemorySession()))
+        let keep = MockService(name: "Keep", duration: "30 мин", price: "1 000 ₸")
+        offline.profile.draft.services = [keep]
+        offline.profile.draft.services.append(added)
+        check(await offline.newAppointmentViewModel.saveAddedService(before: [keep]) == .failed
+              && offline.profile.draft.services == [keep] && offline.session.lastError != nil && !offline.session.isBusy,
+              "A failed save rolls the services back and shows the error")
+
+        // The screens that observe the store redraw when it or the profile change.
         var redraws = 0
-        let sink = state.objectWillChange.sink { redraws += 1 }
+        let sink = store.objectWillChange.sink { redraws += 1 }
         store.open(client: known)
-        check(redraws > 0, "A sheet change redraws AppState's observers")
+        check(redraws > 0, "A sheet change redraws the store's observers")
+        redraws = 0
+        state.profile.draft.services = [cut]
+        check(redraws > 0, "A profile change redraws the store's observers")
         sink.cancel()
         print("New appointment flow: open, catalog, repeat, create, refusals, banner and redraws passed")
     }

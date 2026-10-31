@@ -2,10 +2,10 @@ import SwiftUI
 
 /// Registration step 1 content: basic profile info. Back/Next chrome and
 /// progress dots live once in `RegistrationView`, not here. Fields read
-/// and write straight into `AppState.registrationDraft` so nothing is
+/// and write straight into `ProfileStore.draft` so nothing is
 /// lost if this view is torn down and rebuilt while paging.
 struct AboutYouStepView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var profile: ProfileStore
     @EnvironmentObject private var session: AuthSession
     @State private var showBirthDateSheet = false
     @State private var photoError: String?
@@ -17,9 +17,9 @@ struct AboutYouStepView: View {
 
                 Card {
                     VStack(spacing: 0) {
-                        FormFieldRow(label: Strings.Registration.firstName, text: $appState.registrationDraft.firstName, placeholder: Strings.Registration.firstNamePlaceholder)
+                        FormFieldRow(label: Strings.Registration.firstName, text: $profile.draft.firstName, placeholder: Strings.Registration.firstNamePlaceholder)
                         CardRowDivider()
-                        FormFieldRow(label: Strings.Registration.lastName, text: $appState.registrationDraft.lastName, placeholder: Strings.Registration.lastNamePlaceholder)
+                        FormFieldRow(label: Strings.Registration.lastName, text: $profile.draft.lastName, placeholder: Strings.Registration.lastNamePlaceholder)
                         CardRowDivider()
                         FormDisclosureRow(
                             label: Strings.Registration.dateOfBirth,
@@ -29,12 +29,12 @@ struct AboutYouStepView: View {
                             showBirthDateSheet = true
                         }
                         CardRowDivider()
-                        FormFieldRow(label: Strings.Registration.email, text: $appState.registrationDraft.email, placeholder: Strings.Registration.emailPlaceholder, keyboardType: .emailAddress)
+                        FormFieldRow(label: Strings.Registration.email, text: $profile.draft.email, placeholder: Strings.Registration.emailPlaceholder, keyboardType: .emailAddress)
                     }
                 }
                 .padding(.top, 12)
 
-                if !appState.masterPhone.isEmpty { phoneCard.padding(.top, 12) }
+                if !profile.masterPhone.isEmpty { phoneCard.padding(.top, 12) }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.sm)
@@ -50,7 +50,7 @@ struct AboutYouStepView: View {
     }
 
     private var displayedBirthDate: Date {
-        appState.registrationDraft.dateOfBirth ?? Self.defaultBirthDate
+        profile.draft.dateOfBirth ?? Self.defaultBirthDate
     }
 
     private var photoCard: some View {
@@ -58,7 +58,7 @@ struct AboutYouStepView: View {
             HStack(spacing: 14) {
                 MediaPickerButton(selectionLimit: 1) { images in
                     if let image = images.first {
-                        do { appState.registrationDraft.photos.avatar = try ProfilePhoto(image: image) }
+                        do { profile.draft.photos.avatar = try ProfilePhoto(image: image) }
                         catch { photoError = error.localizedDescription }
                     }
                 } label: {
@@ -75,12 +75,12 @@ struct AboutYouStepView: View {
                     if session.usesBackend {
                         Text(L("backend.photosSaveHint")).font(.caption).foregroundColor(AppColor.textMuted)
                     }
-                    Text(appState.registrationDraft.photos.avatar != nil ? Strings.Registration.photoChange : Strings.Registration.photoUpload)
+                    Text(profile.draft.photos.avatar != nil ? Strings.Registration.photoChange : Strings.Registration.photoUpload)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(AppColor.brand)
                         .padding(.top, 4)
-                    if appState.registrationDraft.photos.avatar != nil {
-                        Button(L("backend.removePhoto"), role: .destructive) { appState.registrationDraft.photos.avatar = nil }
+                    if profile.draft.photos.avatar != nil {
+                        Button(L("backend.removePhoto"), role: .destructive) { profile.draft.photos.avatar = nil }
                             .font(.caption)
                     }
                 }
@@ -91,7 +91,7 @@ struct AboutYouStepView: View {
 
     private var avatarThumbnail: some View {
         Group {
-            if let photo = appState.registrationDraft.photos.avatar {
+            if let photo = profile.draft.photos.avatar {
                 ProfilePhotoView(photo: photo)
             } else {
                 AppColor.placeholderStripeLighter
@@ -108,7 +108,7 @@ struct AboutYouStepView: View {
 
     private var birthDateSheet: some View {
         BirthDateSheet(date: displayedBirthDate) { date in
-            appState.registrationDraft.dateOfBirth = date
+            profile.draft.dateOfBirth = date
         }
     }
 
@@ -131,7 +131,7 @@ struct AboutYouStepView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 5) {
                         EyebrowText(text: L("profile.phone"))
-                        Text(ContactPhoneFormat.format(appState.masterPhone))
+                        Text(ContactPhoneFormat.format(profile.masterPhone))
                             .font(.system(size: 15.5, weight: .semibold))
                             .foregroundColor(AppColor.ink)
                             .textSelection(.enabled)
@@ -185,5 +185,5 @@ private struct BirthDateSheet: View {
 }
 
 #Preview {
-    AboutYouStepView().appEnvironment(AppState())
+    AboutYouStepView().appEnvironment(AppDependencies())
 }

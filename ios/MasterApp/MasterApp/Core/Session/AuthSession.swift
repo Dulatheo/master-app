@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// What the session needs from the screens' state: the profile and Home check for the stores,
-/// and the navigation and onboarding steps that follow a sign-in, a restore or a sign-out.
-/// TODO(arch): AppState implements this until Router and Registration leave it (module 8b).
+/// What the session needs from the screens' state: the navigation and onboarding steps that follow
+/// a sign-in, a restore or a sign-out. `AppSessionHost` implements it.
 @MainActor
 protocol SessionHost: AnyObject {
-    var profile: RegistrationDraft { get }
-    var isOnHome: Bool { get }
     /// The code was requested: the verification step opens.
     func sessionDidRequestCode()
     /// The mock session "verified" a code: registration opens.
@@ -91,12 +88,6 @@ final class AuthSession: ObservableObject {
         s.history.reset()
         s.clients.reset()
         s.newAppointment.reset()
-    }
-
-    /// Holds the busy lock without `write`: no revision bump, no error reset, no pause.
-    /// TODO(arch): goes with saveProfile (module 8b).
-    func setBusy(_ busy: Bool) {
-        isBusy = busy
     }
 
     // MARK: - Server-backed app (previews keep the explicit in-memory mode)
@@ -356,6 +347,11 @@ final class AuthSession: ObservableObject {
 }
 
 extension AuthSession: RequestCoordinator {
+    func hold<T>(_ work: () async throws -> T) async throws -> T {
+        isBusy = true
+        defer { isBusy = false }
+        return try await work()
+    }
     func read<T: Decodable>(_ path: String) async throws -> T { try await readPage(path) }
     func write(_ work: () async throws -> Void) async -> Bool { await perform(work) }
     func refreshAfterSave() async { await reloadAfterSave() }

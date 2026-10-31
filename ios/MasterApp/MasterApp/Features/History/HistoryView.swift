@@ -18,7 +18,7 @@ extension HistoryStatus {
 }
 
 struct HistoryView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
     @StateObject private var viewModel: HistoryViewModel
     @State private var period: HistoryPeriod = .month
     @State private var filter: HistoryFilter = .all
@@ -81,7 +81,7 @@ struct HistoryView: View {
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: Binding(get: { selectedID != nil }, set: { if !$0 { selectedID = nil } })) {
             if let selectedID {
-                AppointmentDetailSheet(bookingID: selectedID).appEnvironment(appState)
+                AppointmentDetailSheet(bookingID: selectedID).appEnvironment(dependencies)
             }
         }
     }
@@ -193,6 +193,6 @@ struct HistoryView: View {
 }
 
 #Preview {
-    let state = AppState()
+    let state = AppDependencies()
     return NavigationStack { HistoryView(store: state.historyStore, bookings: state.bookingsStore).appEnvironment(state) }
 }

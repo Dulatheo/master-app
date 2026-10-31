@@ -3,7 +3,7 @@ import SwiftUI
 /// Authorization step 2 content: 6-digit code entry, pushed from
 /// phone entry. The native Back button pops the auth stack;
 /// Confirm switches `RootView` to Registration via
-/// `AppState.beginRegistration()`.
+/// `RegistrationFlow.beginRegistration()`.
 struct VerificationCodeStepView: View {
     @EnvironmentObject private var session: AuthSession
     @State private var code: String = ""
@@ -116,5 +116,5 @@ struct VerificationCodeStepView: View {
 }
 
 #Preview {
-    VerificationCodeStepView().appEnvironment(AppState())
+    VerificationCodeStepView().appEnvironment(AppDependencies())
 }

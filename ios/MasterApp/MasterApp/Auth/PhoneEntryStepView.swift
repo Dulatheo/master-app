@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Authorization step 1 content: phone number entry. Get Code pushes the
 /// verification screen onto Auth's `NavigationStack` via
-/// `AppState.advanceAuthStep()`.
+/// `AppRouter.advanceAuthStep()`.
 struct PhoneEntryStepView: View {
     @EnvironmentObject private var session: AuthSession
     @State private var phoneText: String = ""
@@ -144,5 +144,5 @@ private struct FeatureBullet: View {
 }
 
 #Preview {
-    PhoneEntryStepView().appEnvironment(AppState())
+    PhoneEntryStepView().appEnvironment(AppDependencies())
 }

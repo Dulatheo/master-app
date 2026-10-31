@@ -14,7 +14,7 @@ The main rule: **write code the way the surrounding code is written.** Below are
 
 - Minimum iOS 16.4, Swift 5. No third-party dependencies, and none get added.
 - UI state: `ObservableObject` + `@Published private(set) var` — changed from outside only through methods. Classes holding UI state are `@MainActor` and `final`.
-- Concurrency: `async/await`, errors via `throws`. No completion handlers or Combine for new logic. The one allowed Combine use is forwarding a store's `objectWillChange` into a ViewModel (or `AppState`).
+- Concurrency: `async/await`, errors via `throws`. No completion handlers or Combine for new logic. The one allowed Combine use is forwarding a store's `objectWillChange` into a ViewModel or another store.
 - Copy: only `Strings.<Section>.<key>` (wrappers in `Resources/Strings.swift` over the keys of `localization/strings.json`). New copy: key in `strings.json` (ru, en, kk) → wrapper in `Strings.swift` → `python3 tools/gen_localizable_xcstrings.py`.
 - Colors, fonts, spacing — only tokens from `DesignSystem/` (`Color+Tokens`, `Font+Tokens`, `Spacing`). Recurring UI elements go into `DesignSystem/`.
 - Dates and money — through `BookingCalendar` (`time`, `display`, `money`, `calendar`). Do not create your own `DateFormatter` or use `Calendar.current` for business logic.

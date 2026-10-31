@@ -7,15 +7,16 @@ import SwiftUI
 ///
 /// Paging is deliberately NOT a `TabView(.page)` -- that gives free
 /// swiping between steps with no public API to turn off. Instead each
-/// step is shown via a plain `switch` on `appState.registrationStep`,
+/// step is shown via a plain `switch` on `registration.registrationStep`,
 /// advanced only by the Back/Next buttons and animated with
 /// `withAnimation` + `.transition`. Since a `switch` (unlike TabView,
 /// which keeps every page alive) can tear down and rebuild a step's view
 /// as you navigate away and back, all of the steps' form fields live in
-/// `AppState.registrationDraft` rather than local `@State` -- so nothing
+/// `ProfileStore.draft` rather than local `@State` -- so nothing
 /// typed is lost.
 struct RegistrationView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var registration: RegistrationFlow
+    @EnvironmentObject private var profile: ProfileStore
     @EnvironmentObject private var session: AuthSession
     @State private var isMovingForward = true
     @State private var showError = false
@@ -34,7 +35,7 @@ struct RegistrationView: View {
                                     .frame(width: 44, height: 44)
                                     .contentShape(Rectangle())
                             }
-                            .id(appState.registrationStep)
+                            .id(registration.registrationStep)
                             .accessibilityLabel(Strings.Registration.back)
                             .accessibilityIdentifier("registration-back")
                         }
@@ -52,7 +53,7 @@ struct RegistrationView: View {
     private var registrationContent: some View {
         VStack(spacing: 0) {
             ZStack {
-                switch appState.registrationStep {
+                switch registration.registrationStep {
                 case .aboutYou:
                     AboutYouStepView()
                 case .workplace:
@@ -63,7 +64,7 @@ struct RegistrationView: View {
                     WorkingHoursStepView()
                 }
             }
-            .id(appState.registrationStep)
+            .id(registration.registrationStep)
             .transition(
                 .asymmetric(
                     insertion: .move(edge: isMovingForward ? .trailing : .leading).combined(with: .opacity),
@@ -77,7 +78,7 @@ struct RegistrationView: View {
                 PrimaryButton(title: primaryButtonTitle, style: primaryButtonStyle) {
                     advance()
                 }
-                ProgressDots(total: RegistrationStep.allCases.count, currentIndex: appState.registrationStep.rawValue)
+                ProgressDots(total: RegistrationStep.allCases.count, currentIndex: registration.registrationStep.rawValue)
                     .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, Spacing.lg)
@@ -88,7 +89,7 @@ struct RegistrationView: View {
     }
 
     private var stepTitle: String {
-        switch appState.registrationStep {
+        switch registration.registrationStep {
         case .aboutYou: return Strings.Registration.aboutYouTitle
         case .workplace: return L("places.title")
         case .myServices: return Strings.Registration.myServicesTitle
@@ -97,31 +98,31 @@ struct RegistrationView: View {
     }
 
     private var canGoBack: Bool {
-        appState.registrationStep != .aboutYou
+        registration.registrationStep != .aboutYou
     }
 
     private var primaryButtonTitle: String {
         if session.isBusy { return L("backend.wait") }
-        return appState.registrationStep == .workingHours ? Strings.Registration.done : Strings.Registration.next
+        return registration.registrationStep == .workingHours ? Strings.Registration.done : Strings.Registration.next
     }
 
     private var primaryButtonStyle: PrimaryButton.Style {
         if session.isBusy { return .disabled }
-        if appState.registrationStep == .workplace && (appState.registrationDraft.workplaces ?? []).isEmpty { return .disabled }
-        if appState.registrationStep == .workingHours && (appState.registrationDraft.workIntervals ?? []).isEmpty { return .disabled }
-        if session.usesBackend && appState.registrationStep == .aboutYou && appState.registrationDraft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .disabled }
-        return appState.registrationStep == .workingHours ? .dark : .brand
+        if registration.registrationStep == .workplace && (profile.draft.workplaces ?? []).isEmpty { return .disabled }
+        if registration.registrationStep == .workingHours && (profile.draft.workIntervals ?? []).isEmpty { return .disabled }
+        if session.usesBackend && registration.registrationStep == .aboutYou && profile.draft.firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .disabled }
+        return registration.registrationStep == .workingHours ? .dark : .brand
     }
 
     private func advance() {
         isMovingForward = true
-        if let next = RegistrationStep(rawValue: appState.registrationStep.rawValue + 1) {
+        if let next = RegistrationStep(rawValue: registration.registrationStep.rawValue + 1) {
             withAnimation(.easeInOut(duration: 0.3)) {
-                appState.registrationStep = next
+                registration.registrationStep = next
             }
         } else {
             Task {
-                if await appState.saveProfile(appState.registrationDraft) { appState.completeRegistration() }
+                if await profile.save(profile.draft) { registration.completeRegistration() }
                 else { showError = true }
             }
         }
@@ -129,12 +130,12 @@ struct RegistrationView: View {
 
     private func goBack() {
         guard canGoBack,
-              let previous = RegistrationStep(rawValue: appState.registrationStep.rawValue - 1) else { return }
+              let previous = RegistrationStep(rawValue: registration.registrationStep.rawValue - 1) else { return }
         isMovingForward = false
-        appState.registrationStep = previous
+        registration.registrationStep = previous
     }
 }
 
 #Preview {
-    RegistrationView().appEnvironment(AppState())
+    RegistrationView().appEnvironment(AppDependencies())
 }

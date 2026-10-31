@@ -4,10 +4,12 @@ import SwiftUI
 /// Registration step and the tab shell. Every action leaves for the tab
 /// shell except "Invite clients", which shares the booking link in place.
 struct RegistrationDoneView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var registration: RegistrationFlow
+    @EnvironmentObject private var profile: ProfileStore
+    @EnvironmentObject private var bookingSettings: BookingSettingsStore
     @EnvironmentObject private var newAppointment: NewAppointmentStore
 
-    private var bookingLink: URL? { appState.bookingSettingsStore.bookingPage?.enabled == true ? appState.bookingSettingsStore.bookingURL : nil }
+    private var bookingLink: URL? { bookingSettings.bookingPage?.enabled == true ? bookingSettings.bookingURL : nil }
 
     var body: some View {
         GeometryReader { geometry in
@@ -20,7 +22,7 @@ struct RegistrationDoneView: View {
                 .frame(maxWidth: .infinity)
 
                 VStack(spacing: 14) {
-                    Text(Strings.Onboarding.doneTitle(name: appState.registrationDraft.firstName.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    Text(Strings.Onboarding.doneTitle(name: profile.draft.firstName.trimmingCharacters(in: .whitespacesAndNewlines)))
                         .font(AppFont.screenTitle)
                         .tracking(-0.52)
                         .foregroundColor(AppColor.ink)
@@ -40,11 +42,11 @@ struct RegistrationDoneView: View {
                 VStack(spacing: 10) {
                     inviteButton
                     Button(Strings.Onboarding.doneAddAppointment) {
-                        appState.leaveRegistrationDone(to: .home)
+                        registration.leaveRegistrationDone(to: .home)
                         newAppointment.open()
                     }
                     .buttonStyle(DoneSecondaryButtonStyle())
-                    Button(Strings.Onboarding.doneSchedule) { appState.leaveRegistrationDone(to: .schedule) }
+                    Button(Strings.Onboarding.doneSchedule) { registration.leaveRegistrationDone(to: .schedule) }
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(AppColor.brand)
                         .padding(.top, 8)
@@ -69,7 +71,7 @@ struct RegistrationDoneView: View {
                 .buttonStyle(AppButtonStyle(variant: .brand))
         } else {
             // No published page yet (e.g. no services): booking is switched on in More.
-            Button { appState.leaveRegistrationDone(to: .more) } label: { label }
+            Button { registration.leaveRegistrationDone(to: .more) } label: { label }
                 .buttonStyle(AppButtonStyle(variant: .brand))
         }
     }
@@ -194,5 +196,5 @@ private struct CheckShape: Shape {
 }
 
 #Preview {
-    RegistrationDoneView().appEnvironment(AppState())
+    RegistrationDoneView().appEnvironment(AppDependencies())
 }

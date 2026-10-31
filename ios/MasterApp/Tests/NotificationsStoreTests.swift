@@ -23,7 +23,7 @@ struct NotificationsStoreTests {
 
     @MainActor
     static func main() async throws {
-        let state = AppState()
+        let state = AppDependencies()
         let store = state.bookingRequestsStore
 
         // The mock session starts with the preview request card and nothing to fetch.
@@ -43,7 +43,7 @@ struct NotificationsStoreTests {
         check(store.hasPendingRequest, "Sign-out restores the preview request card")
 
         // A real session starts without the card.
-        let real = AppState(backend: BackendClient(baseURL: URL(string: "http://127.0.0.1:1/v1"), store: MemorySession()))
+        let real = AppDependencies(backend: BackendClient(baseURL: URL(string: "http://127.0.0.1:1/v1"), store: MemorySession()))
         check(real.bookingRequestsStore.isRemote && !real.bookingRequestsStore.hasPendingRequest, "A real session starts without the preview card")
 
         // Without a server the feed does nothing: no state moves, nothing is refreshed.
@@ -82,7 +82,7 @@ struct NotificationsStoreTests {
         check(viewModel.apiFilter == "all", "Clearing the chip asks for everything again")
 
         // The ViewModel reads the stores and redraws with them.
-        let fresh = AppState()
+        let fresh = AppDependencies()
         let observed = NotificationsViewModel(store: fresh.bookingRequestsStore, settings: fresh.bookingSettingsStore, refreshWorkspace: {})
         check(!observed.autoConfirm && observed.hasPendingRequest && !observed.notificationsRead, "The ViewModel reads the requests store and the page")
         var changes = 0

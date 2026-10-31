@@ -4,7 +4,7 @@ import SwiftUI
 /// lives on Home now. "+" opens the timeline's quick-create sheet at the next
 /// free hour of the selected day.
 struct ScheduleView: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var model: ScheduleViewModel
     @State private var calendarSession = UUID()
 
@@ -34,7 +34,7 @@ struct ScheduleView: View {
             await model.loadDay(model.scheduleDate)
             await model.loadClosedDays()
         }
-        .onChange(of: appState.screen) { screen in
+        .onChange(of: router.screen) { screen in
             // Each visit starts from today's timeline.
             if screen == .schedule { calendarSession = UUID() }
         }
@@ -42,5 +42,5 @@ struct ScheduleView: View {
 }
 
 #Preview {
-    ScheduleView().appEnvironment(AppState())
+    ScheduleView().appEnvironment(AppDependencies())
 }

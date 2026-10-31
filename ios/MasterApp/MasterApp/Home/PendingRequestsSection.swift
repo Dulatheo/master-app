@@ -4,7 +4,7 @@ import SwiftUI
 /// request cards that page horizontally. Confirm / Decline act at once and show
 /// the top success banner. Decline asks for confirmation first. Laid out edge to edge; the caller removes its padding.
 struct PendingRequestsSection: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var dependencies: AppDependencies
     let requests: [Booking]
     @State private var page = 0
     @State private var opened: Booking?
@@ -88,7 +88,7 @@ struct PendingRequestsSection: View {
         }
         .onChange(of: requests.count) { count in withAnimation(Self.settle) { page = min(page, max(0, count - 1)) } }
         .sheet(item: $opened) { booking in
-            PendingRequestSheet(booking: booking).appEnvironment(appState)
+            PendingRequestSheet(booking: booking).appEnvironment(dependencies)
         }
     }
 
@@ -114,7 +114,8 @@ struct PendingRequestsSection: View {
 }
 
 private struct PendingRequestCard: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var bookings: BookingsStore
+    @EnvironmentObject private var bookingRequests: BookingRequestsStore
     @EnvironmentObject private var session: AuthSession
     let booking: Booking
     let open: () -> Void
@@ -161,7 +162,7 @@ private struct PendingRequestCard: View {
 
             HStack(spacing: 8) {
                 pill(Strings.Home.confirm, weight: .semibold, foreground: .white, background: AppColor.brand) {
-                    Task { failed = !(await appState.bookingRequestsStore.confirm(booking.id)) }
+                    Task { failed = !(await bookingRequests.confirm(booking.id)) }
                 }
                 .disabled(session.isBusy || isPast)
                 .opacity(isPast ? 0.5 : 1)
@@ -187,7 +188,7 @@ private struct PendingRequestCard: View {
         .alert(String(format: L("request.declineConfirm"), booking.clientName), isPresented: $confirmDecline) {
             Button(L("registration.cancel"), role: .cancel) {}
             Button(Strings.Home.decline, role: .destructive) {
-                Task { failed = !(await appState.bookingsStore.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))) }
+                Task { failed = !(await bookings.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined"))) }
             }
         }
         .alert(L("backend.errorTitle"), isPresented: $failed) {
@@ -244,7 +245,8 @@ private struct PendingRequestCard: View {
 /// how long ago it came, service, time, price and the client's note, with the
 /// same Confirm / Decline. Closes after either action; the banner reports it.
 private struct PendingRequestSheet: View {
-    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var bookings: BookingsStore
+    @EnvironmentObject private var bookingRequests: BookingRequestsStore
     @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -326,7 +328,7 @@ private struct PendingRequestSheet: View {
 
                 HStack(spacing: 8) {
                     button(Strings.Home.confirm, weight: .bold, foreground: .white, background: AppColor.brand) {
-                        await appState.bookingRequestsStore.confirm(booking.id)
+                        await bookingRequests.confirm(booking.id)
                     }
                     .disabled(session.isBusy || isPast)
                     .opacity(isPast ? 0.5 : 1)
@@ -355,7 +357,7 @@ private struct PendingRequestSheet: View {
             Button(L("registration.cancel"), role: .cancel) {}
             Button(Strings.Home.decline, role: .destructive) {
                 Task {
-                    if await appState.bookingsStore.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined")) { dismiss() }
+                    if await bookings.cancelSavedAppointment(id: booking.id, banner: L("banner.requestDeclined")) { dismiss() }
                     else { failed = true }
                 }
             }

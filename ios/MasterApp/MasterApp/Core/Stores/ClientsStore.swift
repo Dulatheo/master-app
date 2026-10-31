@@ -36,6 +36,13 @@ final class ClientsStore: ObservableObject {
         clients.first { Client.phoneDigits($0.phone) == digits }
     }
 
+    /// The client's permanent note ("О клиенте") for a booking, matched by phone.
+    func clientNote(for booking: Booking) -> String? {
+        let digits = Client.phoneDigits(booking.clientPhone)
+        let note = client(withPhoneDigits: digits)?.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return note?.isEmpty == false ? note : nil
+    }
+
     // MARK: Reads
 
     func load() async {
