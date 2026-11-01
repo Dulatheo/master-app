@@ -1,5 +1,5 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-package kz.masterapp.android
+package kz.masterapp.android.features.clients
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kz.masterapp.android.*
 import kz.masterapp.core.*
 
 // "Группы клиентов": the master's thresholds for New / Regular / Lapsed clients.
@@ -48,17 +49,6 @@ fun groupStyle(group: String): GroupStyle = when (group) {
     "regular" -> GroupStyle(Color(0xFF3A7BD5), Color(0xFFE6EEFA), Color(0xFF2F66B3))
     "lapsed" -> GroupStyle(Color(0xFFE08A2E), Color(0xFFFCEFE0), Color(0xFFB86A1C))
     else -> GroupStyle(Color(0xFFB0532F), Color(0xFFFBEAE3), Color(0xFFB0532F))
-}
-
-/** Russian-style plural forms shared by Kazakh; English uses one / many. */
-@Composable fun plural(prefix: String, value: Int): String {
-    val form = if (LocalLanguage.current == "en") { if (value == 1) "One" else "Many" } else when {
-        value % 100 in 11..14 -> "Many"
-        value % 10 == 1 -> "One"
-        value % 10 in 2..4 -> "Few"
-        else -> "Many"
-    }
-    return s("plural.$prefix$form", value)
 }
 
 private enum class GroupField(val group: String, val hint: String, val options: List<Int>, val visits: Boolean = false) {
@@ -82,6 +72,8 @@ private val ResetOff = Color(0xFFB8C0C6)
 private val SaveOff = Color(0xFFC9D6D0)
 
 @Composable fun ClientGroupsScreen(state: AppState) {
+    val vm = clientsViewModel(state)
+    // TODO(arch): module 8b - leaving the group settings is navigation.
     BackHandler { state.groupsScreen = false }
     var draft by remember { mutableStateOf<ClientGroupSettings?>(null) }
     var counts by remember { mutableStateOf<ClientGroupCounts?>(null) }
@@ -89,7 +81,7 @@ private val SaveOff = Color(0xFFC9D6D0)
     var editing by remember { mutableStateOf<GroupField?>(null) }
     // New and long-ago limit each other; the hint goes to the one changed last.
     var conflict by remember { mutableStateOf(GroupField.LapsedDays) }
-    val value = draft ?: state.clientGroups
+    val value = draft ?: vm.groups
     val scope = rememberCoroutineScope()
     val error = when {
         value.valid -> null
@@ -98,7 +90,7 @@ private val SaveOff = Color(0xFFC9D6D0)
     }
     suspend fun reload() {
         try {
-            val page = state.clientGroupsPage(draft?.takeIf { it.valid })
+            val page = vm.groupsPage(draft?.takeIf { it.valid })
             if (draft == null || draft!!.valid) counts = page.counts
             failed = false
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true }
@@ -124,10 +116,10 @@ private val SaveOff = Color(0xFFC9D6D0)
             Text(s("clientGroups.blockedNote"), Modifier.fillMaxWidth().padding(horizontal = 12.dp), color = Faint, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
         HorizontalDivider(color = Color(0xFFE3E9E6))
-        val enabled = value.valid && !state.busy
+        val enabled = value.valid && !vm.busy
         Text(s("clientGroups.save"), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp).fillMaxWidth().clip(CircleShape)
             .background(if (enabled) Green else SaveOff).clickable(enabled = enabled) {
-                state.saveClientGroups(value) { draft = null; scope.launch { reload() } }
+                vm.saveGroups(value) { draft = null; scope.launch { reload() } }
             }.padding(vertical = 15.dp).testTag("groups-save"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     editing?.let { field ->

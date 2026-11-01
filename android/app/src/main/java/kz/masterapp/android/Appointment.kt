@@ -290,7 +290,7 @@ private val ChipBorder = Color(0xFFCFE5DA)
 /** Future visit: the permanent note about the client and the last completed visit's note. */
 @Composable private fun VisitHistory(state: AppState, event: Event, open: (String) -> Unit) {
     val w = state.workspace ?: return
-    val about = w.clients.firstOrNull { it.id == event.clientId }?.note?.trim()?.takeIf { it.isNotEmpty() }
+    val about = state.clients.items.firstOrNull { it.id == event.clientId }?.note?.trim()?.takeIf { it.isNotEmpty() }
     val last = w.events.filter { it.kind == "booking" && it.clientId == event.clientId && it.id != event.id && instant(it.start) < instant(event.start) }
         .filter { it.appointmentStatus() == AppointmentStatus.DONE && it.note.isNotBlank() }.maxByOrNull { instant(it.start) }
     if (about == null && last == null) return

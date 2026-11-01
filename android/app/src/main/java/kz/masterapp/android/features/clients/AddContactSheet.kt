@@ -1,4 +1,4 @@
-package kz.masterapp.android
+package kz.masterapp.android.features.clients
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +40,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kz.masterapp.core.Client
+import kz.masterapp.android.*
 
 private val FieldFill = Color(0xFFF2F6F4)
 private val Secondary = Color(0xFF7B848D)
@@ -52,13 +52,13 @@ private val Faint = Color(0xFF9AA2AA)
  * phone. Name and phone can be corrected; "Добавить" stays pale until both are valid.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun AddContactSheet(state: AppState, contact: DevicePhone, onDismiss: () -> Unit) {
+@Composable fun AddContactSheet(vm: ClientsViewModel, contact: DevicePhone, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(contact.name) }
     var phone by remember { mutableStateOf(KazakhPhone.mask(KazakhPhone.digitsFromContact(contact.phone)).let { TextFieldValue(it, TextRange(it.length)) }) }
     var tried by remember { mutableStateOf(false) }
     val digits = KazakhPhone.digitsFromInput(phone.text)
     val nameValid = name.isNotBlank()
-    val duplicate = if (digits.length == 10) state.workspace?.clients?.firstOrNull { it.phone.filter(Char::isDigit) == "7$digits" } else null
+    val duplicate = if (digits.length == 10) vm.duplicateOf(digits) else null
     val phoneValid = digits.length == 10 && duplicate == null
     val valid = nameValid && phoneValid
     val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
@@ -70,10 +70,10 @@ private val Faint = Color(0xFF9AA2AA)
     }
     fun save() {
         if (!valid) { tried = true; return }
-        if (state.busy) return
-        state.mutate({ it.createClient(Client(name = name.trim(), phone = "+7$digits")) }) { onDismiss(); state.showBanner("banner.clientAdded") }
+        if (vm.busy) return
+        vm.addContact(name, digits, onDismiss)
     }
-    ModalBottomSheet(onDismissRequest = { if (!state.busy) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ModalBottomSheet(onDismissRequest = { if (!vm.busy) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.White, scrimColor = Color(0x6114181C), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 16.dp).size(38.dp, 5.dp).clip(CircleShape).background(Color(0xFFDFE5E2))) }) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 30.dp).testTag("contact-sheet")) {
@@ -105,7 +105,7 @@ private val Faint = Color(0xFF9AA2AA)
                 message?.let { Text(it, Modifier.padding(horizontal = 4.dp).testTag("contact-error"), color = Color(0xFFB0532F), fontSize = 12.5.sp) }
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetPill(s("contactSheet.cancel"), Color(0xFF5B646D), FieldFill, Modifier.weight(1f)) { if (!state.busy) onDismiss() }
+                SheetPill(s("contactSheet.cancel"), Color(0xFF5B646D), FieldFill, Modifier.weight(1f)) { if (!vm.busy) onDismiss() }
                 SheetPill(s("contactSheet.add"), Color.White, if (valid) Green else Color(0xFFA9D8C6), Modifier.weight(1f).testTag("contact-add"), ::save)
             }
         }

@@ -282,6 +282,8 @@ class ScreenTest {
             Assert.assertNull("Failed to load fixture: ${state.error?.message}", state.error)
         }
     }
+    private fun countText(group: String) =
+        compose.onNodeWithTag("count-$group").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") { it.text }
     private fun capture(name: String) {
         compose.waitForIdle()
         val output = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
@@ -822,19 +824,19 @@ class ScreenTest {
     @Test fun clientCanBeBlockedAndUnblockedFromDetails() {
         launch(true)
         compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clientCard != null }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clients.card != null }
         // Blocking lives in the "•••" menu and asks first.
         compose.onNodeWithContentDescription("Изменить данные").performClick()
         compose.onNodeWithTag("menu-block").performClick()
         compose.onNodeWithText("Заблокировать клиента?").assertExists()
         compose.onAllNodesWithText("Заблокировать клиента").onLast().performClick()
-        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.clients.first().blocked }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.clients.items.first().blocked }
         compose.onNodeWithText("Клиент заблокирован").assertExists()
         compose.onNodeWithTag("card-status-blocked", useUnmergedTree = true).assertExists()
         capture("04-client-card-blocked")
         // The banner unblocks in one tap.
         compose.onNodeWithText("Разблокировать").performClick()
-        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && !state.workspace!!.clients.first().blocked }
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && !state.clients.items.first().blocked }
         compose.onNodeWithText("Клиент разблокирован").assertExists()
     }
     @Test fun clientCanBeAddedFromPhoneContacts() {
@@ -850,7 +852,7 @@ class ScreenTest {
         })
         launch(true)
         compose.runOnUiThread { state.tab = 2 }
-        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clientsLoaded }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clients.loaded }
         capture("04-clients-contacts-button")
         compose.onNodeWithTag("clients-from-contacts").performClick()
         compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("Динара Абенова").fetchSemanticsNodes().isNotEmpty() }
@@ -924,7 +926,7 @@ class ScreenTest {
         workspace = workspace.copy(events = emptyList())
         launch(true)
         compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
-        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clientCard != null }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clients.card != null }
         compose.onNodeWithTag("client-discount").assertDoesNotExist()
         // "•••" → "Добавить персональную скидку": 10% with a note.
         compose.onNodeWithContentDescription("Изменить данные").performClick()
@@ -1031,7 +1033,7 @@ class ScreenTest {
         workspace = workspace.copy(events = visits + cancelled + missed + upcoming)
         launch(true)
         compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clientCard != null && compose.onAllNodesWithTag("card-stats").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clients.card != null && compose.onAllNodesWithTag("card-stats").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("card-next").assertExists()
         compose.onNodeWithText("6").assertExists()
         compose.onNodeWithText("визитов").assertExists()
@@ -1106,7 +1108,7 @@ class ScreenTest {
         workspace = workspace.copy(clients = people.map { it.first }, events = visits)
         launch(true)
         compose.runOnUiThread { state.tab = 2 }
-        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clientsLoaded }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clients.loaded }
         compose.onNodeWithText("4 клиента · 1 новых").assertExists()
         compose.onNodeWithTag("status-new", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("status-regular", useUnmergedTree = true).assertExists()
@@ -1132,6 +1134,8 @@ class ScreenTest {
         Assert.assertEquals(4, state.tab)
         compose.onNodeWithTag("count-new").assertTextEquals("1 клиент")
         capture("06-client-groups")
+        val newCountBefore = countText("new")
+        val lapsedCountBefore = countText("lapsed")
         // Long ago no longer than new: the pill turns red and saving is blocked.
         compose.onNodeWithTag("pill-LapsedDays").performClick()
         compose.onNodeWithTag("group-wheel").assertExists()
@@ -1142,8 +1146,12 @@ class ScreenTest {
         capture("06-client-groups-wheel")
         // On the card and in the sheet, as in the design.
         compose.onAllNodesWithText("Должно быть больше, чем у «Новых» (30 дней)").assertCountEquals(2)
+        // The counts loaded before stay on the cards and in the sheet while the draft is invalid.
+        compose.onAllNodesWithText("—").assertCountEquals(0)
         compose.onNodeWithText("Готово").performClick()
         compose.onNodeWithTag("groups-save").assertIsNotEnabled()
+        Assert.assertEquals(newCountBefore, countText("new"))
+        Assert.assertEquals(lapsedCountBefore, countText("lapsed"))
         // Reset, then a valid change is previewed and saved.
         compose.onNodeWithTag("groups-reset").performClick()
         compose.onNodeWithTag("pill-NewDays").performClick()
@@ -1154,6 +1162,7 @@ class ScreenTest {
         compose.waitForIdle()
         compose.onAllNodesWithText("Должно быть меньше, чем у «Давно не были» (60 дней)").assertCountEquals(2)
         compose.onAllNodesWithText("Должно быть больше, чем у «Новых» (90 дней)").assertCountEquals(0)
+        compose.onAllNodesWithText("—").assertCountEquals(0)
         compose.onNodeWithTag("wheel").performScrollToIndex(0)
         compose.waitForIdle()
         compose.onNodeWithText("Готово").performClick()
@@ -1161,13 +1170,13 @@ class ScreenTest {
         compose.onNodeWithTag("groups-save").performClick()
         compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && groupSettings.newDays == 7 }
         Assert.assertEquals("banner.settingsSaved", state.banner?.key)
-        Assert.assertEquals(7, state.clientGroups.newDays)
+        Assert.assertEquals(7, state.clients.groups.newDays)
     }
     @Test fun emptyClientsShowCenteredAddButton() {
         workspace = workspace.copy(clients = emptyList(), events = emptyList())
         launch(true)
         compose.runOnUiThread { state.tab = 2 }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clientsLoaded }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.clients.loaded }
         compose.onNodeWithText("Клиентов пока нет").assertExists()
         val add = compose.onNodeWithTag("clients-empty-add").assertExists().fetchSemanticsNode().boundsInRoot
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot

@@ -1,0 +1,48 @@
+package kz.masterapp.android.support
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kz.masterapp.android.shared.RequestCoordinator
+
+/**
+ * A coordinator for ViewModel tests: reads run at once on an unconfined scope, a write runs its
+ * action and then its callback, and a failure is recorded. It does not model waiting for the busy
+ * lock or the reload after a save; `ClientsBehaviorTest` pins those through the real coordinator.
+ */
+class FakeRequestCoordinator : RequestCoordinator {
+    override var busy = false
+    override val scope = CoroutineScope(Dispatchers.Unconfined)
+    val banners = mutableListOf<String>()
+    val reported = mutableListOf<Throwable>()
+
+    override suspend fun <T> read(key: String, request: suspend () -> T): T = request()
+
+    override fun save(action: suspend () -> Unit) { execute(action) }
+
+    override fun write(action: suspend () -> Unit, onSuccess: () -> Unit) {
+        if (execute(action)) onSuccess()
+    }
+
+    override fun report(error: Throwable) { reported.add(error) }
+
+    override fun showBanner(key: String) { banners.add(key) }
+
+    /** True when [action] finished; a cancelled one is dropped silently, a failed one is reported. */
+    private fun execute(action: suspend () -> Unit): Boolean {
+        if (busy) return false
+        busy = true
+        try {
+            runBlocking { action() }
+            return true
+        } catch (e: CancellationException) {
+            return false
+        } catch (e: Exception) {
+            reported.add(e)
+            return false
+        } finally {
+            busy = false
+        }
+    }
+}

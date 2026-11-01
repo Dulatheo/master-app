@@ -1,6 +1,6 @@
 # MasterApp architecture
 
-This document describes **how things are now** and **how they should be** (the target architecture). New code follows the target architecture. Existing code moves to it gradually, one module at a time (see "iOS migration plan").
+This document describes **how things are now** and **how they should be** (the target architecture). New code follows the target architecture. Existing code moves to it gradually, one module at a time (see "iOS migration plan" and "Android migration plan").
 
 ## Overview
 
@@ -136,9 +136,75 @@ A module is done when: its properties and methods have left the legacy shared ob
 
 ## Android
 
-**Current:** `core/` (plain Kotlin: `Api`, models, tests with MockWebServer) and `app/` (Compose screens, one file per section, and a single `AppState` — an `AndroidViewModel` of ~660 lines with the same responsibilities as on iOS).
+### Current
 
-**Target:** the same scheme as iOS — a ViewModel per feature, a Repository on top of `core.Api`, shared stores for the session and bookings. The migration starts after iOS and follows the same module table. Until then the same rule applies: no new code in `AppState.kt`.
+- `core/` is plain Kotlin: `Api`, models, tests with MockWebServer. This layer stays.
+- `app/` holds the Compose screens (one file per section, in the root package `kz.masterapp.android`) and `AppState`, an `AndroidViewModel` that is still the legacy god object. It is being split module by module (see "Android migration plan").
+- Done so far: the Clients module (module 1). The client roster, client card, group thresholds and every client save left `AppState` for `shared/ClientsStore`, `features/clients/ClientsViewModel` and `ClientsRepository`.
+- `AppState` also implements `RequestCoordinator`, the interface for the request rules that still live in it (busy lock, stale reads, sign-out on 401, reload after a save), and creates the stores (`AppState.clients`). Both are temporary and marked `// TODO(arch): module 8a`.
+
+### Target architecture: ViewModel + Repository + shared stores
+
+```
+app/src/main/java/kz/masterapp/android/
+  shared/                    request rules and data shared by several features
+    RequestCoordinator.kt    the interface features use for reads, saves and errors (iOS: Core/Networking)
+    ClientsStore.kt          the roster, group settings and open card (iOS: Core/Stores/ClientsStore)
+  features/
+    clients/                 the reference module: repeat its structure and naming
+      ClientsRepository.kt   interface + ApiClientsRepository over core.Api
+      ClientsViewModel.kt    screen state, filters, actions with their banners, clientsViewModel(state)
+      ClientsScreen.kt, ClientDetailScreen.kt, ClientGroupsScreen.kt, AddContactSheet.kt
+  Design.kt, Plural.kt, ...  shared UI helpers stay in the root package
+app/src/test/java/kz/masterapp/android/
+  ClientsBehaviorTest.kt     pins the behavior through the real AppState and a mock server
+  features/clients/ClientsViewModelTest.kt
+  support/                   FakeRequestCoordinator, FakeClientsRepository
+```
+
+Rules:
+
+1. **Screen** (`@Composable`): rendering plus forwarding actions to the ViewModel. It never calls `Api` or a repository. Drafts that belong to one screen (search text, a filter, an unsaved form) stay in the screen as `remember` / `rememberSaveable`.
+2. **ViewModel**: a plain `androidx.lifecycle.ViewModel` with read-only state properties backed by Compose state, and action methods. Dependencies come in through the constructor. One ViewModel per feature or tightly related group of screens.
+3. **No DI library.** A ViewModel is created by a `@Composable fun xViewModel(state: AppState)` that calls `viewModel(factory = viewModelFactory { initializer { XViewModel(state.xStore, state) } })`. When `AppState` is gone, this one function is the only place to change.
+4. **Repository**: a feature interface with `suspend` methods in feature terms; `ApiXRepository(api: Api)` translates them into `core.Api` calls. It has no state and no UI copy.
+5. **Shared store** (`shared/`): data that other features also read (the client roster is read by Booking and the visit sheet) lives in a store, not in the ViewModel. A store takes a `RequestCoordinator` and a repository, owns the state and the generation counters, and has no UI copy. Success banners are the ViewModel's job.
+6. **Requests go through `RequestCoordinator`**:
+   - `read(key)` for a screen read: it waits for a running save, and a stale or superseded answer is dropped;
+   - `write` for a save followed by the reload of Home and the open screens;
+   - `save` for a save without that reload;
+   - `report` for a failed read.
+7. **A save that reads inside itself** (after its `PUT`, it calls the API directly) skips the read rules, so the store captures a reset counter when the save starts and throws `CancellationException` if `reset()` ran meanwhile. Otherwise the answer of a sign-out-overtaken save would bring the previous account's data back.
+8. **A feature does not import another feature's internals.** Shared data goes through `shared/`. Navigation and the other cross-feature state stay in `AppState` until modules 8a and 8b.
+9. Keep leftovers that only `AppState` can provide marked `// TODO(arch): module N`, where N is the module that will take them.
+
+### Android tests
+
+- `ClientsBehaviorTest` (Robolectric + MockWebServer): the real `AppState`, store and repository. It pins request order, callbacks, banners, the busy lock and sign-out races. Write one first, against the entry points that exist today, before moving a module's code; when the code moves, point it at the new actions without changing the assertions.
+- `ClientsViewModelTest`: the ViewModel and store over `FakeClientsRepository` and `FakeRequestCoordinator`. The fake coordinator runs reads at once and a save followed by its callback; it does **not** model the busy lock or the reload, which only the real-coordinator test covers. `kotlinx-coroutines-test` is not a dependency, so the fake injects an unconfined scope.
+- Existing screen tests (`ScreenTest`) and `AppStateLoadingTest` keep driving the app through `AppState`; when state moves out, only the receiver changes (`state.clients.loaded` instead of `state.clientsLoaded`).
+- Run: `cd android && ./gradlew :core:test :app:testDebugUnitTest`.
+
+### Android migration plan (strangler)
+
+The same module table as iOS; one module per PR. After each PR the app builds and works, and behavior does not change.
+
+| # | Module | What leaves `AppState` | Status |
+|---|---|---|---|
+| 1 | **Clients** (reference) | clients, client card, groups, discounts, blocking | done: `ClientsStore`, `ClientsViewModel`, `ClientsRepository`; left: `groupsScreen`, `selectedClient`, the visits (module 6), Repeat and Book (module 7) |
+| 2 | Promotions | promotions | |
+| 3 | History | history, stats, pagination | |
+| 4 | Booking settings | booking page, custom services, auto-confirm | |
+| 5 | Notifications | incoming requests, confirmation | |
+| 6 | Bookings store | the shared booking list, client visits, cancellation, no-show, notes | |
+| 7 | Schedule + New appointment | day, free slots, booking creation, breaks, closed days | |
+| 8a | Session | sign-in, restore, workspace refresh, sign-out, busy/error/sync state, `RequestCoordinator`, store assembly | |
+| 8b | Router + Registration | navigation, onboarding, registration, the profile save; then `AppState` is deleted | |
+
+Rules that stay:
+- Before moving logic, pin its behavior with a test if there is none.
+- Rule 7 of AGENTS.md: a business rule changed on one platform is repeated on the other. Known differences from iOS that the Clients module kept on purpose: Android does not insert a created client locally (it appears through the reload), does not clear the card on sign-out, has no card generation, and re-reads the card and reloads after a discount save.
+- A module is done when its properties and methods have left `AppState`; its screens talk only to their ViewModel; a fake repository exists and the ViewModel has unit tests; the build and tests pass. Android has no previews, so there is no mock repository in `main`.
 
 ## Web
 
