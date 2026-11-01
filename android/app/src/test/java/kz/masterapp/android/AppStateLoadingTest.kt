@@ -119,10 +119,10 @@ class AppStateLoadingTest {
     @Test fun refreshReloadsClientsAndTheSelectedDay() {
         state.tab = 2
         state.refresh()
-        until { !state.refreshing && state.clientsLoaded }
+        until { !state.refreshing && state.clients.loaded }
         person = person.copy(name = "Updated")
         state.refresh()
-        until { !state.refreshing && state.workspace!!.clients.single().name == "Updated" }
+        until { !state.refreshing && state.clients.items.single().name == "Updated" }
         state.tab = 0
         val day = today().plusDays(5).toString()
         state.ensureDay(day)
@@ -140,16 +140,16 @@ class AppStateLoadingTest {
     }
 
     @Test fun delayedReadCannotUndoSuccessfulMutation() {
-        state.loadClients()
-        until { state.clientsLoaded }
+        state.clients.load()
+        until { state.clients.loaded }
         holdClients = true
-        val oldRead = state.loadClients()!!
+        val oldRead = state.clients.load()!!
         until { held.count == 0L }
         state.mutate({ it.blockClient(person.id, true) })
-        until { !state.busy && state.workspace!!.clients.single().blocked }
+        until { !state.busy && state.clients.items.single().blocked }
         release.countDown()
         until { oldRead.isCompleted }
-        Assert.assertTrue(state.workspace!!.clients.single().blocked)
+        Assert.assertTrue(state.clients.items.single().blocked)
     }
 
     @Test fun historySpinnerClearsWhenSaveRefreshFailsDuringLoad() {
@@ -170,14 +170,14 @@ class AppStateLoadingTest {
 
     @Test fun delayedReadCannotRepopulateSignedOutState() {
         holdClients = true
-        val oldRead = state.loadClients()!!
+        val oldRead = state.clients.load()!!
         until { held.count == 0L }
         state.logout()
         until { !state.busy && !state.signedIn }
         release.countDown()
         until { oldRead.isCompleted }
         Assert.assertNull(state.workspace)
-        Assert.assertFalse(state.clientsLoaded)
+        Assert.assertFalse(state.clients.loaded)
     }
 
     @Test fun logoutDropsPendingAddressChange() {
@@ -218,13 +218,13 @@ class AppStateLoadingTest {
     }
 
     @Test fun unauthorizedReadStillClearsTheSession() {
-        state.loadClients()
-        until { state.clientsLoaded }
+        state.clients.load()
+        until { state.clients.loaded }
         expired = true
         state.refresh()
         until { !state.refreshing && !state.signedIn }
         Assert.assertNull(state.workspace)
-        Assert.assertFalse(state.clientsLoaded)
+        Assert.assertFalse(state.clients.loaded)
     }
 
     @Test fun savingRefreshesOnlyTheVisibleDay() {

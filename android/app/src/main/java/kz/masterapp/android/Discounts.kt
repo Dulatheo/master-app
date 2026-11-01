@@ -159,7 +159,7 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
 }
 
 /** "Персональная скидка": create, edit or remove the client's discount. */
-@Composable fun ClientDiscountSheet(state: AppState, client: Client, onDismiss: () -> Unit) {
+@Composable fun ClientDiscountSheet(client: Client, busy: Boolean, onSave: (ClientDiscount?) -> Unit, onDismiss: () -> Unit) {
     val current = client.discount
     var isPercent by remember { mutableStateOf(current?.isPercent ?: true) }
     var percentValue by remember { mutableStateOf<Int?>(if (current?.isPercent == true) current.value.toInt() else 10) }
@@ -168,7 +168,7 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
     var confirmRemove by remember { mutableStateOf(false) }
     val draft = if (isPercent) percentValue?.takeIf { it in 1..100 }?.let { ClientDiscount("percent", it.toLong(), note.trim()) }
         else amountMinor(amount)?.takeIf { it in 100..1_000_000_000 }?.let { ClientDiscount("amount", it, note.trim()) }
-    DiscountSheetFrame("client-discount-sheet", { if (!state.busy) onDismiss() }) {
+    DiscountSheetFrame("client-discount-sheet", { if (!busy) onDismiss() }) {
         Text(s("discount.title"), color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(client.name, Modifier.padding(top = 3.dp), color = Secondary, fontSize = 13.sp)
         Box(Modifier.padding(top = 18.dp)) {
@@ -183,16 +183,16 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
         }
         Text(s("discount.caption"), Modifier.padding(top = 12.dp), color = Secondary, fontSize = 12.5.sp, lineHeight = 18.sp)
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SheetPill(s("discount.cancel"), Color(0xFF5B646D), Soft, Modifier.weight(1f)) { if (!state.busy) onDismiss() }
-            SheetPill(s("discount.save"), Color.White, if (draft == null) Pale else Green, Modifier.weight(1f).testTag("discount-save"), draft != null && !state.busy) {
-                state.saveClientDiscount(client.id, draft, onDismiss)
+            SheetPill(s("discount.cancel"), Color(0xFF5B646D), Soft, Modifier.weight(1f)) { if (!busy) onDismiss() }
+            SheetPill(s("discount.save"), Color.White, if (draft == null) Pale else Green, Modifier.weight(1f).testTag("discount-save"), draft != null && !busy) {
+                onSave(draft)
             }
         }
-        if (current != null) Text(s("discount.remove"), Modifier.fillMaxWidth().padding(top = 14.dp).clickable(enabled = !state.busy) { confirmRemove = true }
+        if (current != null) Text(s("discount.remove"), Modifier.fillMaxWidth().padding(top = 14.dp).clickable(enabled = !busy) { confirmRemove = true }
             .padding(vertical = 6.dp).testTag("discount-remove"), color = ErrorText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     if (confirmRemove) Confirm(s("discount.removeTitle"), s("discount.removeBody"), s("discount.removeYes"), { confirmRemove = false }) {
-        confirmRemove = false; state.saveClientDiscount(client.id, null, onDismiss)
+        confirmRemove = false; onSave(null)
     }
 }
 

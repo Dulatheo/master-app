@@ -26,6 +26,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kz.masterapp.android.features.clients.ClientDetail
+import kz.masterapp.android.features.clients.ClientsScreen
 import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant

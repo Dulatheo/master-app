@@ -8,9 +8,13 @@ import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
+import kz.masterapp.android.features.clients.ApiClientsRepository
+import kz.masterapp.android.shared.ClientsStore
+import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -61,20 +65,20 @@ class AppState @JvmOverloads constructor(
     app: Application,
     private val storage: SessionStore = SecureSessions(app),
     endpoint: String = BuildConfig.API_URL,
-) : AndroidViewModel(app) {
+) : AndroidViewModel(app), RequestCoordinator {
     private val prefs = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     val server = endpoint
     var language by mutableStateOf(prefs.getString("language", "ru")!!); private set
     /** Intro slides run once per install, before the first phone entry. */
     var introSeen by mutableStateOf(prefs.getBoolean("introSeen", false)); private set
     var api: Api? = null; private set
+    // TODO(arch): module 8a - stores are assembled in an app-level dependencies object, not here.
+    /** The master's clients; lazy because [api] is set by the init block below. */
+    val clients: ClientsStore by lazy { ClientsStore(this, api?.let(::ApiClientsRepository)) }
     var workspace by mutableStateOf<Workspace?>(null); private set
     /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
     var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
     var monthDone by mutableIntStateOf(0); private set
-    var clientsLoaded by mutableStateOf(false); private set
-    /** True only until the first client list arrives. A later refresh keeps the rows. */
-    var clientsLoading by mutableStateOf(false); private set
     private var loadedDays by mutableStateOf<Set<String>>(emptySet())
     /** A day whose request failed. Until then a day missing from [loadedDays] is still loading. */
     var dayLoadFailed by mutableStateOf<String?>(null); private set
@@ -84,7 +88,6 @@ class AppState @JvmOverloads constructor(
     private var changedDays = emptySet<String>()
     fun refreshDayAfterSave(day: String) { changedDays = changedDays + day }
     private var sessionEpoch = 0
-    private var clientsGeneration = 0
     private val readGenerations = mutableMapOf<String, Int>()
     private var historyLoaded = false
     var historyItems by mutableStateOf<List<Event>>(emptyList()); private set
@@ -167,7 +170,7 @@ class AppState @JvmOverloads constructor(
             finally { if (generation == notificationGeneration) notificationsLoading = false }
         }
     }
-    var busy by mutableStateOf(false); private set
+    override var busy by mutableStateOf(false); private set
     var error by mutableStateOf<ApiFailure?>(null)
     var notice by mutableStateOf<String?>(null)
     /** Success banner at the top of the screen; see SuccessBanner.kt. */
@@ -184,6 +187,13 @@ class AppState @JvmOverloads constructor(
         banner = Banner(System.nanoTime(), key, subtitle, dark, action, args)
         successHaptic(getApplication())
     }
+    // TODO(arch): module 8a - the request rules (busy lock, stale reads, 401, reload after a save) move to the session.
+    override val scope: CoroutineScope get() = viewModelScope
+    override suspend fun <T> read(key: String, request: suspend () -> T): T = readCurrent(api ?: throw CancellationException(), key, request)
+    override fun save(action: suspend () -> Unit) = run { action() }
+    override fun write(action: suspend () -> Unit, onSuccess: () -> Unit) = mutate({ action() }, onSuccess)
+    override fun report(error: Throwable) = fail(error)
+    override fun showBanner(key: String) { showBanner(key, null, false, null, emptyList()) }
     var challenge by mutableStateOf<Challenge?>(null); private set
     var phone by mutableStateOf(""); private set
     var retryAt by mutableStateOf(Instant.EPOCH); private set
@@ -246,8 +256,8 @@ class AppState @JvmOverloads constructor(
                     applyMarked(readCurrent(client, "marked-days") { client.markedDays() }, incoming.master.id)
                     when {
                         history -> loadHistory()?.join()
-                        route == "client" -> { loadClients()?.join(); selectedClient?.let { loadClientVisits(it)?.join() } }
-                        tab == 2 -> loadClients()?.join()
+                        route == "client" -> { clients.load()?.join(); selectedClient?.let { loadClientVisits(it)?.join() } }
+                        tab == 2 -> clients.load()?.join()
                         else -> (day ?: if (tab == 1) scheduleDay else activeDay)?.let {
                             if (it != incoming.day) ensureDay(it)?.join()
                         }
@@ -300,46 +310,13 @@ class AppState @JvmOverloads constructor(
             catch (e: Exception) { if (generation == dayGeneration) { dayLoadFailed = day; fail(e) } }
         }.also { dayJob = it }
     }
-    fun loadClients(): kotlinx.coroutines.Job? {
-        val client = api ?: return null
-        val generation = ++clientsGeneration
-        if (!clientsLoaded) clientsLoading = true
-        return viewModelScope.launch {
-            try { applyClients(readCurrent(client, "clients") { client.clientList() }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-            finally { if (generation == clientsGeneration) clientsLoading = false }
-        }
-    }
-    /** The open client card's totals; null until it arrives. */
-    var clientCard by mutableStateOf<ClientCardPage?>(null); private set
-    fun loadClientCard(id: String): kotlinx.coroutines.Job? {
-        val client = api ?: return null
-        if (clientCard?.client?.id != id) clientCard = null
-        return viewModelScope.launch {
-            try { applyClientCard(readCurrent(client, "card:$id") { client.clientCard(id) }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
-    private fun applyClientCard(page: ClientCardPage) {
-        clientCard = page
-        val updated = page.client.asClient()
-        workspace = workspace?.let { w -> w.copy(clients = w.clients.map { if (it.id == updated.id) updated else it }) }
-    }
-    /** Saves a client's name, phone and note, then re-reads the card. */
-    fun updateClient(id: String, update: ClientUpdate, banner: String, onSaved: () -> Unit = {}) = mutate({ api ->
-        api.updateClient(id, update)
-        applyClientCard(api.clientCard(id))
-    }) { onSaved(); showBanner(banner) }
-    /** Sets or removes ([discount] null) the client's "Персональная скидка"; existing bookings keep theirs. */
-    fun saveClientDiscount(id: String, discount: ClientDiscount?, onSaved: () -> Unit = {}) = mutate({ api ->
-        api.clientDiscount(id, discount)
-        applyClientCard(api.clientCard(id))
-    }) { onSaved(); showBanner(if (discount == null) "banner.discountRemoved" else "banner.discountSaved") }
+    // TODO(arch): module 7 - the booking form's "Repeat" belongs to New appointment.
     /** A past visit's services at the current catalog's duration and price; services no longer offered keep their own. */
     fun repeatServices(event: Event): List<Service> {
         val catalog = workspace?.master?.profile?.services.orEmpty()
         return event.services.map { old -> catalog.firstOrNull { it.id == old.id } ?: catalog.firstOrNull { it.name == old.name } ?: old }
     }
+    // TODO(arch): module 6 - the client's visits are bookings and move to the bookings store.
     fun loadClientVisits(id: String): kotlinx.coroutines.Job? {
         val client = api ?: return null
         return viewModelScope.launch {
@@ -395,7 +372,7 @@ class AppState @JvmOverloads constructor(
         val visibleDays = setOfNotNull(home.day, activeDay) + changedDays
         loadedDays = loadedDays.intersect(visibleDays)
         for (day in visibleDays) if (day != home.day) applyDay(fresh { api.day(day) })
-        if (clientsLoaded) applyClients(fresh { api.clientList() })
+        if (clients.loaded) clients.apply(fresh { clients.rosterDuringSave() })
         if (historyLoaded) { historyGeneration++; historyLoading = false; applyHistory(fresh { api.history(historyPeriod, historyFilter) }) }
         if (closedLoaded) applyClosed(fresh { api.closedDays() })
         if (pageLoaded) applyPage(fresh { api.bookingPageView() })
@@ -424,15 +401,7 @@ class AppState @JvmOverloads constructor(
         workspace = current.copy(events = (page.events + kept).distinctBy { it.id }, closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
         loadedDays = loadedDays + page.day
     }
-    private fun applyClients(list: ClientList) {
-        workspace = workspace?.copy(clients = list.items)
-        list.groups?.let { clientGroups = it }
-        clientGroupCounts = list.counts
-        clientsLoaded = true
-    }
-    /** The master's thresholds and the chip counts that came with the client list. */
-    var clientGroups by mutableStateOf(ClientGroupSettings.Defaults); private set
-    var clientGroupCounts by mutableStateOf<ClientGroupCounts?>(null); private set
+    // TODO(arch): module 8b - navigation flags move to the router.
     /** "Группы клиентов" in More. */
     var groupsScreen by mutableStateOf(false)
     /** "Акции" in More, and the master's today ("YYYY-MM-DD") they are sorted against. */
@@ -464,20 +433,6 @@ class AppState @JvmOverloads constructor(
         api.deletePromotion(id)
         promotions = promotions.filterNot { it.id == id }
         onDone(); showBanner("banner.promotionDeleted")
-    }
-    /** Counts for the thresholds, saved or [preview]. */
-    suspend fun clientGroupsPage(preview: ClientGroupSettings? = null): ClientGroupsPage {
-        val client = api ?: throw ApiFailure(key = "android.serverInvalid")
-        val page = readCurrent(client, "client-groups" + (preview?.hashCode() ?: "")) { client.clientGroups(preview) }
-        if (preview == null) clientGroups = page.settings
-        return page
-    }
-    /** Saves the thresholds; the client list is re-read so its groups follow. */
-    fun saveClientGroups(settings: ClientGroupSettings, onSaved: () -> Unit) = run { api ->
-        clientGroups = api.saveClientGroups(settings).settings
-        if (clientsLoaded) applyClients(api.clientList())
-        onSaved()
-        showBanner("banner.settingsSaved")
     }
     private fun applyClientVisits(id: String, items: List<Event>) {
         val current = workspace ?: return
@@ -530,10 +485,10 @@ class AppState @JvmOverloads constructor(
     }
     private fun clearLoadedData() {
         sessionEpoch++
-        clientsGeneration++
+        clients.reset()
         readGenerations.clear()
         dayJob?.cancel()
-        markedDays = emptySet(); monthDone = 0; clientsLoaded = false; clientsLoading = false; clientGroups = ClientGroupSettings.Defaults; clientGroupCounts = null; groupsScreen = false
+        markedDays = emptySet(); monthDone = 0; groupsScreen = false
         promotionsScreen = false; promotions = emptyList()
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         pendingAddressChange = null

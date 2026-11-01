@@ -1,0 +1,27 @@
+package kz.masterapp.android.shared
+
+import kotlinx.coroutines.CoroutineScope
+
+/**
+ * The app-wide request rules every feature goes through: one save at a time with the UI held busy,
+ * reads that wait for a save and can never undo it, responses from an earlier session dropped, and a
+ * 401 signing the master out. Implemented by `AppState` until the session moves out of it.
+ */
+interface RequestCoordinator {
+    /** True while a save runs and the UI is disabled. */
+    val busy: Boolean
+    /** Where a store launches its reads. */
+    val scope: CoroutineScope
+    /**
+     * A screen read. Waits for a running save; a response made stale by a save, a newer read with the
+     * same [key] or another session throws `CancellationException`.
+     */
+    suspend fun <T> read(key: String, request: suspend () -> T): T
+    /** Runs one save without reloading afterwards. Ignored while another save runs. */
+    fun save(action: suspend () -> Unit)
+    /** Runs one save, then [onSuccess], then re-reads Home and the open screens. */
+    fun write(action: suspend () -> Unit, onSuccess: () -> Unit = {})
+    /** Shows a failed request in the shared error alert; a 401 signs out. */
+    fun report(error: Throwable)
+    fun showBanner(key: String)
+}

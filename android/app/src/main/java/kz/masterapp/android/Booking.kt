@@ -242,7 +242,8 @@ import java.time.LocalDate
  * the client and whether it is new (not saved yet).
  */
 @Composable fun ClientPickerContent(state: AppState, onPick: (Client, Boolean) -> Unit) {
-    LaunchedEffect(Unit) { state.loadClients() }
+    // TODO(arch): module 7 - the picker reads the roster from the shared store directly.
+    LaunchedEffect(Unit) { state.clients.load() }
     var isNew by remember { mutableStateOf(false) }
     var newClient by remember { mutableStateOf(Client()) }
     var search by remember { mutableStateOf("") }
@@ -250,14 +251,14 @@ import java.time.LocalDate
         Toggle(s("newAppointment.newClientDisclosure"), isNew) { isNew = it }
         if (isNew) {
             ClientFields(newClient) { newClient = it }
-            val duplicate = state.workspace!!.clients.find { it.phone == normalizePhone(newClient.phone) }
+            val duplicate = state.clients.items.find { it.phone == normalizePhone(newClient.phone) }
             if (duplicate != null) TextButton({ onPick(duplicate, false) }) { Text(s("newAppointment.useDuplicateClient", duplicate.name)) }
             else Action(s("newAppointment.chooseNewClientButton"), newClient.name.isNotBlank() && normalizePhone(newClient.phone) != null) {
                 onPick(newClient.copy(phone = normalizePhone(newClient.phone).orEmpty(), name = newClient.name.trim()), true)
             }
         } else {
             Field(s("newAppointment.searchPrompt"), search, { search = it })
-            val clients = state.workspace!!.clients.filter { it.name.contains(search, true) || it.phone.contains(search.filterNot(Char::isWhitespace)) }
+            val clients = state.clients.items.filter { it.name.contains(search, true) || it.phone.contains(search.filterNot(Char::isWhitespace)) }
             if (clients.isEmpty()) Hint(s("newAppointment.noClientsFoundHint"))
             clients.forEach { client -> CardBlock(Modifier.fillMaxWidth().clickable { onPick(client, false) }) { Heading(client.name); Hint(client.phone) } }
         }

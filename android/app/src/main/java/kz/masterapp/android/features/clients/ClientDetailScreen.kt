@@ -1,246 +1,64 @@
-package kz.masterapp.android
+package kz.masterapp.android.features.clients
 
-import androidx.compose.material.icons.automirrored.rounded.Notes
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.border
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.*
 import kz.masterapp.core.*
 import java.time.Instant
-import java.time.temporal.ChronoUnit
-
-/** Chips: everyone not blocked, one group, or the blocked clients. */
-private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
-
-/**
- * Client roster (design "Клиенты"): group chips with counts, the selected group's
- * rule with a link to "Группы клиентов", and rows with each client's group.
- * The top bar keeps the app's common header.
- */
-@Composable fun ClientsScreen(state: AppState) {
-    LaunchedEffect(Unit) { state.loadClients() }
-    var search by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("all") }
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var pickingContact by rememberSaveable { mutableStateOf(false) }
-    var picked by remember { mutableStateOf<DevicePhone?>(null) }
-    val w = state.workspace!!
-    val query = search.trim()
-    val digits = query.filter(Char::isDigit)
-    val clients = w.clients.filter { client ->
-        val inFilter = when (filter) { "all" -> !client.blocked; "blocked" -> client.blocked; else -> !client.blocked && client.group == filter }
-        inFilter && (query.isEmpty() || client.name.contains(query, true) || (digits.isNotEmpty() && query.none(Char::isLetter) && client.phone.filter(Char::isDigit).contains(digits)))
-    }
-    val counts = state.clientGroupCounts
-    fun count(key: String) = counts?.of(key) ?: when (key) {
-        "all" -> w.clients.count { !it.blocked }; "blocked" -> w.clients.count { it.blocked }
-        else -> w.clients.count { !it.blocked && it.group == key }
-    }
-    val noClients = w.clients.isEmpty() && filter == "all" && search.isBlank()
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader(s("clients.title"), trailing = {
-            IconButton({ pickingContact = true }, Modifier.testTag("clients-from-contacts"), enabled = !state.busy) {
-                Icon(painterResource(R.drawable.ic_contact_import), s("clients.fromContacts"), tint = LocalContentColor.current)
-            }
-            ToolbarAction(Icons.Rounded.Add, s("addClient.title"), !state.busy) { adding = true }
-        })
-        Refreshable(state, Modifier.weight(1f), onRefresh = { state.loadClients() }) {
-            if (state.clientsLoading && !state.clientsLoaded) {
-                Box(Modifier.fillMaxSize().testTag("clients-loading"), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Green)
-                }
-                return@Refreshable
-            }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                if (noClients) {
-                    item {
-                        Column(Modifier.fillParentMaxHeight(0.85f).fillMaxWidth().padding(horizontal = 30.dp).testTag("clients-empty"),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                            Heading(s("clients.emptyTitle"))
-                            Text(s("clients.emptySubtitle"), color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            CompactAction(s("clients.addClient"), Modifier.testTag("clients-empty-add"), primary = true) { adding = true }
-                        }
-                    }
-                    return@LazyColumn
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(s("clients.subtitle", plural("client", count("all")), count("new")), Modifier.padding(horizontal = 20.dp),
-                            color = Muted, fontSize = 12.5.sp)
-                        SearchPill(search) { search = it }
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).testTag("client-filters"),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            clientFilters.forEach { key ->
-                                FilterPill(if (key == "all") s("clients.filterAll") else s("clientGroups.$key"), count(key),
-                                    if (key == "all") null else groupStyle(key).dot, filter == key) { filter = key }
-                            }
-                        }
-                        GroupRule(state, filter)
-                    }
-                }
-                if (clients.isEmpty()) item {
-                    Text(s("clients.noResults"), Modifier.fillMaxWidth().padding(vertical = 56.dp).testTag("clients-no-results"), color = Faint,
-                        fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                items(clients, key = { it.id }) { client ->
-                    ClientRow(client, showStatus = filter == "all" || filter == "blocked") { state.selectedClient = client.id; state.route = "client" }
-                }
-            }
-        }
-    }
-    if (adding) AddClientDialog(state) { adding = false }
-    // The contact list closes first; the confirmation sheet then shows the chosen contact.
-    if (pickingContact) DeviceContactsDialog(onDismiss = { pickingContact = false }) { picked = it; pickingContact = false }
-    picked?.let { contact -> AddContactSheet(state, contact) { picked = null; search = ""; filter = "all" } }
-}
 
 private val Faint = Color(0xFF9AA2AA)
-private val ChipText = Color(0xFF5B646D)
 
-@Composable private fun SearchPill(value: String, onChange: (String) -> Unit) {
-    Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(46.dp).clip(CircleShape).background(Color.White).padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = Faint)
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(s("clients.searchPlaceholder"), color = Faint, fontSize = 14.sp)
-            androidx.compose.foundation.text.BasicTextField(value, onChange, Modifier.fillMaxWidth().testTag("clients-search"), singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 14.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Green))
-        }
-        if (value.isNotEmpty()) Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0xFFDFE5E2)).clickable { onChange("") }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Close, s("clients.clearFilters"), Modifier.size(12.dp), tint = ChipText)
-        }
-    }
-}
-
-@Composable private fun FilterPill(label: String, count: Int, dot: Color?, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.clip(CircleShape).background(if (selected) Green else Color.White).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp)
-        .testTag("filter-$label"), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        dot?.let { Box(Modifier.size(7.dp).clip(CircleShape).background(if (selected) Color.White else it)) }
-        Text(label, color = if (selected) Color.White else ChipText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text("$count", color = (if (selected) Color.White else ChipText).copy(alpha = .7f), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-/** The selected group's rule from the saved thresholds, with "Изменить" leading to the group settings. */
-@Composable private fun GroupRule(state: AppState, filter: String) {
-    if (filter == "all") return
-    val g = state.clientGroups
-    val text = when (filter) {
-        "new" -> s("clients.ruleNew", plural("day", g.newDays))
-        "regular" -> s("clients.ruleRegular", g.regularVisits, plural("day", g.regularDays))
-        "lapsed" -> s("clients.ruleLapsed", plural("day", g.lapsedDays))
-        else -> s("clients.ruleBlocked")
-    }
-    val style = groupStyle(filter)
-    Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(style.fill).padding(horizontal = 14.dp, vertical = 10.dp)
-        .testTag("group-rule"), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), color = style.text, fontSize = 12.5.sp, lineHeight = 17.sp)
-        if (filter != "blocked") Text(s("clients.ruleEdit"), Modifier.clickable { state.tab = 4; state.groupsScreen = true }.testTag("group-rule-edit"),
-            color = style.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
-    }
-}
-
-@Composable private fun ClientRow(client: Client, showStatus: Boolean, onClick: () -> Unit) {
-    val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
-    fun short(at: String) = dayOf(at).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", locale)).replace(".", "")
-    val meta = when {
-        client.visitCount == 0 || client.lastVisitAt == null -> s("clients.noVisitsYet")
-        client.visitCount == 1 -> s("clients.metaFirst", plural("visit", 1), short(client.firstVisitAt ?: client.lastVisitAt!!))
-        else -> s("clients.metaLast", plural("visit", client.visitCount), short(client.lastVisitAt!!))
-    }
-    val initials = client.name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
-    Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White).clickable(onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 11.dp).testTag("client-${client.id}"), horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(if (client.blocked) Color(0xFFF2F2F2) else Color(0xFFEEF6F3)), contentAlignment = Alignment.Center) {
-            Text(initials, color = if (client.blocked) Faint else Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(client.name, color = if (client.blocked) Muted else Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(meta, color = Muted, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
-        // Inside a group every row shares it, so the pill shows only under All and Blocked.
-        val status = (if (client.blocked) "blocked" else client.group)?.takeIf { showStatus }
-        // The discount sits under the group pill, so the name keeps its width.
-        if (status != null || client.discount != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (status != null) {
-                val style = groupStyle(status)
-                Row(Modifier.clip(CircleShape).background(style.fill).padding(horizontal = 9.dp, vertical = 4.dp).testTag("status-$status"),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(style.dot))
-                    Text(s(if (status == "blocked") "clients.blockedStatus" else "clientSegment.${if (status == "lapsed") "longTimeNoSee" else status}"),
-                        color = style.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-            }
-            client.discount?.let { DiscountBadge(it.badge(), Modifier.testTag("discount-badge-${client.id}")) }
-        }
-    }
-}
-@Composable private fun ClientAvatar(name: String, size: Int) {
-    val initials = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
-    Box(Modifier.size(size.dp).background(Green, CircleShape), contentAlignment = Alignment.Center) { Text(initials, color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size / 3).sp) }
-}
-@Composable fun AddClientDialog(state: AppState, onDismiss: () -> Unit) {
-    var client by remember { mutableStateOf(Client()) }
-    AlertDialog(onDismissRequest = { if (!state.busy) onDismiss() }, title = { Text(s("addClient.title")) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { ClientFields(client) { client = it } }
-    }, confirmButton = { TextButton({ state.mutate({ it.createClient(client.copy(name = client.name.trim(), phone = normalizePhone(client.phone)!!)) }, onDismiss) }, enabled = !state.busy && client.name.isNotBlank() && normalizePhone(client.phone) != null) { Text(s("addClient.save")) } }, dismissButton = { TextButton(onDismiss, enabled = !state.busy) { Text(s("addClient.cancel")) } })
-}
 /**
  * Client card (design "Карточка клиента"): contact and group, the next visit, an editable
  * note, totals over completed visits, and the visit history with "Repeat". The top bar
  * keeps the app's common header; "•••" opens the system dropdown menu.
  */
 @Composable fun ClientDetail(state: AppState, allowBooking: Boolean = true, onBack: () -> Unit = { state.route = "main" }) {
+    val vm = clientsViewModel(state)
     BackHandler { onBack() }
+    // TODO(arch): module 8b - the open client is navigation state; module 6 - the visits belong to the bookings store.
     val clientId = state.selectedClient
-    LaunchedEffect(clientId) { if (clientId != null) { state.loadClientCard(clientId); state.loadClientVisits(clientId) } }
-    val client = state.workspace!!.clients.find { it.id == clientId }
+    LaunchedEffect(clientId) { if (clientId != null) { vm.loadCard(clientId); state.loadClientVisits(clientId) } }
+    val client = vm.client(clientId)
     if (client == null) {
-        if (state.clientsLoaded) LaunchedEffect(Unit) { state.route = "main" }
+        if (vm.loaded) LaunchedEffect(Unit) { state.route = "main" }
         else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
-        if (clientId != null && !state.clientsLoaded) LaunchedEffect(Unit) { state.loadClients() }
+        if (clientId != null && !vm.loaded) LaunchedEffect(Unit) { vm.load() }
         return
     }
-    val card = state.clientCard?.takeIf { it.client.id == client.id }
+    val card = vm.card(client.id)
     val canBook = allowBooking && !client.blocked
     var confirmBlock by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -254,14 +72,13 @@ private val ChipText = Color(0xFF5B646D)
     fun contact(url: String) {
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { state.error = ApiFailure(key = "clients.contactUnavailableMessage") }
     }
-    fun setBlocked(blocked: Boolean) = state.mutate({ it.blockClient(client.id, blocked) }) {
-        state.showBanner(if (blocked) "banner.clientBlocked" else "banner.clientUnblocked"); state.loadClientCard(client.id)
-    }
+    fun setBlocked(blocked: Boolean) = vm.setBlocked(client, blocked)
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(client.name, leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) { onBack() } }, trailing = {
             Box {
                 ToolbarAction(Icons.Rounded.MoreVert, s("clientCard.edit")) { menu = true }
                 DropdownMenu(menu, { menu = false }, Modifier.testTag("client-menu")) {
+                    // TODO(arch): module 7 - booking from the card goes through the New appointment store.
                     if (canBook) DropdownMenuItem({ Text(s("clientCard.bookMenu")) }, { menu = false; state.openBooking(client) },
                         leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) })
                     DropdownMenuItem({ Text(s("clientCard.edit")) }, { menu = false; editing = true }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
@@ -274,7 +91,7 @@ private val ChipText = Color(0xFF5B646D)
                 }
             }
         })
-        Refreshable(state, Modifier.weight(1f), onRefresh = { state.loadClientCard(client.id); state.loadClientVisits(client.id) }) {
+        Refreshable(state, Modifier.weight(1f), onRefresh = { vm.loadCard(client.id); state.loadClientVisits(client.id) }) {
             LazyColumn(Modifier.fillMaxSize().testTag("client-card"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { CardHeader(client) }
                 item {
@@ -287,12 +104,12 @@ private val ChipText = Color(0xFF5B646D)
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFFBEAE3)).padding(horizontal = 16.dp, vertical = 13.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(s("clientCard.blockedBanner"), Modifier.weight(1f), color = Color(0xFF8F3F20), fontSize = 13.sp)
-                        Text(s("clients.unblockShort"), Modifier.clickable(enabled = !state.busy) { setBlocked(false) }, color = BlockedRed, fontSize = 13.sp,
+                        Text(s("clients.unblockShort"), Modifier.clickable(enabled = !vm.busy) { setBlocked(false) }, color = BlockedRed, fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
                     }
                 }
                 item { NextVisit(next, card != null, canBook, { detail = it.id }) { state.openBooking(client) } }
-                item { NoteCard(state, client, card?.client?.note ?: client.note) }
+                item { NoteCard(vm, client, card?.client?.note ?: client.note) }
                 client.discount?.let { discount -> item { DiscountCard(discount) { editingDiscount = true } } }
                 card?.stats?.takeIf { it.visitCount > 0 }?.let { stats -> item { StatsCard(stats) } }
                 item { VisitHistory(state, events, canBook, { detail = it.id }) { state.openBooking(client, services = state.repeatServices(it)) } }
@@ -302,8 +119,8 @@ private val ChipText = Color(0xFF5B646D)
     if (confirmBlock) Confirm(s("clients.blockQuestion"), s("clients.blockHint"), s("clients.block"), { confirmBlock = false }) {
         confirmBlock = false; setBlocked(true)
     }
-    if (editing) ClientEditDialog(state, client) { editing = false }
-    if (editingDiscount) ClientDiscountSheet(state, client) { editingDiscount = false }
+    if (editing) ClientEditDialog(vm, client) { editing = false }
+    if (editingDiscount) ClientDiscountSheet(client, vm.busy, { discount -> vm.saveDiscount(client, discount) { editingDiscount = false } }) { editingDiscount = false }
     events.firstOrNull { it.id == detail }?.let { event -> AppointmentSheet(state, event) { detail = null } }
 }
 
@@ -382,7 +199,7 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
     }
 }
 
-@Composable private fun NoteCard(state: AppState, client: Client, note: String) {
+@Composable private fun NoteCard(vm: ClientsViewModel, client: Client, note: String) {
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
@@ -402,7 +219,7 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CardPill(s("clientCard.cancel"), Label, Soft, Modifier.weight(1f)) { editing = false }
                 CardPill(s("clientCard.save"), Color.White, Green, Modifier.weight(1f).testTag("note-save")) {
-                    if (!state.busy) state.updateClient(client.id, ClientUpdate(client.name, client.phone, draft.trim()), "banner.noteSaved") { editing = false }
+                    if (!vm.busy) vm.saveNote(client, draft) { editing = false }
                 }
             }
         } else if (text.isEmpty()) {
@@ -549,15 +366,15 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
 }
 
 /** "Изменить данные": name, phone and note, full screen like the other editors. */
-@Composable private fun ClientEditDialog(state: AppState, client: Client, onDismiss: () -> Unit) {
+@Composable private fun ClientEditDialog(vm: ClientsViewModel, client: Client, onDismiss: () -> Unit) {
     var draft by remember { mutableStateOf(client.copy(phone = contactPhoneFormat(client.phone))) }
     val phone = normalizePhone(draft.phone)
-    androidx.compose.ui.window.Dialog({ if (!state.busy) onDismiss() }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    androidx.compose.ui.window.Dialog({ if (!vm.busy) onDismiss() }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Soft) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                PageTop(s("clientCard.editTitle"), { if (!state.busy) onDismiss() }) {
-                    TextButton({ state.updateClient(client.id, ClientUpdate(draft.name.trim(), phone!!, draft.note.trim()), "banner.clientUpdated", onDismiss) },
-                        enabled = !state.busy && draft.name.isNotBlank() && phone != null, modifier = Modifier.testTag("edit-save")) { Text(s("clientCard.save")) }
+                PageTop(s("clientCard.editTitle"), { if (!vm.busy) onDismiss() }) {
+                    TextButton({ vm.saveDetails(client, draft.name, draft.phone, draft.note, onDismiss) },
+                        enabled = !vm.busy && draft.name.isNotBlank() && phone != null, modifier = Modifier.testTag("edit-save")) { Text(s("clientCard.save")) }
                 }
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { ClientFields(draft) { draft = it } }
             }
