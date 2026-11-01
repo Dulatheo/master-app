@@ -31,7 +31,7 @@ Usage: orch <scenario> "<task>" [options]
 
 Scenarios:
   quick       a small, clear change: implement, check, review, fix, PR, Copilot rounds
-  feature     opinions from Codex and Claude, an optional design, a plan with an architecture
+  feature     Claude's opinion, an optional design, a plan with an architecture
               review and your approval, then implement, check, review, fix, PR
   bug         a diagnosis checked by Codex and approved by you, a regression test that must
               fail first, then the fix, check, review, PR

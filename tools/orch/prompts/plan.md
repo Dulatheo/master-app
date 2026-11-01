@@ -1,5 +1,5 @@
-Write the implementation plan for the task, using both opinions above and settling where they
-disagree. Do not edit files. Answer with the plan only, in these sections:
+Write the implementation plan for the task, building on your opinion above. Do not edit files.
+Answer with the plan only, in these sections:
 
 ## Approach
 The shape of the change in a few sentences.

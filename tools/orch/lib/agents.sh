@@ -12,25 +12,31 @@ ORCH_CLAUDE_MODEL=${ORCH_CLAUDE_MODEL:-sonnet}
 ORCH_FINISH_MODEL=${ORCH_FINISH_MODEL:-haiku}
 
 # claude_run <step> <prompt-file> [read]
-# Every call after the first resumes the run's session, so later steps keep the earlier context.
 # Claude may read and edit files and look at git state, but cannot run commands, commit or push.
 # With "read" (opinions, design brief, plan) edits are denied too, and ORCH_PLAN_MODEL answers.
-# The tool list stays the same either way: changing it would miss the prompt cache of the resumed
-# session. Switching from the plan model to the implementation model misses it once per run.
+# The planning steps share one session, and so do the editing steps, so each step keeps the
+# context of the earlier ones. The first editing step starts a new session with the approved plan
+# in its prompt: resuming the planning session would switch models, which rewrites the whole prompt
+# cache, and would carry every file the planner read through each turn of the implementation.
+# The tool list stays the same within a session: changing it would miss the prompt cache.
 claude_run() {
-  local step=$1 prompt=$2 out="$RUN_DIR/$1.json" mode=acceptEdits model=$ORCH_CLAUDE_MODEL
-  if [ "${3:-}" = read ]; then mode=default; model=$ORCH_PLAN_MODEL; fi
+  local step=$1 prompt=$2 out="$RUN_DIR/$1.json" mode=acceptEdits model=$ORCH_CLAUDE_MODEL kind=edit
+  if [ "${3:-}" = read ]; then mode=default; model=$ORCH_PLAN_MODEL; kind=read; fi
   local args=(-p --model "$model" --permission-mode "$mode"
     --allowedTools Read Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)")
   if [ "$mode" = acceptEdits ]; then args+=(Edit Write); fi
   args+=(--output-format json)
-  if [ -s "$RUN_DIR/claude-session" ]; then args+=(--resume "$(cat "$RUN_DIR/claude-session")"); fi
+  # claude-session-kind is missing in runs from before the split: they resume as they did.
+  if [ -s "$RUN_DIR/claude-session" ] && [ "$(cat "$RUN_DIR/claude-session-kind" 2>/dev/null || echo "$kind")" = "$kind" ]; then
+    args+=(--resume "$(cat "$RUN_DIR/claude-session")")
+  fi
   log "claude: $step"
   with_own_node "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
   jq -e '.is_error == false' "$out" >/dev/null 2>&1 \
     || die "claude reported an error at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
   jq -r '.session_id' "$out" > "$RUN_DIR/claude-session"
+  echo "$kind" > "$RUN_DIR/claude-session-kind"
   session_cost "$out"
   jq -r '.result // ""' "$out" > "$RUN_DIR/$step.md"
 }
@@ -126,8 +132,12 @@ reviewer_label() { # <reviewer>
 # reviewed_by <answer-json>: who gave that review; runs before reviewers were recorded had Codex.
 reviewed_by() { cat "${1%.json}.reviewer" 2>/dev/null || echo Codex; }
 
-# hit_limit <log>: the reviewer failed on a usage or rate limit, not on the task.
-hit_limit() { grep -qiE 'usage limit|rate limit|quota|too many requests|(^|[^0-9])429([^0-9]|$)' "$1"; }
+# hit_limit <log> <prompt>: the reviewer failed on a usage or rate limit, not on the task. Codex
+# echoes the prompt into its log, and a prompt may well mention a rate limit or hold a 429 in its
+# diff, so the lines of the prompt are left out of the search.
+hit_limit() {
+  grep -vxF -f "$2" "$1" | grep -qiE 'usage limit|rate limit|quota|too many requests|(^|[^0-9])429([^0-9]|$)'
+}
 
 # codex_call: read-only sandbox; the answer must match the schema. Exit 2: a usage limit.
 codex_call() {
@@ -140,7 +150,7 @@ codex_call() {
   if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
   log "codex: $step"
   if ! with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1; then
-    if hit_limit "$RUN_DIR/$step.log"; then REVIEWER=$(next_reviewer codex); save_state; return 2; fi
+    if hit_limit "$RUN_DIR/$step.log" "$prompt"; then REVIEWER=$(next_reviewer codex); save_state; return 2; fi
     die "codex failed at $step (see $RUN_DIR/$step.log)"
   fi
   jq -e . "$out" >/dev/null 2>&1 || die "codex returned no valid JSON at $step (see $RUN_DIR/$step.log)"
@@ -168,7 +178,7 @@ cursor_call() {
   log "cursor ($ORCH_CURSOR_MODEL): $step"
   if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format json --model "$ORCH_CURSOR_MODEL" < "$full" > "$raw" 2> "$RUN_DIR/$step.log"; then
     cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
-    if hit_limit "$RUN_DIR/$step.log"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
+    if hit_limit "$RUN_DIR/$step.log" "$full"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
     die "cursor failed at $step (see $RUN_DIR/$step.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"

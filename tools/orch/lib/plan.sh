@@ -164,7 +164,7 @@ plan_answer() {
 
 step_implement_plan() {
   local out="$RUN_DIR/implement-plan.prompt.md"
-  prompt_file implement-plan "$ORCH_DIR/prompts/$(scenario_prompt implement).md"
+  prompt_file implement-plan "$ORCH_DIR/prompts/$(scenario_prompt implement).md" task
   plan_and_design "$out"
   claude_run implement-plan "$out"
 }

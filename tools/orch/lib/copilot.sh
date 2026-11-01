@@ -23,14 +23,24 @@ copilot_run() {
     || { log "copilot answered without the expected JSON (see $raw)"; return 1; }
 }
 
+# The prompt reaches Copilot as a command-line argument, and macOS refuses arguments over about
+# 1 MB, so the PR diff in it is cut at this many bytes.
+COPILOT_DIFF_LIMIT=200000
+
 # copilot_review_pr <number> [step]: reviews the PR diff and posts the result as one PR review;
 # the answer lands in <step>.json.
 copilot_review_pr() {
   local pr=$1 step=${2:-copilot-review}
-  local prompt="$RUN_DIR/$step.prompt.md" review="$RUN_DIR/$step.json"
+  local prompt="$RUN_DIR/$step.prompt.md" review="$RUN_DIR/$step.json" diff="$RUN_DIR/$step.diff"
+  "$ORCH_GH" pr diff "$pr" > "$diff" || { log "could not read the diff of PR #$pr"; return 1; }
   cat "$ORCH_DIR/prompts/copilot-review.md" > "$prompt"
   printf '\n## Diff of pull request #%s\n\n```diff\n' "$pr" >> "$prompt"
-  "$ORCH_GH" pr diff "$pr" >> "$prompt" || { log "could not read the diff of PR #$pr"; return 1; }
+  if [ "$(wc -c < "$diff")" -gt $COPILOT_DIFF_LIMIT ]; then
+    head -c $COPILOT_DIFF_LIMIT "$diff" >> "$prompt"
+    printf '\n[diff cut at %s bytes; run git diff on the files it lists for the rest]\n' $COPILOT_DIFF_LIMIT >> "$prompt"
+  else
+    cat "$diff" >> "$prompt"
+  fi
   printf '```\n' >> "$prompt"
   copilot_run "$step" "$prompt" || return 1
   post_review "$pr" "$review"

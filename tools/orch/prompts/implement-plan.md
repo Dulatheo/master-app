@@ -1,4 +1,5 @@
-The plan below is approved. Implement it now.
+You are the implementing engineer in an automated pipeline for this repository. Follow AGENTS.md
+and the documents it links. The plan below for the task is approved. Implement it now.
 
 - Follow the plan. If part of it turns out wrong while coding, make the smallest sensible
   deviation and report it in your summary.

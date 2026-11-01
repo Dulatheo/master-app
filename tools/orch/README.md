@@ -19,12 +19,11 @@ tools/orch/orch security         # the security scans on the current branch, no 
 
 | Step | Who | Can |
 |---|---|---|
-| Opinion (feature) | Codex | read only; JSON (`schemas/opinion.json`) |
 | Opinion, design brief, plan (feature, refactor), diagnosis (bug) | Claude (Opus) | read only: edits are denied |
 | Review of the plan or diagnosis | Codex | read only; JSON (`schemas/arch-review.json`); gets the design and attached images |
 | Regression test (bug) | Claude (Sonnet) | edits the test only; the checks must fail on it |
-| Implement, fix | Claude (`claude -p`, Sonnet) | read and edit files; no commands, commits or pushes |
-| Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summary and the diff |
+| Implement, fix | Claude (`claude -p`, Sonnet) | read and edit files; no commands, commits or pushes; a new session, not the planning one |
+| Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summaries and the changed files (`git diff --stat`) |
 | Checks | the script | the build and test commands from `AGENTS.md` for the changed areas |
 | Review | Codex (`codex exec`) | read only; answers in JSON (`schemas/review.json`) |
 | Security scans | the script | gitleaks, semgrep, npm audit (see [Security](#security)) |
@@ -80,9 +79,14 @@ reads the answer from the issue.
 
 - `quick` — a small, clear change. Implement → checks → review → up to `--rounds` (default 2)
   fix rounds → security → commit → PR after a yes.
+
+  In every scenario the review waits for passing checks: when they fail, Claude fixes them first
+  and the round has no review. The first review gets the whole diff; a later one gets the
+  previous findings, Claude's notes, `git diff --stat` and only the changes since the previous
+  review.
 - `feature` — a change worth planning:
-  1. Codex gives an opinion; Claude gives its own after reading Codex's and says whether a
-     design is needed.
+  1. Claude gives its opinion (approach, risks, open questions) and says whether a design is
+     needed. Codex does not give one: it reviews the plan in step 3.
   2. Design (optional, see below).
   3. Claude writes the plan; Codex reviews its architecture. On a medium or high finding Claude
      revises the plan once and Codex checks again.
@@ -119,7 +123,7 @@ reads the answer from the issue.
 
 ## Design (feature)
 
-After the opinions, orch asks "Prepare a Claude Design prompt?", defaulting to Claude's
+After Claude's opinion, orch asks "Prepare a Claude Design prompt?", defaulting to Claude's
 recommendation. `--design` and `--no-design` answer it up front; `--design <zip-or-folder>`
 hands in a finished design and skips the wait.
 
@@ -219,7 +223,10 @@ For a large task, `ORCH_CLAUDE_MODEL=opus` is worth it.
 Cost: orch prints Claude's cost at API prices. With a claude.ai subscription nothing is billed per
 dollar; a run uses the subscription's usage limits instead. The commit text step once cost more
 than the code ($0.64): resuming the implementation session with a schema missed the prompt cache.
-As a fresh Haiku call with no tools it costs about $0.002.
+As a fresh Haiku call with no tools it costs about $0.002. The implementation used to resume the
+Opus planning session: switching to Sonnet rewrote the prompt cache, and every turn carried the
+files the planner had read (10 to 24 million cached tokens per implementation). It now starts a
+new session with the task and the approved plan; the fix rounds resume that one.
 
 Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once, and for the fallback
 reviewer Cursor's CLI (`curl https://cursor.com/install -fsS | bash`, then `agent login`; orch
