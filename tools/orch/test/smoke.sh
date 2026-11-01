@@ -47,7 +47,7 @@ case " $* " in
 esac
 case "$prompt" in
   "You will plan and build"*)
-    printf '%s' "$prompt" > "$STUB_DIR/claude-opinion-prompt"
+    echo call >> "$STUB_DIR/claude-opinions"
     if [ "${STUB_DESIGN:-0}" = 1 ]; then answer "$(printf 'I agree.\n\nDesign: needed — a new screen')"
     else answer "$(printf 'I agree.\n\nDesign: not needed — logic only')"; fi ;;
   "Write a prompt for Claude Design"*) answer "BRIEF for Claude Design" ;;
@@ -94,9 +94,10 @@ cat > "$work/codex" <<'EOF'
 #!/usr/bin/env bash
 prompt=$(cat)
 # STUB_CODEX_FAIL=limit fails every call on the usage limit, other fails it on something else.
+# Like the real CLI, it first echoes the prompt into its log.
 case "${STUB_CODEX_FAIL:-}" in
-  limit) echo call >> "$STUB_DIR/codex-failed"; echo "ERROR: You've hit your usage limit. Try again at 2:07 PM." >&2; exit 1 ;;
-  other) echo call >> "$STUB_DIR/codex-failed"; echo "ERROR: stream disconnected" >&2; exit 1 ;;
+  limit) echo call >> "$STUB_DIR/codex-failed"; printf 'user\n%s\n' "$prompt" >&2; echo "ERROR: You've hit your usage limit. Try again at 2:07 PM." >&2; exit 1 ;;
+  other) echo call >> "$STUB_DIR/codex-failed"; printf 'user\n%s\n' "$prompt" >&2; echo "ERROR: stream disconnected" >&2; exit 1 ;;
 esac
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -110,8 +111,6 @@ case "$prompt" in "You are the security reviewer"*) schema=security ;; esac
 echo "$schema" >> "$STUB_DIR/codex-calls"
 calls=$(grep -c "^$schema\$" "$STUB_DIR/codex-calls")
 case "$schema" in
-  opinion)
-    jq -n '{summary: "Codex thinks: greet twice", approach: "Edit greeting.txt", risks: ["none"], questions: []}' > "$out" ;;
   arch-review)
     printf '%s' "$prompt" > "$STUB_DIR/codex-arch-prompt-$calls"
     if [ "${STUB_ARCH:-approve}" = high ]; then
@@ -226,7 +225,10 @@ case "$1 $2" in
     echo "$id" ;;
   "api repos/{owner}/{repo}/issues/12/comments?per_page=100") jq -s . "$STUB_DIR/comments.jsonl" 2>/dev/null || echo '[]' ;;
   "pr create") file_arg "$@" > "$STUB_DIR/pr-body.md"; echo "https://github.com/o/r/pull/7" ;;
-  "pr diff") printf 'diff --git a/greeting.txt b/greeting.txt\n+hello\n' ;;
+  "pr diff")
+    printf 'diff --git a/greeting.txt b/greeting.txt\n+hello\n'
+    # STUB_PR_DIFF_BYTES adds that many bytes of diff.
+    if [ -n "${STUB_PR_DIFF_BYTES:-}" ]; then head -c "$STUB_PR_DIFF_BYTES" /dev/zero | tr '\0' x | fold -w 100 | sed 's/^/+/'; fi ;;
   "api repos/{owner}/{repo}/pulls/7/reviews")
     while [ $# -gt 0 ]; do [ "$1" = --input ] && input=$2; shift; done
     n=$(ls "$STUB_DIR" | grep -c posted || true)
@@ -284,10 +286,15 @@ grep '^CALL' "$repo.stub/claude-calls" | sed -n 1p | grep -q -- '--model sonnet'
 finish_call=$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 3p)
 case "$finish_call" in *--resume*) fail "the commit text resumed the implementation session" ;; esac
 case "$finish_call" in *"--model haiku"*) ;; *) fail "the commit text does not use Haiku" ;; esac
-grep -q '^+hello' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no diff"
+grep -q 'greeting.txt *| *2 ++' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no list of changed files"
+! grep -q '^+hello' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has the diff"
+grep -q 'Added a greeting' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no implementer summary"
 grep -q 'Claude at API prices: \$0.05;' "$work/happy.log" || fail "the cost is not implement + fix + finish: $(grep -o 'API prices: [^;]*' "$work/happy.log")"
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
+grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" && grep -q '^+hello' "$repo.stub/codex-prompt-1" \
+  && ! grep -q 'new file mode' "$repo.stub/codex-prompt-1" || fail "the second review does not get only the changes since the first"
+grep -q 'greeting.txt *| *2 ++' "$repo.stub/codex-prompt-1" || fail "the second review does not list the changed files"
 security="$repo/.orch/runs/$(run_id "$repo")/security.md"
 grep -q 'gitleaks: no secrets' "$security" && grep -q 'security review: skipped' "$security" \
   || fail "the security step did not run, or reviewed a change with no sensitive path"
@@ -306,6 +313,20 @@ costs=$(cd "$work" && mkdir -p cost-run && (RUN_DIR="$work/cost-run"
   done; tr '\n' ' ' < "$RUN_DIR/costs"))
 [ "$costs" = "0.020000 0.030000 0.100000 " ] || fail "unexpected step costs: $costs"
 
+# 1c. Code that fails its checks is not reviewed: the fix round gets the failing checks only, and
+# the review comes once they pass.
+repo=$(new_repo redchecks)
+STUB_CHECKS='[ "$(wc -l < greeting.txt)" -ge 2 ]' run_orch "$repo" fix-once 2> "$work/redchecks.log" \
+  || { cat "$work/redchecks.log"; fail "the run with failing checks did not finish"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+[ ! -e "$run/review-0.json" ] && [ "$(grep -c '^review$' "$repo.stub/codex-calls")" = 2 ] \
+  || fail "code with failing checks was reviewed: $(tr '\n' ' ' < "$repo.stub/codex-calls")"
+grep -q 'Failing checks' "$run/fix-1.prompt.md" && ! grep -q 'Review findings' "$run/fix-1.prompt.md" \
+  || fail "the fix of failing checks got review findings"
+grep -q 'new file mode' "$repo.stub/codex-prompt-0" && ! grep -q 'Previous findings' "$repo.stub/codex-prompt-0" \
+  || fail "the first review after failing checks did not get the whole diff"
+grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" || fail "the second review did not get only the new changes"
+
 # 2. A high finding that survives every round stops the run without a commit.
 repo=$(new_repo blocked)
 set +e; run_orch "$repo" always-high --rounds 1 2> "$work/blocked.log"; status=$?; set -e
@@ -323,7 +344,7 @@ set +e; run_orch "$repo" fix-once 2> "$work/dirty.log"; status=$?; set -e
 # 4. A diff over the prompt limit is cut with a note instead of failing the run.
 repo=$(new_repo big)
 STUB_BIG=1 run_orch "$repo" fix-once 2> "$work/big.log" || { cat "$work/big.log"; fail "a large diff failed the run"; }
-grep -q 'diff cut at 200000 characters' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt does not say the diff was cut"
+[ "$(wc -c < "$repo/.orch/runs/"*/finish.prompt.md)" -lt 20000 ] || fail "the commit text prompt carries the large diff"
 grep -q 'diff cut at 200000 characters' "$repo/.orch/runs/"*/review-0.prompt.md || fail "the review prompt does not say the diff was cut"
 
 # 5. review-pr posts Copilot's findings: line comments where possible, the rest in the body.
@@ -338,6 +359,9 @@ stub=$(review_pr review)
 jq -e '.event == "COMMENT" and (.comments | length == 1) and .comments[0].path == "greeting.txt"
   and .comments[0].line == 1 and (.body | contains("General note")) and (.body | contains("Inline note") | not)' \
   "$stub/posted-0.json" >/dev/null || fail "the review was not split into a line comment and a body"
+stub=$(review_pr bigpr STUB_PR_DIFF_BYTES=300000)
+prompt=$(ls "$work/bigpr/.orch/runs/"*/copilot-review.prompt.md)
+[ "$(wc -c < "$prompt")" -lt 210000 ] && grep -q 'diff cut at 200000 bytes' "$prompt" || fail "a large PR diff was not cut for Copilot"
 stub=$(review_pr rejected STUB_REJECT_LINES=1)
 jq -e '(.comments == null) and (.body | contains("Inline note")) and (.body | contains("greeting.txt:1"))' \
   "$stub/posted-1.json" >/dev/null || fail "a rejected line comment did not fall back to the body"
@@ -349,17 +373,20 @@ STUB_ARCH=changes-once orch_in "$repo" feature "Add a greeting" --no-design --ap
   || { cat "$work/feature.log"; fail "the feature run did not finish"; }
 run="$repo/.orch/runs/$(run_id "$repo")"
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the feature run did not commit"
-[ "$(tr '\n' ' ' < "$repo.stub/codex-calls")" = "opinion arch-review arch-review review review " ] \
+[ "$(tr '\n' ' ' < "$repo.stub/codex-calls")" = "arch-review arch-review review review " ] \
   || fail "unexpected Codex steps: $(tr '\n' ' ' < "$repo.stub/codex-calls")"
-grep -q 'Codex thinks: greet twice' "$repo.stub/claude-opinion-prompt" || fail "Claude's opinion did not get Codex's"
 [ "$(grep -c '^CALL' "$repo.stub/claude-calls")" = 6 ] || fail "expected opinion, plan, revision, implement, fix and finish calls"
 opinion_call=$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 1p)
 case "$opinion_call" in *"--permission-mode default"*) ;; *) fail "the opinion step may edit files" ;; esac
 case "$opinion_call" in *"--model opus"*) ;; *) fail "the opinion step does not default to Opus" ;; esac
 grep '^CALL' "$repo.stub/claude-calls" | sed -n 4p | grep -q -- '--model sonnet' || fail "implementing the plan does not use Sonnet"
 case "$opinion_call" in *--resume*) fail "the opinion step resumed a session" ;; esac
-grep '^CALL' "$repo.stub/claude-calls" | sed -n 4p | grep -q -- '--permission-mode acceptEdits.*--resume stub-session' \
-  || fail "implementing the plan does not edit in the same session"
+grep '^CALL' "$repo.stub/claude-calls" | sed -n 2p | grep -q -- '--resume stub-session' || fail "the plan did not resume the opinion session"
+implement_call=$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 4p)
+case "$implement_call" in *--resume*) fail "implementing the plan resumed the planning session" ;; esac
+case "$implement_call" in *"--permission-mode acceptEdits"*) ;; *) fail "implementing the plan may not edit" ;; esac
+grep '^CALL' "$repo.stub/claude-calls" | sed -n 5p | grep -q -- '--resume stub-session' || fail "the fix did not resume the implementation session"
+grep -q 'Add a greeting' "$run/implement-plan.prompt.md" || fail "the implementation prompt lacks the task"
 grep -q 'Missing test' "$run/plan-2.prompt.md" || fail "the revision did not get the architecture findings"
 grep -q 'Plan revised' "$run/plan.md" && grep -q 'Plan revised' "$run/implement-plan.prompt.md" \
   || fail "the revised plan is not the one implemented"
@@ -390,7 +417,7 @@ grep -q 'greeting-empty.png' "$repo.stub/claude-plan-prompt" || fail "the plan p
 grep -q 'design/screens/greeting-empty.png' "$repo.stub/codex-images" || fail "the architecture review did not get the image"
 orch_in "$repo" resume "$id" --approve-plan 2> "$work/design3.log" || { cat "$work/design3.log"; fail "the resumed run did not finish"; }
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the resumed run did not commit"
-[ "$(grep -c '^opinion$' "$repo.stub/codex-calls")" = 1 ] || fail "resume repeated finished steps"
+[ "$(wc -l < "$repo.stub/claude-opinions" | tr -d ' ')" = 1 ] || fail "resume repeated finished steps"
 
 # 8. A zip with a path outside its folder is refused before anything is unpacked.
 repo=$(new_repo evil)
@@ -499,6 +526,8 @@ grep -q 'Do not weaken' "$run/implement-plan.prompt.md" || fail "the fix prompt 
 grep -q 'This is a bug fix' "$repo.stub/codex-prompt-0" && grep -q 'failed, as it should' "$repo.stub/codex-prompt-0" \
   || fail "the review does not know it is a bug fix"
 grep '^CALL' "$repo.stub/claude-calls" | sed -n 1p | grep -q -- '--permission-mode default' || fail "the diagnosis may edit files"
+case "$(grep '^CALL' "$repo.stub/claude-calls" | sed -n 2p)" in *--resume*) fail "the regression test resumed the diagnosis session" ;; esac
+grep '^CALL' "$repo.stub/claude-calls" | sed -n 3p | grep -q -- '--resume stub-session' || fail "the fix did not resume the regression test session"
 
 # 16. A regression test that never fails stops the run after one more try, without a fix or a
 # commit; one that fails on the second try lets the run finish.
@@ -722,7 +751,8 @@ set +e; STUB_CODEX_FAIL=limit STUB_CURSOR_EDIT=1 orch_in "$repo" refactor "Move 
   2> "$work/cursoredit.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'cursor changed the working tree' "$work/cursoredit.log" || { cat "$work/cursoredit.log"; fail "an edit by Cursor did not stop the run"; }
 repo=$(new_repo codexbroken)
-set +e; STUB_CODEX_FAIL=other orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr 2> "$work/codexbroken.log"; status=$?; set -e
+set +e; STUB_CODEX_FAIL=other orch_in "$repo" refactor "Move greetings into a module, keep the rate limit (429)" --approve-plan --no-pr \
+  2> "$work/codexbroken.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'codex failed at arch-review-1' "$work/codexbroken.log" || { cat "$work/codexbroken.log"; fail "a Codex error did not stop the run"; }
 [ ! -e "$repo.stub/cursor-calls" ] || fail "Cursor took over after an error that is not a usage limit"
 

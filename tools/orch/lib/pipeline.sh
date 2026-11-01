@@ -2,22 +2,31 @@
 # step between the review and the commit is in lib/security.sh).
 # Each step_* function is one resumable step (see lib/state.sh).
 
-# Up to MAX_ROUNDS times: the checks run, Codex reviews, Claude fixes. A failing check or a high
-# finding after the last round stops the run with the changes left uncommitted for a human,
-# who can fix them by hand and resume: the next attempt starts again from round 0.
+# Up to MAX_ROUNDS times: the checks run, Codex reviews, Claude fixes. Code that fails its checks
+# is not reviewed: Claude fixes the checks first, and the review comes once they pass. A failing
+# check or a high finding after the last round stops the run with the changes left uncommitted for
+# a human, who can fix them by hand and resume: the next attempt starts again from round 0.
 step_review() {
   local round=0 checks_ok verdict
   git add -A -N
   [ -n "$(git status --porcelain)" ] || stop "Claude made no changes: $(tail -n 5 "$(last_summary 0)")"
 
   while :; do
-    if run_checks "$round"; then checks_ok=1; else checks_ok=0; fi
-    review_prompt "$round"
-    codex_run "review-$round" "$RUN_DIR/review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
-    REVIEW="$RUN_DIR/review-$round.json"
-    verdict=$(jq -r '.verdict' "$REVIEW")
-    log "round $round: checks $([ $checks_ok = 1 ] && echo passed || echo failed), review $verdict"
-    if [ $checks_ok = 1 ] && [ "$verdict" = approve ]; then break; fi
+    # A review left from an earlier attempt must not pass for this round's.
+    rm -f "$RUN_DIR/review-$round.json" "$RUN_DIR/review-$round.tree"
+    if run_checks "$round"; then
+      checks_ok=1
+      review_prompt "$round"
+      snapshot_tree > "$RUN_DIR/review-$round.tree"
+      codex_run "review-$round" "$RUN_DIR/review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
+      REVIEW="$RUN_DIR/review-$round.json"
+      verdict=$(jq -r '.verdict' "$REVIEW")
+      log "round $round: checks passed, review $verdict"
+      if [ "$verdict" = approve ]; then break; fi
+    else
+      checks_ok=0
+      log "round $round: checks failed; the review waits until they pass"
+    fi
     if [ "$round" -ge "$MAX_ROUNDS" ]; then break; fi
     round=$((round + 1))
     fix_prompt "$round"
@@ -60,14 +69,39 @@ last_summary() { # <round>
   else echo "$RUN_DIR/implement.md"; fi
 }
 
-# The task, the implementer's summary and the diff: all the commit text is written from.
+# The task, the implementer's summaries and the changed files: all the commit text is written
+# from. The diff itself would cost far more and adds little the summaries do not say.
 finish_prompt() {
-  local out="$RUN_DIR/finish.prompt.md"
+  local out="$RUN_DIR/finish.prompt.md" n=1
   prompt_file finish "$ORCH_DIR/prompts/finish.md" task
-  printf '\n## Implementer summary\n\n' >> "$out"; cat "$(last_summary "$LAST_ROUND")" >> "$out"
-  printf '\n## Diff against %s\n\n```diff\n' "$BASE" >> "$out"
-  diff_excerpt >> "$out"
+  printf '\n## Implementer summary\n\n' >> "$out"; cat "$(last_summary 0)" >> "$out"
+  while [ $n -le "$LAST_ROUND" ]; do
+    printf '\n## Fix round %s summary\n\n' $n >> "$out"; cat "$RUN_DIR/fix-$n.md" >> "$out"
+    n=$((n + 1))
+  done
+  printf '\n## Changed files against %s\n\n```\n' "$BASE" >> "$out"
+  git diff --stat=150 "$BASE" >> "$out"
   printf '```\n' >> "$out"
+}
+
+# snapshot_tree: the id of a git tree holding the working tree as it is now, written through a
+# copy of the index so the real one stays as it was. Later rounds diff against it.
+snapshot_tree() {
+  local index="$RUN_DIR/snapshot.index"
+  cp "$(git rev-parse --git-path index)" "$index"
+  GIT_INDEX_FILE=$index git add -A
+  GIT_INDEX_FILE=$index git write-tree
+  rm -f "$index"
+}
+
+# last_review_before <round>: the round of the latest review before it, or nothing; rounds whose
+# checks failed have none.
+last_review_before() {
+  local n=$(($1 - 1))
+  while [ $n -ge 0 ]; do
+    if [ -f "$RUN_DIR/review-$n.json" ] && [ -s "$RUN_DIR/review-$n.tree" ]; then echo $n; return; fi
+    n=$((n - 1))
+  done
 }
 
 # diff_excerpt [ref]: the diff against the base (or ref), cut at 200,000 characters with a note.
@@ -96,22 +130,32 @@ plan_and_design() { # <prompt-file>
   design_list >> "$1"
 }
 
-# The diff goes into the prompt; a very large one is cut and Codex reads the files itself.
+# The first review gets the whole diff; a very large one is cut and Codex reads the files itself.
+# A later review gets the findings of the previous one, the implementer's notes since then, and
+# only the changes since then: the previous review read the rest.
 review_prompt() { # <round>
-  local out="$RUN_DIR/review-$1.prompt.md"
+  local out="$RUN_DIR/review-$1.prompt.md" previous n
+  previous=$(last_review_before "$1")
   prompt_file "review-$1" "$ORCH_DIR/prompts/review.md" task
   plan_and_design "$out"
   scenario_review_notes >> "$out"
   printf '\n## Base\n\n%s\n\n## Checks\n\n' "$BASE" >> "$out"
   cat "$CHECK_SUMMARY" >> "$out"
-  if [ "$1" -gt 0 ]; then
-    printf '\n## Previous findings\n\n' >> "$out"
-    jq -r '.findings[] | "- \(.severity): \(.file):\(.line // "-") \(.title)"' "$RUN_DIR/review-$(($1 - 1)).json" >> "$out"
-    printf '\n## Implementer notes\n\n' >> "$out"
-    cat "$RUN_DIR/fix-$1.md" >> "$out"
+  if [ -z "$previous" ]; then
+    printf '\n## Diff\n\n```diff\n' >> "$out"
+    diff_excerpt >> "$out"
+    printf '```\n' >> "$out"
+    return
   fi
-  printf '\n## Diff\n\n```diff\n' >> "$out"
-  diff_excerpt >> "$out"
+  printf '\n## Previous findings\n\n' >> "$out"
+  jq -r '.findings[] | "- \(.severity): \(.file):\(.line // "-") \(.title)"' "$RUN_DIR/review-$previous.json" >> "$out"
+  printf '\n## Implementer notes\n\n' >> "$out"
+  n=$((previous + 1))
+  while [ $n -le "$1" ]; do cat "$RUN_DIR/fix-$n.md" >> "$out"; printf '\n' >> "$out"; n=$((n + 1)); done
+  printf '\n## Changed files against %s\n\n```\n' "$BASE" >> "$out"
+  git diff --stat=150 "$BASE" >> "$out"
+  printf '```\n\n## Changes since the previous review\n\n```diff\n' >> "$out"
+  diff_excerpt "$(cat "$RUN_DIR/review-$previous.tree")" >> "$out"
   printf '```\n' >> "$out"
 }
 
@@ -153,6 +197,9 @@ fix_prompt() { # <round>
     tail -n 80 "$RUN_DIR/checks-$previous.log" >> "$out"
     printf '```\n' >> "$out"
   fi
-  printf '\n## Review findings\n\n' >> "$out"
-  jq -r '.findings[] | "- [\(.severity)] \(.file):\(.line // "-") \(.title)\n  \(.detail)"' "$RUN_DIR/review-$previous.json" >> "$out"
+  # A round whose checks failed had no review.
+  if [ -f "$RUN_DIR/review-$previous.json" ]; then
+    printf '\n## Review findings\n\n' >> "$out"
+    jq -r '.findings[] | "- [\(.severity)] \(.file):\(.line // "-") \(.title)\n  \(.detail)"' "$RUN_DIR/review-$previous.json" >> "$out"
+  fi
 }

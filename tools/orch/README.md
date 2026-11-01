@@ -15,16 +15,148 @@ tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on th
 tools/orch/orch security         # the security scans on the current branch, no fixes
 ```
 
+## How it works
+
+orch is a Bash script that drives other agents' CLIs. It never asks an agent to commit, push or
+post: the agents read the code and answer, Claude edits the working tree, and the script does
+everything else (checks, scans, commits, the PR, GitHub comments). Four rules shape it:
+
+- **The author never reviews itself.** Claude plans and writes the code; Codex reviews the plan
+  and the code (Cursor takes over at Codex's usage limit); Copilot reviews the pull request.
+- **A human approves the plan.** In `feature`, `bug` and `refactor` nothing is written before you
+  answer the plan in the run's GitHub issue or in the terminal.
+- **Every step is resumable.** Each finished step is recorded in `.orch/runs/<id>/state.env`; a
+  run that pauses (exit 3) or stops for a human (exit 2) continues with `orch resume <id>`.
+- **Tokens go where they matter.** Opus plans, Sonnet edits, Haiku writes the commit text. The
+  implementation starts a new session instead of carrying the planning one; code that fails its
+  checks is not reviewed; a repeated review reads only what changed since the last one.
+
+### The whole run
+
+```mermaid
+flowchart TD
+    task([Task from the command line]) --> issue[orch opens a GitHub issue for the run]
+    issue --> scenario{Scenario}
+
+    subgraph plan_phase [Plan: feature, bug, refactor]
+        opinion["Claude, Opus: opinion<br/>and whether a design is needed"]
+        design{Design needed?}
+        brief["Claude: brief for Claude Design<br/>run pauses until you bring the design"]
+        plan["Claude, Opus: plan<br/>bug: diagnosis, refactor: moves and<br/>the behavior that must not change"]
+        arch["Codex: review of the plan"]
+        revise["Claude: revise the plan"]
+        approve{"You: /approve, /reject<br/>or feedback, in the issue<br/>or the terminal"}
+        opinion --> design
+        design -- yes --> brief --> plan
+        design -- no --> plan
+        plan --> arch
+        arch -- "medium or high finding, once" --> revise --> arch
+        arch --> approve
+        approve -- feedback --> revise
+    end
+
+    scenario -- feature --> opinion
+    scenario -- "bug, refactor" --> plan
+    approve -- reject --> rejected([Stopped, issue closed])
+
+    subgraph build_phase [Build]
+        quick_impl["Claude, Sonnet: implement the task"]
+        red["Claude, Sonnet: regression test only<br/>the checks must fail on it"]
+        impl["Claude, Sonnet, new session:<br/>implement the approved plan"]
+        loop["Checks, review and fix rounds"]
+        security["Security scans and review"]
+        quick_impl --> loop
+        red --> impl
+        impl --> loop
+        loop --> security
+    end
+
+    scenario -- quick --> quick_impl
+    approve -- "approve: bug" --> red
+    approve -- "approve: feature, refactor" --> impl
+
+    subgraph ship_phase [Ship]
+        commit["Claude, Haiku: commit and PR text<br/>orch commits, pushes, opens the PR"]
+        copilot["Copilot review rounds on the PR"]
+        commit --> copilot
+    end
+
+    security --> commit
+    copilot --> done([Done: PR ready for a human])
+```
+
+### Checks, review and fix rounds
+
+The loop between the implementation and the commit, up to `--rounds` fix rounds (default 2):
+
+```mermaid
+flowchart TD
+    change([Claude's change in the working tree]) --> checks["Checks from AGENTS.md<br/>for the changed areas"]
+    checks -- fail --> left_f{Rounds left?}
+    left_f -- yes --> fix_checks["Claude: fix the checks<br/>no review this round"] --> checks
+    left_f -- no --> stop([Stop, exit 2: fix by hand, then resume])
+    checks -- pass --> review["Codex review<br/>first: the whole diff<br/>later: previous findings and<br/>only the changes since then"]
+    review -- approve --> scans
+    review -- changes --> left_r{Rounds left?}
+    left_r -- yes --> fix_review["Claude: fix each finding<br/>or say why not"] --> checks
+    left_r -- "no, a high finding open" --> stop
+    left_r -- "no, only medium or low" --> scans
+    scans["gitleaks, npm audit, semgrep;<br/>Codex security review on sensitive paths"]
+    scans -- clean --> commit([Commit and PR])
+    scans -- blocker --> sec_fix["Claude: one security fix round,<br/>then the checks and scans again"]
+    sec_fix -- clean --> commit
+    sec_fix -- "still blocked" --> stop
+```
+
+Medium and low findings left open do not stop the run; they are listed in the PR.
+
+### Copilot rounds on the pull request
+
+```mermaid
+sequenceDiagram
+    participant O as orch
+    participant GH as GitHub
+    participant CP as Copilot
+    participant C as Claude
+    O->>GH: push the branch, open the PR (closes the run's issue)
+    loop up to ORCH_COPILOT_ROUNDS fix rounds (default 2)
+        O->>CP: the PR diff (read only)
+        CP-->>O: findings as JSON
+        O->>GH: one PR review, with line comments
+        alt Copilot has findings
+            O->>C: fix the findings (Sonnet)
+            O->>O: checks and security scans
+            O->>C: a reply per finding (Haiku)
+            O->>GH: commit, push, reply in each thread
+        else no findings
+            O-->>O: done
+        end
+    end
+```
+
+Findings left after the last round stay on the PR for you; they never undo the finished run.
+
+### Claude sessions
+
+| Session | Steps | Model |
+|---|---|---|
+| Planning (read only) | opinion, design brief, plan, diagnosis, revisions | Opus |
+| Editing | regression test, implementation, fix rounds, security fix, Copilot fix | Sonnet |
+| One call each, no tools | commit and PR text, replies to Copilot | Haiku |
+| One call, read only | security review with `--strict` | Opus |
+
+Each step of a session resumes it, so it keeps the earlier context and the prompt cache. The
+editing session starts from the task and the approved plan, not from the planning conversation.
+
 ## Roles
 
 | Step | Who | Can |
 |---|---|---|
-| Opinion (feature) | Codex | read only; JSON (`schemas/opinion.json`) |
 | Opinion, design brief, plan (feature, refactor), diagnosis (bug) | Claude (Opus) | read only: edits are denied |
 | Review of the plan or diagnosis | Codex | read only; JSON (`schemas/arch-review.json`); gets the design and attached images |
 | Regression test (bug) | Claude (Sonnet) | edits the test only; the checks must fail on it |
-| Implement, fix | Claude (`claude -p`, Sonnet) | read and edit files; no commands, commits or pushes |
-| Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summary and the diff |
+| Implement, fix | Claude (`claude -p`, Sonnet) | read and edit files; no commands, commits or pushes; a new session, not the planning one |
+| Commit and PR text | Claude (`claude -p`, Haiku) | no tools; a fresh session that gets the task, the summaries and the changed files (`git diff --stat`) |
 | Checks | the script | the build and test commands from `AGENTS.md` for the changed areas |
 | Review | Codex (`codex exec`) | read only; answers in JSON (`schemas/review.json`) |
 | Security scans | the script | gitleaks, semgrep, npm audit (see [Security](#security)) |
@@ -80,9 +212,14 @@ reads the answer from the issue.
 
 - `quick` — a small, clear change. Implement → checks → review → up to `--rounds` (default 2)
   fix rounds → security → commit → PR after a yes.
+
+  In every scenario the review waits for passing checks: when they fail, Claude fixes them first
+  and the round has no review. The first review gets the whole diff; a later one gets the
+  previous findings, Claude's notes, `git diff --stat` and only the changes since the previous
+  review.
 - `feature` — a change worth planning:
-  1. Codex gives an opinion; Claude gives its own after reading Codex's and says whether a
-     design is needed.
+  1. Claude gives its opinion (approach, risks, open questions) and says whether a design is
+     needed. Codex does not give one: it reviews the plan in step 3.
   2. Design (optional, see below).
   3. Claude writes the plan; Codex reviews its architecture. On a medium or high finding Claude
      revises the plan once and Codex checks again.
@@ -119,7 +256,7 @@ reads the answer from the issue.
 
 ## Design (feature)
 
-After the opinions, orch asks "Prepare a Claude Design prompt?", defaulting to Claude's
+After Claude's opinion, orch asks "Prepare a Claude Design prompt?", defaulting to Claude's
 recommendation. `--design` and `--no-design` answer it up front; `--design <zip-or-folder>`
 hands in a finished design and skips the wait.
 
@@ -219,7 +356,10 @@ For a large task, `ORCH_CLAUDE_MODEL=opus` is worth it.
 Cost: orch prints Claude's cost at API prices. With a claude.ai subscription nothing is billed per
 dollar; a run uses the subscription's usage limits instead. The commit text step once cost more
 than the code ($0.64): resuming the implementation session with a schema missed the prompt cache.
-As a fresh Haiku call with no tools it costs about $0.002.
+As a fresh Haiku call with no tools it costs about $0.002. The implementation used to resume the
+Opus planning session: switching to Sonnet rewrote the prompt cache, and every turn carried the
+files the planner had read (10 to 24 million cached tokens per implementation). It now starts a
+new session with the task and the approved plan; the fix rounds resume that one.
 
 Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once, and for the fallback
 reviewer Cursor's CLI (`curl https://cursor.com/install -fsS | bash`, then `agent login`; orch

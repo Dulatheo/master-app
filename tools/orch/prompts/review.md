@@ -17,4 +17,6 @@ Severity:
 
 Set verdict to "approve" when there is no high or medium finding, otherwise "changes".
 Use line null when a finding is not about one line. When previous findings are listed, check
-each one: repeat it only if it is still not fixed, and weigh the implementer's notes.
+each one: repeat it only if it is still not fixed, and weigh the implementer's notes. Then you
+get only the changes since the previous review, which read the rest; review those changes, and
+run git diff against the base or read files when you need more of the change.

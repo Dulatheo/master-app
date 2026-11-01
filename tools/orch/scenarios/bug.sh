@@ -15,7 +15,7 @@ scenario_bug() {
 step_red_test() {
   local out="$RUN_DIR/red-test.prompt.md"
   if [ ! -s "$RUN_DIR/red-test.md" ]; then
-    prompt_file red-test "$ORCH_DIR/prompts/red-test.md"
+    prompt_file red-test "$ORCH_DIR/prompts/red-test.md" task
     plan_and_design "$out"
     claude_run red-test "$out"
   fi

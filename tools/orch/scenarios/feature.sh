@@ -1,23 +1,15 @@
-# feature: a change worth planning. Codex gives an opinion, Claude gives its own after reading
-# Codex's, an optional design comes from Claude Design; then the planned path (lib/plan.sh):
+# feature: a change worth planning. Claude gives its opinion and says whether a design is needed,
+# an optional design comes from Claude Design; then the planned path (lib/plan.sh):
 # Claude plans, Codex reviews the plan's architecture, a human approves it, Claude implements it;
 # then the shared review, security, commit and publish steps.
 
 scenario_feature() {
-  run_steps codex_opinion claude_opinion design plan arch_review approve_plan implement_plan review security commit publish copilot
-}
-
-step_codex_opinion() {
-  prompt_file codex-opinion "$ORCH_DIR/prompts/opinion-codex.md" task
-  codex_run codex-opinion "$RUN_DIR/codex-opinion.prompt.md" "$ORCH_DIR/schemas/opinion.json"
-  jq -r '"Summary: \(.summary)\n\nApproach:\n\(.approach)\n\nRisks:\n\(.risks | map("- " + .) | join("\n"))\n\nQuestions:\n\(.questions | map("- " + .) | join("\n"))"' \
-    "$RUN_DIR/codex-opinion.json" > "$RUN_DIR/codex-opinion.md"
+  run_steps claude_opinion design plan arch_review approve_plan implement_plan review security commit publish copilot
 }
 
 step_claude_opinion() {
   local out="$RUN_DIR/claude-opinion.prompt.md"
   prompt_file claude-opinion "$ORCH_DIR/prompts/opinion-claude.md" task
-  printf '\n## Codex opinion\n\n' >> "$out"; cat "$RUN_DIR/codex-opinion.md" >> "$out"
   claude_run claude-opinion "$out" read
   log "claude: $(design_verdict)"
 }
