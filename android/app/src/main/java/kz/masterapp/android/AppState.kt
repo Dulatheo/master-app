@@ -13,8 +13,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
 import kz.masterapp.android.features.clients.ApiClientsRepository
+import kz.masterapp.android.features.history.ApiHistoryRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
 import kz.masterapp.android.shared.ClientsStore
+import kz.masterapp.android.shared.HistoryStore
 import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
@@ -79,6 +81,8 @@ class AppState @JvmOverloads constructor(
     val clients: ClientsStore by lazy { ClientsStore(this, api?.let(::ApiClientsRepository)) }
     /** The master's promotions; lazy for the same reason. */
     val promotions: PromotionsStore by lazy { PromotionsStore(this, api?.let(::ApiPromotionsRepository)) }
+    /** The appointment history; lazy for the same reason. */
+    val history: HistoryStore by lazy { HistoryStore(this, api?.let(::ApiHistoryRepository), ::applyHistoryBookings) }
     var workspace by mutableStateOf<Workspace?>(null); private set
     /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
     var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
@@ -93,14 +97,6 @@ class AppState @JvmOverloads constructor(
     fun refreshDayAfterSave(day: String) { changedDays = changedDays + day }
     private var sessionEpoch = 0
     private val readGenerations = mutableMapOf<String, Int>()
-    private var historyLoaded = false
-    var historyItems by mutableStateOf<List<Event>>(emptyList()); private set
-    var historyCursor by mutableStateOf<String?>(null); private set
-    var historyStats by mutableStateOf(HistoryStats()); private set
-    var historyLoading by mutableStateOf(false); private set
-    private var historyPeriod = "month"
-    private var historyFilter = "all"
-    private var historyGeneration = 0
     private var closedLoaded = false
     private var pageLoaded = false
     private var servicesLoaded = false
@@ -205,8 +201,6 @@ class AppState @JvmOverloads constructor(
     var route by mutableStateOf("main")
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
     var bookingSettings by mutableStateOf(false)
-    /** Opens More → Appointment history. */
-    var history by mutableStateOf(false)
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
     var photoProcessing by mutableStateOf(false); private set
@@ -259,7 +253,7 @@ class AppState @JvmOverloads constructor(
                     applyHome(incoming)
                     applyMarked(readCurrent(client, "marked-days") { client.markedDays() }, incoming.master.id)
                     when {
-                        history -> loadHistory()?.join()
+                        historyScreen -> history.load()?.join()
                         route == "client" -> { clients.load()?.join(); selectedClient?.let { loadClientVisits(it)?.join() } }
                         tab == 2 -> clients.load()?.join()
                         else -> (day ?: if (tab == 1) scheduleDay else activeDay)?.let {
@@ -328,21 +322,6 @@ class AppState @JvmOverloads constructor(
             catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
         }
     }
-    fun loadHistory(period: String = historyPeriod, filter: String = historyFilter, more: Boolean = false): kotlinx.coroutines.Job? {
-        val client = api ?: return null
-        if (more && (historyLoading || historyCursor == null)) return null
-        val cursor = if (more) historyCursor else null
-        val generation = ++historyGeneration
-        if (period != historyPeriod || filter != historyFilter) { historyItems = emptyList(); historyCursor = null }
-        historyPeriod = period; historyFilter = filter; historyLoading = true
-        return viewModelScope.launch {
-            try {
-                val page = readCurrent(client, "history") { client.history(period, filter, cursor) }
-                if (generation == historyGeneration) applyHistory(page, more)
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-            finally { if (generation == historyGeneration) historyLoading = false }
-        }
-    }
     fun loadBookingPage() {
         val client = api ?: return
         viewModelScope.launch {
@@ -377,7 +356,7 @@ class AppState @JvmOverloads constructor(
         loadedDays = loadedDays.intersect(visibleDays)
         for (day in visibleDays) if (day != home.day) applyDay(fresh { api.day(day) })
         if (clients.loaded) clients.apply(fresh { clients.rosterDuringSave() })
-        if (historyLoaded) { historyGeneration++; historyLoading = false; applyHistory(fresh { api.history(historyPeriod, historyFilter) }) }
+        if (history.loaded) { history.beginRefresh(); history.apply(fresh { history.firstPageDuringSave() }) }
         if (closedLoaded) applyClosed(fresh { api.closedDays() })
         if (pageLoaded) applyPage(fresh { api.bookingPageView() })
         if (servicesLoaded) applyServices(fresh { api.customServices() })
@@ -410,18 +389,19 @@ class AppState @JvmOverloads constructor(
     var groupsScreen by mutableStateOf(false)
     /** "Акции" in More. */
     var promotionsScreen by mutableStateOf(false)
+    /** Opens More → Appointment history. */
+    var historyScreen by mutableStateOf(false)
     private fun applyClientVisits(id: String, items: List<Event>) {
         val current = workspace ?: return
         workspace = current.copy(events = current.events.filter { it.clientId != id || it.kind != "booking" } + items)
     }
-    private fun applyHistory(page: HistoryPage, more: Boolean = false) {
-        historyItems = if (more) (historyItems + page.items).distinctBy { it.id } else page.items
-        historyCursor = page.nextCursor
-        historyStats = page.stats
-        val current = workspace ?: return
+    // TODO(arch): module 6 - the workspace events and monthDone move to the bookings store.
+    /** Merges a history page into the workspace; false while the first Home answer is not in. */
+    private fun applyHistoryBookings(page: HistoryPage): Boolean {
+        val current = workspace ?: return false
         workspace = current.copy(events = current.events.filter { old -> page.items.none { it.id == old.id } } + page.items)
         monthDone = page.monthDone
-        historyLoaded = true
+        return true
     }
     private fun applyPage(page: BookingPageView) {
         workspace = workspace?.copy(bookingPage = page.bookingPage)
@@ -453,7 +433,7 @@ class AppState @JvmOverloads constructor(
         api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
     }
     fun logout() = run { api ->
-        api.logout(); showBookingQr = false; bookingSettings = false; history = false
+        api.logout(); showBookingQr = false; bookingSettings = false; historyScreen = false
         notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
         workspace?.master?.id?.let { prefs.edit().remove(markedKey(it)).apply() }
         clearLoadedData()
@@ -468,7 +448,8 @@ class AppState @JvmOverloads constructor(
         promotionsScreen = false; promotions.reset()
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         pendingAddressChange = null
-        historyGeneration++; historyItems = emptyList(); historyCursor = null; historyLoading = false; historyStats = HistoryStats(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false
+        history.reset()
+        closedLoaded = false; pageLoaded = false; servicesLoaded = false
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->
@@ -553,7 +534,7 @@ class AppState @JvmOverloads constructor(
         val text = note.trim()
         api.bookingNote(id, text)
         workspace = workspace?.let { w -> w.copy(events = w.events.map { if (it.id == id) it.copy(note = text) else it }) }
-        historyItems = historyItems.map { if (it.id == id) it.copy(note = text) else it }
+        history.noteSaved(id, text)
         onSaved()
     }
     /** Brings back a cancelled booking that has not started, if its time is still free. */
@@ -574,15 +555,6 @@ class AppState @JvmOverloads constructor(
 
 private fun replacesOnHome(event: Event) = event.status == "scheduled" && (event.kind == "booking" || event.kind == "break")
 private fun closedDaysAfter(days: List<String>, day: String, closed: Boolean) = days.filter { it != day } + if (closed) listOf(day) else emptyList()
-private fun isHistoryEvent(event: Event): Boolean {
-    if (event.kind != "booking") return false
-    val now = java.time.Instant.now()
-    return when (event.status) {
-        "cancelled" -> instant(event.start) <= now
-        "scheduled", "no_show" -> instant(event.end) <= now
-        else -> false
-    }
-}
 
 data class BookingDraft(
     val client: Client? = null, val newClient: Client = Client(), val isNew: Boolean = false,

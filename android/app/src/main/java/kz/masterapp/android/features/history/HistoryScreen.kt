@@ -1,4 +1,4 @@
-package kz.masterapp.android
+package kz.masterapp.android.features.history
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -26,6 +26,18 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.AppState
+import kz.masterapp.android.AppointmentSheet
+import kz.masterapp.android.Green
+import kz.masterapp.android.Ink
+import kz.masterapp.android.LocalLanguage
+import kz.masterapp.android.Mint
+import kz.masterapp.android.Muted
+import kz.masterapp.android.PageTop
+import kz.masterapp.android.PriceGroupingTransformation
+import kz.masterapp.android.Refreshable
+import kz.masterapp.android.s
+import kz.masterapp.android.serviceTint
 import kz.masterapp.core.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -38,21 +50,18 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(period, filter) { state.loadHistory(period.name.lowercase(), filter.name.lowercase()) }
-    val all = state.historyItems
-    val shown = all
+    val vm = historyViewModel(state)
+    LaunchedEffect(period, filter) { vm.load(period, filter) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val lastVisible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.key as? String } }
-    LaunchedEffect(lastVisible, shown.size, state.historyCursor) {
-        val index = shown.indexOfFirst { it.id == lastVisible }
-        if (index >= shown.size - 9 && index >= 0) state.loadHistory(more = true)
-    }
-    val days = shown.groupBy { dayOf(it.start) }
+    LaunchedEffect(lastVisible, vm.items.size, vm.cursor) { vm.loadMoreIfNeeded(lastVisible) }
     val lang = LocalLanguage.current
-    BackHandler { state.history = false }
+    // TODO(arch): module 8b - the screen flag moves to the router.
+    BackHandler { state.historyScreen = false }
     Column(Modifier.fillMaxSize()) {
-        PageTop(s("history.title"), onBack = { state.history = false })
-        Refreshable(state, Modifier.weight(1f), refreshing = state.historyLoading && shown.isNotEmpty(), onRefresh = { state.loadHistory() }) {
+        PageTop(s("history.title"), onBack = { state.historyScreen = false })
+        // TODO(arch): module 8a - Refreshable still takes AppState for the global refresh.
+        Refreshable(state, Modifier.weight(1f), refreshing = vm.refreshing, onRefresh = { vm.refresh() }) {
             LazyColumn(Modifier.fillMaxSize().testTag("history-list"), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)).background(Color.White).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -65,11 +74,11 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 }
                 item {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(vertical = 16.dp, horizontal = 8.dp).height(IntrinsicSize.Min)) {
-                        HistoryStat(state.historyStats.done.toString(), s("history.statDone"))
+                        HistoryStat(vm.stats.done.toString(), s("history.statDone"))
                         VerticalDivider(color = Color(0xFFEEF2F0))
-                        HistoryStat(grouped(state.historyStats.revenue), s("history.statRevenue"))
+                        HistoryStat(grouped(vm.stats.revenue), s("history.statRevenue"))
                         VerticalDivider(color = Color(0xFFEEF2F0))
-                        HistoryStat(state.historyStats.cancelled.toString(), s("history.statCancelled"))
+                        HistoryStat(vm.stats.cancelled.toString(), s("history.statCancelled"))
                     }
                 }
                 item {
@@ -81,10 +90,10 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                         }
                     }
                 }
-                if (shown.isEmpty() && !state.historyLoading) item {
+                if (vm.showsEmpty) item {
                     Text(s("history.empty"), Modifier.fillMaxWidth().padding(vertical = 40.dp).testTag("history-empty"), color = Faint, fontSize = 13.5.sp, textAlign = TextAlign.Center)
                 }
-                days.forEach { (day, events) ->
+                vm.days.forEach { (day, events) ->
                     item(key = "day-$day") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(day.format(DateTimeFormatter.ofPattern("d MMM, EEEE", Locale.forLanguageTag(lang))).uppercase(Locale.forLanguageTag(lang)), color = Faint, fontSize = 10.5.sp)
@@ -96,7 +105,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                         }
                     }
                 }
-                if (state.historyLoading) item {
+                if (vm.loading) item {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
                 }
                 item {
@@ -106,7 +115,8 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
             }
         }
     }
-    all.firstOrNull { it.id == selectedId }?.let { event ->
+    vm.event(selectedId)?.let { event ->
+        // TODO(arch): module 6 - the appointment sheet moves to the bookings module.
         AppointmentSheet(state, event) { selectedId = null }
     }
 }

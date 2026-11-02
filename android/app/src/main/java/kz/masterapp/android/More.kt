@@ -3,6 +3,7 @@ package kz.masterapp.android
 
 import androidx.activity.compose.BackHandler
 import kz.masterapp.android.features.clients.ClientGroupsScreen
+import kz.masterapp.android.features.history.HistoryScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -65,7 +66,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
 }
 @Composable fun MoreScreen(state: AppState) {
     if (state.bookingSettings) { BookingSettingsScreen(state); return }
-    if (state.history) { HistoryScreen(state); return }
+    if (state.historyScreen) { HistoryScreen(state); return }
     if (state.groupsScreen) { ClientGroupsScreen(state); return }
     if (state.promotionsScreen) { PromotionsScreen(state); return }
     val context = LocalContext.current
@@ -108,7 +109,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
             }
             if (link != null && page?.enabled == true) BookingLinkCard(state, link)
             MoreGroup {
-                MoreRow(s("history.title"), historyValue) { state.history = true }; MoreDivider()
+                MoreRow(s("history.title"), historyValue) { state.historyScreen = true }; MoreDivider()
                 MoreRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(1) }; MoreDivider()
                 MoreRow(s("promotions.title"), state.promotions.activeCount.takeIf { it > 0 }?.toString(), icon = {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 15.dp) }

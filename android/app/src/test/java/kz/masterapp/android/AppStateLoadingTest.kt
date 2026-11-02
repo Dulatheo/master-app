@@ -133,7 +133,7 @@ class AppStateLoadingTest {
         until { !state.refreshing && state.workspace!!.events.any { it.id == visit.id } }
         val past = visit.copy(id = newId(), start = startAt(today().minusDays(2), 600), end = startAt(today().minusDays(2), 660))
         visits = listOf(past)
-        state.history = true
+        state.historyScreen = true
         state.refresh()
         until { !state.refreshing && state.workspace!!.events.any { it.id == past.id } }
         Assert.assertTrue(paths.any { it.startsWith("/v1/history?") })
@@ -153,10 +153,10 @@ class AppStateLoadingTest {
     }
 
     @Test fun historySpinnerClearsWhenSaveRefreshFailsDuringLoad() {
-        val first = state.loadHistory()!!
-        until { first.isCompleted && !state.historyLoading }
+        val first = state.history.load()!!
+        until { first.isCompleted && !state.history.loading }
         holdHistory = true
-        val inFlight = state.loadHistory()!!
+        val inFlight = state.history.load()!!
         until { heldHistory.count == 0L }
         // The save's re-read of history takes over the load in flight, then fails.
         failHistory = true
@@ -165,7 +165,7 @@ class AppStateLoadingTest {
         failHistory = false
         releaseHistory.countDown()
         until { inFlight.isCompleted }
-        Assert.assertFalse("A load dropped by a failed refresh keeps the spinner", state.historyLoading)
+        Assert.assertFalse("A load dropped by a failed refresh keeps the spinner", state.history.loading)
     }
 
     @Test fun delayedReadCannotRepopulateSignedOutState() {
