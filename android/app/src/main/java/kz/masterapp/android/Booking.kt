@@ -61,8 +61,8 @@ import java.time.LocalDate
     val validClient = selected?.name?.isNotBlank() == true && normalizePhone(selected.phone) != null
     var editingDiscount by remember { mutableStateOf(false) }
     val fullCost = draft.services.sumOf { it.priceMinor }
-    val dayPromotions = state.promotionsOn(draft.day)
-    LaunchedEffect(Unit) { state.loadPromotions() }
+    val dayPromotions = state.promotions.on(draft.day)
+    LaunchedEffect(Unit) { state.promotions.load() }
     val discount = draft.discountFor(if (draft.isNew) null else draft.client, dayPromotions)
     val discountOff = discount?.discount?.amountOf(fullCost) ?: 0
     val validServices = draft.services.isNotEmpty() && draft.services.size <= 20 && minutes in 5..720

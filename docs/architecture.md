@@ -140,8 +140,8 @@ A module is done when: its properties and methods have left the legacy shared ob
 
 - `core/` is plain Kotlin: `Api`, models, tests with MockWebServer. This layer stays.
 - `app/` holds the Compose screens (one file per section, in the root package `kz.masterapp.android`) and `AppState`, an `AndroidViewModel` that is still the legacy god object. It is being split module by module (see "Android migration plan").
-- Done so far: the Clients module (module 1). The client roster, client card, group thresholds and every client save left `AppState` for `shared/ClientsStore`, `features/clients/ClientsViewModel` and `ClientsRepository`.
-- `AppState` also implements `RequestCoordinator`, the interface for the request rules that still live in it (busy lock, stale reads, sign-out on 401, reload after a save), and creates the stores (`AppState.clients`). Both are temporary and marked `// TODO(arch): module 8a`.
+- Done so far: the Clients module (module 1). The client roster, client card, group thresholds and every client save left `AppState` for `shared/ClientsStore`, `features/clients/ClientsViewModel` and `ClientsRepository`. Promotions (module 2): the list, the master's today and every promotion save left for `shared/PromotionsStore`, `features/promotions/PromotionsViewModel` and `PromotionsRepository`.
+- `AppState` also implements `RequestCoordinator`, the interface for the request rules that still live in it (busy lock, stale reads, sign-out on 401, reload after a save), and creates the stores (`AppState.clients`, `AppState.promotions`). Both are temporary and marked `// TODO(arch): module 8a`.
 
 ### Target architecture: ViewModel + Repository + shared stores
 
@@ -150,16 +150,21 @@ app/src/main/java/kz/masterapp/android/
   shared/                    request rules and data shared by several features
     RequestCoordinator.kt    the interface features use for reads, saves and errors (iOS: Core/Networking)
     ClientsStore.kt          the roster, group settings and open card (iOS: Core/Stores/ClientsStore)
+    PromotionsStore.kt       the promotions and the master's today (iOS: Core/Stores/PromotionsStore)
   features/
     clients/                 the reference module: repeat its structure and naming
       ClientsRepository.kt   interface + ApiClientsRepository over core.Api
       ClientsViewModel.kt    screen state, filters, actions with their banners, clientsViewModel(state)
       ClientsScreen.kt, ClientDetailScreen.kt, ClientGroupsScreen.kt, AddContactSheet.kt
+    promotions/              module 2, same structure
+      PromotionsRepository.kt, PromotionsViewModel.kt, PromotionsScreen.kt
   Design.kt, Plural.kt, ...  shared UI helpers stay in the root package
 app/src/test/java/kz/masterapp/android/
   ClientsBehaviorTest.kt     pins the behavior through the real AppState and a mock server
+  PromotionsBehaviorTest.kt
   features/clients/ClientsViewModelTest.kt
-  support/                   FakeRequestCoordinator, FakeClientsRepository
+  features/promotions/PromotionsViewModelTest.kt
+  support/                   FakeRequestCoordinator, FakeClientsRepository, FakePromotionsRepository
 ```
 
 Rules:
@@ -192,7 +197,7 @@ The same module table as iOS; one module per PR. After each PR the app builds an
 | # | Module | What leaves `AppState` | Status |
 |---|---|---|---|
 | 1 | **Clients** (reference) | clients, client card, groups, discounts, blocking | done: `ClientsStore`, `ClientsViewModel`, `ClientsRepository`; left: `groupsScreen`, `selectedClient`, the visits (module 6), Repeat and Book (module 7) |
-| 2 | Promotions | promotions | |
+| 2 | Promotions | promotions | done: `PromotionsStore`, `PromotionsViewModel`, `PromotionsRepository`; left: `promotionsScreen` (module 8b) |
 | 3 | History | history, stats, pagination | |
 | 4 | Booking settings | booking page, custom services, auto-confirm | |
 | 5 | Notifications | incoming requests, confirmation | |

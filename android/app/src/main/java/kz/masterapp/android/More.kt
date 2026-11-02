@@ -3,6 +3,7 @@ package kz.masterapp.android
 
 import androidx.activity.compose.BackHandler
 import kz.masterapp.android.features.clients.ClientGroupsScreen
+import kz.masterapp.android.features.promotions.PromotionsScreen
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -79,7 +80,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     val link = page?.let { state.api!!.bookingUrl(it) }
     val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
     // "24 за октябрь": completed visits in the current calendar month.
-    LaunchedEffect(Unit) { state.loadBookingPage(); state.loadPromotions() }
+    LaunchedEffect(Unit) { state.loadBookingPage(); state.promotions.load() }
     val monthVisits = state.monthDone
     val historyValue = monthVisits.takeIf { it > 0 }?.let {
         s("more.historyMonth", it, today().format(java.time.format.DateTimeFormatter.ofPattern("LLLL", locale)).lowercase(locale))
@@ -109,7 +110,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
             MoreGroup {
                 MoreRow(s("history.title"), historyValue) { state.history = true }; MoreDivider()
                 MoreRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(1) }; MoreDivider()
-                MoreRow(s("promotions.title"), state.activePromotionCount.takeIf { it > 0 }?.toString(), icon = {
+                MoreRow(s("promotions.title"), state.promotions.activeCount.takeIf { it > 0 }?.toString(), icon = {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 15.dp) }
                 }) { state.promotionsScreen = true }; MoreDivider()
                 MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!state.busy) state.openProfile(2) }; MoreDivider()

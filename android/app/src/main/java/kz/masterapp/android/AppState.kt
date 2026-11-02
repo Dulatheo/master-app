@@ -13,7 +13,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
 import kz.masterapp.android.features.clients.ApiClientsRepository
+import kz.masterapp.android.features.promotions.ApiPromotionsRepository
 import kz.masterapp.android.shared.ClientsStore
+import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
 import java.security.KeyStore
@@ -75,6 +77,8 @@ class AppState @JvmOverloads constructor(
     // TODO(arch): module 8a - stores are assembled in an app-level dependencies object, not here.
     /** The master's clients; lazy because [api] is set by the init block below. */
     val clients: ClientsStore by lazy { ClientsStore(this, api?.let(::ApiClientsRepository)) }
+    /** The master's promotions; lazy for the same reason. */
+    val promotions: PromotionsStore by lazy { PromotionsStore(this, api?.let(::ApiPromotionsRepository)) }
     var workspace by mutableStateOf<Workspace?>(null); private set
     /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
     var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
@@ -404,36 +408,8 @@ class AppState @JvmOverloads constructor(
     // TODO(arch): module 8b - navigation flags move to the router.
     /** "Группы клиентов" in More. */
     var groupsScreen by mutableStateOf(false)
-    /** "Акции" in More, and the master's today ("YYYY-MM-DD") they are sorted against. */
+    /** "Акции" in More. */
     var promotionsScreen by mutableStateOf(false)
-    var promotions by mutableStateOf<List<Promotion>>(emptyList()); private set
-    var promotionsToday by mutableStateOf(today().toString()); private set
-    val activePromotionCount: Int get() = promotions.count { it.status(promotionsToday) == "active" }
-    /** Promotions a visit on [day] can use, oldest first (the server's tie order). */
-    fun promotionsOn(day: String) = promotions.filter { it.covers(day) }.sortedWith(compareBy({ it.startsOn }, { it.id }))
-    fun loadPromotions(): kotlinx.coroutines.Job? {
-        val client = api ?: return null
-        return viewModelScope.launch {
-            try { val page = readCurrent(client, "promotions") { client.promotions() }; promotions = page.items; promotionsToday = page.today }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
-    /** Creates ([id] null) or edits a promotion; existing bookings keep their discount. */
-    fun savePromotion(id: String?, input: PromotionInput, onSaved: () -> Unit) = run { api ->
-        val saved = api.savePromotion(id, input)
-        promotions = promotions.filterNot { it.id == saved.id } + saved
-        onSaved(); showBanner("banner.promotionSaved")
-    }
-    fun stopPromotion(id: String, onDone: () -> Unit) = run { api ->
-        val saved = api.stopPromotion(id)
-        promotions = promotions.map { if (it.id == id) saved else it }
-        onDone(); showBanner("banner.promotionStopped")
-    }
-    fun deletePromotion(id: String, onDone: () -> Unit) = run { api ->
-        api.deletePromotion(id)
-        promotions = promotions.filterNot { it.id == id }
-        onDone(); showBanner("banner.promotionDeleted")
-    }
     private fun applyClientVisits(id: String, items: List<Event>) {
         val current = workspace ?: return
         workspace = current.copy(events = current.events.filter { it.clientId != id || it.kind != "booking" } + items)
@@ -489,7 +465,7 @@ class AppState @JvmOverloads constructor(
         readGenerations.clear()
         dayJob?.cancel()
         markedDays = emptySet(); monthDone = 0; groupsScreen = false
-        promotionsScreen = false; promotions = emptyList()
+        promotionsScreen = false; promotions.reset()
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         pendingAddressChange = null
         historyGeneration++; historyItems = emptyList(); historyCursor = null; historyLoading = false; historyStats = HistoryStats(); historyLoaded = false; closedLoaded = false; pageLoaded = false; servicesLoaded = false

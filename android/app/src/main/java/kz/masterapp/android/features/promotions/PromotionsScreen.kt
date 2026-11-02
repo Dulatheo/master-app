@@ -1,4 +1,4 @@
-package kz.masterapp.android
+package kz.masterapp.android.features.promotions
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kz.masterapp.android.*
 import kz.masterapp.core.Promotion
 import kz.masterapp.core.PromotionInput
 import kz.masterapp.core.today
@@ -65,20 +66,21 @@ private val Faint = Color(0xFF9AA2AA)
 
 /** "Акции" (More → Акции): running, planned and finished promotions; "+" opens the editor. */
 @Composable fun PromotionsScreen(state: AppState) {
+    val vm = promotionsViewModel(state)
+    // TODO(arch): module 8b - leaving Promotions is navigation.
     BackHandler { state.promotionsScreen = false }
-    LaunchedEffect(Unit) { state.loadPromotions() }
+    LaunchedEffect(Unit) { vm.load() }
     var editing by remember { mutableStateOf<Promotion?>(null) }
     var creating by remember { mutableStateOf(false) }
     var showFinished by remember { mutableStateOf(false) }
-    val today = state.promotionsToday
-    fun items(status: String) = state.promotions.filter { it.status(today) == status }.sortedBy { it.startsOn }
+    val today = vm.today
     Column(Modifier.fillMaxSize().background(Soft).testTag("promotions")) {
         PageTop(s("promotions.title"), { state.promotionsScreen = false }) {
             ToolbarAction(Icons.Rounded.Add, s("promotions.new")) { creating = true }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (state.promotions.isEmpty()) Column(Modifier.padding(top = 8.dp).fillMaxWidth().dashedBorder(Color(0xFFCFDAD5), 22.dp)
+            if (vm.isEmpty) Column(Modifier.padding(top = 8.dp).fillMaxWidth().dashedBorder(Color(0xFFCFDAD5), 22.dp)
                 .padding(horizontal = 20.dp, vertical = 30.dp).testTag("promotions-empty"), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 26.dp) }
@@ -87,9 +89,9 @@ private val Faint = Color(0xFF9AA2AA)
                 Text(s("promotions.create"), Modifier.padding(top = 10.dp).clip(CircleShape).background(Mint).clickable { creating = true }
                     .padding(horizontal = 16.dp, vertical = 10.dp), color = Color(0xFF0B7A58), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             } else {
-                Section(s("promotions.active"), items("active"), today) { editing = it }
-                Section(s("promotions.planned"), items("planned"), today) { editing = it }
-                val finished = items("finished").reversed()
+                Section(s("promotions.active"), vm.items("active"), today) { editing = it }
+                Section(s("promotions.planned"), vm.items("planned"), today) { editing = it }
+                val finished = vm.items("finished").reversed()
                 if (finished.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().clickable { showFinished = !showFinished }.padding(start = 4.dp, end = 4.dp, top = 10.dp).testTag("promotions-finished"),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -101,8 +103,8 @@ private val Faint = Color(0xFF9AA2AA)
             }
         }
     }
-    if (creating) PromotionEditor(state, null) { creating = false }
-    editing?.let { PromotionEditor(state, it) { editing = null } }
+    if (creating) PromotionEditor(vm, null) { creating = false }
+    editing?.let { PromotionEditor(vm, it) { editing = null } }
 }
 
 @Composable private fun Section(title: String, items: List<Promotion>, today: String, open: (Promotion) -> Unit) {
@@ -140,7 +142,7 @@ private val Faint = Color(0xFF9AA2AA)
 }
 
 /** "Новая акция" / "Акция": name, discount, period and audience; editing adds "Завершить" and "Удалить". */
-@Composable private fun PromotionEditor(state: AppState, promotion: Promotion?, onDismiss: () -> Unit) {
+@Composable private fun PromotionEditor(vm: PromotionsViewModel, promotion: Promotion?, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(promotion?.name ?: "") }
     var isPercent by remember { mutableStateOf(promotion?.kind != "amount") }
     var percent by remember { mutableStateOf<Int?>(if (promotion?.kind == "percent") promotion.value.toInt() else 15) }
@@ -153,10 +155,10 @@ private val Faint = Color(0xFF9AA2AA)
     val value = if (isPercent) percent?.takeIf { it in 1..100 }?.toLong() else amount.filter(Char::isDigit).toLongOrNull()?.takeIf { it in 1..10_000_000 }?.times(100)
     val input = if (name.isNotBlank() && value != null) PromotionInput(name.trim(), if (isPercent) "percent" else "amount", value, startsOn, endsOn) else null
     val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(startsOn), LocalDate.parse(endsOn)).toInt() + 1
-    Dialog({ if (!state.busy) onDismiss() }, DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog({ if (!vm.busy) onDismiss() }, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Soft) {
             Column(Modifier.safeDrawingPadding().imePadding().testTag("promotion-editor")) {
-                PageTop(s(if (promotion == null) "promotions.new" else "promotions.edit"), { if (!state.busy) onDismiss() })
+                PageTop(s(if (promotion == null) "promotions.new" else "promotions.edit"), { if (!vm.busy) onDismiss() })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Title(s("promotions.name"))
                     BasicTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)
@@ -193,17 +195,17 @@ private val Faint = Color(0xFF9AA2AA)
                         color = Secondary, fontSize = 12.5.sp, lineHeight = 18.sp)
                     if (promotion != null) {
                         if (!promotion.stopped) Text(s("promotions.stop"), Modifier.padding(top = 12.dp).fillMaxWidth().clip(CircleShape).background(Color.White)
-                            .clickable(enabled = !state.busy) { confirmStop = true }.padding(vertical = 14.dp).testTag("promotion-stop"),
+                            .clickable(enabled = !vm.busy) { confirmStop = true }.padding(vertical = 14.dp).testTag("promotion-stop"),
                             color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                        Text(s("promotions.delete"), Modifier.fillMaxWidth().clickable(enabled = !state.busy) { confirmDelete = true }.padding(vertical = 12.dp).testTag("promotion-delete"),
+                        Text(s("promotions.delete"), Modifier.fillMaxWidth().clickable(enabled = !vm.busy) { confirmDelete = true }.padding(vertical = 12.dp).testTag("promotion-delete"),
                             color = Color(0xFFB0532F), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.height(12.dp))
                 }
                 Surface(color = Color.White) {
                     Box(Modifier.padding(16.dp).testTag("promotion-save")) {
-                        Action(s("promotions.save"), input != null && !state.busy) {
-                            state.savePromotion(promotion?.id, input!!, onDismiss)
+                        Action(s("promotions.save"), input != null && !vm.busy) {
+                            vm.save(promotion?.id, input!!, onDismiss)
                         }
                     }
                 }
@@ -212,10 +214,10 @@ private val Faint = Color(0xFF9AA2AA)
     }
     if (picking) PeriodPicker(startsOn, endsOn, { picking = false }) { from, to -> startsOn = from; endsOn = to; picking = false }
     if (confirmStop) Confirm(s("promotions.stopTitle"), s("promotions.stopBody"), s("promotions.stop"), { confirmStop = false }) {
-        confirmStop = false; state.stopPromotion(promotion!!.id, onDismiss)
+        confirmStop = false; vm.stop(promotion!!.id, onDismiss)
     }
     if (confirmDelete) Confirm(s("promotions.deleteTitle"), s("promotions.deleteBody"), s("promotions.delete"), { confirmDelete = false }) {
-        confirmDelete = false; state.deletePromotion(promotion!!.id, onDismiss)
+        confirmDelete = false; vm.delete(promotion!!.id, onDismiss)
     }
 }
 
