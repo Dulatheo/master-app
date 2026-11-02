@@ -161,7 +161,7 @@ class BookingSettingsBehaviorTest {
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/booking-page"), calls.toList())
         Assert.assertEquals(BookingPage("slug", enabled = true, autoConfirm = true), state.bookingSettings.page)
-        Assert.assertEquals(7, state.monthDone)
+        Assert.assertEquals(7, state.bookings.monthDone)
         Assert.assertTrue(state.bookingSettings.pageLoaded)
         Assert.assertFalse(state.bookingSettings.servicesLoaded)
     }
@@ -222,7 +222,7 @@ class BookingSettingsBehaviorTest {
         until { job.isCompleted }
         Assert.assertEquals(500, state.error!!.status)
         Assert.assertEquals("slug", state.bookingSettings.page?.slug)
-        Assert.assertEquals(7, state.monthDone)
+        Assert.assertEquals(7, state.bookings.monthDone)
     }
 
     // Switches
@@ -378,7 +378,7 @@ class BookingSettingsBehaviorTest {
         Assert.assertTrue(state.bookingSettings.customServices.isEmpty())
         Assert.assertFalse(state.bookingSettings.pageLoaded)
         Assert.assertFalse(state.bookingSettings.servicesLoaded)
-        Assert.assertEquals(0, state.monthDone)
+        Assert.assertEquals(0, state.bookings.monthDone)
         Assert.assertFalse(state.showBookingQr)
         Assert.assertFalse(state.bookingSettingsScreen)
         readGate.release.countDown()
@@ -397,7 +397,7 @@ class BookingSettingsBehaviorTest {
         Assert.assertTrue(state.bookingSettings.customServices.isEmpty())
         Assert.assertFalse(state.bookingSettings.pageLoaded)
         Assert.assertFalse(state.bookingSettings.servicesLoaded)
-        Assert.assertEquals(0, state.monthDone)
+        Assert.assertEquals(0, state.bookings.monthDone)
         Assert.assertTrue(state.showBookingQr)
         Assert.assertTrue(state.bookingSettingsScreen)
     }

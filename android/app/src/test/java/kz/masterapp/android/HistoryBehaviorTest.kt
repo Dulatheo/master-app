@@ -155,8 +155,8 @@ class HistoryBehaviorTest {
         Assert.assertEquals(HistoryStats(2, 0, 1000), state.history.stats)
         Assert.assertFalse(state.history.loading)
         Assert.assertTrue(state.history.loaded)
-        Assert.assertEquals(5, state.monthDone)
-        Assert.assertEquals(setOf("base", "m1", "m2"), state.workspace!!.events.map { it.id }.toSet())
+        Assert.assertEquals(5, state.bookings.monthDone)
+        Assert.assertEquals(setOf("base", "m1", "m2"), state.bookings.events.map { it.id }.toSet())
         Assert.assertNull(state.error)
     }
 
@@ -175,7 +175,7 @@ class HistoryBehaviorTest {
         until { job.isCompleted }
         Assert.assertEquals(listOf("w1"), state.history.items.map { it.id })
         Assert.assertEquals(HistoryStats(1, 0, 500), state.history.stats)
-        Assert.assertEquals(6, state.monthDone)
+        Assert.assertEquals(6, state.bookings.monthDone)
     }
 
     @Test fun changingTheFilterSendsItAndRefreshKeepsThePeriodAndFilter() {
@@ -232,7 +232,7 @@ class HistoryBehaviorTest {
         until { first.isCompleted }
         Assert.assertEquals(listOf("w1"), state.history.items.map { it.id })
         Assert.assertFalse(state.history.loading)
-        Assert.assertEquals(6, state.monthDone)
+        Assert.assertEquals(6, state.bookings.monthDone)
         Assert.assertNull(state.error)
     }
 
@@ -302,16 +302,16 @@ class HistoryBehaviorTest {
         Assert.assertEquals(listOf("m1", "m2"), state.history.items.map { it.id })
         Assert.assertEquals("a+b==", state.history.cursor)
         Assert.assertEquals(HistoryStats(2, 0, 1000), state.history.stats)
-        Assert.assertEquals(0, state.monthDone)
+        Assert.assertEquals(0, state.bookings.monthDone)
         Assert.assertNull(state.workspace)
         Assert.assertFalse(state.history.loaded)
         releaseHome.countDown()
         until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
-        Assert.assertTrue(state.workspace!!.events.none { it.id.startsWith("m") })
+        Assert.assertTrue(state.bookings.events.none { it.id.startsWith("m") })
         calls.clear()
         saveAndWait()
         Assert.assertEquals(0, historyGets())
-        Assert.assertEquals(0, state.monthDone)
+        Assert.assertEquals(0, state.bookings.monthDone)
     }
 
     @Test fun savingANoteSendsOnePutUpdatesBothListsAndReloadsNothing() {
@@ -319,13 +319,13 @@ class HistoryBehaviorTest {
         load()
         calls.clear()
         var saved = false
-        state.saveBookingNote("m1", "  New note  ") { saved = true }
+        state.bookings.saveNote("m1", "  New note  ") { saved = true }
         until { saved && !state.busy }
         Assert.assertEquals(listOf("PUT /v1/bookings/m1/note"), calls.toList())
         Assert.assertEquals("{\"note\":\"New note\"}", bodies["PUT /v1/bookings/m1/note"])
         Assert.assertEquals("New note", state.history.items.first { it.id == "m1" }.note)
         Assert.assertEquals("", state.history.items.first { it.id == "m2" }.note)
-        Assert.assertEquals("New note", state.workspace!!.events.first { it.id == "m1" }.note)
+        Assert.assertEquals("New note", state.bookings.events.first { it.id == "m1" }.note)
         settle()
         Assert.assertEquals(listOf("PUT /v1/bookings/m1/note"), calls.toList())
         Assert.assertNull(state.error)
@@ -335,10 +335,10 @@ class HistoryBehaviorTest {
         start()
         load()
         failNote = true
-        state.saveBookingNote("m1", "New note") { Assert.fail("Not saved") }
+        state.bookings.saveNote("m1", "New note") { Assert.fail("Not saved") }
         until { !state.busy && state.error != null }
         Assert.assertEquals("", state.history.items.first { it.id == "m1" }.note)
-        Assert.assertEquals("", state.workspace!!.events.first { it.id == "m1" }.note)
+        Assert.assertEquals("", state.bookings.events.first { it.id == "m1" }.note)
     }
 
     @Test fun signOutEmptiesEverythingZeroesTheStatsAndDropsAnAnswerInFlight() {

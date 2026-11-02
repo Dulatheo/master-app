@@ -3,7 +3,9 @@ package kz.masterapp.android.features.notifications
 import kotlinx.coroutines.CompletableDeferred
 import kz.masterapp.android.shared.BookingRequestsStore
 import kz.masterapp.android.shared.BookingSettingsStore
+import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.support.FakeBookingSettingsRepository
+import kz.masterapp.android.support.FakeBookingsRepository
 import kz.masterapp.android.support.FakeNotificationsRepository
 import kz.masterapp.android.support.FakeRequestCoordinator
 import kz.masterapp.android.support.notification
@@ -29,12 +31,14 @@ class NotificationsViewModelTest {
     private val requests = FakeRequestCoordinator()
     private lateinit var store: BookingRequestsStore
     private lateinit var settings: BookingSettingsStore
+    private lateinit var bookings: BookingsStore
     private lateinit var vm: NotificationsViewModel
 
     @Before fun setup() {
         store = BookingRequestsStore(requests, repository)
         settings = BookingSettingsStore(requests, settingsRepository) {}
-        vm = NotificationsViewModel(store, settings, requests)
+        bookings = BookingsStore(requests, FakeBookingsRepository()) { _, _ -> }
+        vm = NotificationsViewModel(store, settings, bookings, requests)
     }
 
     private fun page(vararg ids: String, next: String? = null, unread: Int = 0, pending: Int = 0) =

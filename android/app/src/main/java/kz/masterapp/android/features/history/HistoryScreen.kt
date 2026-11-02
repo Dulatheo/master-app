@@ -116,7 +116,6 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
         }
     }
     vm.event(selectedId)?.let { event ->
-        // TODO(arch): module 6 - the appointment sheet moves to the bookings module.
         AppointmentSheet(state, event) { selectedId = null }
     }
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
 import kz.masterapp.android.AppState
+import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
@@ -15,7 +16,11 @@ import kz.masterapp.core.*
  * The Clients tab, the client card and "Группы клиентов": filters and search over the shared roster,
  * and every client save with its success banner. Screen-local drafts stay in the views.
  */
-class ClientsViewModel(private val store: ClientsStore, private val requests: RequestCoordinator) : ViewModel() {
+class ClientsViewModel(
+    private val store: ClientsStore,
+    private val bookings: BookingsStore,
+    private val requests: RequestCoordinator,
+) : ViewModel() {
     val busy: Boolean get() = requests.busy
     val clients: List<Client> get() = store.items
     val loading: Boolean get() = store.loading
@@ -54,6 +59,12 @@ class ClientsViewModel(private val store: ClientsStore, private val requests: Re
 
     fun loadCard(id: String): Job? = store.loadCard(id)
 
+    /** Loads the client's visits into the booking list. */
+    fun loadVisits(id: String): Job? = bookings.loadClientVisits(id)
+
+    /** The client's loaded bookings. */
+    fun visits(id: String): List<Event> = bookings.events.filter { it.clientId == id && it.kind == "booking" }
+
     suspend fun groupsPage(preview: ClientGroupSettings? = null): ClientGroupsPage = store.groupsPage(preview)
 
     fun saveGroups(settings: ClientGroupSettings, onSaved: () -> Unit) =
@@ -87,4 +98,4 @@ class ClientsViewModel(private val store: ClientsStore, private val requests: Re
 
 // TODO(arch): module 8a - AppState still assembles the store and is the request coordinator.
 @Composable fun clientsViewModel(state: AppState): ClientsViewModel =
-    viewModel(factory = viewModelFactory { initializer { ClientsViewModel(state.clients, state) } })
+    viewModel(factory = viewModelFactory { initializer { ClientsViewModel(state.clients, state.bookings, state) } })

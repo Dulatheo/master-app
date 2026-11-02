@@ -48,9 +48,9 @@ private val Faint = Color(0xFF9AA2AA)
 @Composable fun ClientDetail(state: AppState, allowBooking: Boolean = true, onBack: () -> Unit = { state.route = "main" }) {
     val vm = clientsViewModel(state)
     BackHandler { onBack() }
-    // TODO(arch): module 8b - the open client is navigation state; module 6 - the visits belong to the bookings store.
+    // TODO(arch): module 8b - the open client is navigation state.
     val clientId = state.selectedClient
-    LaunchedEffect(clientId) { if (clientId != null) { vm.loadCard(clientId); state.loadClientVisits(clientId) } }
+    LaunchedEffect(clientId) { if (clientId != null) { vm.loadCard(clientId); vm.loadVisits(clientId) } }
     val client = vm.client(clientId)
     if (client == null) {
         if (vm.loaded) LaunchedEffect(Unit) { state.route = "main" }
@@ -65,7 +65,7 @@ private val Faint = Color(0xFF9AA2AA)
     var editingDiscount by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
-    val events = state.workspace!!.events.filter { it.clientId == client.id && it.kind == "booking" }
+    val events = vm.visits(client.id)
     val next = card?.next?.let { n -> events.firstOrNull { it.id == n.id } ?: n }?.takeIf { it.active }
         ?: events.filter { it.active && instant(it.end) > Instant.now() }.minByOrNull { instant(it.start) }
     val context = LocalContext.current
@@ -91,7 +91,7 @@ private val Faint = Color(0xFF9AA2AA)
                 }
             }
         })
-        Refreshable(state, Modifier.weight(1f), onRefresh = { vm.loadCard(client.id); state.loadClientVisits(client.id) }) {
+        Refreshable(state, Modifier.weight(1f), onRefresh = { vm.loadCard(client.id); vm.loadVisits(client.id) }) {
             LazyColumn(Modifier.fillMaxSize().testTag("client-card"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { CardHeader(client) }
                 item {
