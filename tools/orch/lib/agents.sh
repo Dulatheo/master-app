@@ -33,7 +33,7 @@ claude_run() {
   fi
   log "claude: $step"
   with_own_node "$ORCH_CLAUDE" "${args[@]}" < "$prompt" 2> "$RUN_DIR/$step.err" \
-    | tee "$RUN_DIR/$step.stream.jsonl" | claude_progress \
+    | tee "$RUN_DIR/$step.stream.jsonl" | agent_progress \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
   jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$RUN_DIR/$step.stream.jsonl" | tail -n 1 > "$out"
   jq -e '.is_error == false' "$out" >/dev/null 2>&1 \
@@ -44,18 +44,36 @@ claude_run() {
   jq -r '.result // ""' "$out" > "$RUN_DIR/$step.md"
 }
 
-# claude_progress: one log line per tool call in Claude's stream on stdin, e.g. "  edit a/b.kt" or
-# "  run git diff". Paths are shown relative to the repository.
-claude_progress() {
+# agent_progress: one log line per tool call in an agent's JSON event stream on stdin, such as
+# "  edit a/b.kt" or "  run git diff". It reads Claude's stream-json, Codex's --json and Cursor's
+# stream-json; other lines are skipped. Paths are shown relative to the repository.
+agent_progress() {
   jq --unbuffered -Rr --arg root "$PWD/" '
-    fromjson? | select(type == "object" and .type == "assistant") | .message.content[]?
-    | select(.type == "tool_use") | .input as $in
-    | (($in.file_path // $in.path // $in.notebook_path // "") | ltrimstr($root)) as $file
-    | if .name == "Edit" or .name == "MultiEdit" or .name == "Write" then "edit \($file)"
-      elif .name == "Read" then "read \($file)"
-      elif .name == "Grep" or .name == "Glob" then "search \($in.pattern // "")\(if $file == "" then "" else " in \($file)" end)"
-      elif .name == "Bash" then "run \($in.command // "" | gsub("\\s+"; " "))"
-      else .name end' | log_lines
+    def rel: (. // "") | ltrimstr($root);
+    def oneline: (. // "") | gsub("\\s+"; " ");
+    fromjson? | select(type == "object") |
+    if .type == "assistant" then
+      .message.content[]? | select(.type == "tool_use") | .input as $in
+      | ($in.file_path // $in.path // $in.notebook_path | rel) as $file
+      | if .name == "Edit" or .name == "MultiEdit" or .name == "Write" then "edit \($file)"
+        elif .name == "Read" then "read \($file)"
+        elif .name == "Grep" or .name == "Glob" then "search \($in.pattern // "")\(if $file == "" then "" else " in \($file)" end)"
+        elif .name == "Bash" then "run \($in.command | oneline)"
+        else .name end
+    elif .type == "item.started" then
+      .item | if .type == "command_execution" then "run \(.command | sub("^/bin/(ba|z)?sh -lc (?<q>[\u0027\"])(?<c>.*)\\k<q>$"; "\(.c)") | oneline)"
+        elif .type == "web_search" then "search the web: \(.query | oneline)"
+        elif .type == "mcp_tool_call" then "\(.server).\(.tool)"
+        else empty end
+    elif .type == "tool_call" and .subtype == "started" then
+      .tool_call | to_entries[] | select(.key | endswith("ToolCall")) | .value.args as $a
+      | (.key | rtrimstr("ToolCall")) as $name
+      | if $name == "read" then "read \($a.path | rel)"
+        elif $name == "ls" then "list \($a.path | rel)"
+        elif $name == "grep" or $name == "glob" then "search \($a.pattern // $a.globPattern // "")\(if ($a.path // "") == "" then "" else " in \($a.path | rel)" end)"
+        elif $name == "shell" then "run \($a.command | oneline)"
+        else $name end
+    else empty end' | log_lines
 }
 
 # session_cost <answer-json>: adds this step's cost to costs. A resumed session reports its total
@@ -163,10 +181,11 @@ codex_call() {
   local args=(exec)
   # -i takes several values; the options after it end the list before the "-" prompt argument.
   for image in "$@"; do args+=(-i "$image"); done
-  args+=(-s read-only --ephemeral --output-schema "$schema" -o "$out")
+  # --json streams Codex's events (its commands) to stdout; the answer still goes to -o.
+  args+=(-s read-only --ephemeral --json --output-schema "$schema" -o "$out")
   if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
   log "codex: $step"
-  if ! with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" > "$RUN_DIR/$step.log" 2>&1; then
+  if ! with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" 2>&1 | tee "$RUN_DIR/$step.log" | agent_progress; then
     if hit_limit "$RUN_DIR/$step.log" "$prompt"; then REVIEWER=$(next_reviewer codex); save_state; return 2; fi
     die "codex failed at $step (see $RUN_DIR/$step.log)"
   fi
@@ -177,7 +196,7 @@ codex_call() {
 # the schema and the image paths go into the prompt and the JSON is cut out of the answer. A
 # working tree that changes during the call stops the run. Exit 2: a usage limit.
 cursor_call() {
-  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" raw="$RUN_DIR/$1.cursor.json"
+  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" raw="$RUN_DIR/$1.cursor.jsonl"
   local full="$RUN_DIR/$1.cursor.prompt.md" image before
   shift 3
   [ -x "$ORCH_CURSOR" ] || die "the Cursor CLI is not installed (ORCH_CURSOR=$ORCH_CURSOR); see tools/orch/README.md"
@@ -193,13 +212,14 @@ cursor_call() {
   } > "$full"
   before=$(tree_state)
   log "cursor ($ORCH_CURSOR_MODEL): $step"
-  if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format json --model "$ORCH_CURSOR_MODEL" < "$full" > "$raw" 2> "$RUN_DIR/$step.log"; then
+  if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format stream-json --model "$ORCH_CURSOR_MODEL" < "$full" 2> "$RUN_DIR/$step.log" \
+      | tee "$raw" | agent_progress; then
     cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
     if hit_limit "$RUN_DIR/$step.log" "$full"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
     die "cursor failed at $step (see $RUN_DIR/$step.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"
-  jq -r '.result // ""' "$raw" | json_object > "$out"
+  jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$raw" | tail -n 1 | jq -r '.result // ""' | json_object > "$out"
   jq -e --slurpfile schema "$schema" '. as $answer | type == "object" and ($schema[0].required // [] | all(. as $key | $answer | has($key)))' \
     "$out" >/dev/null 2>&1 || die "cursor answered without the expected JSON at $step (see $raw)"
 }

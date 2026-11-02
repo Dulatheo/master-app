@@ -46,6 +46,7 @@ arch_check() {
   codex_run "$step" "$out" "$ORCH_DIR/schemas/arch-review.json" ${images[@]+"${images[@]}"}
   ARCH_REVIEW="$RUN_DIR/$step.json"
   log "review of $(plan_label) v$PLAN_VERSION: $(jq -r '.verdict' "$ARCH_REVIEW")"
+  log_findings "$ARCH_REVIEW"
 }
 
 arch_findings() {
