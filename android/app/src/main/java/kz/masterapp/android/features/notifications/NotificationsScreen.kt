@@ -1,4 +1,4 @@
-package kz.masterapp.android
+package kz.masterapp.android.features.notifications
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.*
 import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
@@ -51,10 +52,12 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
 @Composable fun NotificationsScreen(state: AppState) {
     var filter by remember { mutableIntStateOf(0) }
     val filterName = listOf("all", "requests", "cancellations")[filter]
-    val auto = state.bookingSettings.page?.autoConfirm == true
-    LaunchedEffect(Unit) { state.bookingSettings.loadPage() }
+    val vm = notificationsViewModel(state)
+    val auto = vm.autoConfirm
+    LaunchedEffect(Unit) { vm.appear() }
     // The page and the custom services used to live in the workspace, so applying them reloaded the feed; keep that.
-    LaunchedEffect(filterName, state.workspace, state.bookingSettings.page, state.bookingSettings.customServices) { state.loadNotifications(filterName) }
+    // TODO(arch): module 6 - the workspace is the bookings store's; the feed reloads whenever it changes.
+    LaunchedEffect(filterName, state.workspace, vm.bookingPage, vm.customServices) { vm.load(filterName) }
     Column(Modifier.fillMaxSize().background(Soft)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s("notifications.title"), color = InkText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
@@ -63,7 +66,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
             val labels = listOf("notifications.filterAll", if (auto) "notifications.filterBookings" else "notifications.filterRequests", "notifications.filterCancellations")
             labels.forEachIndexed { index, key ->
                 val selected = filter == index
-                val showCount = index == 1 && !auto && state.pendingRequestCount > 0
+                val showCount = index == 1 && !auto && vm.pendingCount > 0
                 Row(
                     Modifier.clip(RoundedCornerShape(999.dp)).background(if (selected) Green else Color.White).clickable { filter = index }.padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -71,24 +74,25 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
                 ) {
                     Text(s(key), color = if (selected) Color.White else Body, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     if (showCount) Box(Modifier.height(18.dp).widthIn(min = 18.dp).clip(CircleShape).background(if (selected) Color.White else Green).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                        Text(state.pendingRequestCount.toString(), color = if (selected) Green else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(vm.pendingCount.toString(), color = if (selected) Green else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
-        Refreshable(state, Modifier.weight(1f), refreshing = state.notificationsLoading && state.notificationsLoaded, onRefresh = { state.loadNotifications(filterName) }) {
-            if (state.notifications.isEmpty() && !state.notificationsLoaded && state.error == null) {
+        // TODO(arch): module 8a - the shared error and the pull-to-refresh container come from the session.
+        Refreshable(state, Modifier.weight(1f), refreshing = vm.loading && vm.loaded, onRefresh = { vm.load(filterName) }) {
+            if (vm.items.isEmpty() && !vm.loaded && state.error == null) {
                 Box(Modifier.fillMaxSize().testTag("notifications-loading"), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Green)
                 }
                 return@Refreshable
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                if (state.notificationsLoaded && state.notifications.isEmpty()) item {
+                if (vm.loaded && vm.items.isEmpty()) item {
                     Text(s("notifications.emptyTitle"), Modifier.fillMaxWidth().padding(top = 60.dp).testTag("notifications-empty"), color = Quiet, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                val prefetchAt = notificationPrefetchIndex(state.notifications.size)
-                val groups = state.notifications.groupBy { dayOf(it.createdAt) }
+                val prefetchAt = notificationPrefetchIndex(vm.items.size)
+                val groups = vm.items.groupBy { dayOf(it.createdAt) }
                 var cardIndex = 0
                 groups.toList().forEachIndexed { groupIndex, (day, rows) ->
                     item(key = "day-$day") {
@@ -104,8 +108,8 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
                     rows.forEach { note ->
                         val index = cardIndex++
                         item(key = note.id + ":" + (note.readAt != null)) {
-                            if (index == prefetchAt && state.notificationCursor != null) LaunchedEffect(prefetchAt) { state.loadNotifications(filterName, reset = false) }
-                            NotificationCard(note, state, auto)
+                            if (index == prefetchAt && vm.cursor != null) LaunchedEffect(prefetchAt) { vm.loadMore(filterName) }
+                            NotificationCard(note, vm, auto)
                             if (note != rows.last()) Spacer(Modifier.height(8.dp))
                         }
                     }
@@ -115,7 +119,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
     }
 }
 
-@Composable private fun NotificationCard(item: MasterNotification, state: AppState, auto: Boolean) {
+@Composable private fun NotificationCard(item: MasterNotification, vm: NotificationsViewModel, auto: Boolean) {
     var declining by remember { mutableStateOf(false) }
     val style = notificationStyle(item, auto)
     val strike = item.kind != "booking_request"
@@ -145,16 +149,16 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
                 Button(
                     { declining = true },
                     Modifier.weight(1f),
-                    enabled = !state.busy,
+                    enabled = !vm.busy,
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Soft, contentColor = Body),
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp),
                     contentPadding = PaddingValues(vertical = 12.dp),
                 ) { Text(s("notifications.decline"), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
                 Button(
-                    { state.respondToRequest(item.id, item.event.id, true, item.event.clientName) },
+                    { vm.respond(item, true) },
                     Modifier.weight(1f),
-                    enabled = !state.busy && !past,
+                    enabled = !vm.busy && !past,
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Green),
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp),
@@ -170,7 +174,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
         confirmButton = {
             TextButton({
                 declining = false
-                state.respondToRequest(item.id, item.event.id, false, item.event.clientName)
+                vm.respond(item, false)
             }, Modifier.testTag("notification-decline-confirm")) { Text(s("notifications.decline")) }
         },
         dismissButton = { TextButton({ declining = false }) { Text(s("registration.cancel")) } })

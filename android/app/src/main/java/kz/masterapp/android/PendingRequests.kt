@@ -89,7 +89,8 @@ private val Inset = 20.dp
                 TextButton({
                     val closeSheet = opened == event.id
                     declining = null
-                    state.mutate({ it.cancel(event.id) }) { state.dropPendingRequest(event.id); if (closeSheet) opened = null; state.showBanner("banner.requestDeclined") }
+                    // TODO(arch): module 7 - Home has no ViewModel yet, so it calls the store and keeps the banner here.
+                    state.bookingRequests.decline(event.id) { if (closeSheet) opened = null; state.showBanner("banner.requestDeclined") }
                 }, Modifier.testTag("decline-confirm")) { Text(s("home.decline")) }
             },
             dismissButton = { TextButton({ declining = null }) { Text(s("registration.cancel")) } })
@@ -130,7 +131,7 @@ private val EdgeAwareCenter = object : SnapPosition {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RequestButton(s("home.confirm"), Color.White, Green, FontWeight.SemiBold, !state.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("request-confirm")) {
-                state.mutate({ it.confirm(event.id) }) { state.dropPendingRequest(event.id); state.showBanner("banner.requestConfirmed") }
+                state.bookingRequests.confirm(event.id) { state.showBanner("banner.requestConfirmed") }
             }
             RequestButton(s("home.decline"), Label, Soft, FontWeight.Medium, !state.busy, Modifier.weight(1f).testTag("request-decline"), onClick = onDecline)
         }
@@ -187,7 +188,7 @@ private val EdgeAwareCenter = object : SnapPosition {
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RequestButton(s("home.confirm"), Color.White, Green, FontWeight.Bold, !state.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("sheet-confirm"), 15.dp, 14.5f) {
-                    state.mutate({ it.confirm(event.id) }) { state.dropPendingRequest(event.id); onDismiss(); state.showBanner("banner.requestConfirmed") }
+                    state.bookingRequests.confirm(event.id) { onDismiss(); state.showBanner("banner.requestConfirmed") }
                 }
                 RequestButton(s("home.decline"), Label, Soft, FontWeight.SemiBold, !state.busy, Modifier.weight(1f).testTag("sheet-decline"), 15.dp, 14.5f, onDecline)
             }

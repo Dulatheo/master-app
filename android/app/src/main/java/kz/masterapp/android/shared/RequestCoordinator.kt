@@ -24,4 +24,6 @@ interface RequestCoordinator {
     /** Shows a failed request in the shared error alert; a 401 signs out. */
     fun report(error: Throwable)
     fun showBanner(key: String)
+    /** A success banner whose text takes [args]. */
+    fun showBanner(key: String, args: List<Any>)
 }

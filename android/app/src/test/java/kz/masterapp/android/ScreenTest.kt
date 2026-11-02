@@ -468,7 +468,7 @@ class ScreenTest {
         val third = request("Сауле Б.", "+77752607109", 5, 960, 180, 25000, "")
         workspace = workspace.copy(events = workspace.events + first + second + third)
         launch(true)
-        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.pendingRequests.size == 3 }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.bookingRequests.pending.size == 3 }
         compose.onNodeWithText("Ожидает подтверждения").assertExists()
         // Match the badge only: the Home day strip can also show a "3" (tomorrow on the 2nd).
         compose.onNode(hasText("3") and hasAnyAncestor(hasTestTag("pending-requests"))).assertExists()
@@ -487,7 +487,7 @@ class ScreenTest {
         compose.onNodeWithText("Уверены ли вы что вы хотите отклонить запись Дана Ж.", substring = true).assertExists()
         compose.onNodeWithTag("request-sheet").assertExists()
         compose.onNodeWithTag("decline-confirm").performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.pendingRequests.size == 2 }
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.bookingRequests.pending.size == 2 }
         compose.onNodeWithTag("request-sheet").assertDoesNotExist()
         Assert.assertEquals("banner.requestDeclined", state.banner?.key)
         compose.onNodeWithTag("request-${second.id}").performTouchInput { swipeLeft() }
@@ -495,7 +495,7 @@ class ScreenTest {
         capture("23-pending-requests-paged")
         compose.onNode(hasText("2") and hasAnyAncestor(hasTestTag("pending-requests"))).assertExists()
         compose.onAllNodesWithTag("request-confirm").onLast().performClick() // The card paged into view.
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.pendingRequests.size == 1 }
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.bookingRequests.pending.size == 1 }
         Assert.assertEquals("banner.requestConfirmed", state.banner?.key)
     }
     @Test fun profileShowsReadOnlyMasterPhone() {
@@ -594,7 +594,7 @@ class ScreenTest {
         launch(true)
         val before = notificationGets.get()
         compose.runOnUiThread { state.tab = 3 }
-        idleUntil { state.bookingSettings.pageLoaded && notificationGets.get() - before >= 2 && !state.notificationsLoading }
+        idleUntil { state.bookingSettings.pageLoaded && notificationGets.get() - before >= 2 && !state.bookingRequests.loading }
         Assert.assertEquals(2, notificationGets.get() - before)
     }
     @Test fun timelineQuickCreateBooksWithGhostAndToast() {
@@ -1490,7 +1490,7 @@ class ScreenTest {
         compose.onNodeWithText("Здесь пока пусто").assertExists()
         workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
         compose.runOnUiThread { state.tab = 0 }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); requestLoads.get() > previousRequests && state.pendingRequests.any { it.status == "pending" } }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); requestLoads.get() > previousRequests && state.bookingRequests.pending.any { it.status == "pending" } }
         compose.onNodeWithText("Ожидает подтверждения").assertExists()
         Assert.assertTrue(state.workspace!!.events.none { it.status == "pending" })
         val previousLoads = loads.get()
@@ -1499,13 +1499,13 @@ class ScreenTest {
         Assert.assertNull(state.error)
         compose.runOnUiThread { state.tab = 3 }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
-        Assert.assertTrue(state.unreadNotifications)
+        Assert.assertTrue(state.bookingRequests.hasUnread)
         capture("05-notifications")
-        Assert.assertEquals("pending", state.pendingRequests.single().status)
+        Assert.assertEquals("pending", state.bookingRequests.pending.single().status)
         compose.runOnUiThread { state.tab = 0 }
         compose.waitForIdle()
         compose.runOnUiThread { state.tab = 3 }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.unreadNotifications }
-        Assert.assertEquals("pending", state.pendingRequests.single().status)
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); !state.bookingRequests.hasUnread }
+        Assert.assertEquals("pending", state.bookingRequests.pending.single().status)
     }
 }

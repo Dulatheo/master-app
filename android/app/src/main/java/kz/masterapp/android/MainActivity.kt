@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kz.masterapp.android.features.clients.ClientDetail
 import kz.masterapp.android.features.clients.ClientsScreen
+import kz.masterapp.android.features.notifications.NotificationsScreen
 import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
@@ -108,7 +109,7 @@ class MainActivity : ComponentActivity() {
                         state.route = "main"
                         state.tab = index
                     },
-                    icon = { BadgedBox(badge = { if (index == 3 && state.unreadNotifications) Badge() }) { Icon(icons[index], null) } },
+                    icon = { BadgedBox(badge = { if (index == 3 && state.bookingRequests.hasUnread) Badge() }) { Icon(icons[index], null) } },
                     label = { Text(s(labels[index]), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 )
             }

@@ -15,7 +15,9 @@ import kotlinx.serialization.encodeToString
 import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
 import kz.masterapp.android.features.clients.ApiClientsRepository
 import kz.masterapp.android.features.history.ApiHistoryRepository
+import kz.masterapp.android.features.notifications.ApiNotificationsRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
+import kz.masterapp.android.shared.BookingRequestsStore
 import kz.masterapp.android.shared.BookingSettingsStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.HistoryStore
@@ -87,6 +89,8 @@ class AppState @JvmOverloads constructor(
     val history: HistoryStore by lazy { HistoryStore(this, api?.let(::ApiHistoryRepository), ::applyHistoryBookings) }
     /** The booking page and custom services; lazy for the same reason. */
     val bookingSettings: BookingSettingsStore by lazy { BookingSettingsStore(this, api?.let(::ApiBookingSettingsRepository)) { monthDone = it } }
+    /** The incoming booking requests and the Notifications feed; lazy for the same reason. */
+    val bookingRequests: BookingRequestsStore by lazy { BookingRequestsStore(this, api?.let(::ApiNotificationsRepository)) }
     var workspace by mutableStateOf<Workspace?>(null); private set
     /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
     var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
@@ -104,74 +108,7 @@ class AppState @JvmOverloads constructor(
     private var closedLoaded = false
     var signedIn by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
-    var notifications by mutableStateOf<List<MasterNotification>>(emptyList()); private set
-    var notificationCursor by mutableStateOf<String?>(null); private set
-    var notificationsLoading by mutableStateOf(false); private set
-    var notificationsLoaded by mutableStateOf(false); private set
-    private var notificationGeneration = 0
-    private var loadedNotificationFilter: String? = null
     var showBookingQr by mutableStateOf(false)
-    var unreadNotificationCount by mutableIntStateOf(0); private set
-    /** Pending bookings for Home, loaded by their own request. */
-    var pendingRequests by mutableStateOf<List<Event>>(emptyList()); private set
-    private var pendingRequestsJob: kotlinx.coroutines.Job? = null
-    private var pendingGeneration = 0
-    /** Booking requests still waiting for the master. Shown on the Requests filter. */
-    var pendingRequestCount by mutableIntStateOf(0); private set
-    val unreadNotifications: Boolean get() = unreadNotificationCount > 0
-    fun respondToRequest(notificationId: String, eventId: String, confirm: Boolean, clientName: String) {
-        val wasPending = notifications.any { it.id == notificationId && it.event.status == "pending" }
-        if (wasPending && pendingRequestCount > 0) pendingRequestCount -= 1
-        notifications = notifications.map {
-            if (it.id == notificationId) it.copy(event = it.event.copy(status = if (confirm) "scheduled" else "cancelled")) else it
-        }
-        mutate({ api ->
-            if (confirm) api.confirm(eventId) else api.cancel(eventId)
-        }) { showBanner(if (confirm) "notifications.confirmedToast" else "notifications.declinedToast", args = if (confirm) listOf(clientName) else emptyList()) }
-    }
-    /** Replaces the feed, or appends the next page. A newer request wins if the filter changes mid-flight. */
-    /** Replaces Home's waiting list. A request already in flight is left to finish. */
-    fun loadPendingRequests() {
-        val client = api ?: return
-        if (pendingRequestsJob?.isActive == true) return
-        val generation = pendingGeneration
-        pendingRequestsJob = viewModelScope.launch {
-            try {
-                val items = readCurrent(client, "booking-requests") { client.bookingRequests() }
-                if (generation == pendingGeneration) pendingRequests = items
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { fail(e) }
-        }
-    }
-    fun dropPendingRequest(id: String) {
-        pendingGeneration++
-        pendingRequests = pendingRequests.filter { it.id != id }
-    }
-    fun loadNotifications(filter: String, reset: Boolean = true) {
-        val client = api ?: return
-        if (!reset && (notificationsLoading || notificationCursor == null)) return
-        val cursor = if (reset) null else notificationCursor
-        val generation = ++notificationGeneration
-        if (reset && loadedNotificationFilter != filter) {
-            notifications = emptyList()
-            notificationCursor = null
-            notificationsLoaded = false
-        }
-        notificationsLoading = true
-        viewModelScope.launch {
-            try {
-                val page = client.notifications(filter, cursor)
-                if (generation != notificationGeneration) return@launch
-                notifications = if (reset) page.items else (notifications + page.items).distinctBy { it.id }
-                notificationCursor = page.nextCursor
-                unreadNotificationCount = page.unreadCount
-                pendingRequestCount = page.pendingCount
-                loadedNotificationFilter = filter
-                notificationsLoaded = true
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-            finally { if (generation == notificationGeneration) notificationsLoading = false }
-        }
-    }
     override var busy by mutableStateOf(false); private set
     var error by mutableStateOf<ApiFailure?>(null)
     var notice by mutableStateOf<String?>(null)
@@ -196,6 +133,7 @@ class AppState @JvmOverloads constructor(
     override fun write(action: suspend () -> Unit, onSuccess: () -> Unit) = mutate({ action() }, onSuccess)
     override fun report(error: Throwable) = fail(error)
     override fun showBanner(key: String) { showBanner(key, null, false, null, emptyList()) }
+    override fun showBanner(key: String, args: List<Any>) { showBanner(key, null, false, null, args) }
     var challenge by mutableStateOf<Challenge?>(null); private set
     var phone by mutableStateOf(""); private set
     var retryAt by mutableStateOf(Instant.EPOCH); private set
@@ -260,7 +198,7 @@ class AppState @JvmOverloads constructor(
                             if (it != incoming.day) ensureDay(it)?.join()
                         }
                     }
-                    loadPendingRequests()
+                    bookingRequests.load()
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { refreshing = false }
         }
@@ -346,9 +284,8 @@ class AppState @JvmOverloads constructor(
         if (closedLoaded) applyClosed(fresh { api.closedDays() })
         if (bookingSettings.pageLoaded) bookingSettings.applyPage(fresh { bookingSettings.pageDuringSave() })
         if (bookingSettings.servicesLoaded) bookingSettings.applyServices(fresh { bookingSettings.customServicesDuringSave() })
-        val generation = pendingGeneration
-        val items = fresh { api.bookingRequests() }
-        if (generation == pendingGeneration) pendingRequests = items
+        val generation = bookingRequests.beginRefresh()
+        bookingRequests.apply(fresh { bookingRequests.requestsDuringSave() }, generation)
         changedDays = emptySet()
     }
     private fun applyHome(page: HomePage) {
@@ -413,7 +350,7 @@ class AppState @JvmOverloads constructor(
     }
     fun logout() = run { api ->
         api.logout(); showBookingQr = false; bookingSettingsScreen = false; historyScreen = false
-        notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
+        bookingRequests.reset()
         workspace?.master?.id?.let { prefs.edit().remove(markedKey(it)).apply() }
         clearLoadedData()
         signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
