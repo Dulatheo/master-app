@@ -46,6 +46,11 @@ class ScreenTest {
     @Volatile private var requestedPhone: String? = null
     @Volatile private var bookingBody: JsonObject? = null
     @Volatile private var promotions = listOf<Promotion>()
+    /** "METHOD /path" of every /v1/promotions request, in arrival order. */
+    private val promotionCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** When set, a promotion save (not the read) waits for it after arriving. */
+    @Volatile private var promotionSaveGate: java.util.concurrent.CountDownLatch? = null
+    private val promotionSaveHeld = java.util.concurrent.CountDownLatch(1)
     private val availabilityQueries = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile private var groupSettings = ClientGroupSettings.Defaults
     /** Same rules as the server: long ago, then regular, then new; blocked clients count only as blocked. */
@@ -164,8 +169,16 @@ class ScreenTest {
                     groupSettings = wireJson.decodeFromString(request.body.readUtf8())
                     MockResponse().setBody(wireJson.encodeToString(ClientGroupsPage(groupSettings, ClientGroupSettings.Defaults, groupCounts(groupSettings))))
                 }
-                request.path == "/v1/promotions" && request.method == "GET" -> MockResponse().setBody(wireJson.encodeToString(PromotionsPage(promotions, today().toString())))
+                request.path == "/v1/promotions" && request.method == "GET" -> {
+                    promotionCalls.add("GET /v1/promotions")
+                    MockResponse().setBody(wireJson.encodeToString(PromotionsPage(promotions, today().toString())))
+                }
                 request.path?.startsWith("/v1/promotions") == true -> {
+                    promotionCalls.add("${request.method} ${request.path}")
+                    promotionSaveGate?.let { gate ->
+                        promotionSaveHeld.countDown()
+                        check(gate.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    }
                     val id = request.path!!.split('/').getOrNull(3)
                     when {
                         request.method == "DELETE" -> { promotions = promotions.filterNot { it.id == id }; MockResponse().setBody("{\"ok\":true}") }
@@ -271,7 +284,7 @@ class ScreenTest {
         server.start()
         application.getSharedPreferences("preferences",Context.MODE_PRIVATE).edit().clear().commit()
     }
-    @After fun after() { server.shutdown() }
+    @After fun after() { promotionSaveGate?.countDown(); server.shutdown() }
     private fun launch(loggedIn: Boolean) {
         val store = MemorySessionStore()
         if (loggedIn) store.write(server.url("/v1").toString(),Session("test-token","2099-01-01T00:00:00Z","master"))
@@ -436,7 +449,8 @@ class ScreenTest {
         launch(true)
         compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.pendingRequests.size == 3 }
         compose.onNodeWithText("Ожидает подтверждения").assertExists()
-        compose.onNodeWithText("3").assertExists()
+        // Match the badge only: the Home day strip can also show a "3" (tomorrow on the 2nd).
+        compose.onNode(hasText("3") and hasAnyAncestor(hasTestTag("pending-requests"))).assertExists()
         compose.onNodeWithText("+7 701 482 15 60").assertDoesNotExist() // The card has no phone or note.
         compose.onAllNodesWithText("5 мин назад").onFirst().assertExists()
         compose.onNodeWithText("листайте →").assertExists()
@@ -458,7 +472,7 @@ class ScreenTest {
         compose.onNodeWithTag("request-${second.id}").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         capture("23-pending-requests-paged")
-        compose.onNodeWithText("2").assertExists()
+        compose.onNode(hasText("2") and hasAnyAncestor(hasTestTag("pending-requests"))).assertExists()
         compose.onAllNodesWithTag("request-confirm").onLast().performClick() // The card paged into view.
         compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.pendingRequests.size == 1 }
         Assert.assertEquals("banner.requestConfirmed", state.banner?.key)
@@ -961,7 +975,8 @@ class ScreenTest {
         compose.onNodeWithText("5 000 ₸").assertExists()
         compose.onNodeWithText("10:00").performScrollTo().performClick()
         compose.onNodeWithText("Создать запись").performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }
+        // The mock server stores the body before it adds the event.
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null && workspace.events.isNotEmpty() }
         val sent = bookingBody!!["discount"]!!.jsonObject
         Assert.assertEquals("custom", sent["source"]!!.jsonPrimitive.content)
         Assert.assertEquals(300_000L, sent["value"]!!.jsonPrimitive.long)
@@ -1022,6 +1037,110 @@ class ScreenTest {
         Assert.assertEquals("promotion", bookingBody!!["discount"]!!.jsonObject["source"]!!.jsonPrimitive.content)
         Assert.assertEquals(promotions.single().id, bookingBody!!["discount"]!!.jsonObject["id"]!!.jsonPrimitive.content)
         Assert.assertEquals("Осеннее предложение", workspace.events.single().discount!!.label)
+    }
+    private fun idleUntil(check: () -> Boolean) = compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); check() }
+    private fun promotionOf(name: String, from: Long, to: Long, stopped: Boolean = false) =
+        Promotion(newId(), name, "percent", 15, today().plusDays(from).toString(), today().plusDays(to).toString(), stopped)
+    private fun openPromotions() {
+        compose.runOnUiThread { state.tab = 4 }
+        compose.onNodeWithText("Акции").performScrollTo().performClick()
+    }
+    @Test fun finishedPromotionsAreCollapsedNewestFirstAfterActiveAndPlanned() {
+        val older = promotionOf("Старая", -60, -30)
+        val newer = promotionOf("Недавняя", -20, -10)
+        promotions = listOf(older, promotionOf("Идущая", -1, 10), newer, promotionOf("Будущая", 5, 20))
+        launch(true)
+        openPromotions()
+        idleUntil { compose.onAllNodesWithTag("promotion-${newer.id}").fetchSemanticsNodes().isEmpty() && compose.onAllNodesWithTag("promotions-finished").fetchSemanticsNodes().isNotEmpty() }
+        val top = { text: String -> compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top }
+        Assert.assertTrue(top("Действуют сейчас") < top("Запланированы"))
+        Assert.assertTrue(top("Запланированы") < top("Завершились"))
+        compose.onNode(hasText("2 ˅")).assertExists()
+        compose.onAllNodesWithTag("promotion-${older.id}").assertCountEquals(0)
+        compose.onAllNodesWithTag("promotion-${newer.id}").assertCountEquals(0)
+        compose.onNodeWithTag("promotions-finished").performClick()
+        compose.onNodeWithTag("promotion-${newer.id}").assertExists()
+        compose.onNodeWithTag("promotion-${older.id}").assertExists()
+        Assert.assertTrue("Newest first", compose.onNodeWithTag("promotion-${newer.id}").fetchSemanticsNode().boundsInRoot.top <
+            compose.onNodeWithTag("promotion-${older.id}").fetchSemanticsNode().boundsInRoot.top)
+        compose.onNode(hasText("Свернуть ˄")).assertExists()
+        compose.onNodeWithTag("promotions-finished").performClick()
+        compose.onAllNodesWithTag("promotion-${newer.id}").assertCountEquals(0)
+        compose.onAllNodesWithTag("promotion-${older.id}").assertCountEquals(0)
+    }
+    @Test fun anEmptyPromotionsListShowsTheEmptyStateAndNoFinishedSection() {
+        launch(true)
+        openPromotions()
+        idleUntil { compose.onAllNodesWithTag("promotions-empty").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag("promotions-finished").assertCountEquals(0)
+    }
+    @Test fun theEditorCannotBeLeftAndItsActionsAreDisabledWhileASaveRuns() {
+        val promo = promotionOf("Идущая", -1, 10)
+        promotions = listOf(promo)
+        launch(true)
+        openPromotions()
+        idleUntil { compose.onAllNodesWithTag("promotion-${promo.id}").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("promotion-${promo.id}").performClick()
+        compose.onNodeWithTag("promotion-editor").assertExists()
+        compose.onNodeWithTag("promotion-stop").assertIsEnabled()
+        promotionSaveGate = java.util.concurrent.CountDownLatch(1)
+        compose.onNodeWithText("Сохранить").performClick()
+        idleUntil { promotionSaveHeld.count == 0L && state.busy }
+        // System Back goes to the editor's dialog, which must not dismiss while the save runs.
+        compose.runOnUiThread { org.robolectric.shadows.ShadowDialog.getLatestDialog().onBackPressed() }
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithTag("promotion-editor").assertExists()
+        val editorBack = hasContentDescription("‹ Назад") and hasAnyAncestor(hasTestTag("promotion-editor"))
+        compose.onNode(editorBack).performClick()
+        compose.onNodeWithTag("promotion-editor").assertExists()
+        compose.onNodeWithText("Сохранить").assertIsNotEnabled()
+        compose.onNodeWithTag("promotion-stop").assertIsNotEnabled()
+        compose.onNodeWithTag("promotion-delete").assertIsNotEnabled()
+        promotionSaveGate!!.countDown()
+        idleUntil { !state.busy && compose.onAllNodesWithTag("promotion-editor").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Акция сохранена").assertExists()
+    }
+    @Test fun aStoppedPromotionHasNoStopAndANewDraftDefaultsToFifteenPercentForThirtyDays() {
+        val stopped = promotionOf("Остановленная", -1, 10, stopped = true)
+        promotions = listOf(stopped)
+        launch(true)
+        openPromotions()
+        idleUntil { compose.onAllNodesWithTag("promotions-finished").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("promotions-finished").performClick()
+        compose.onNodeWithTag("promotion-${stopped.id}").performClick()
+        compose.onNodeWithTag("promotion-editor").assertExists()
+        compose.onAllNodesWithTag("promotion-stop").assertCountEquals(0)
+        compose.onNodeWithTag("promotion-delete").assertExists()
+        compose.onNode(hasContentDescription("‹ Назад") and hasAnyAncestor(hasTestTag("promotion-editor"))).performClick()
+        compose.onNodeWithContentDescription("Новая акция").performClick()
+        compose.onNodeWithTag("promotion-name").performTextInput("Черновик")
+        compose.onNodeWithText("Сохранить").performClick()
+        idleUntil { !state.busy && promotions.size == 2 }
+        val saved = promotions.single { it.name == "Черновик" }
+        Assert.assertEquals(15L, saved.value)
+        Assert.assertEquals("percent", saved.kind)
+        Assert.assertEquals(today().toString(), saved.startsOn)
+        Assert.assertEquals(today().plusDays(29).toString(), saved.endsOn)
+    }
+    @Test fun everyScreenReadsPromotionsAgainWhenItOpens() {
+        promotions = listOf(promotionOf("Первая", -1, 10))
+        launch(true)
+        promotionCalls.clear()
+        val reads = { promotionCalls.count { it == "GET /v1/promotions" } }
+        compose.runOnUiThread { state.tab = 4 }
+        idleUntil { reads() == 1 }
+        compose.onNodeWithText("Акции").performScrollTo().performClick()
+        idleUntil { reads() == 2 }
+        compose.runOnUiThread { state.promotionsScreen = false }
+        promotions = promotions + promotionOf("Вторая", -1, 10)
+        idleUntil { reads() == 3 }
+        idleUntil { compose.onAllNodes(hasText("Акции") and hasText("2")).fetchSemanticsNodes().isNotEmpty() }
+        // Booking reads again for itself: the new promotion was never seen by Promotions.
+        promotions = promotions + promotionOf("Завтрашняя", 1, 5).copy(value = 20)
+        compose.runOnUiThread { state.openBooking(client) }
+        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        idleUntil { reads() == 4 }
+        idleUntil { compose.onAllNodesWithText("Акция «Завтрашняя»").fetchSemanticsNodes().isNotEmpty() }
     }
     @Test fun clientCardShowsStatsHistoryAndSavesTheNote() {
         val visits = listOf(7L, 28L, 49L, 70L, 91L, 112L).map { d ->
