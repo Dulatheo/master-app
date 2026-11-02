@@ -98,6 +98,7 @@ EOF
 cat > "$work/codex" <<'EOF'
 #!/usr/bin/env bash
 prompt=$(cat)
+ARGS="$*"
 # STUB_CODEX_FAIL=limit fails every call on the usage limit, other fails it on something else.
 # Like the real CLI, it first echoes the prompt into its log.
 case "${STUB_CODEX_FAIL:-}" in
@@ -114,6 +115,8 @@ while [ $# -gt 0 ]; do
 done
 case "$prompt" in "You are the security reviewer"*) schema=security ;; esac
 echo "$schema" >> "$STUB_DIR/codex-calls"
+# With --json, the real CLI streams its events: here, one command it runs.
+case " $ARGS " in *" --json "*) jq -cn '{type: "item.started", item: {type: "command_execution", command: "/bin/zsh -lc \u0027git diff\u0027"}}' ;; esac
 calls=$(grep -c "^$schema\$" "$STUB_DIR/codex-calls")
 case "$schema" in
   arch-review)
@@ -146,7 +149,7 @@ case "$schema" in
 esac
 EOF
 
-# Stub Cursor CLI: keeps its arguments and prompts, answers an approval with its JSON inside prose:
+# Stub Cursor CLI: keeps its arguments and prompts, streams a read, answers an approval with its JSON inside prose:
 # the first call in a code fence, later ones glued to a sentence on the same line, as Grok does.
 # STUB_CURSOR_EDIT=1 makes it edit a file, which it must not.
 cat > "$work/cursor" <<'EOF'
@@ -157,7 +160,9 @@ cat > "$STUB_DIR/cursor-prompt-$n"
 if [ "${STUB_CURSOR_EDIT:-0}" = 1 ]; then echo edited >> README.md; fi
 answer='{"verdict": "approve", "summary": "fine", "findings": []}'
 if [ "$n" = 1 ]; then text=$(printf 'Looks good.\n```json\n%s\n```' "$answer"); else text="I checked the diff.$answer"; fi
-jq -n --arg text "$text" '{type: "result", subtype: "success", is_error: false, result: $text}'
+# stream-json: a tool call, then the result.
+jq -cn --arg p "$PWD/greeting.txt" '{type: "tool_call", subtype: "started", tool_call: {readToolCall: {args: {path: $p}}}}'
+jq -cn --arg text "$text" '{type: "result", subtype: "success", is_error: false, result: $text}'
 EOF
 
 # Stub gitleaks: reports every input line with STUB-SECRET, by line number like the real one.
@@ -305,6 +310,7 @@ grep -q 'Claude at API prices: \$0.05;' "$work/happy.log" || fail "the cost is n
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
 grep -q -- '--output-format stream-json --verbose' "$repo.stub/claude-calls" || fail "Claude does not stream its tool calls"
 grep -q '\]   edit greeting.txt$' "$work/happy.log" || fail "the log does not show Claude's edits"
+grep -A1 'codex: review-0$' "$work/happy.log" | grep -q '\]   run git diff$' || fail "the log does not show Codex's commands"
 grep -q '\]   \[medium\] Say it twice (greeting.txt:1)$' "$work/happy.log" || fail "the log does not show the review findings"
 grep -A1 'fix round 1 changed:$' "$work/happy.log" | grep -q 'greeting.txt | 1 +' || fail "the log does not show what the fix round changed"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
@@ -398,6 +404,7 @@ jq -e '(.comments == null) and (.body | contains("Inline note")) and (.body | co
 repo=$(new_repo feature)
 STUB_ARCH=changes-once orch_in "$repo" feature "Add a greeting" --no-design --approve-plan --no-pr 2> "$work/feature.log" \
   || { cat "$work/feature.log"; fail "the feature run did not finish"; }
+grep -A1 'review of plan v1: changes$' "$work/feature.log" | grep -q '\]   \[medium\] Missing test$' || fail "the log does not show the plan review's findings"
 run="$repo/.orch/runs/$(run_id "$repo")"
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the feature run did not commit"
 [ "$(tr '\n' ' ' < "$repo.stub/codex-calls")" = "arch-review arch-review review review " ] \
@@ -766,7 +773,8 @@ STUB_CODEX_FAIL=limit orch_in "$repo" refactor "Move greetings into a module" --
 run="$repo/.orch/runs/$(run_id "$repo")"
 [ "$(wc -l < "$repo.stub/codex-failed" | tr -d ' ')" = 1 ] || fail "Codex was tried again after its usage limit"
 [ "$(wc -l < "$repo.stub/cursor-calls" | tr -d ' ')" = 2 ] || fail "expected Cursor to review the plan and the code"
-grep -q -- '-p --mode ask --trust --output-format json --model gemini-4-argon-high' "$repo.stub/cursor-calls" || fail "Cursor did not run read-only on the default model"
+grep -q -- '-p --mode ask --trust --output-format stream-json --model gemini-4-argon-high' "$repo.stub/cursor-calls" || fail "Cursor did not run read-only on the default model"
+grep -q '\]   read greeting.txt$' "$work/fallback.log" || fail "the log does not show Cursor's tool calls"
 grep -q '"verdict"' "$repo.stub/cursor-prompt-1" && grep -q 'architecture reviewer of a refactoring plan' "$repo.stub/cursor-prompt-1" \
   || fail "the Cursor prompt lacks the review or the schema"
 [ "$(cat "$run/arch-review-1.reviewer")" = "Cursor (gemini-4-argon-high)" ] || fail "the plan review does not say Cursor gave it"

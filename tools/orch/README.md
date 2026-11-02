@@ -387,7 +387,10 @@ The terminal (and `orch.log`) shows the run as it goes:
 - each tool call of Claude's editing and planning steps, such as `edit android/.../HistoryViewModel.kt`
   or `run git diff` (Claude runs with `--output-format stream-json`; the raw stream is kept in
   `<step>.stream.jsonl`);
-- the findings of every code review and Copilot review, with severity, title, file and line;
+- each command or file read of the reviewer, Codex (`--json`, events in `<step>.log`) or Cursor
+  (`--output-format stream-json`, events in `<step>.cursor.jsonl`);
+- the findings of every plan review, code review and Copilot review, with severity, title, file
+  and line;
 - for failed checks, which check failed and the failed tests the JUnit reports name;
 - after each fix round and Copilot fix round, the files it changed (`git diff --stat`).
 

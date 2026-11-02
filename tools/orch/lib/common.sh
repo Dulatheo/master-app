@@ -44,7 +44,7 @@ log_lines() {
 
 # log_findings <review-json>: one log line per finding of a review (Codex, Cursor or Copilot).
 log_findings() {
-  jq -r '.findings[]? | "[\(.severity)] \(.title) (\(.file)\(if .line then ":\(.line)" else "" end))"' "$1" | log_lines
+  jq -r '.findings[]? | "[\(.severity)] \(.title)\(if .file then " (\(.file)\(if .line then ":\(.line)" else "" end))" else "" end)"' "$1" | log_lines
 }
 
 # log_diff_stat <tree-ish>: the files the working tree changed since <tree-ish>, as git diff --stat.
