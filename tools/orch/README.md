@@ -383,6 +383,14 @@ the commit message and the PR body. `costs` holds the Claude cost of each call a
 A resumed Claude session reports its running total, so orch records the difference from the
 previous step's total.
 
+The terminal (and `orch.log`) shows the run as it goes:
+- each tool call of Claude's editing and planning steps, such as `edit android/.../HistoryViewModel.kt`
+  or `run git diff` (Claude runs with `--output-format stream-json`; the raw stream is kept in
+  `<step>.stream.jsonl`);
+- the findings of every code review and Copilot review, with severity, title, file and line;
+- for failed checks, which check failed and the failed tests the JUnit reports name;
+- after each fix round and Copilot fix round, the files it changed (`git diff --stat`).
+
 ## Tests
 
 `tools/orch/test/smoke.sh` runs `quick`, `feature` (with and without a design, pauses and

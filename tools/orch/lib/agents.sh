@@ -25,20 +25,37 @@ claude_run() {
   local args=(-p --model "$model" --permission-mode "$mode"
     --allowedTools Read Glob Grep "Bash(git diff:*)" "Bash(git status:*)" "Bash(git log:*)")
   if [ "$mode" = acceptEdits ]; then args+=(Edit Write); fi
-  args+=(--output-format json)
+  # The stream shows each tool call in the log as it happens; its last line is the usual answer.
+  args+=(--output-format stream-json --verbose)
   # claude-session-kind is missing in runs from before the split: they resume as they did.
   if [ -s "$RUN_DIR/claude-session" ] && [ "$(cat "$RUN_DIR/claude-session-kind" 2>/dev/null || echo "$kind")" = "$kind" ]; then
     args+=(--resume "$(cat "$RUN_DIR/claude-session")")
   fi
   log "claude: $step"
-  with_own_node "$ORCH_CLAUDE" "${args[@]}" < "$prompt" > "$out" 2> "$RUN_DIR/$step.err" \
+  with_own_node "$ORCH_CLAUDE" "${args[@]}" < "$prompt" 2> "$RUN_DIR/$step.err" \
+    | tee "$RUN_DIR/$step.stream.jsonl" | claude_progress \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
+  jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$RUN_DIR/$step.stream.jsonl" | tail -n 1 > "$out"
   jq -e '.is_error == false' "$out" >/dev/null 2>&1 \
     || die "claude reported an error at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
   jq -r '.session_id' "$out" > "$RUN_DIR/claude-session"
   echo "$kind" > "$RUN_DIR/claude-session-kind"
   session_cost "$out"
   jq -r '.result // ""' "$out" > "$RUN_DIR/$step.md"
+}
+
+# claude_progress: one log line per tool call in Claude's stream on stdin, e.g. "  edit a/b.kt" or
+# "  run git diff". Paths are shown relative to the repository.
+claude_progress() {
+  jq --unbuffered -Rr --arg root "$PWD/" '
+    fromjson? | select(type == "object" and .type == "assistant") | .message.content[]?
+    | select(.type == "tool_use") | .input as $in
+    | (($in.file_path // $in.path // $in.notebook_path // "") | ltrimstr($root)) as $file
+    | if .name == "Edit" or .name == "MultiEdit" or .name == "Write" then "edit \($file)"
+      elif .name == "Read" then "read \($file)"
+      elif .name == "Grep" or .name == "Glob" then "search \($in.pattern // "")\(if $file == "" then "" else " in \($file)" end)"
+      elif .name == "Bash" then "run \($in.command // "" | gsub("\\s+"; " "))"
+      else .name end' | log_lines
 }
 
 # session_cost <answer-json>: adds this step's cost to costs. A resumed session reports its total

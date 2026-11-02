@@ -36,6 +36,24 @@ keep_awake() {
   "$ORCH_CAFFEINATE" -i -w $$ </dev/null >/dev/null 2>&1 &
 }
 
+# log_lines [prefix]: each line of stdin as a log line, cut at 120 characters.
+log_lines() {
+  local line
+  while IFS= read -r line; do log "${1:-  }${line:0:120}"; done
+}
+
+# log_findings <review-json>: one log line per finding of a review (Codex, Cursor or Copilot).
+log_findings() {
+  jq -r '.findings[]? | "[\(.severity)] \(.title) (\(.file)\(if .line then ":\(.line)" else "" end))"' "$1" | log_lines
+}
+
+# log_diff_stat <tree-ish>: the files the working tree changed since <tree-ish>, as git diff --stat.
+log_diff_stat() {
+  local stat
+  stat=$(git diff --stat=110 "$1")
+  if [ -n "$stat" ]; then printf '%s\n' "$stat" | tail -n 16 | log_lines; else log "  no changes"; fi
+}
+
 # with_own_node <cli> <args...>: runs an npm-installed CLI with the Node it was installed under.
 # The agent CLIs start with `#!/usr/bin/env node`; when another Node comes first in PATH (an nvm
 # version picked by a project or shell), Copilot CLI fails with "no platform package found".
