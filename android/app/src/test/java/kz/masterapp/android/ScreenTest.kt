@@ -368,22 +368,22 @@ class ScreenTest {
         }
         workspace = workspace.copy(events = visits)
         launch(true)
-        compose.runOnUiThread { state.tab = 4; state.history = true }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.historyItems.size == 20 && !state.historyLoading }
-        Assert.assertEquals(45, state.historyStats.done)
+        compose.runOnUiThread { state.tab = 4; state.historyScreen = true }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.history.items.size == 20 && !state.history.loading }
+        Assert.assertEquals(45, state.history.stats.done)
         compose.onNodeWithTag("history-list").performScrollToKey(visits[11].id)
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.historyItems.size == 40 && !state.historyLoading }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.history.items.size == 40 && !state.history.loading }
         compose.onNodeWithTag("history-list").performScrollToKey(visits[31].id)
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.historyItems.size == 45 && !state.historyLoading }
-        Assert.assertNull(state.historyCursor)
-        Assert.assertEquals(45, state.historyItems.map { it.id }.toSet().size)
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.history.items.size == 45 && !state.history.loading }
+        Assert.assertNull(state.history.cursor)
+        Assert.assertEquals(45, state.history.items.map { it.id }.toSet().size)
     }
     @Test fun historyDetailsMarkAndRestoreNoShow() {
         val past = today().minusDays(1)
         val visit = event.copy(id = newId(), start = startAt(past, 600), end = startAt(past, 660))
         workspace = workspace.copy(events = workspace.events + visit)
         launch(true)
-        compose.runOnUiThread { state.tab = 4; state.history = true }
+        compose.runOnUiThread { state.tab = 4; state.historyScreen = true }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("history-row-${visit.id}").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("history-row-${visit.id}").performClick()
         compose.onNodeWithTag("appointment-detail").assertExists()
@@ -941,6 +941,7 @@ class ScreenTest {
         launch(true)
         compose.runOnUiThread { state.selectedClient = client.id; state.route = "client" }
         compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); state.clients.card != null }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithContentDescription("Изменить данные").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("client-discount").assertDoesNotExist()
         // "•••" → "Добавить персональную скидку": 10% with a note.
         compose.onNodeWithContentDescription("Изменить данные").performClick()

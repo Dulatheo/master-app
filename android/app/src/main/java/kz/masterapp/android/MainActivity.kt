@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
                         if (index == 1 && state.tab != 1) {
                             state.scheduleDay = kz.masterapp.core.today().toString()
                         }
-                        if (index != 4) { state.bookingSettings = false; state.history = false; state.groupsScreen = false; state.promotionsScreen = false }
+                        if (index != 4) { state.bookingSettings = false; state.historyScreen = false; state.groupsScreen = false; state.promotionsScreen = false }
                         state.route = "main"
                         state.tab = index
                     },

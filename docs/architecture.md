@@ -140,8 +140,8 @@ A module is done when: its properties and methods have left the legacy shared ob
 
 - `core/` is plain Kotlin: `Api`, models, tests with MockWebServer. This layer stays.
 - `app/` holds the Compose screens (one file per section, in the root package `kz.masterapp.android`) and `AppState`, an `AndroidViewModel` that is still the legacy god object. It is being split module by module (see "Android migration plan").
-- Done so far: the Clients module (module 1). The client roster, client card, group thresholds and every client save left `AppState` for `shared/ClientsStore`, `features/clients/ClientsViewModel` and `ClientsRepository`. Promotions (module 2): the list, the master's today and every promotion save left for `shared/PromotionsStore`, `features/promotions/PromotionsViewModel` and `PromotionsRepository`.
-- `AppState` also implements `RequestCoordinator`, the interface for the request rules that still live in it (busy lock, stale reads, sign-out on 401, reload after a save), and creates the stores (`AppState.clients`, `AppState.promotions`). Both are temporary and marked `// TODO(arch): module 8a`.
+- Done so far: the Clients module (module 1). The client roster, client card, group thresholds and every client save left `AppState` for `shared/ClientsStore`, `features/clients/ClientsViewModel` and `ClientsRepository`. Promotions (module 2): the list, the master's today and every promotion save left for `shared/PromotionsStore`, `features/promotions/PromotionsViewModel` and `PromotionsRepository`. History (module 3): the pages, stats, cursor and paging left for `shared/HistoryStore`, `features/history/HistoryViewModel` and `HistoryRepository`; the page's bookings are still merged into the workspace by `AppState` (module 6).
+- `AppState` also implements `RequestCoordinator`, the interface for the request rules that still live in it (busy lock, stale reads, sign-out on 401, reload after a save), and creates the stores (`AppState.clients`, `AppState.promotions`, `AppState.history`). Both are temporary and marked `// TODO(arch): module 8a`.
 
 ### Target architecture: ViewModel + Repository + shared stores
 
@@ -151,6 +151,7 @@ app/src/main/java/kz/masterapp/android/
     RequestCoordinator.kt    the interface features use for reads, saves and errors (iOS: Core/Networking)
     ClientsStore.kt          the roster, group settings and open card (iOS: Core/Stores/ClientsStore)
     PromotionsStore.kt       the promotions and the master's today (iOS: Core/Stores/PromotionsStore)
+    HistoryStore.kt          the loaded history pages, cursor, stats, period and filter (iOS: Features/History/HistoryStore)
   features/
     clients/                 the reference module: repeat its structure and naming
       ClientsRepository.kt   interface + ApiClientsRepository over core.Api
@@ -158,13 +159,17 @@ app/src/main/java/kz/masterapp/android/
       ClientsScreen.kt, ClientDetailScreen.kt, ClientGroupsScreen.kt, AddContactSheet.kt
     promotions/              module 2, same structure
       PromotionsRepository.kt, PromotionsViewModel.kt, PromotionsScreen.kt
+    history/                 module 3, same structure
+      HistoryRepository.kt, HistoryViewModel.kt, HistoryScreen.kt
   Design.kt, Plural.kt, ...  shared UI helpers stay in the root package
 app/src/test/java/kz/masterapp/android/
   ClientsBehaviorTest.kt     pins the behavior through the real AppState and a mock server
   PromotionsBehaviorTest.kt
+  HistoryBehaviorTest.kt
   features/clients/ClientsViewModelTest.kt
   features/promotions/PromotionsViewModelTest.kt
-  support/                   FakeRequestCoordinator, FakeClientsRepository, FakePromotionsRepository
+  features/history/HistoryViewModelTest.kt
+  support/                   FakeRequestCoordinator, FakeClientsRepository, FakePromotionsRepository, FakeHistoryRepository
 ```
 
 Rules:
@@ -198,7 +203,7 @@ The same module table as iOS; one module per PR. After each PR the app builds an
 |---|---|---|---|
 | 1 | **Clients** (reference) | clients, client card, groups, discounts, blocking | done: `ClientsStore`, `ClientsViewModel`, `ClientsRepository`; left: `groupsScreen`, `selectedClient`, the visits (module 6), Repeat and Book (module 7) |
 | 2 | Promotions | promotions | done: `PromotionsStore`, `PromotionsViewModel`, `PromotionsRepository`; left: `promotionsScreen` (module 8b) |
-| 3 | History | history, stats, pagination | |
+| 3 | History | history, stats, pagination | done: `HistoryStore`, `HistoryViewModel`, `HistoryRepository`; left: `historyScreen` (module 8b), merging the page into the workspace, `monthDone`, the note `PUT` and `AppointmentSheet` (module 6) |
 | 4 | Booking settings | booking page, custom services, auto-confirm | |
 | 5 | Notifications | incoming requests, confirmation | |
 | 6 | Bookings store | the shared booking list, client visits, cancellation, no-show, notes | |
@@ -208,7 +213,7 @@ The same module table as iOS; one module per PR. After each PR the app builds an
 
 Rules that stay:
 - Before moving logic, pin its behavior with a test if there is none.
-- Rule 7 of AGENTS.md: a business rule changed on one platform is repeated on the other. Known differences from iOS that the Clients module kept on purpose: Android does not insert a created client locally (it appears through the reload), does not clear the card on sign-out, has no card generation, and re-reads the card and reloads after a discount save.
+- Rule 7 of AGENTS.md: a business rule changed on one platform is repeated on the other. Known differences from iOS that the Clients module kept on purpose: Android does not insert a created client locally (it appears through the reload), does not clear the card on sign-out, has no card generation, and re-reads the card and reloads after a discount save. Known differences from iOS that the History module kept on purpose: Android clears the stats on sign-out (iOS keeps them), URL-encodes the cursor (iOS does not), marks history loaded only when a workspace exists, has no `isRemote` or mock mode, and a superseded 401 still signs the master out.
 - A module is done when its properties and methods have left `AppState`; its screens talk only to their ViewModel; a fake repository exists and the ViewModel has unit tests; the build and tests pass. Android has no previews, so there is no mock repository in `main`.
 
 ## Web

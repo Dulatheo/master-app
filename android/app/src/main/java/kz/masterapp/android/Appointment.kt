@@ -160,7 +160,8 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
     var shownId by remember(event.id) { mutableStateOf(event.id) }
     var editing by remember(event.id) { mutableStateOf(startEditing) }
     val events = state.workspace?.events.orEmpty()
-    val shown = events.firstOrNull { it.id == shownId } ?: state.historyItems.firstOrNull { it.id == shownId } ?: event.takeIf { it.id == shownId } ?: event
+    // TODO(arch): module 6 - the sheet reads the history list until the bookings store holds every booking.
+    val shown = events.firstOrNull { it.id == shownId } ?: state.history.items.firstOrNull { it.id == shownId } ?: event.takeIf { it.id == shownId } ?: event
     // A future visit's "В прошлый раз" needs the client's earlier visits.
     LaunchedEffect(event.id) { if (instant(event.start) > Instant.now()) event.clientId?.let { state.loadClientVisits(it) } }
     // Always open fully, so the action buttons at the bottom are visible without dragging.
