@@ -244,7 +244,12 @@ case "$1 $2" in
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 EOF
-chmod +x "$work/claude" "$work/codex" "$work/cursor" "$work/copilot" "$work/gh" "$work/gitleaks" "$work/semgrep" "$work/npm"
+# Stub caffeinate: records its arguments instead of keeping the Mac awake.
+cat > "$work/caffeinate" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$STUB_DIR/caffeinate-calls"
+EOF
+chmod +x "$work/claude" "$work/codex" "$work/cursor" "$work/copilot" "$work/gh" "$work/gitleaks" "$work/semgrep" "$work/npm" "$work/caffeinate"
 
 new_repo() { # <name>: a repository with one commit on main
   local repo="$work/$1"
@@ -260,6 +265,7 @@ orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no termi
   (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=${STUB_NO_TTY:-1} \
     ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_GITLEAKS="$work/gitleaks" ORCH_SEMGREP="$work/semgrep" \
     ORCH_NPM="$work/npm" ORCH_GH="$work/gh" ORCH_COPILOT="$work/copilot" ORCH_CURSOR="$work/cursor" ORCH_ISSUE=${STUB_ISSUE:-0} ORCH_POLL_SECONDS=1 \
+    ORCH_CAFFEINATE="$work/caffeinate" ORCH_JUNIT_DIRS="$repo.stub/reports" \
     ORCH_CHECKS_CMD=${STUB_CHECKS:-true} "$ORCH" "$@")
 }
 
@@ -280,6 +286,7 @@ case "$branch" in orch/*-quick-add-a-greeting) ;; *) fail "unexpected branch $br
 git log -1 --format=%B | grep -q '^Co-Authored-By: Claude' || fail "the commit has no co-author line"
 [ "$(git show HEAD:greeting.txt)" = "$(printf 'hello\nhello')" ] || fail "the fix round was not committed"
 [ -z "$(git status --porcelain)" ] || fail "the run left uncommitted changes"
+grep -qE '^-i -w [0-9]+$' "$repo.stub/caffeinate-calls" || fail "the run did not keep the Mac awake for its lifetime"
 [ "$(grep -c "^CALL" "$repo.stub/claude-calls")" = 3 ] || fail "expected implement, fix and finish calls"
 grep '^CALL' "$repo.stub/claude-calls" | sed -n 2p | grep -q -- '--resume stub-session' || fail "the fix did not resume the session"
 grep '^CALL' "$repo.stub/claude-calls" | sed -n 1p | grep -q -- '--model sonnet' || fail "implement does not default to Sonnet"
@@ -316,13 +323,22 @@ costs=$(cd "$work" && mkdir -p cost-run && (RUN_DIR="$work/cost-run"
 # 1c. Code that fails its checks is not reviewed: the fix round gets the failing checks only, and
 # the review comes once they pass.
 repo=$(new_repo redchecks)
-STUB_CHECKS='[ "$(wc -l < greeting.txt)" -ge 2 ]' run_orch "$repo" fix-once 2> "$work/redchecks.log" \
+# The failing check writes a JUnit report, as Gradle does, and prints no test names.
+junit='<testsuite><testcase classname="kz.Greeting" name="saysHelloTwice"><failure message="m">java.lang.AssertionError: expected 2 lines
+	at kz.Greeting.saysHelloTwice(GreetingTest.kt:12)</failure></testcase><testcase classname="kz.Greeting" name="passes"/></testsuite>'
+STUB_CHECKS='[ "$(wc -l < greeting.txt)" -ge 2 ] || { mkdir -p "$STUB_DIR/reports/test-results" && printf "%s" "$JUNIT" > "$STUB_DIR/reports/test-results/TEST-kz.Greeting.xml"; echo "1 test failed"; false; }' \
+  JUNIT=$junit run_orch "$repo" fix-once 2> "$work/redchecks.log" \
   || { cat "$work/redchecks.log"; fail "the run with failing checks did not finish"; }
 run="$repo/.orch/runs/$(run_id "$repo")"
 [ ! -e "$run/review-0.json" ] && [ "$(grep -c '^review$' "$repo.stub/codex-calls")" = 2 ] \
   || fail "code with failing checks was reviewed: $(tr '\n' ' ' < "$repo.stub/codex-calls")"
 grep -q 'Failing checks' "$run/fix-1.prompt.md" && ! grep -q 'Review findings' "$run/fix-1.prompt.md" \
   || fail "the fix of failing checks got review findings"
+sed -n '/^Failed tests, from the test reports:$/,/^Last lines/p' "$run/fix-1.prompt.md" > "$work/failed-section.txt"
+grep -q '^- kz.Greeting.saysHelloTwice$' "$work/failed-section.txt" && grep -q 'AssertionError: expected 2 lines' "$work/failed-section.txt" \
+  && grep -q 'GreetingTest.kt:12' "$work/failed-section.txt" && ! grep -q 'kz.Greeting.passes' "$run/fix-1.prompt.md" \
+  || fail "the fix prompt does not name the failed test and its failure: $(cat "$run/fix-1.prompt.md")"
+grep -q 'kz.Greeting.saysHelloTwice' "$run/checks-0.log" || fail "the check log does not name the failed test"
 grep -q 'new file mode' "$repo.stub/codex-prompt-0" && ! grep -q 'Previous findings' "$repo.stub/codex-prompt-0" \
   || fail "the first review after failing checks did not get the whole diff"
 grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" || fail "the second review did not get only the new changes"

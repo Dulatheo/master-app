@@ -26,6 +26,7 @@ step_red_test() {
     out="$RUN_DIR/red-test-1.prompt.md"
     prompt_file red-test-1 "$ORCH_DIR/prompts/red-test-again.md"
     printf '\n## Checks\n\n' >> "$out"; cat "$CHECK_SUMMARY" >> "$out"
+    failed_tests_section "${CHECK_LOG%.log}.failures" >> "$out"
     if [ "$RED_TEST" = broken ]; then
       printf '\nLast lines of the check output:\n\n```\n' >> "$out"; tail -n 80 "$CHECK_LOG" >> "$out"; printf '```\n' >> "$out"
     fi
