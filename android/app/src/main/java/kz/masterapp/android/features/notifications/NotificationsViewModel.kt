@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import kz.masterapp.android.AppState
 import kz.masterapp.android.shared.BookingRequestsStore
 import kz.masterapp.android.shared.BookingSettingsStore
+import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
 
@@ -19,6 +20,7 @@ import kz.masterapp.core.*
 class NotificationsViewModel(
     private val store: BookingRequestsStore,
     private val settings: BookingSettingsStore,
+    private val bookingsStore: BookingsStore,
     private val requests: RequestCoordinator,
 ) : ViewModel() {
     val busy: Boolean get() = requests.busy
@@ -29,6 +31,8 @@ class NotificationsViewModel(
     val pendingCount: Int get() = store.pendingCount
     /** With auto-confirm on there is nothing to decide: rows show no buttons and the Requests chip is "Bookings". */
     val autoConfirm: Boolean get() = settings.page?.autoConfirm == true
+    /** The screen reloads the feed when the booking list changes. */
+    val bookings: List<Event> get() = bookingsStore.events
     /** The screen reloads the feed when the booking page or the custom services change. */
     val bookingPage: BookingPage? get() = settings.page
     val customServices: List<CustomService> get() = settings.customServices
@@ -51,4 +55,4 @@ class NotificationsViewModel(
 
 // TODO(arch): module 8a - AppState still assembles the stores and is the request coordinator.
 @Composable fun notificationsViewModel(state: AppState): NotificationsViewModel =
-    viewModel(factory = viewModelFactory { initializer { NotificationsViewModel(state.bookingRequests, state.bookingSettings, state) } })
+    viewModel(factory = viewModelFactory { initializer { NotificationsViewModel(state.bookingRequests, state.bookingSettings, state.bookings, state) } })

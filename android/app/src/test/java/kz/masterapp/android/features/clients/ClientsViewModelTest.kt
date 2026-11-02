@@ -1,7 +1,9 @@
 package kz.masterapp.android.features.clients
 
 import kotlinx.coroutines.CompletableDeferred
+import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.ClientsStore
+import kz.masterapp.android.support.FakeBookingsRepository
 import kz.masterapp.android.support.FakeClientsRepository
 import kz.masterapp.android.support.FakeRequestCoordinator
 import kz.masterapp.core.*
@@ -22,6 +24,8 @@ class ClientsViewModelTest {
     private val repository = FakeClientsRepository()
     private val requests = FakeRequestCoordinator()
     private lateinit var store: ClientsStore
+    private val bookingsRepository = FakeBookingsRepository()
+    private lateinit var bookings: BookingsStore
     private lateinit var vm: ClientsViewModel
     private val aigerim = Client(id = "a", name = "Aigerim Bekova", phone = "+77010000001", group = "new", note = "Prefers mornings")
     private val dana = Client(id = "d", name = "Dana Sultan", phone = "+77010000002", group = "regular")
@@ -30,8 +34,22 @@ class ClientsViewModelTest {
 
     @Before fun setup() {
         store = ClientsStore(requests, repository)
-        vm = ClientsViewModel(store, requests)
+        bookings = BookingsStore(requests, bookingsRepository) { _, _ -> }
+        vm = ClientsViewModel(store, bookings, requests)
         repository.clients = listOf(aigerim, dana, mira, blocked)
+    }
+
+    private fun visit(id: String, clientId: String, kind: String = "booking") =
+        Event(id, kind, clientId = clientId, start = "2026-10-20T10:00:00Z", end = "2026-10-20T10:30:00Z", status = "scheduled")
+
+    @Test fun visitsAreTheOpenClientsBookingsAndLoadVisitsFillsThem() {
+        bookings.applyHome("2026-10-20", listOf(visit("x", "a"), visit("y", "d"), visit("br", "a", kind = "break")))
+        assertEquals(listOf("x"), vm.visits("a").map { it.id })
+        bookingsRepository.visits = mapOf("a" to listOf(visit("v1", "a"), visit("v2", "a")))
+        vm.loadVisits("a")
+        assertEquals(listOf("v1", "v2"), vm.visits("a").map { it.id })
+        assertEquals(listOf("y"), vm.visits("d").map { it.id })
+        assertEquals(listOf("visits:a"), bookingsRepository.calls)
     }
 
     private fun loaded() {

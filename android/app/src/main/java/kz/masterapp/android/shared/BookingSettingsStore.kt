@@ -12,9 +12,9 @@ import kz.masterapp.core.*
 /**
  * The master's booking page and custom services, shared by Booking settings, More (link, QR, share),
  * Notifications (auto-confirm), the "All set" screen and the service picker. [repository] is null
- * without an `Api`. [monthDone] receives the month's completed-visit count that comes with the page.
+ * without an `Api`. [monthDone] receives the month's completed-visit count that comes with the page
+ * (`BookingsStore.setMonthDone`).
  */
-// TODO(arch): module 6 - [monthDone] reaches back into AppState until the bookings store owns it.
 class BookingSettingsStore(
     private val requests: RequestCoordinator,
     private val repository: BookingSettingsRepository?,

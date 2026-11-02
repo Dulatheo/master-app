@@ -130,12 +130,12 @@ class AppStateLoadingTest {
         val visit = Event(newId(), "booking", start = startAt(java.time.LocalDate.parse(day), 600), end = startAt(java.time.LocalDate.parse(day), 660))
         visits = listOf(visit)
         state.refresh(day)
-        until { !state.refreshing && state.workspace!!.events.any { it.id == visit.id } }
+        until { !state.refreshing && state.bookings.events.any { it.id == visit.id } }
         val past = visit.copy(id = newId(), start = startAt(today().minusDays(2), 600), end = startAt(today().minusDays(2), 660))
         visits = listOf(past)
         state.historyScreen = true
         state.refresh()
-        until { !state.refreshing && state.workspace!!.events.any { it.id == past.id } }
+        until { !state.refreshing && state.bookings.events.any { it.id == past.id } }
         Assert.assertTrue(paths.any { it.startsWith("/v1/history?") })
     }
 

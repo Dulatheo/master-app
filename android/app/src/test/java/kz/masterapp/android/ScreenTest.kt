@@ -413,13 +413,13 @@ class ScreenTest {
         compose.onNodeWithText("Запись будет отмечена как неявка", substring = true).assertExists()
         capture("21-history-no-show-confirm")
         compose.onNodeWithTag("appointment-confirm").performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == visit.id }.status == "no_show" }
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.bookings.events.first { it.id == visit.id }.status == "no_show" }
         Assert.assertEquals("banner.noShowMarked", state.banner?.key)
         compose.onNodeWithTag("appointment-detail").assertDoesNotExist() // Closes after the change.
         capture("21-history-no-show")
         compose.onNodeWithTag("history-row-${visit.id}").performClick()
         compose.onNodeWithTag("appointment-restore-done").performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.first { it.id == visit.id }.status == "scheduled" }
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.bookings.events.first { it.id == visit.id }.status == "scheduled" }
         Assert.assertEquals("banner.statusChanged", state.banner?.key)
     }
     /** Home's calendar opens a day; its visits open the details sheet. Cancelled visits stay off Home and the timeline. */
@@ -596,6 +596,21 @@ class ScreenTest {
         compose.runOnUiThread { state.tab = 3 }
         idleUntil { state.bookingSettings.pageLoaded && notificationGets.get() - before >= 2 && !state.bookingRequests.loading }
         Assert.assertEquals(2, notificationGets.get() - before)
+    }
+    @Test fun theNotificationsFeedReadsAgainOnceWhenTheBookingListChanges() {
+        launch(true)
+        compose.runOnUiThread { state.tab = 3 }
+        // The feed is read on opening and again when the booking page arrives; wait for both.
+        idleUntil { state.bookingSettings.pageLoaded && state.bookingRequests.loaded && notificationGets.get() >= 2 && !state.bookingRequests.loading }
+        val before = notificationGets.get()
+        workspace = workspace.copy(events = workspace.events + event.copy(id = newId(), start = startAt(today(), 700), end = startAt(today(), 760)))
+        compose.runOnUiThread { state.refresh() }
+        idleUntil { notificationGets.get() > before && !state.refreshing && !state.bookingRequests.loading }
+        Assert.assertEquals(1, notificationGets.get() - before)
+        // An identical answer changes no key, so the feed is not read again.
+        compose.runOnUiThread { state.refresh() }
+        idleUntil { !state.refreshing && !state.bookingRequests.loading }
+        Assert.assertEquals(1, notificationGets.get() - before)
     }
     @Test fun timelineQuickCreateBooksWithGhostAndToast() {
         val tomorrow = today().plusDays(1)
@@ -1083,8 +1098,8 @@ class ScreenTest {
         Assert.assertEquals(300_000L, sent["value"]!!.jsonPrimitive.long)
         Assert.assertEquals(300_000L, workspace.events.single().discount!!.amountMinor)
         // The details show what was given; removing the client's discount keeps it.
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.workspace!!.events.any { it.discount != null } }
-        Assert.assertEquals(500_000L, state.workspace!!.events.single().cost)
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.bookings.events.any { it.discount != null } }
+        Assert.assertEquals(500_000L, state.bookings.events.single().cost)
     }
     @Test fun promotionsAreCreatedInMoreAndWinOverAWeakerPersonalDiscount() {
         workspace = workspace.copy(events = emptyList(), clients = listOf(client.copy(discount = ClientDiscount("percent", 10, "Свой клиент"))))
@@ -1492,7 +1507,7 @@ class ScreenTest {
         compose.runOnUiThread { state.tab = 0 }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); requestLoads.get() > previousRequests && state.bookingRequests.pending.any { it.status == "pending" } }
         compose.onNodeWithText("Ожидает подтверждения").assertExists()
-        Assert.assertTrue(state.workspace!!.events.none { it.status == "pending" })
+        Assert.assertTrue(state.bookings.events.none { it.status == "pending" })
         val previousLoads = loads.get()
         compose.onNodeWithTag("refresh-area").performTouchInput { swipeDown() }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); loads.get() > previousLoads && !state.refreshing }

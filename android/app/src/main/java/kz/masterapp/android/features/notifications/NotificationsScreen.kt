@@ -56,8 +56,8 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
     val auto = vm.autoConfirm
     LaunchedEffect(Unit) { vm.appear() }
     // The page and the custom services used to live in the workspace, so applying them reloaded the feed; keep that.
-    // TODO(arch): module 6 - the workspace is the bookings store's; the feed reloads whenever it changes.
-    LaunchedEffect(filterName, state.workspace, vm.bookingPage, vm.customServices) { vm.load(filterName) }
+    // TODO(arch): module 8a - the workspace (master, closed days) moves to the session.
+    LaunchedEffect(filterName, state.workspace, vm.bookings, vm.bookingPage, vm.customServices) { vm.load(filterName) }
     Column(Modifier.fillMaxSize().background(Soft)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s("notifications.title"), color = InkText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)

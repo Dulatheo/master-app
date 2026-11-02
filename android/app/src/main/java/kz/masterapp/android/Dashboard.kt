@@ -14,11 +14,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.features.bookings.bookingsViewModel
 import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
 
 @Composable fun EventCard(event: Event, state: AppState, showDate: Boolean = false, allowChanges: Boolean = true) {
+    val vm = bookingsViewModel(state)
     var cancel by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     CardBlock {
@@ -39,13 +41,13 @@ import java.time.Instant
             val past = instant(event.start) <= Instant.now()
             if (past) Hint(s("bookingPage.pastRequest"))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button({ state.mutate({ it.confirm(event.id) }) }, enabled = !state.busy && !past) { Text(s("notifications.confirm")) }
-                TextButton({ cancel = true }, enabled = !state.busy) { Text(s("notifications.decline")) }
+                Button({ vm.confirm(event) }, enabled = !vm.busy && !past) { Text(s("notifications.confirm")) }
+                TextButton({ cancel = true }, enabled = !vm.busy) { Text(s("notifications.decline")) }
             }
         } else if (event.status == "cancelled") Hint(s("backend.cancelled"))
-        else if (allowChanges && event.kind == "booking") TextButton({ cancel = true }, enabled = !state.busy) { Text(s("appointmentCancellation.action"), color = MaterialTheme.colorScheme.error) }
+        else if (allowChanges && event.kind == "booking") TextButton({ cancel = true }, enabled = !vm.busy) { Text(s("appointmentCancellation.action"), color = MaterialTheme.colorScheme.error) }
     }
     if (cancel) Confirm(s("appointmentCancellation.title"), s("appointmentCancellation.message", event.clientName), s("appointmentCancellation.confirm"), { cancel = false }) {
-        cancel = false; state.mutate({ it.cancel(event.id) }) { state.showBanner("banner.appointmentCancelled") }
+        cancel = false; vm.cancel(event) {}
     }
 }

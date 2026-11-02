@@ -77,7 +77,8 @@ private val RowGap = 4.dp
     // Waiting requests come from their own request, not the full workspace snapshot.
     LaunchedEffect(Unit) { state.bookingRequests.load() }
     LaunchedEffect(state.timelineHighlight) {
-        w.events.firstOrNull { it.id == state.timelineHighlight }?.let { day = dayOf(it.start).toString() }
+        // TODO(arch): module 7 - read through the Schedule ViewModel.
+        state.bookings.events.firstOrNull { it.id == state.timelineHighlight }?.let { day = dayOf(it.start).toString() }
     }
     val pending = state.bookingRequests.pending.sortedBy { it.start }
     val marked = remember(state.markedDays) { state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
@@ -235,7 +236,8 @@ private enum class Phase { DONE, NOW, NEXT }
     // Statuses follow the clock.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = Instant.now() } }
-    val events = w.events.filter { dayOf(it.start) == date && (it.kind == "break" || it.status == "scheduled") }.sortedBy { it.start }
+    // TODO(arch): module 7 - read through the Schedule ViewModel.
+    val events = state.bookings.events.filter { dayOf(it.start) == date && (it.kind == "break" || it.status == "scheduled") }.sortedBy { it.start }
     val minute = ZonedDateTime.ofInstant(now, masterZone).let { it.hour * 60 + it.minute }
     val phases = events.map { event ->
         val start = minuteOfDay(event.start); val end = start + event.minutes.toInt()

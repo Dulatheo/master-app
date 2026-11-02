@@ -87,7 +87,8 @@ fun AppState.timelineConflicts(day: String, start: Int, end: Int, breakWord: Str
     val w = workspace ?: return emptyList()
     val date = LocalDate.parse(day)
     val result = mutableListOf<String>()
-    w.events.filter { it.active && dayOf(it.start) == date }.forEach { e ->
+    // TODO(arch): module 7 - read through the Schedule ViewModel.
+    bookings.events.filter { it.active && dayOf(it.start) == date }.forEach { e ->
         val s = minuteOf(e.start); val f = s + e.minutes.toInt()
         if (s < end && f > start) result += (if (e.kind == "break") breakWord else e.clientName) + " ${minuteLabel(s)}–${minuteLabel(f)}"
     }

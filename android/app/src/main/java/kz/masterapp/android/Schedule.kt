@@ -76,7 +76,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
                 AnimatedContent(expanded, label = "calendar-to-week", transitionSpec = {
                     (if (!targetState) slideInVertically(tween(300)) { it / 3 } + fadeIn(tween(220)) else fadeIn(tween(220))) togetherWith fadeOut(tween(120))
                 }) { months ->
-                    if (months) MonthsCalendar(day, w.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxSize(), marked = state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet())
+                    if (months) MonthsCalendar(day, state.bookings.events, { state.scheduleDay = it; expanded = false }, Modifier.fillMaxSize(), marked = state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet())
                     else Column(Modifier.fillMaxSize()) {
                         Surface(color = Color.White) { WeekPager(day, { state.scheduleDay = it }) }
                         TimelineDayPager(state, w, onEvent = { detail = it }) { close = true }
@@ -86,7 +86,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
             }
     }
     if (close) Confirm(s("schedule.closeDayConfirmTitle"), s("android.closeDay"), s("schedule.closeDayButton"), { close = false }) { close = false; state.mutate({ it.closeDay(day, true) }) }
-    detail?.let { id -> w.events.find { it.id == id }?.let { event ->
+    // TODO(arch): module 7 - read through the Schedule ViewModel.
+    detail?.let { id -> state.bookings.events.find { it.id == id }?.let { event ->
         // Bookings open the details sheet; breaks keep the short dialog.
         if (event.kind == "booking") AppointmentSheet(state, event) { detail = null }
         else AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } })
@@ -139,12 +140,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable private fun TimelineDayColumn(state: AppState, w: Workspace, day: String, selected: Boolean, onEvent: (String) -> Unit, onClose: () -> Unit) {
     val closed = day in w.closedDays
-    val events = w.events.filter { it.active && dayOf(it.start).toString() == day }.sortedBy { it.start }
+    // TODO(arch): module 7 - read through the Schedule ViewModel.
+    val events = state.bookings.events.filter { it.active && dayOf(it.start).toString() == day }.sortedBy { it.start }
     val timelineScroll = rememberScrollState()
     val density = androidx.compose.ui.platform.LocalDensity.current
     var timelineTop by remember { mutableIntStateOf(0) }
     val focusMinute = state.timelineDraft?.takeIf { it.day == day }?.start
-        ?: state.timelineHighlight?.let { id -> w.events.find { it.id == id } }?.let { java.time.ZonedDateTime.ofInstant(instant(it.start), masterZone).let { z -> z.hour * 60 + z.minute } }
+        ?: state.timelineHighlight?.let { id -> state.bookings.events.find { it.id == id } }?.let { java.time.ZonedDateTime.ofInstant(instant(it.start), masterZone).let { z -> z.hour * 60 + z.minute } }
     LaunchedEffect(selected, focusMinute, state.timelineDraft?.open) {
         if (!selected) return@LaunchedEffect
         val minute = focusMinute ?: return@LaunchedEffect
@@ -166,7 +168,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
         }
         if (closed) Hint(s("schedule.dayClosedNotice"))
         Box(Modifier.onGloballyPositioned { timelineTop = it.positionInParent().y.toInt() }) {
-            DayTimeline(day, w, { start -> state.openTimelineDraft(day, minuteOfDay(start)) }, { onEvent(it.id) },
+            DayTimeline(day, w, state.bookings.events, { start -> state.openTimelineDraft(day, minuteOfDay(start)) }, { onEvent(it.id) },
                 ghost = state.timelineDraft?.takeIf { it.day == day }, highlight = state.timelineHighlight)
         }
         val h = w.master.profile.hours
@@ -190,7 +192,7 @@ fun timelineOpenMinute(w: Workspace, day: String): Int? {
     val date = LocalDate.parse(day)
     return w.master.profile.intervalsOn(date).minOfOrNull { it.start } ?: w.master.profile.hours.startOn(date.dayOfWeek.value - 1)
 }
-@Composable fun DayTimeline(day: String, w: Workspace, onFree: (String) -> Unit, onEvent: (Event) -> Unit,
+@Composable fun DayTimeline(day: String, w: Workspace, bookings: List<Event>, onFree: (String) -> Unit, onEvent: (Event) -> Unit,
     ghost: TimelineDraft? = null, highlight: String? = null) {
     val h = w.master.profile.hours
     val date = LocalDate.parse(day)
@@ -204,7 +206,7 @@ fun timelineOpenMinute(w: Workspace, day: String): Int? {
     val close = w.master.profile.intervalsOn(date).maxOfOrNull { it.end } ?: h.endOn(date.dayOfWeek.value - 1)
     val workStart = instant(startAt(date, open))
     val workEnd = instant(startAt(date, close))
-    val events = w.events.filter { it.active && instant(it.start) < workEnd && instant(it.end) > workStart }
+    val events = bookings.filter { it.active && instant(it.start) < workEnd && instant(it.end) > workStart }
     val lanes = timelineLanes(events)
     val pxPerMinute = 1.3f
     val height = ((close - open) * pxPerMinute).dp

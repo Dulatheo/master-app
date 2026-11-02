@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.features.bookings.BookingsViewModel
+import kz.masterapp.android.features.bookings.bookingsViewModel
 import kz.masterapp.core.*
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -159,21 +161,20 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
     // "В прошлый раз" opens that visit in place; "‹ Назад к записи" returns.
     var shownId by remember(event.id) { mutableStateOf(event.id) }
     var editing by remember(event.id) { mutableStateOf(startEditing) }
-    val events = state.workspace?.events.orEmpty()
-    // TODO(arch): module 6 - the sheet reads the history list until the bookings store holds every booking.
-    val shown = events.firstOrNull { it.id == shownId } ?: state.history.items.firstOrNull { it.id == shownId } ?: event.takeIf { it.id == shownId } ?: event
+    val vm = bookingsViewModel(state)
+    val shown = vm.event(shownId) ?: event.takeIf { it.id == shownId } ?: event
     // A future visit's "В прошлый раз" needs the client's earlier visits.
-    LaunchedEffect(event.id) { if (instant(event.start) > Instant.now()) event.clientId?.let { state.loadClientVisits(it) } }
+    LaunchedEffect(event.id) { vm.loadVisitsFor(event) }
     // Always open fully, so the action buttons at the bottom are visible without dragging.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.White, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        if (editing) NoteEditor(state, shown) { editing = false }
-        else AppointmentDetail(state, shown, onDismiss, back = if (shownId != event.id) ({ shownId = event.id }) else null,
+        if (editing) NoteEditor(vm, shown) { editing = false }
+        else AppointmentDetail(vm, shown, onDismiss, back = if (shownId != event.id) ({ shownId = event.id }) else null,
             openVisit = { shownId = it }, editNote = { editing = true })
     }
 }
 
-@Composable private fun AppointmentDetail(state: AppState, event: Event, onDone: () -> Unit, back: (() -> Unit)?, openVisit: (String) -> Unit, editNote: () -> Unit) {
+@Composable private fun AppointmentDetail(vm: BookingsViewModel, event: Event, onDone: () -> Unit, back: (() -> Unit)?, openVisit: (String) -> Unit, editNote: () -> Unit) {
     var confirming by remember(event.id, event.status) { mutableStateOf(false) }
     val locale = Locale.forLanguageTag(LocalLanguage.current)
     val status = event.appointmentStatus()
@@ -217,7 +218,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 } else Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = if (status.off) TextDecoration.LineThrough else TextDecoration.None)
             }
         }
-        if (instant(event.start) > Instant.now() && (status == AppointmentStatus.UPCOMING || status == AppointmentStatus.PENDING)) VisitHistory(state, event, openVisit)
+        if (instant(event.start) > Instant.now() && (status == AppointmentStatus.UPCOMING || status == AppointmentStatus.PENDING)) VisitHistory(vm, event, openVisit)
         event.customerNote?.trim()?.takeIf { it.isNotEmpty() }?.let { comment ->
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(s("visitNote.customerComment"), color = Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
@@ -226,25 +227,25 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
         }
         NoteBlock(event, status, editNote)
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val enabled = !state.busy
+            val enabled = !vm.busy
             when (status) {
                 AppointmentStatus.PENDING, AppointmentStatus.UPCOMING ->
                     if (confirming) Confirmation(s("appointment.cancelConfirm"), s("appointment.cancelYes"), enabled, { confirming = false }) {
-                        state.mutate({ it.cancel(event.id) }) { state.showBanner("banner.appointmentCancelled"); onDone() }
+                        vm.cancel(event, onDone)
                     } else SheetAction(s("appointment.cancel"), WarningText, WarningTint, enabled, Modifier.testTag("appointment-cancel")) { confirming = true }
                 AppointmentStatus.DONE ->
                     if (confirming) Confirmation(s("appointment.noShowConfirm"), s("history.noShowYes"), enabled, { confirming = false }) {
-                        state.setNoShow(event.id, true) { state.showBanner("banner.noShowMarked"); onDone() }
+                        vm.markNoShow(event, onDone)
                     } else {
                         Text(s("appointment.noShowHint"), Modifier.fillMaxWidth(), color = Faint, fontSize = 12.sp, textAlign = TextAlign.Center)
                         SheetAction(s("history.markNoShow"), WarningText, WarningTint, enabled, Modifier.testTag("appointment-mark-no-show")) { confirming = true }
                     }
                 AppointmentStatus.CANCELLED -> if (instant(event.start) > Instant.now())
                     SheetAction(s("appointment.restore"), DoneText, Mint, enabled, Modifier.testTag("appointment-restore")) {
-                        state.restoreBooking(event.id) { state.showBanner("banner.appointmentRestored"); onDone() }
+                        vm.restore(event, onDone)
                     }
                 AppointmentStatus.NO_SHOW -> SheetAction(s("appointment.restoreDone"), DoneText, Mint, enabled, Modifier.testTag("appointment-restore-done")) {
-                    state.setNoShow(event.id, false) { state.showBanner("banner.statusChanged"); onDone() }
+                    vm.restoreDone(event, onDone)
                 }
             }
         }
@@ -289,11 +290,9 @@ private val ChipBorder = Color(0xFFCFE5DA)
 }
 
 /** Future visit: the permanent note about the client and the last completed visit's note. */
-@Composable private fun VisitHistory(state: AppState, event: Event, open: (String) -> Unit) {
-    val w = state.workspace ?: return
-    val about = state.clients.items.firstOrNull { it.id == event.clientId }?.note?.trim()?.takeIf { it.isNotEmpty() }
-    val last = w.events.filter { it.kind == "booking" && it.clientId == event.clientId && it.id != event.id && instant(it.start) < instant(event.start) }
-        .filter { it.appointmentStatus() == AppointmentStatus.DONE && it.note.isNotBlank() }.maxByOrNull { instant(it.start) }
+@Composable private fun VisitHistory(vm: BookingsViewModel, event: Event, open: (String) -> Unit) {
+    val about = vm.aboutClient(event)
+    val last = vm.lastNotedVisit(event)
     if (about == null && last == null) return
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         about?.let {
@@ -322,7 +321,7 @@ private val ChipBorder = Color(0xFFCFE5DA)
 }
 
 /** Writing the note replaces the sheet's content and lifts it above the keyboard. */
-@Composable private fun NoteEditor(state: AppState, event: Event, onClose: () -> Unit) {
+@Composable private fun NoteEditor(vm: BookingsViewModel, event: Event, onClose: () -> Unit) {
     val status = event.appointmentStatus()
     val locale = Locale.forLanguageTag(LocalLanguage.current)
     val initial = event.note.trim()
@@ -361,10 +360,10 @@ private val ChipBorder = Color(0xFFCFE5DA)
             Text(s("visitNote.private"), color = Faint, fontSize = 11.5.sp)
         }
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SheetAction(s("clientCard.cancel"), Label, Soft, !state.busy, Modifier.weight(1f), onClose)
-            SheetAction(s("clientCard.save"), Color.White, Green, !state.busy, Modifier.weight(1f).testTag("visit-note-save")) {
+            SheetAction(s("clientCard.cancel"), Label, Soft, !vm.busy, Modifier.weight(1f), onClose)
+            SheetAction(s("clientCard.save"), Color.White, Green, !vm.busy, Modifier.weight(1f).testTag("visit-note-save")) {
                 val removed = value.text.isBlank() && initial.isNotEmpty()
-                state.saveBookingNote(event.id, value.text) { onClose(); state.showBanner(if (removed) "banner.noteDeleted" else "banner.noteSaved") }
+                vm.saveNote(event, value.text, removed, onClose)
             }
         }
     }

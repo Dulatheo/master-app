@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
+import kz.masterapp.android.features.bookings.ApiBookingsRepository
 import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
 import kz.masterapp.android.features.clients.ApiClientsRepository
 import kz.masterapp.android.features.history.ApiHistoryRepository
@@ -19,6 +20,7 @@ import kz.masterapp.android.features.notifications.ApiNotificationsRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
 import kz.masterapp.android.shared.BookingRequestsStore
 import kz.masterapp.android.shared.BookingSettingsStore
+import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.HistoryStore
 import kz.masterapp.android.shared.PromotionsStore
@@ -85,16 +87,20 @@ class AppState @JvmOverloads constructor(
     val clients: ClientsStore by lazy { ClientsStore(this, api?.let(::ApiClientsRepository)) }
     /** The master's promotions; lazy for the same reason. */
     val promotions: PromotionsStore by lazy { PromotionsStore(this, api?.let(::ApiPromotionsRepository)) }
+    // [bookings], [history] and [bookingSettings] refer to each other. Their callbacks are lambdas, never bound
+    // references like `history::noteSaved`: a bound reference reads the other lazy store while this one is being
+    // built, which re-enters its initializer. `::ApiXRepository` is fine, it reads no store.
+    /** The bookings of the workspace and the month's completed visits; lazy for the same reason. */
+    val bookings: BookingsStore by lazy { BookingsStore(this, api?.let(::ApiBookingsRepository)) { id, text -> history.noteSaved(id, text) } }
     /** The appointment history; lazy for the same reason. */
-    val history: HistoryStore by lazy { HistoryStore(this, api?.let(::ApiHistoryRepository), ::applyHistoryBookings) }
+    val history: HistoryStore by lazy { HistoryStore(this, api?.let(::ApiHistoryRepository)) { page -> bookings.applyHistory(page) } }
     /** The booking page and custom services; lazy for the same reason. */
-    val bookingSettings: BookingSettingsStore by lazy { BookingSettingsStore(this, api?.let(::ApiBookingSettingsRepository)) { monthDone = it } }
+    val bookingSettings: BookingSettingsStore by lazy { BookingSettingsStore(this, api?.let(::ApiBookingSettingsRepository)) { bookings.setMonthDone(it) } }
     /** The incoming booking requests and the Notifications feed; lazy for the same reason. */
     val bookingRequests: BookingRequestsStore by lazy { BookingRequestsStore(this, api?.let(::ApiNotificationsRepository)) }
     var workspace by mutableStateOf<Workspace?>(null); private set
     /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
     var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
-    var monthDone by mutableIntStateOf(0); private set
     private var loadedDays by mutableStateOf<Set<String>>(emptySet())
     /** A day whose request failed. Until then a day missing from [loadedDays] is still loading. */
     var dayLoadFailed by mutableStateOf<String?>(null); private set
@@ -192,7 +198,7 @@ class AppState @JvmOverloads constructor(
                     applyMarked(readCurrent(client, "marked-days") { client.markedDays() }, incoming.master.id)
                     when {
                         historyScreen -> history.load()?.join()
-                        route == "client" -> { clients.load()?.join(); selectedClient?.let { loadClientVisits(it)?.join() } }
+                        route == "client" -> { clients.load()?.join(); selectedClient?.let { bookings.loadClientVisits(it)?.join() } }
                         tab == 2 -> clients.load()?.join()
                         else -> (day ?: if (tab == 1) scheduleDay else activeDay)?.let {
                             if (it != incoming.day) ensureDay(it)?.join()
@@ -252,14 +258,6 @@ class AppState @JvmOverloads constructor(
         val catalog = workspace?.master?.profile?.services.orEmpty()
         return event.services.map { old -> catalog.firstOrNull { it.id == old.id } ?: catalog.firstOrNull { it.name == old.name } ?: old }
     }
-    // TODO(arch): module 6 - the client's visits are bookings and move to the bookings store.
-    fun loadClientVisits(id: String): kotlinx.coroutines.Job? {
-        val client = api ?: return null
-        return viewModelScope.launch {
-            try { applyClientVisits(id, readCurrent(client, "client:$id") { client.clientVisits(id) }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
     fun loadClosedDays() {
         val client = api ?: return
         viewModelScope.launch {
@@ -292,9 +290,9 @@ class AppState @JvmOverloads constructor(
         val keepRegistrationDraft = workspace?.master?.id == page.master.id &&
             workspace?.master?.profileComplete == false && route == "profile"
         val current = workspace
-        val kept = current?.events.orEmpty().filter { event -> dayOf(event.start).toString() != page.day || !replacesOnHome(event) }
         val closed = closedDaysAfter(current?.closedDays.orEmpty(), page.day, page.closed)
-        workspace = Workspace(page.master, current?.clients.orEmpty(), (page.events + kept).distinctBy { it.id }, closed)
+        workspace = Workspace(page.master, current?.clients.orEmpty(), closedDays = closed)
+        bookings.applyHome(page.day, page.events)
         loadedDays = loadedDays + page.day
         if (!page.master.profileComplete) {
             if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
@@ -303,8 +301,8 @@ class AppState @JvmOverloads constructor(
     }
     private fun applyDay(page: DayPage) {
         val current = workspace ?: return
-        val kept = current.events.filter { event -> dayOf(event.start).toString() != page.day || event.status == "cancelled" || event.status == "no_show" }
-        workspace = current.copy(events = (page.events + kept).distinctBy { it.id }, closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
+        workspace = current.copy(closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
+        bookings.applyDay(page.day, page.events)
         loadedDays = loadedDays + page.day
     }
     // TODO(arch): module 8b - navigation flags move to the router.
@@ -316,18 +314,6 @@ class AppState @JvmOverloads constructor(
     var historyScreen by mutableStateOf(false)
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
     var bookingSettingsScreen by mutableStateOf(false)
-    private fun applyClientVisits(id: String, items: List<Event>) {
-        val current = workspace ?: return
-        workspace = current.copy(events = current.events.filter { it.clientId != id || it.kind != "booking" } + items)
-    }
-    // TODO(arch): module 6 - the workspace events and monthDone move to the bookings store.
-    /** Merges a history page into the workspace; false while the first Home answer is not in. */
-    private fun applyHistoryBookings(page: HistoryPage): Boolean {
-        val current = workspace ?: return false
-        workspace = current.copy(events = current.events.filter { old -> page.items.none { it.id == old.id } } + page.items)
-        monthDone = page.monthDone
-        return true
-    }
     private fun applyClosed(days: List<String>) {
         workspace = workspace?.copy(closedDays = days)
         closedLoaded = true
@@ -360,11 +346,12 @@ class AppState @JvmOverloads constructor(
         clients.reset()
         readGenerations.clear()
         dayJob?.cancel()
-        markedDays = emptySet(); monthDone = 0; groupsScreen = false
+        markedDays = emptySet(); groupsScreen = false
         promotionsScreen = false; promotions.reset()
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         pendingAddressChange = null
         history.reset()
+        bookings.reset()
         closedLoaded = false
         bookingSettings.reset()
     }
@@ -434,18 +421,6 @@ class AppState @JvmOverloads constructor(
         }
     }
     /** Settings service changes persist immediately without leaving the list. */
-    /** Marks a finished visit as a no-show, or restores it as completed. */
-    fun setNoShow(id: String, noShow: Boolean, onDone: () -> Unit = {}) = mutate({ it.attendance(id, noShow) }, onDone)
-    /** Saves the master's note on one visit; lists show it right away, without a reload. */
-    fun saveBookingNote(id: String, note: String, onSaved: () -> Unit = {}) = run { api ->
-        val text = note.trim()
-        api.bookingNote(id, text)
-        workspace = workspace?.let { w -> w.copy(events = w.events.map { if (it.id == id) it.copy(note = text) else it }) }
-        history.noteSaved(id, text)
-        onSaved()
-    }
-    /** Brings back a cancelled booking that has not started, if its time is still free. */
-    fun restoreBooking(id: String, onDone: () -> Unit = {}) = mutate({ it.restore(id) }, onDone)
     /** [onSaved] runs after the server accepted the list (e.g. to select a new service in a booking). */
     fun saveServices(services: List<Service>, onSaved: () -> Unit = {}) = run { api ->
         val current = workspace?.master?.profile ?: return@run
@@ -460,7 +435,6 @@ class AppState @JvmOverloads constructor(
     }
 }
 
-private fun replacesOnHome(event: Event) = event.status == "scheduled" && (event.kind == "booking" || event.kind == "break")
 private fun closedDaysAfter(days: List<String>, day: String, closed: Boolean) = days.filter { it != day } + if (closed) listOf(day) else emptyList()
 
 data class BookingDraft(

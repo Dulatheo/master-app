@@ -12,10 +12,9 @@ import kz.masterapp.core.*
 /**
  * The master's appointment history, shared by the History screen, the save reload and the
  * appointment sheet: the loaded pages, the cursor, the stats and the selected period and filter.
- * [repository] is null without an `Api`. [bookings] merges a page into the workspace and returns
- * whether it could.
+ * [repository] is null without an `Api`. [bookings] merges a page into the booking list and returns
+ * whether it could (`BookingsStore.applyHistory`).
  */
-// TODO(arch): module 6 - [bookings] reaches back into AppState until the bookings store owns the workspace events.
 class HistoryStore(
     private val requests: RequestCoordinator,
     private val repository: HistoryRepository?,

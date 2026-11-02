@@ -81,7 +81,8 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
     // "24 за октябрь": completed visits in the current calendar month.
     LaunchedEffect(Unit) { state.bookingSettings.loadPage(); state.promotions.load() }
-    val monthVisits = state.monthDone
+    // TODO(arch): module 8b - More reads the month count through its own ViewModel.
+    val monthVisits = state.bookings.monthDone
     val historyValue = monthVisits.takeIf { it > 0 }?.let {
         s("more.historyMonth", it, today().format(java.time.format.DateTimeFormatter.ofPattern("LLLL", locale)).lowercase(locale))
     }
