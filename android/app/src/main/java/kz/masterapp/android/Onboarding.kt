@@ -105,8 +105,8 @@ private const val SlideCount = 3
 /** Shown once after the first profile save, before the tab shell. */
 @Composable fun RegistrationDoneScreen(state: AppState) {
     val context = LocalContext.current
-    val page = state.workspace?.bookingPage
-    val link = if (page?.enabled == true) state.api?.bookingUrl(page) else null
+    val page = state.bookingSettings.page
+    val link = if (page?.enabled == true) state.bookingSettings.link else null
     val name = state.workspace?.master?.profile?.firstName?.trim().orEmpty()
     BackHandler { state.route = "main" }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("registration-done")) {

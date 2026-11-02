@@ -51,9 +51,10 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
 @Composable fun NotificationsScreen(state: AppState) {
     var filter by remember { mutableIntStateOf(0) }
     val filterName = listOf("all", "requests", "cancellations")[filter]
-    val auto = state.workspace?.bookingPage?.autoConfirm == true
-    LaunchedEffect(Unit) { state.loadBookingPage() }
-    LaunchedEffect(filterName, state.workspace) { state.loadNotifications(filterName) }
+    val auto = state.bookingSettings.page?.autoConfirm == true
+    LaunchedEffect(Unit) { state.bookingSettings.loadPage() }
+    // The page and the custom services used to live in the workspace, so applying them reloaded the feed; keep that.
+    LaunchedEffect(filterName, state.workspace, state.bookingSettings.page, state.bookingSettings.customServices) { state.loadNotifications(filterName) }
     Column(Modifier.fillMaxSize().background(Soft)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s("notifications.title"), color = InkText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)

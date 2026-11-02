@@ -12,9 +12,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
+import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
 import kz.masterapp.android.features.clients.ApiClientsRepository
 import kz.masterapp.android.features.history.ApiHistoryRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
+import kz.masterapp.android.shared.BookingSettingsStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.HistoryStore
 import kz.masterapp.android.shared.PromotionsStore
@@ -83,6 +85,8 @@ class AppState @JvmOverloads constructor(
     val promotions: PromotionsStore by lazy { PromotionsStore(this, api?.let(::ApiPromotionsRepository)) }
     /** The appointment history; lazy for the same reason. */
     val history: HistoryStore by lazy { HistoryStore(this, api?.let(::ApiHistoryRepository), ::applyHistoryBookings) }
+    /** The booking page and custom services; lazy for the same reason. */
+    val bookingSettings: BookingSettingsStore by lazy { BookingSettingsStore(this, api?.let(::ApiBookingSettingsRepository)) { monthDone = it } }
     var workspace by mutableStateOf<Workspace?>(null); private set
     /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
     var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
@@ -98,8 +102,6 @@ class AppState @JvmOverloads constructor(
     private var sessionEpoch = 0
     private val readGenerations = mutableMapOf<String, Int>()
     private var closedLoaded = false
-    private var pageLoaded = false
-    private var servicesLoaded = false
     var signedIn by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
     var notifications by mutableStateOf<List<MasterNotification>>(emptyList()); private set
@@ -199,8 +201,6 @@ class AppState @JvmOverloads constructor(
     var retryAt by mutableStateOf(Instant.EPOCH); private set
     var tab by mutableIntStateOf(0)
     var route by mutableStateOf("main")
-    /** Opens More → Appointment settings, including from share/QR when booking is off. */
-    var bookingSettings by mutableStateOf(false)
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
     var photoProcessing by mutableStateOf(false); private set
@@ -322,20 +322,6 @@ class AppState @JvmOverloads constructor(
             catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
         }
     }
-    fun loadBookingPage() {
-        val client = api ?: return
-        viewModelScope.launch {
-            try { applyPage(readCurrent(client, "booking-page") { client.bookingPageView() }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
-    fun loadCustomServices() {
-        val client = api ?: return
-        viewModelScope.launch {
-            try { applyServices(readCurrent(client, "custom-services") { client.customServices() }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
     fun loadClosedDays() {
         val client = api ?: return
         viewModelScope.launch {
@@ -358,8 +344,8 @@ class AppState @JvmOverloads constructor(
         if (clients.loaded) clients.apply(fresh { clients.rosterDuringSave() })
         if (history.loaded) { history.beginRefresh(); history.apply(fresh { history.firstPageDuringSave() }) }
         if (closedLoaded) applyClosed(fresh { api.closedDays() })
-        if (pageLoaded) applyPage(fresh { api.bookingPageView() })
-        if (servicesLoaded) applyServices(fresh { api.customServices() })
+        if (bookingSettings.pageLoaded) bookingSettings.applyPage(fresh { bookingSettings.pageDuringSave() })
+        if (bookingSettings.servicesLoaded) bookingSettings.applyServices(fresh { bookingSettings.customServicesDuringSave() })
         val generation = pendingGeneration
         val items = fresh { api.bookingRequests() }
         if (generation == pendingGeneration) pendingRequests = items
@@ -371,7 +357,7 @@ class AppState @JvmOverloads constructor(
         val current = workspace
         val kept = current?.events.orEmpty().filter { event -> dayOf(event.start).toString() != page.day || !replacesOnHome(event) }
         val closed = closedDaysAfter(current?.closedDays.orEmpty(), page.day, page.closed)
-        workspace = Workspace(page.master, current?.clients.orEmpty(), (page.events + kept).distinctBy { it.id }, closed, current?.bookingPage, current?.customServices.orEmpty())
+        workspace = Workspace(page.master, current?.clients.orEmpty(), (page.events + kept).distinctBy { it.id }, closed)
         loadedDays = loadedDays + page.day
         if (!page.master.profileComplete) {
             if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
@@ -391,6 +377,8 @@ class AppState @JvmOverloads constructor(
     var promotionsScreen by mutableStateOf(false)
     /** Opens More → Appointment history. */
     var historyScreen by mutableStateOf(false)
+    /** Opens More → Appointment settings, including from share/QR when booking is off. */
+    var bookingSettingsScreen by mutableStateOf(false)
     private fun applyClientVisits(id: String, items: List<Event>) {
         val current = workspace ?: return
         workspace = current.copy(events = current.events.filter { it.clientId != id || it.kind != "booking" } + items)
@@ -402,15 +390,6 @@ class AppState @JvmOverloads constructor(
         workspace = current.copy(events = current.events.filter { old -> page.items.none { it.id == old.id } } + page.items)
         monthDone = page.monthDone
         return true
-    }
-    private fun applyPage(page: BookingPageView) {
-        workspace = workspace?.copy(bookingPage = page.bookingPage)
-        monthDone = page.monthDone
-        pageLoaded = true
-    }
-    private fun applyServices(items: List<CustomService>) {
-        workspace = workspace?.copy(customServices = items)
-        servicesLoaded = true
     }
     private fun applyClosed(days: List<String>) {
         workspace = workspace?.copy(closedDays = days)
@@ -433,7 +412,7 @@ class AppState @JvmOverloads constructor(
         api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
     }
     fun logout() = run { api ->
-        api.logout(); showBookingQr = false; bookingSettings = false; historyScreen = false
+        api.logout(); showBookingQr = false; bookingSettingsScreen = false; historyScreen = false
         notifications = emptyList(); notificationCursor = null; unreadNotificationCount = 0; pendingRequestCount = 0; pendingRequests = emptyList(); notificationsLoaded = false; loadedNotificationFilter = null; notificationGeneration++
         workspace?.master?.id?.let { prefs.edit().remove(markedKey(it)).apply() }
         clearLoadedData()
@@ -449,7 +428,8 @@ class AppState @JvmOverloads constructor(
         loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         pendingAddressChange = null
         history.reset()
-        closedLoaded = false; pageLoaded = false; servicesLoaded = false
+        closedLoaded = false
+        bookingSettings.reset()
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
     fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->
@@ -471,16 +451,6 @@ class AppState @JvmOverloads constructor(
             catch (e: Exception) { error = ApiFailure(key = "backend.photoInvalid") }
             finally { photoProcessing = false }
         }
-    }
-    /** Saved immediately and only for this master, independent of the profile draft. */
-    fun addCustomService(name: String, onAdded: (CustomService) -> Unit = {}) = run { api ->
-        val created = api.createCustomService(name.trim())
-        workspace = workspace?.let { w -> w.copy(customServices = w.customServices.filterNot { it.id == created.id } + created) }
-        onAdded(created)
-    }
-    fun deleteCustomService(id: String) = run { api ->
-        try { api.deleteCustomService(id) } catch (e: ApiFailure) { if (e.status != 404) throw e }
-        workspace = workspace?.let { w -> w.copy(customServices = w.customServices.filterNot { it.id == id }) }
     }
     /** The first save finishes registration and shows the "all set" screen; later saves are profile edits. */
     var pendingAddressChange by mutableStateOf<Pair<Profile, AddressPreview>?>(null)

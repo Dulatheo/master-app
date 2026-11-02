@@ -51,7 +51,13 @@ class ScreenTest {
     /** When set, a promotion save (not the read) waits for it after arriving. */
     @Volatile private var promotionSaveGate: java.util.concurrent.CountDownLatch? = null
     private val promotionSaveHeld = java.util.concurrent.CountDownLatch(1)
-    private val availabilityQueries = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** The body of every `PUT /v1/booking-page`, in arrival order. */
+    private val pagePuts = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** When set, a booking-page save waits for it after arriving. */
+    @Volatile private var pagePutGate: java.util.concurrent.CountDownLatch? = null
+    private val pagePutHeld = java.util.concurrent.CountDownLatch(1)
+    private val notificationGets = java.util.concurrent.atomic.AtomicInteger()
+    private val availabilityQueries =java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile private var groupSettings = ClientGroupSettings.Defaults
     /** Same rules as the server: long ago, then regular, then new; blocked clients count only as blocked. */
     private fun groupOf(visitDays: List<java.time.LocalDate>, g: ClientGroupSettings): String? {
@@ -246,6 +252,20 @@ class ScreenTest {
                         if (offset + page.size < filtered.size) (offset + page.size).toString() else null,
                         HistoryStats(all.count { it.matches(HistoryFilter.DONE) }, all.count { !it.matches(HistoryFilter.DONE) }, historyRevenue(all)))))
                 }
+                request.method == "PUT" && request.path == "/v1/booking-page" -> {
+                    val body = request.body.readUtf8()
+                    pagePuts.add(body)
+                    pagePutGate?.let { gate ->
+                        pagePutHeld.countDown()
+                        check(gate.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    }
+                    val setting = wireJson.decodeFromString<PageSetting>(body)
+                    val current = workspace.bookingPage!!
+                    val saved = current.copy(enabled = setting.enabled ?: current.enabled, autoConfirm = setting.autoConfirm ?: current.autoConfirm,
+                        clientsOnly = setting.clientsOnly ?: current.clientsOnly)
+                    workspace = workspace.copy(bookingPage = saved)
+                    MockResponse().setBody(wireJson.encodeToString(saved))
+                }
                 request.method == "GET" && request.path == "/v1/booking-page" -> {
                     val now = java.time.Instant.now()
                     val month = java.time.YearMonth.from(today())
@@ -259,6 +279,7 @@ class ScreenTest {
                     MockResponse().setBody(wireJson.encodeToString(BookingRequestPage(workspace.events.filter { it.status == "pending" }.sortedBy { it.start })))
                 }
                 request.path?.startsWith("/v1/notifications") == true -> {
+                    notificationGets.incrementAndGet()
                     val url = request.requestUrl!!
                     val filter = url.queryParameter("filter") ?: "all"
                     val limit = url.queryParameter("limit")?.toIntOrNull()?.coerceIn(1, 50) ?: 20
@@ -284,7 +305,7 @@ class ScreenTest {
         server.start()
         application.getSharedPreferences("preferences",Context.MODE_PRIVATE).edit().clear().commit()
     }
-    @After fun after() { promotionSaveGate?.countDown(); server.shutdown() }
+    @After fun after() { promotionSaveGate?.countDown(); pagePutGate?.countDown(); server.shutdown() }
     private fun launch(loggedIn: Boolean) {
         val store = MemorySessionStore()
         if (loggedIn) store.write(server.url("/v1").toString(),Session("test-token","2099-01-01T00:00:00Z","master"))
@@ -496,6 +517,85 @@ class ScreenTest {
         compose.onNodeWithTag("more-copy").performClick()
         Assert.assertEquals("banner.linkCopied", state.banner?.key)
         compose.onNodeWithText("Ссылка скопирована").assertExists()
+    }
+    private fun putBodies() = pagePuts.map { wireJson.parseToJsonElement(it).jsonObject }
+    private fun oneField(name: String, value: Boolean) = buildJsonObject { put(name, value) }
+    private fun switchAt(index: Int) = compose.onAllNodes(isToggleable())[index]
+    private fun openMoreWithPage() {
+        compose.runOnUiThread { state.tab = 4 }
+        idleUntil { state.bookingSettings.pageLoaded }
+    }
+    private fun openBookingSettings() {
+        openMoreWithPage()
+        compose.onNodeWithText("Настройка записей").performScrollTo().performClick()
+        idleUntil { compose.onAllNodesWithText("Без подтверждения мастера").fetchSemanticsNodes().isNotEmpty() }
+    }
+    @Test fun turningTheBookingSwitchOnAsksFirstAndSendsOnlyAfterConfirm() {
+        workspace = workspace.copy(bookingPage = BookingPage("m-test", false, false))
+        launch(true)
+        openBookingSettings()
+        switchAt(0).performClick()
+        compose.onNodeWithText("Готово").assertExists()
+        Assert.assertTrue(pagePuts.isEmpty())
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onNodeWithText("Готово").assertDoesNotExist()
+        Assert.assertTrue(pagePuts.isEmpty())
+        switchAt(0).performClick()
+        compose.onNodeWithText("Готово").performClick()
+        idleUntil { pagePuts.size == 1 && !state.busy }
+        Assert.assertEquals(listOf(oneField("enabled", true)), putBodies())
+        idleUntil { state.bookingSettings.page?.enabled == true }
+    }
+    @Test fun theBookingPageRowInMoreAsksTheSameConfirmWhileThePageIsOff() {
+        workspace = workspace.copy(bookingPage = BookingPage("m-test", false, false))
+        launch(true)
+        openMoreWithPage()
+        compose.onNodeWithText("Страница записи").performScrollTo().performClick()
+        compose.onNodeWithText("Готово").assertExists()
+        Assert.assertTrue(pagePuts.isEmpty())
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onNodeWithText("Готово").assertDoesNotExist()
+        Assert.assertTrue(pagePuts.isEmpty())
+        compose.onNodeWithText("Страница записи").performScrollTo().performClick()
+        compose.onNodeWithText("Готово").performClick()
+        idleUntil { pagePuts.size == 1 && !state.busy }
+        Assert.assertEquals(listOf(oneField("enabled", true)), putBodies())
+    }
+    @Test fun turningTheBookingSwitchOffAndTheOtherSwitchesSendAtOnceWithoutADialog() {
+        launch(true)
+        openBookingSettings()
+        switchAt(0).performClick()
+        compose.onNodeWithText("Готово").assertDoesNotExist()
+        idleUntil { pagePuts.size == 1 && !state.busy }
+        switchAt(1).performClick()
+        idleUntil { pagePuts.size == 2 && !state.busy }
+        switchAt(2).performClick()
+        idleUntil { pagePuts.size == 3 && !state.busy }
+        Assert.assertEquals(listOf(oneField("enabled", false), oneField("autoConfirm", true), oneField("clientsOnly", true)), putBodies())
+        compose.onNodeWithText("Готово").assertDoesNotExist()
+    }
+    @Test fun allThreeSwitchesAreDisabledWhileASaveRuns() {
+        launch(true)
+        openBookingSettings()
+        pagePutGate = java.util.concurrent.CountDownLatch(1)
+        switchAt(1).performClick()
+        idleUntil { pagePutHeld.count == 0L && state.busy }
+        for (index in 0..2) switchAt(index).assertIsNotEnabled()
+        switchAt(2).performClick()
+        switchAt(0).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithText("Готово").assertDoesNotExist()
+        Assert.assertEquals(1, pagePuts.size)
+        pagePutGate!!.countDown()
+        idleUntil { !state.busy }
+        Assert.assertEquals(1, pagePuts.size)
+    }
+    @Test fun openingNotificationsBeforeThePageIsLoadedReadsTheFeedAgainWhenThePageArrives() {
+        launch(true)
+        val before = notificationGets.get()
+        compose.runOnUiThread { state.tab = 3 }
+        idleUntil { state.bookingSettings.pageLoaded && notificationGets.get() - before >= 2 && !state.notificationsLoading }
+        Assert.assertEquals(2, notificationGets.get() - before)
     }
     @Test fun timelineQuickCreateBooksWithGhostAndToast() {
         val tomorrow = today().plusDays(1)
