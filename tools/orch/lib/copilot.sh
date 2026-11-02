@@ -67,6 +67,7 @@ post_review() {
       || { log "could not post the Copilot review (see $RUN_DIR/copilot-post.err)"; return 1; }
   fi
   log "posted the Copilot review on PR #$pr: $(jq -r '.verdict' "$review"), $(jq '.findings | length' "$review") finding(s)"
+  log_findings "$review"
 }
 
 # review_threads <number> <review-id> <review-json> <threads-json>: finds the line comment of each
@@ -134,6 +135,8 @@ copilot_fix() {
   git add -A -N
   if [ -n "$(git status --porcelain)" ]; then changed=1; fi
   if [ $changed = 1 ]; then
+    log "Copilot fix round $round changed:"
+    log_diff_stat HEAD
     COPILOT_FIXING=1
     run_checks "copilot-$round" \
       || stop "checks fail after Copilot fix round $round; see $CHECK_SUMMARY.$(resume_hint)"

@@ -7,7 +7,7 @@
 # check or a high finding after the last round stops the run with the changes left uncommitted for
 # a human, who can fix them by hand and resume: the next attempt starts again from round 0.
 step_review() {
-  local round=0 checks_ok verdict
+  local round=0 checks_ok verdict before
   git add -A -N
   [ -n "$(git status --porcelain)" ] || stop "Claude made no changes: $(tail -n 5 "$(last_summary 0)")"
 
@@ -22,16 +22,21 @@ step_review() {
       REVIEW="$RUN_DIR/review-$round.json"
       verdict=$(jq -r '.verdict' "$REVIEW")
       log "round $round: checks passed, review $verdict"
+      log_findings "$REVIEW"
       if [ "$verdict" = approve ]; then break; fi
     else
       checks_ok=0
       log "round $round: checks failed; the review waits until they pass"
+      log_failed_checks "$round"
     fi
     if [ "$round" -ge "$MAX_ROUNDS" ]; then break; fi
     round=$((round + 1))
     fix_prompt "$round"
+    before=$(snapshot_tree)
     claude_run "fix-$round" "$RUN_DIR/fix-$round.prompt.md"
     git add -A -N
+    log "fix round $round changed:"
+    log_diff_stat "$before"
   done
   LAST_ROUND=$round
 
@@ -60,6 +65,12 @@ step_publish() {
 step_copilot() {
   copilot_rounds
   log "done: branch $BRANCH${PR:+, PR #$PR}; Claude at API prices: \$$(total_cost); logs in $RUN_DIR"
+}
+
+# log_failed_checks <round>: the checks that failed and the tests the JUnit reports name.
+log_failed_checks() {
+  sed -n 's/^FAIL /failed: /p' "$RUN_DIR/checks-$1.txt" | log_lines
+  { grep '^- ' "$RUN_DIR/checks-$1.failures" 2>/dev/null || true; } | sed 's/^- /test: /' | log_lines
 }
 
 # The implementer's latest summary: the last fix round's, or the implementation's.

@@ -18,11 +18,16 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 cat > "$work/claude" <<'EOF'
 #!/usr/bin/env bash
 echo "CALL $*" >> "$STUB_DIR/claude-calls"
+args=" $* "
 prompt=$(cat)
-# Like the real CLI, a session reports its running total: each call in it adds $0.02.
+# Like the real CLI, a session reports its running total: each call in it adds $0.02. A stream
+# (--output-format stream-json) has one JSON object per line: a tool call, then the result.
 answer() {
   echo 0.02 >> "$STUB_DIR/session-costs"
-  jq -n --arg r "$1" --argjson c "$(awk '{ s += $1 } END { print s }' "$STUB_DIR/session-costs")" \
+  case "$args" in *" stream-json "*)
+    jq -cn --arg f "$PWD/greeting.txt" '{type: "assistant", message: {content: [{type: "tool_use", name: "Edit", input: {file_path: $f}}]}}' ;;
+  esac
+  jq -cn --arg r "$1" --argjson c "$(awk '{ s += $1 } END { print s }' "$STUB_DIR/session-costs")" \
     '{type: "result", subtype: "success", is_error: false, session_id: "stub-session", result: $r, total_cost_usd: $c}'
 }
 case " $* " in
@@ -298,6 +303,10 @@ grep -q 'greeting.txt *| *2 ++' "$repo/.orch/runs/"*/finish.prompt.md || fail "t
 grep -q 'Added a greeting' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no implementer summary"
 grep -q 'Claude at API prices: \$0.05;' "$work/happy.log" || fail "the cost is not implement + fix + finish: $(grep -o 'API prices: [^;]*' "$work/happy.log")"
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
+grep -q -- '--output-format stream-json --verbose' "$repo.stub/claude-calls" || fail "Claude does not stream its tool calls"
+grep -q '\]   edit greeting.txt$' "$work/happy.log" || fail "the log does not show Claude's edits"
+grep -q '\]   \[medium\] Say it twice (greeting.txt:1)$' "$work/happy.log" || fail "the log does not show the review findings"
+grep -A1 'fix round 1 changed:$' "$work/happy.log" | grep -q 'greeting.txt | 1 +' || fail "the log does not show what the fix round changed"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
 grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" && grep -q '^+hello' "$repo.stub/codex-prompt-1" \
   && ! grep -q 'new file mode' "$repo.stub/codex-prompt-1" || fail "the second review does not get only the changes since the first"
@@ -339,6 +348,8 @@ grep -q '^- kz.Greeting.saysHelloTwice$' "$work/failed-section.txt" && grep -q '
   && grep -q 'GreetingTest.kt:12' "$work/failed-section.txt" && ! grep -q 'kz.Greeting.passes' "$run/fix-1.prompt.md" \
   || fail "the fix prompt does not name the failed test and its failure: $(cat "$run/fix-1.prompt.md")"
 grep -q 'kz.Greeting.saysHelloTwice' "$run/checks-0.log" || fail "the check log does not name the failed test"
+grep -q '\]   failed: checks$' "$work/redchecks.log" && grep -q '\]   test: kz.Greeting.saysHelloTwice$' "$work/redchecks.log" \
+  || fail "the log does not name the failed check and test"
 grep -q 'new file mode' "$repo.stub/codex-prompt-0" && ! grep -q 'Previous findings' "$repo.stub/codex-prompt-0" \
   || fail "the first review after failing checks did not get the whole diff"
 grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" || fail "the second review did not get only the new changes"
@@ -691,6 +702,8 @@ run="$repo/.orch/runs/$(run_id "$repo")"
 grep -q '1\. \[medium\] greeting.txt:1 Inline note' "$run/copilot-fix-1.prompt.md" && grep -q '2\. \[low\] README.md:- General note' "$run/copilot-fix-1.prompt.md" \
   || fail "the fix prompt does not number Copilot's findings"
 [ -f "$run/checks-copilot-1.txt" ] || fail "the checks did not run on the Copilot fix"
+grep -q '\]   \[low\] General note (README.md)$' "$work/issuepr.log" || fail "the log does not show Copilot's findings"
+grep -A1 'Copilot fix round 1 changed:$' "$work/issuepr.log" | grep -q 'greeting.txt | 1 +' || fail "the log does not show what the Copilot fix changed"
 grep -q 'gitleaks: no secrets' "$run/security-copilot-1.md" || fail "the security scans did not run on the Copilot fix"
 grep -q '^+hello' "$repo.stub/claude-copilot-reply-prompt" || fail "the reply prompt has no diff of the fix"
 jq -e --arg sha "$(git -C "$repo" rev-parse --short HEAD)" 'select(.to == "600") | .body | startswith("**Claude**") and contains("Said it on the line.") and contains("Fixed in \($sha).")' \
