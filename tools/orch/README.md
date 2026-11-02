@@ -331,6 +331,10 @@ Medium and low findings that are still open do not stop the run; they are listed
 | `tools/orch/semgrep/` | `semgrep --test` on the project rules |
 | only `*.md` | none |
 
+When a check fails, the fix round gets the last lines of its output and, for Android, the failed
+tests from Gradle's JUnit reports (`build/test-results`): each test's name and the start of its
+failure. Gradle with `-q` prints only how many tests failed.
+
 ## Options and settings
 
 ```
@@ -364,7 +368,9 @@ new session with the task and the approved plan; the fix rounds resume that one.
 Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once, and for the fallback
 reviewer Cursor's CLI (`curl https://cursor.com/install -fsS | bash`, then `agent login`; orch
 finds it in `PATH` or `~/.local/bin`, or at `ORCH_CURSOR`), and
-`brew install gitleaks semgrep`. `ORCH_SEMGREP_REGISTRY` sets the registry rulesets (empty: none). Copilot CLI is
+`brew install gitleaks semgrep`. While it runs, orch keeps the Mac from idle sleep with
+`caffeinate -i` (built into macOS; `ORCH_CAFFEINATE=` turns it off): a Mac that slept mid-run cut
+Claude's answers short. The display may still turn off, and closing the lid still sleeps. `ORCH_SEMGREP_REGISTRY` sets the registry rulesets (empty: none). Copilot CLI is
 `npm install -g @github/copilot`; trust this folder when it asks. orch runs each npm-installed
 CLI with the Node it was installed under, so another Node first in `PATH` (an older nvm version)
 does not break it.

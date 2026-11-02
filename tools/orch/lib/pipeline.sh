@@ -187,12 +187,19 @@ changed_tests() {
 }
 
 
+# failed_tests_section <failures-file>: the failed tests from the JUnit reports, or nothing.
+failed_tests_section() {
+  [ -s "$1" ] || return 0
+  printf '\nFailed tests, from the test reports:\n\n```\n'; cat "$1"; printf '```\n'
+}
+
 fix_prompt() { # <round>
   local out="$RUN_DIR/fix-$1.prompt.md" previous=$(($1 - 1))
   prompt_file "fix-$1" "$ORCH_DIR/prompts/fix.md"
   if grep -q '^FAIL' "$RUN_DIR/checks-$previous.txt"; then
     printf '\n## Failing checks\n\n' >> "$out"
     grep '^FAIL' "$RUN_DIR/checks-$previous.txt" >> "$out"
+    failed_tests_section "$RUN_DIR/checks-$previous.failures" >> "$out"
     printf '\nLast lines of the check output:\n\n```\n' >> "$out"
     tail -n 80 "$RUN_DIR/checks-$previous.log" >> "$out"
     printf '```\n' >> "$out"

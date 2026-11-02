@@ -73,6 +73,7 @@ Environment:
   ORCH_COPILOT_ROUNDS                   fix rounds after Copilot's PR review (default: 2)
   ORCH_ISSUE=0                          same as --no-issue
   ORCH_POLL_SECONDS                     how often the issue is read for a plan answer (default: 20)
+  ORCH_CAFFEINATE                       keeps the Mac awake during a run (default: caffeinate; empty: off)
 USAGE
 }
 
@@ -106,8 +107,9 @@ parse_options() {
 
 main() {
   [ $# -ge 1 ] || { usage; exit 1; }
+  case "$1" in -h|--help|help) usage; exit 0 ;; esac
+  keep_awake
   case "$1" in
-    -h|--help|help) usage; exit 0 ;;
     review-pr) review_pr "${2:-}"; exit 0 ;;
     security) shift; security_command "$@"; exit 0 ;;
     resume) shift; resume_run "$@"; exit 0 ;;

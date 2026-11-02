@@ -26,6 +26,16 @@ stop() { log "stopped: $*"; exit 2; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed"; }
 
+# keep_awake: keeps the Mac from idle sleep for as long as this orch process lives. A Mac that
+# slept mid-run cut Claude's answers short and stretched a seven-minute step to over two hours.
+# The display may still turn off, and closing the lid still sleeps. ORCH_CAFFEINATE="" turns it
+# off; where the command is missing (not macOS) nothing happens.
+ORCH_CAFFEINATE=${ORCH_CAFFEINATE-caffeinate}
+keep_awake() {
+  [ -n "$ORCH_CAFFEINATE" ] && command -v "$ORCH_CAFFEINATE" >/dev/null 2>&1 || return 0
+  "$ORCH_CAFFEINATE" -i -w $$ </dev/null >/dev/null 2>&1 &
+}
+
 # with_own_node <cli> <args...>: runs an npm-installed CLI with the Node it was installed under.
 # The agent CLIs start with `#!/usr/bin/env node`; when another Node comes first in PATH (an nvm
 # version picked by a project or shell), Copilot CLI fails with "no platform package found".
