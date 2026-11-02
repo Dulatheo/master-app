@@ -1,0 +1,54 @@
+package kz.masterapp.android.features.notifications
+
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import kz.masterapp.android.AppState
+import kz.masterapp.android.shared.BookingRequestsStore
+import kz.masterapp.android.shared.BookingSettingsStore
+import kz.masterapp.android.shared.RequestCoordinator
+import kz.masterapp.core.*
+
+/**
+ * Notifications: the feed, its counts and the decision on a request row. The feed and the counts live
+ * in [BookingRequestsStore] because a sign-out clears them and the tab bar reads the unread dot. The
+ * filter stays in the screen. The banner after a decision is shown here.
+ */
+class NotificationsViewModel(
+    private val store: BookingRequestsStore,
+    private val settings: BookingSettingsStore,
+    private val requests: RequestCoordinator,
+) : ViewModel() {
+    val busy: Boolean get() = requests.busy
+    val items: List<MasterNotification> get() = store.items
+    val cursor: String? get() = store.cursor
+    val loading: Boolean get() = store.loading
+    val loaded: Boolean get() = store.loaded
+    val pendingCount: Int get() = store.pendingCount
+    /** With auto-confirm on there is nothing to decide: rows show no buttons and the Requests chip is "Bookings". */
+    val autoConfirm: Boolean get() = settings.page?.autoConfirm == true
+    /** The screen reloads the feed when the booking page or the custom services change. */
+    val bookingPage: BookingPage? get() = settings.page
+    val customServices: List<CustomService> get() = settings.customServices
+
+    /** The page decides [autoConfirm]; read it when the screen opens. */
+    fun appear() { settings.loadPage() }
+
+    fun load(filter: String) { store.loadFeed(filter, reset = true) }
+
+    fun loadMore(filter: String) { store.loadFeed(filter, reset = false) }
+
+    fun respond(item: MasterNotification, confirm: Boolean) =
+        store.respond(item.id, item.event.id, confirm) {
+            requests.showBanner(
+                if (confirm) "notifications.confirmedToast" else "notifications.declinedToast",
+                if (confirm) listOf(item.event.clientName) else emptyList(),
+            )
+        }
+}
+
+// TODO(arch): module 8a - AppState still assembles the stores and is the request coordinator.
+@Composable fun notificationsViewModel(state: AppState): NotificationsViewModel =
+    viewModel(factory = viewModelFactory { initializer { NotificationsViewModel(state.bookingRequests, state.bookingSettings, state) } })

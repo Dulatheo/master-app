@@ -15,6 +15,8 @@ class FakeRequestCoordinator : RequestCoordinator {
     override var busy = false
     override val scope = CoroutineScope(Dispatchers.Unconfined)
     val banners = mutableListOf<String>()
+    /** The arguments of the banners shown with [showBanner] taking them, in order. */
+    val bannerArgs = mutableListOf<List<Any>>()
     val reported = mutableListOf<Throwable>()
 
     override suspend fun <T> read(key: String, request: suspend () -> T): T = request()
@@ -28,6 +30,11 @@ class FakeRequestCoordinator : RequestCoordinator {
     override fun report(error: Throwable) { reported.add(error) }
 
     override fun showBanner(key: String) { banners.add(key) }
+
+    override fun showBanner(key: String, args: List<Any>) {
+        banners.add(key)
+        bannerArgs.add(args)
+    }
 
     /** True when [action] finished; a cancelled one is dropped silently, a failed one is reported. */
     private fun execute(action: suspend () -> Unit): Boolean {

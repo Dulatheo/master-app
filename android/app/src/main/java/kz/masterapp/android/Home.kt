@@ -75,11 +75,11 @@ private val RowGap = 4.dp
     val w = state.workspace!!
     var day by rememberSaveable { mutableStateOf(today().toString()) }
     // Waiting requests come from their own request, not the full workspace snapshot.
-    LaunchedEffect(Unit) { state.loadPendingRequests() }
+    LaunchedEffect(Unit) { state.bookingRequests.load() }
     LaunchedEffect(state.timelineHighlight) {
         w.events.firstOrNull { it.id == state.timelineHighlight }?.let { day = dayOf(it.start).toString() }
     }
-    val pending = state.pendingRequests.sortedBy { it.start }
+    val pending = state.bookingRequests.pending.sortedBy { it.start }
     val marked = remember(state.markedDays) { state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
     LaunchedEffect(day) { state.selectHomeDay(day) }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
@@ -263,7 +263,7 @@ private enum class Phase { DONE, NOW, NEXT }
                 }
                 return@Box
             }
-            Refreshable(state, onRefresh = { state.refresh(day); state.loadPendingRequests() }) {
+            Refreshable(state, onRefresh = { state.refresh(day); state.bookingRequests.load() }) {
                 val list = rememberLazyListState()
                 var selected by remember { mutableStateOf<String?>(null) }
                 // Today: the visit in progress or the next one at the top (the last visit once all are
