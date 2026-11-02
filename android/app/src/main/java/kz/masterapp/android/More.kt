@@ -1,7 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package kz.masterapp.android
 
-import androidx.activity.compose.BackHandler
+import kz.masterapp.android.features.bookingsettings.BookingSettingsScreen
 import kz.masterapp.android.features.clients.ClientGroupsScreen
 import kz.masterapp.android.features.history.HistoryScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
@@ -40,9 +40,9 @@ import com.google.zxing.qrcode.QRCodeWriter
 import kz.masterapp.core.*
 
 private fun availableLink(state: AppState): String? {
-    val page = state.workspace?.bookingPage
-    if (page?.enabled == true) return state.api?.bookingUrl(page)
-    state.tab = 4; state.route = "main"; state.bookingSettings = true; state.notice = "android.enableBookingLink"
+    val page = state.bookingSettings.page
+    if (page?.enabled == true) return state.bookingSettings.link
+    state.tab = 4; state.route = "main"; state.bookingSettingsScreen = true; state.notice = "android.enableBookingLink"
     return null
 }
 fun shareBookingLink(context: Context, state: AppState) {
@@ -51,8 +51,7 @@ fun shareBookingLink(context: Context, state: AppState) {
 }
 fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.showBookingQr = true }
 @Composable fun BookingQr(state: AppState) {
-    val page = state.workspace?.bookingPage ?: return
-    val link = state.api?.bookingUrl(page) ?: return
+    val link = state.bookingSettings.link ?: return
     val bitmap = remember(link) {
         val matrix = QRCodeWriter().encode(link, BarcodeFormat.QR_CODE, 600, 600)
         Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888).also { image ->
@@ -65,7 +64,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     }, confirmButton = { TextButton({ state.showBookingQr = false }) { Text(s("registration.done")) } })
 }
 @Composable fun MoreScreen(state: AppState) {
-    if (state.bookingSettings) { BookingSettingsScreen(state); return }
+    if (state.bookingSettingsScreen) { BookingSettingsScreen(state); return }
     if (state.historyScreen) { HistoryScreen(state); return }
     if (state.groupsScreen) { ClientGroupsScreen(state); return }
     if (state.promotionsScreen) { PromotionsScreen(state); return }
@@ -77,11 +76,11 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
     var help by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(false) }
     var publish by remember { mutableStateOf(false) }
-    val page = w.bookingPage
-    val link = page?.let { state.api!!.bookingUrl(it) }
+    val page = state.bookingSettings.page
+    val link = state.bookingSettings.link
     val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
     // "24 за октябрь": completed visits in the current calendar month.
-    LaunchedEffect(Unit) { state.loadBookingPage(); state.promotions.load() }
+    LaunchedEffect(Unit) { state.bookingSettings.loadPage(); state.promotions.load() }
     val monthVisits = state.monthDone
     val historyValue = monthVisits.takeIf { it > 0 }?.let {
         s("more.historyMonth", it, today().format(java.time.format.DateTimeFormatter.ofPattern("LLLL", locale)).lowercase(locale))
@@ -117,7 +116,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!state.busy) state.openProfile(2) }; MoreDivider()
                 MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!state.busy) state.openProfile(3) }; MoreDivider()
                 MoreRow(s("more.notifications")) { state.tab = 3 }; MoreDivider()
-                MoreRow(s("more.bookingSettings")) { state.bookingSettings = true }; MoreDivider()
+                MoreRow(s("more.bookingSettings")) { state.bookingSettingsScreen = true }; MoreDivider()
                 MoreRow(s("more.bookingPage")) {
                     if (page?.enabled == true && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
                 }; MoreDivider()
@@ -143,7 +142,7 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
         }
     }
     if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; state.logout() }
-    if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; state.mutate({ it.setPage(PageSetting(enabled = true)) }) }
+    if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; state.bookingSettings.setEnabled(true) }
     if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
 }
 private val Chevron = Color(0xFFC3CBC7)
@@ -197,31 +196,4 @@ private val RowValue = Color(0xFF9AA2AA)
 @Composable private fun LinkPill(label: String, foreground: Color, background: Color, modifier: Modifier, onClick: () -> Unit) {
     Text(label, modifier.clip(CircleShape).background(background).clickable(onClick = onClick).padding(vertical = 10.dp),
         color = foreground, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-}
-
-@Composable private fun BookingSettingsScreen(state: AppState) {
-    val page = state.workspace?.bookingPage
-    var publish by remember { mutableStateOf(false) }
-    val onlineHint = s("bookingPage.publicInfo")
-    BackHandler { state.bookingSettings = false }
-    Column(Modifier.fillMaxSize()) {
-        PageTop(s("more.bookingSettings"), onBack = { state.bookingSettings = false })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
-            CardBlock {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Toggle(s("bookingPage.enabled"), page?.enabled == true, !state.busy) { enabled -> if (enabled) publish = true else state.mutate({ it.setPage(PageSetting(enabled = false)) }) }
-                    Text(onlineHint, color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Toggle(s("bookingPage.autoConfirm"), page?.autoConfirm == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(autoConfirm = enabled)) }) }
-                    Text(s("bookingPage.approvalHint"), color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Toggle(s("bookingPage.clientsOnly"), page?.clientsOnly == true, !state.busy) { enabled -> state.mutate({ it.setPage(PageSetting(clientsOnly = enabled)) }) }
-                    Text(s("bookingPage.clientsOnlyHint"), color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-    if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; state.mutate({ it.setPage(PageSetting(enabled = true)) }) }
 }

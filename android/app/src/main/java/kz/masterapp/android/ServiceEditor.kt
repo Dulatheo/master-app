@@ -65,8 +65,9 @@ val serviceCatalog = listOf(
     var custom by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<CustomService?>(null) }
-    LaunchedEffect(Unit) { state?.loadCustomServices() }
-    val customServices = state?.workspace?.customServices.orEmpty()
+    // TODO(arch): module 7 - the service picker reaches the store through AppState.
+    LaunchedEffect(Unit) { state?.bookingSettings?.loadCustomServices() }
+    val customServices = state?.bookingSettings?.customServices.orEmpty()
     val back = { page = when { page.startsWith("section:") || page == "own" -> "services"; page == "custom-name" && state != null -> "services"; else -> "form" } }
     val editing = service.name.isNotBlank()
     val durations = listOf(30, 45, 60, 90, 120, 180)
@@ -165,7 +166,7 @@ val serviceCatalog = listOf(
             }
         }
         deleting?.let { item -> Confirm(s("registration.deleteServiceQuestion", item.name), s("registration.deleteServiceHint"), s("registration.deleteService"), { deleting = null }) {
-            state?.deleteCustomService(item.id); deleting = null
+            state?.bookingSettings?.deleteCustomService(item.id); deleting = null
         } }
         if (page == "form" || page == "duration" || page == "custom-name") Surface(color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.padding(20.dp)) {
@@ -176,7 +177,7 @@ val serviceCatalog = listOf(
                     else -> Action(s("registration.done"), (if (page == "duration") custom.toIntOrNull() in 5..720 else custom.isNotBlank()) && state?.busy != true) {
                         when {
                             page == "duration" -> { duration = custom.toInt(); page = "form" }
-                            state != null -> state.addCustomService(custom.trim()) { created -> name = created.name; page = "form" }
+                            state != null -> state.bookingSettings.addCustomService(custom.trim()) { created -> name = created.name; page = "form" }
                             else -> { name = custom.trim(); page = "form" }
                         }
                     }
