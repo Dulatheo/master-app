@@ -89,7 +89,7 @@ private val Inset = 20.dp
                 TextButton({
                     val closeSheet = opened == event.id
                     declining = null
-                    // TODO(arch): module 7 - Home has no ViewModel yet, so it calls the store and keeps the banner here.
+                    // TODO(arch): module 8b - Home's pending list has no ViewModel yet, so it calls the store and keeps the banner here.
                     state.bookingRequests.decline(event.id) { if (closeSheet) opened = null; state.showBanner("banner.requestDeclined") }
                 }, Modifier.testTag("decline-confirm")) { Text(s("home.decline")) }
             },

@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kz.masterapp.android.features.schedule.ScheduleViewModel
+import kz.masterapp.android.features.schedule.scheduleViewModel
+import kz.masterapp.android.shared.minuteOf
 import kz.masterapp.core.*
 import java.time.Instant
 import java.time.LocalDate
@@ -72,21 +75,20 @@ private val RowHeight = 52.dp
 private val RowGap = 4.dp
 
 @Composable fun HomeScreen(state: AppState) {
-    val w = state.workspace!!
+    val vm = scheduleViewModel(state)
     var day by rememberSaveable { mutableStateOf(today().toString()) }
     // Waiting requests come from their own request, not the full workspace snapshot.
     LaunchedEffect(Unit) { state.bookingRequests.load() }
-    LaunchedEffect(state.timelineHighlight) {
-        // TODO(arch): module 7 - read through the Schedule ViewModel.
-        state.bookings.events.firstOrNull { it.id == state.timelineHighlight }?.let { day = dayOf(it.start).toString() }
+    LaunchedEffect(vm.timelineHighlight) {
+        vm.timelineHighlight?.let { id -> vm.event(id) }?.let { day = dayOf(it.start).toString() }
     }
     val pending = state.bookingRequests.pending.sortedBy { it.start }
-    val marked = remember(state.markedDays) { state.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
-    LaunchedEffect(day) { state.selectHomeDay(day) }
+    val marked = remember(vm.markedDays) { vm.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
+    LaunchedEffect(day) { vm.selectHomeDay(day) }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
         HomeCalendar(LocalDate.parse(day), marked) { day = it.toString() }
         if (pending.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { PendingRequestsSection(state, pending) }
-        HomeDay(state, day, Modifier.weight(1f))
+        HomeDay(state, vm, day, Modifier.weight(1f))
         Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Button({ state.openBooking(day = day) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("home-add"),
                 colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White)) {
@@ -230,17 +232,15 @@ private fun shortMonth(date: LocalDate, locale: Locale): String {
 
 private enum class Phase { DONE, NOW, NEXT }
 
-@Composable private fun HomeDay(state: AppState, day: String, modifier: Modifier) {
-    val w = state.workspace!!
+@Composable private fun HomeDay(state: AppState, vm: ScheduleViewModel, day: String, modifier: Modifier) {
     val date = LocalDate.parse(day)
     // Statuses follow the clock.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = Instant.now() } }
-    // TODO(arch): module 7 - read through the Schedule ViewModel.
-    val events = state.bookings.events.filter { dayOf(it.start) == date && (it.kind == "break" || it.status == "scheduled") }.sortedBy { it.start }
+    val events = vm.homeEvents(day)
     val minute = ZonedDateTime.ofInstant(now, masterZone).let { it.hour * 60 + it.minute }
     val phases = events.map { event ->
-        val start = minuteOfDay(event.start); val end = start + event.minutes.toInt()
+        val start = minuteOf(event.start); val end = start + event.minutes.toInt()
         when {
             date < today() -> Phase.DONE
             date > today() -> Phase.NEXT
@@ -259,7 +259,7 @@ private enum class Phase { DONE, NOW, NEXT }
             if (paid.isNotEmpty()) Text(appointmentsCount(paid.size) + " · " + money(paid.sumOf { it.cost }), color = Muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         }
         Box(Modifier.weight(1f)) {
-            if (!state.hasLoadedDay(day) && state.dayLoadFailed != day) {
+            if (!vm.hasLoadedDay(day) && vm.dayLoadFailed != day) {
                 Box(Modifier.fillMaxSize().testTag("home-day-loading"), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Green)
                 }
@@ -271,8 +271,8 @@ private enum class Phase { DONE, NOW, NEXT }
                 // Today: the visit in progress or the next one at the top (the last visit once all are
                 // over), at once on opening, smoothly as visits finish. Other days open at the top.
                 val focus = if (date != today()) 0 else phases.indexOfFirst { it != Phase.DONE }.takeIf { it >= 0 } ?: (events.size - 1)
-                LaunchedEffect(day, state.timelineHighlight) {
-                    val highlighted = events.indexOfFirst { it.id == state.timelineHighlight }
+                LaunchedEffect(day, vm.timelineHighlight) {
+                    val highlighted = events.indexOfFirst { it.id == vm.timelineHighlight }
                     list.scrollToItem(if (highlighted >= 0) highlighted else maxOf(0, focus))
                 }
                 var writing by remember { mutableStateOf(false) }
@@ -283,16 +283,16 @@ private enum class Phase { DONE, NOW, NEXT }
                     if (events.isEmpty()) item {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 20.dp, vertical = 22.dp).testTag("home-empty"),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val closed = day in w.closedDays
+                            val closed = vm.isClosed(day)
                             Text(s(if (closed) "schedule.dayClosedNotice" else "home.dayEmptyTitle"), color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                             if (!closed) Text(s("home.dayEmptySubtitle"), color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
                         }
                     }
                     itemsIndexed(events, key = { _, event -> event.id }) { index, event ->
                         val progress = if (phases[index] == Phase.NOW) {
-                            val start = minuteOfDay(event.start); ((minute - start).toFloat() / event.minutes.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            val start = minuteOf(event.start); ((minute - start).toFloat() / event.minutes.coerceAtLeast(1)).coerceIn(0f, 1f)
                         } else 0f
-                        Box(Modifier.border(2.dp, if (event.id == state.timelineHighlight) Green else Color.Transparent, RoundedCornerShape(14.dp))) {
+                        Box(Modifier.border(2.dp, if (event.id == vm.timelineHighlight) Green else Color.Transparent, RoundedCornerShape(14.dp))) {
                             HomeRow(event, phases[index], progress, onNote = { writing = true; selected = event.id }) { if (event.kind == "booking") { writing = false; selected = event.id } }
                         }
                     }

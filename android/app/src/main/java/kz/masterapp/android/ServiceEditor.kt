@@ -2,6 +2,7 @@
 package kz.masterapp.android
 
 import androidx.activity.compose.BackHandler
+import kz.masterapp.android.shared.BookingSettingsStore
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -31,10 +32,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kz.masterapp.core.*
 
-@Composable fun ServiceDialog(service: Service, onDismiss: () -> Unit, state: AppState? = null, onSave: (Service) -> Unit) {
+@Composable fun ServiceDialog(service: Service, onDismiss: () -> Unit, settings: BookingSettingsStore? = null, busy: Boolean = false, onSave: (Service) -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Soft) {
-            ServiceEditor(service, onDismiss, onSave, Modifier.safeDrawingPadding().imePadding(), state)
+            ServiceEditor(service, onDismiss, onSave, Modifier.safeDrawingPadding().imePadding(), settings, busy)
         }
     }
 }
@@ -55,8 +56,8 @@ val serviceCatalog = listOf(
         "registrationMocks.serviceDeepTissueMassage", "registrationMocks.serviceBackNeckMassage", "serviceCatalog.anticelluliteMassage")),
 )
 
-/** Same editor for catalog services and per-appointment adjustments. [state] enables the master's own saved services. */
-@Composable fun ServiceEditor(service: Service, onDismiss: () -> Unit, onSave: (Service) -> Unit, modifier: Modifier = Modifier, state: AppState? = null) {
+/** Same editor for catalog services and per-appointment adjustments. [settings] enables the master's own saved services; [busy] is the shared save lock. */
+@Composable fun ServiceEditor(service: Service, onDismiss: () -> Unit, onSave: (Service) -> Unit, modifier: Modifier = Modifier, settings: BookingSettingsStore? = null, busy: Boolean = false) {
     var color by rememberSaveable(service.id) { mutableStateOf(service.resolvedColor) }
     var name by rememberSaveable(service.id) { mutableStateOf(service.name) }
     var price by rememberSaveable(service.id) { mutableStateOf(if (service.name.isBlank() && service.priceMinor == 0L) "" else priceInput(service.priceMinor)) }
@@ -65,10 +66,9 @@ val serviceCatalog = listOf(
     var custom by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<CustomService?>(null) }
-    // TODO(arch): module 7 - the service picker reaches the store through AppState.
-    LaunchedEffect(Unit) { state?.bookingSettings?.loadCustomServices() }
-    val customServices = state?.bookingSettings?.customServices.orEmpty()
-    val back = { page = when { page.startsWith("section:") || page == "own" -> "services"; page == "custom-name" && state != null -> "services"; else -> "form" } }
+    LaunchedEffect(Unit) { settings?.loadCustomServices() }
+    val customServices = settings?.customServices.orEmpty()
+    val back = { page = when { page.startsWith("section:") || page == "own" -> "services"; page == "custom-name" && settings != null -> "services"; else -> "form" } }
     val editing = service.name.isNotBlank()
     val durations = listOf(30, 45, 60, 90, 120, 180)
     val durationKeys = listOf("duration30min", "duration45min", "duration1h", "duration1h30min", "duration2h", "duration3h")
@@ -132,7 +132,7 @@ val serviceCatalog = listOf(
                             if (index > 0) FormRowDivider()
                             CatalogSectionRow(s(title), items.size, Modifier.testTag("service-section-$id")) { page = "section:$id" }
                         }
-                        if (state != null) { FormRowDivider(); CatalogSectionRow(s("serviceCatalog.custom"), customServices.size, Modifier.testTag("service-section-own")) { page = "own" } }
+                        if (settings != null) { FormRowDivider(); CatalogSectionRow(s("serviceCatalog.custom"), customServices.size, Modifier.testTag("service-section-own")) { page = "own" } }
                     } else {
                         val all = serviceCatalog.flatMap { it.third }.map { s(it) } + customServices.map { it.name }
                         val results = all.filter { it.contains(typed, ignoreCase = true) }.distinctBy { it.lowercase() }
@@ -148,7 +148,7 @@ val serviceCatalog = listOf(
                         customServices.forEach { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) { ServiceOption(item.name, item.name == name) { name = item.name; page = "form" } }
-                                TextButton({ deleting = item }, enabled = state?.busy != true) { Text(s("registration.deleteService"), color = MaterialTheme.colorScheme.error) }
+                                TextButton({ deleting = item }, enabled = !busy) { Text(s("registration.deleteService"), color = MaterialTheme.colorScheme.error) }
                             }
                         }
                         if (customServices.isEmpty()) Box(Modifier.padding(16.dp)) { Hint(s("serviceCatalog.customEmpty")) }
@@ -166,7 +166,7 @@ val serviceCatalog = listOf(
             }
         }
         deleting?.let { item -> Confirm(s("registration.deleteServiceQuestion", item.name), s("registration.deleteServiceHint"), s("registration.deleteService"), { deleting = null }) {
-            state?.bookingSettings?.deleteCustomService(item.id); deleting = null
+            settings?.deleteCustomService(item.id); deleting = null
         } }
         if (page == "form" || page == "duration" || page == "custom-name") Surface(color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.padding(20.dp)) {
@@ -174,10 +174,10 @@ val serviceCatalog = listOf(
                     "form" -> Action(s(if (editing) "more.saveChanges" else "registration.saveService"), name.isNotBlank() && duration in 5..720 && parsePrice(price.ifBlank { "0" }) != null, dark = true) {
                         onSave(service.copy(name = name.trim(), minutes = duration!!, priceMinor = parsePrice(price.ifBlank { "0" })!!, color = color))
                     }
-                    else -> Action(s("registration.done"), (if (page == "duration") custom.toIntOrNull() in 5..720 else custom.isNotBlank()) && state?.busy != true) {
+                    else -> Action(s("registration.done"), (if (page == "duration") custom.toIntOrNull() in 5..720 else custom.isNotBlank()) && !busy) {
                         when {
                             page == "duration" -> { duration = custom.toInt(); page = "form" }
-                            state != null -> state.bookingSettings.addCustomService(custom.trim()) { created -> name = created.name; page = "form" }
+                            settings != null -> settings.addCustomService(custom.trim()) { created -> name = created.name; page = "form" }
                             else -> { name = custom.trim(); page = "form" }
                         }
                     }

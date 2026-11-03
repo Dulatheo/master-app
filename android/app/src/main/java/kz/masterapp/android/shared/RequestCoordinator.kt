@@ -26,4 +26,6 @@ interface RequestCoordinator {
     fun showBanner(key: String)
     /** A success banner whose text takes [args]. */
     fun showBanner(key: String, args: List<Any>)
+    /** A success banner with a [subtitle], optionally [dark], whose tap runs [action]. */
+    fun showBanner(key: String, subtitle: String?, dark: Boolean, action: (() -> Unit)?)
 }

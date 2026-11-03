@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-package kz.masterapp.android
+package kz.masterapp.android.features.newappointment
 
+import kz.masterapp.android.*
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
@@ -34,7 +35,8 @@ import kz.masterapp.core.*
 import java.time.LocalDate
 
 @Composable fun BookingScreen(state: AppState) {
-    val draft = state.booking
+    val vm = newAppointmentViewModel(state)
+    val draft = vm.draft
     var discard by remember { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     var adjusting by remember { mutableStateOf<Service?>(null) }
@@ -45,24 +47,23 @@ import java.time.LocalDate
     var slotError by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     val minutes = draft.services.sumOf { it.minutes }
-    val back = { if (!state.busy) { if (picker != null) picker = null else discard = true } }
+    val back = { if (!vm.busy) { if (picker != null) picker = null else discard = true } }
     BackHandler { back() }
     LaunchedEffect(draft.day, minutes, draft.bufferMinutes, reload) {
         slots = emptyList(); loadedFor = null; slotError = false
         if (minutes !in 5..720) return@LaunchedEffect
         slotLoading = true
         try {
-            slots = state.api!!.availability(draft.day, minutes, draft.bufferMinutes)
+            slots = vm.loadSlots(draft.day, minutes, draft.bufferMinutes)
             loadedFor = draft.day to minutes
-            if (state.booking.start != null && slots.none { instant(it) == instant(state.booking.start!!) }) state.booking = state.booking.copy(start = null)
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { slotError = true; state.fail(e) } finally { slotLoading = false }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { slotError = true; vm.report(e) } finally { slotLoading = false }
     }
     val selected = if (draft.isNew) draft.newClient.copy(phone = normalizePhone(draft.newClient.phone).orEmpty(), name = draft.newClient.name.trim()) else draft.client
     val validClient = selected?.name?.isNotBlank() == true && normalizePhone(selected.phone) != null
     var editingDiscount by remember { mutableStateOf(false) }
     val fullCost = draft.services.sumOf { it.priceMinor }
-    val dayPromotions = state.promotions.on(draft.day)
-    LaunchedEffect(Unit) { state.promotions.load() }
+    val dayPromotions = vm.promotionsOn(draft.day)
+    LaunchedEffect(Unit) { vm.appear() }
     val discount = draft.discountFor(if (draft.isNew) null else draft.client, dayPromotions)
     val discountOff = discount?.discount?.amountOf(fullCost) ?: 0
     val validServices = draft.services.isNotEmpty() && draft.services.size <= 20 && minutes in 5..720
@@ -85,7 +86,7 @@ import java.time.LocalDate
                             Heading(service.name); Hint("${service.minutes} ${s("home.minutes")} · ${money(service.priceMinor)}")
                             Text(s("newAppointment.adjustPriceAndDuration"), color = Green, style = MaterialTheme.typography.labelMedium)
                         }
-                        IconButton({ state.booking = draft.copy(services = draft.services.filterNot { it.id == service.id }, start = null) }) { Icon(Icons.Rounded.Close, s("android.removeService")) }
+                        IconButton({ vm.update { it.copy(services = draft.services.filterNot { item -> item.id == service.id }, start = null) } }) { Icon(Icons.Rounded.Close, s("android.removeService")) }
                     }
                 }
             }
@@ -96,13 +97,13 @@ import java.time.LocalDate
             if (draft.services.isNotEmpty()) PriceSection(fullCost, discount, discountOff,
                 // The client's own discount lost to a promotion picked automatically.
                 (if (draft.isNew) null else draft.client)?.discount?.takeIf { discount?.source == "promotion" && !draft.discountTouched && it.amountOf(fullCost) > 0 }) { editingDiscount = true }
-            BufferPicker(draft.bufferMinutes) { state.booking = state.booking.copy(bufferMinutes = it) }
+            BufferPicker(draft.bufferMinutes) { minutes -> vm.update { it.copy(bufferMinutes = minutes) } }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FormSection(s("newAppointment.date"))
-            DateButton(draft.day, { state.booking = state.booking.copy(day = it, start = null) })
-            WeekPager(draft.day, { state.booking = state.booking.copy(day = it.toString(), start = null) }, allowPast = false, cardStyle = true)
+            DateButton(draft.day, { day -> vm.update { it.copy(day = day, start = null) } })
+            WeekPager(draft.day, { day -> vm.update { it.copy(day = day.toString(), start = null) } }, allowPast = false, cardStyle = true)
             }
-            val profile = state.workspace!!.master.profile
+            val profile = vm.profile!!
             val intervals = profile.intervalsOn(java.time.LocalDate.parse(draft.day))
             val addresses = intervals.mapNotNull { interval -> profile.workplaces?.find { it.id == interval.workplaceId } }.distinctBy { it.id }
             val address = when {
@@ -127,13 +128,13 @@ import java.time.LocalDate
                 slotLoading -> CircularProgressIndicator(Modifier.size(24.dp))
                 slotError -> TextButton({ reload++ }) { Text(s("backend.retry")) }
                 slots.isEmpty() -> Hint(s("newAppointment.noAvailableTimesTitle"))
-                else -> slots.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { start -> FilterChip(draft.start?.let { instant(it) == instant(start) } == true, { state.booking = state.booking.copy(start = start) }, { Text(timeOf(start)) }) } } }
+                else -> slots.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { start -> FilterChip(draft.start?.let { instant(it) == instant(start) } == true, { vm.update { it.copy(start = start) } }, { Text(timeOf(start)) }) } } }
             }
             CardBlock(Modifier.fillMaxWidth()) {
-                Toggle(s("newAppointment.remindClient"), draft.remindClient) { state.booking = draft.copy(remindClient = it) }
+                Toggle(s("newAppointment.remindClient"), draft.remindClient) { value -> vm.update { it.copy(remindClient = value) } }
             }
             CardBlock(Modifier.fillMaxWidth()) {
-                Field(s("newAppointment.additionalInfoLabel"), draft.note, { state.booking = draft.copy(note = it) }, multiline = true)
+                Field(s("newAppointment.additionalInfoLabel"), draft.note, { value -> vm.update { it.copy(note = value) } }, multiline = true)
             }
         }
         Surface(color = androidx.compose.ui.graphics.Color.White) {
@@ -147,16 +148,8 @@ import java.time.LocalDate
                 }
                 val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
                 validation?.let { Hint(s(it)) }
-                Action(s("newAppointment.create"), validClient && validServices && validTime && !state.busy) {
-                    var createdID: String? = null
-                    state.mutate({ createdID = it.createBooking(selected!!, draft.services, listOf(draft.start!!), draft.note, draft.remindClient, listOf(draft.start!!).map { start -> state.workspace!!.master.profile.workplaceAt(start, draft.services.sumOf { it.minutes }) },
-                        draft.bufferMinutes, discount?.takeIf { discountOff > 0 }).ids.firstOrNull() }, {
-                        state.refreshDayAfterSave(draft.day)
-                        state.route = "main"; state.showBanner("banner.appointmentAdded", action = {
-                            state.scheduleDay = draft.day
-                            createdID?.let { state.highlightTimeline(it) }
-                        }); state.booking = BookingDraft()
-                    })
+                Action(s("newAppointment.create"), validClient && validServices && validTime && !vm.busy) {
+                    vm.create(selected!!, discount?.takeIf { discountOff > 0 })
                 }
             }
         }
@@ -169,24 +162,24 @@ import java.time.LocalDate
                 }
                 Text(s(when (picker) { "client" -> "newAppointment.chooseClientTitle"; "services" -> "newAppointment.chooseServicesTitle"; else -> "newAppointment.date" }), Modifier.weight(1f))
                 if (picker == "services") {
-                    IconButton({ addingService = true }, enabled = !state.busy && state.workspace!!.master.profile.services.size < 100) {
+                    IconButton({ addingService = true }, enabled = !vm.busy && vm.profile!!.services.size < 100) {
                         Icon(Icons.Rounded.Add, s("registration.addService"))
                     }
                 } else TextButton({ picker = null }) { Text(s("registration.done")) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (picker == "client") {
-                    ClientPickerContent(state) { client, isNew ->
-                        state.booking = if (isNew) state.booking.copy(isNew = true, newClient = client) else state.booking.copy(client = client, isNew = false)
+                    ClientPickerContent(vm.clients, { vm.loadClients() }) { client, isNew ->
+                        vm.update { if (isNew) it.copy(isNew = true, newClient = client) else it.copy(client = client, isNew = false) }
                         picker = null
                     }
                 } else {
                     // Choose one service and return to the appointment form.
-                    if (state.workspace!!.master.profile.services.isEmpty()) EmptyServicesCard()
-                    state.workspace!!.master.profile.services.forEach { service ->
+                    if (vm.profile!!.services.isEmpty()) EmptyServicesCard()
+                    vm.profile!!.services.forEach { service ->
                         val chosen = draft.services.find { it.id == service.id }
                         val selectService = {
-                            if (chosen == null) state.booking = state.booking.copy(services = state.booking.services + service, start = null)
+                            if (chosen == null) vm.update { it.copy(services = it.services + service, start = null) }
                             picker = null
                         }
                         CardBlock(Modifier.clickable(enabled = chosen != null || draft.services.size < 20, onClick = selectService)) {
@@ -202,69 +195,16 @@ import java.time.LocalDate
         }
     }
     // Same editor as "My services" in More; the new service is saved and selected for this booking.
-    if (addingService) ServiceDialog(Service(), { addingService = false }, state) { created ->
+    if (addingService) ServiceDialog(Service(), { addingService = false }, state.bookingSettings, vm.busy) { created ->
         addingService = false
-        val services = state.workspace!!.master.profile.services + created
-        state.saveServices(services) {
-            if (state.booking.services.size < 20) {
-                state.booking = state.booking.copy(services = state.booking.services + created, start = null)
-                picker = null
-            }
-        }
+        vm.addService(created) { picker = null }
     }
-    adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> state.booking = state.booking.copy(services = state.booking.services.map { if (it.id == updated.id) updated else it }, start = null); adjusting = null } }
-    if (editingDiscount) VisitDiscountSheet(draft.client?.takeIf { !draft.isNew }?.discount, fullCost, discount, { editingDiscount = false }, dayPromotions) {
-        state.booking = state.booking.copy(discountChoice = it, discountTouched = true)
+    adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> vm.update { it.copy(services = it.services.map { item -> if (item.id == updated.id) updated else item }, start = null) }; adjusting = null } }
+    if (editingDiscount) VisitDiscountSheet(draft.client?.takeIf { !draft.isNew }?.discount, fullCost, discount, { editingDiscount = false }, dayPromotions) { choice ->
+        vm.update { it.copy(discountChoice = choice, discountTouched = true) }
     }
-    if (discard) Confirm(s("newAppointment.discardTitle"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) { state.booking = BookingDraft(); state.route = "main" }
+    if (discard) Confirm(s("newAppointment.discardTitle"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) { vm.discard() }
 }
-@Composable fun ClientFields(client: Client, onChange: (Client) -> Unit) {
-    var showingContacts by remember { mutableStateOf(false) }
-    val fromContacts = s("clients.fromContacts")
-    ContactPhoneField(client.phone, trailingIcon = {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Mint)
-            .clickable { showingContacts = true }
-            .semantics { contentDescription = fromContacts }, Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_contact_import), null, Modifier.size(22.dp), tint = Color.Unspecified)
-        }
-    }) { onChange(client.copy(phone = it)) }
-    Field(s("addClient.name"), client.name, { onChange(client.copy(name = it)) }, maxLength = 200)
-    if (showingContacts) DeviceContactsDialog(onDismiss = { showingContacts = false }) { contact ->
-        onChange(client.copy(name = contact.name, phone = contactPhoneFormat(contact.phone)))
-        showingContacts = false
-    }
-    Field(s("addClient.note"), client.note, { onChange(client.copy(note = it)) }, multiline = true)
-}
-
-/**
- * "Choose a client": search over existing clients or a new client (name + phone).
- * Shared by New Appointment and the timeline's quick-create sheet; [onPick] gets
- * the client and whether it is new (not saved yet).
- */
-@Composable fun ClientPickerContent(state: AppState, onPick: (Client, Boolean) -> Unit) {
-    // TODO(arch): module 7 - the picker reads the roster from the shared store directly.
-    LaunchedEffect(Unit) { state.clients.load() }
-    var isNew by remember { mutableStateOf(false) }
-    var newClient by remember { mutableStateOf(Client()) }
-    var search by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Toggle(s("newAppointment.newClientDisclosure"), isNew) { isNew = it }
-        if (isNew) {
-            ClientFields(newClient) { newClient = it }
-            val duplicate = state.clients.items.find { it.phone == normalizePhone(newClient.phone) }
-            if (duplicate != null) TextButton({ onPick(duplicate, false) }) { Text(s("newAppointment.useDuplicateClient", duplicate.name)) }
-            else Action(s("newAppointment.chooseNewClientButton"), newClient.name.isNotBlank() && normalizePhone(newClient.phone) != null) {
-                onPick(newClient.copy(phone = normalizePhone(newClient.phone).orEmpty(), name = newClient.name.trim()), true)
-            }
-        } else {
-            Field(s("newAppointment.searchPrompt"), search, { search = it })
-            val clients = state.clients.items.filter { it.name.contains(search, true) || it.phone.contains(search.filterNot(Char::isWhitespace)) }
-            if (clients.isEmpty()) Hint(s("newAppointment.noClientsFoundHint"))
-            clients.forEach { client -> CardBlock(Modifier.fillMaxWidth().clickable { onPick(client, false) }) { Heading(client.name); Hint(client.phone) } }
-        }
-    }
-}
-
 /** "Перерыв после услуги": time to clean up and prepare, closed for online booking. */
 @Composable private fun BufferPicker(value: Int, onChange: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

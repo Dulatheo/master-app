@@ -8,6 +8,7 @@ import org.robolectric.Shadows.shadowOf
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -56,6 +57,15 @@ class ScreenTest {
     /** When set, a booking-page save waits for it after arriving. */
     @Volatile private var pagePutGate: java.util.concurrent.CountDownLatch? = null
     private val pagePutHeld = java.util.concurrent.CountDownLatch(1)
+    /** Schedule requests (home, days, bookings, breaks, closed days) in arrival order. */
+    private val scheduleCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
+    @Volatile private var breakBody: JsonObject? = null
+    @Volatile private var failBooking = false
+    @Volatile private var failAvailability = false
+    private val closedBodies = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    /** When set, a closed-days save waits for it after arriving. */
+    @Volatile private var closedPutGate: java.util.concurrent.CountDownLatch? = null
+    private val closedPutHeld = java.util.concurrent.CountDownLatch(1)
     private val notificationGets = java.util.concurrent.atomic.AtomicInteger()
     private val availabilityQueries =java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile private var groupSettings = ClientGroupSettings.Defaults
@@ -94,22 +104,25 @@ class ScreenTest {
                 }
                 request.path == "/v1/bookings" && request.method == "POST" -> {
                     val body = wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject
-                    bookingBody = body
-                    val start = body["starts"]!!.jsonArray[0].jsonPrimitive.content
-                    val booked = wireJson.decodeFromJsonElement<List<Service>>(body["services"]!!)
-                    val id = newId()
-                    val clientId = body["client"]!!.jsonObject["id"]!!.jsonPrimitive.content
-                    val chosen = body["discount"]?.jsonObject?.let { d ->
-                        when (d["source"]!!.jsonPrimitive.content) {
-                            "personal" -> workspace.clients.first { it.id == clientId }.discount!!.let { VisitDiscount("personal", it) }
-                            "promotion" -> VisitDiscount.promotion(promotions.first { it.id == d["id"]!!.jsonPrimitive.content })
-                            else -> VisitDiscount("custom", ClientDiscount(d["kind"]!!.jsonPrimitive.content, d["value"]!!.jsonPrimitive.long))
+                    scheduleCalls.add("POST /v1/bookings")
+                    if (failBooking) MockResponse().setResponseCode(500).setBody("{\"message\":\"Failed\"}") else {
+                        bookingBody = body
+                        val start = body["starts"]!!.jsonArray[0].jsonPrimitive.content
+                        val booked = wireJson.decodeFromJsonElement<List<Service>>(body["services"]!!)
+                        val id = newId()
+                        val clientId = body["client"]!!.jsonObject["id"]!!.jsonPrimitive.content
+                        val chosen = body["discount"]?.jsonObject?.let { d ->
+                            when (d["source"]!!.jsonPrimitive.content) {
+                                "personal" -> workspace.clients.first { it.id == clientId }.discount!!.let { VisitDiscount("personal", it) }
+                                "promotion" -> VisitDiscount.promotion(promotions.first { it.id == d["id"]!!.jsonPrimitive.content })
+                                else -> VisitDiscount("custom", ClientDiscount(d["kind"]!!.jsonPrimitive.content, d["value"]!!.jsonPrimitive.long))
+                            }
                         }
+                        workspace = workspace.copy(events = workspace.events + event.copy(id = id, start = start,
+                            end = java.time.OffsetDateTime.parse(start).plusMinutes(booked.sumOf { it.minutes }.toLong()).toString(), services = booked,
+                            discount = chosen?.booked(booked.sumOf { it.priceMinor })))
+                        MockResponse().setResponseCode(201).setBody(wireJson.encodeToString(BookingResult(listOf(id))))
                     }
-                    workspace = workspace.copy(events = workspace.events + event.copy(id = id, start = start,
-                        end = java.time.OffsetDateTime.parse(start).plusMinutes(booked.sumOf { it.minutes }.toLong()).toString(), services = booked,
-                        discount = chosen?.booked(booked.sumOf { it.priceMinor })))
-                    MockResponse().setResponseCode(201).setBody(wireJson.encodeToString(BookingResult(listOf(id))))
                 }
                 request.path?.matches(Regex("/v1/bookings/[^/]+/(cancel|confirm)")) == true && request.method == "PUT" -> {
                     val id = request.path!!.split('/')[3]
@@ -135,7 +148,27 @@ class ScreenTest {
                     MockResponse().setBody("""{"ok":true}""")
                 }
                 request.path == "/v1/workspace" -> { loads.incrementAndGet(); MockResponse().setBody(wireJson.encodeToString(workspace)) }
+                request.path == "/v1/breaks" && request.method == "POST" -> {
+                    val body = wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject
+                    scheduleCalls.add("POST /v1/breaks")
+                    breakBody = body
+                    val start = body["start"]!!.jsonPrimitive.content
+                    val id = newId()
+                    workspace = workspace.copy(events = workspace.events + Event(id, "break", start = start,
+                        end = java.time.OffsetDateTime.parse(start).plusMinutes(body["minutes"]!!.jsonPrimitive.long).toString()))
+                    MockResponse().setResponseCode(201).setBody(wireJson.encodeToString(IdResult(id)))
+                }
+                request.path?.startsWith("/v1/closed-days/") == true && request.method == "PUT" -> {
+                    val day = request.path!!.substringAfterLast('/')
+                    val closed = request.body.readUtf8().contains("true")
+                    scheduleCalls.add("PUT /v1/closed-days/$day")
+                    closedBodies.add(closed)
+                    closedPutGate?.let { closedPutHeld.countDown(); it.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+                    workspace = workspace.copy(closedDays = workspace.closedDays.filter { it != day } + if (closed) listOf(day) else emptyList())
+                    MockResponse().setBody("{\"ok\":true}")
+                }
                 request.path == "/v1/home" -> {
+                    scheduleCalls.add("GET /v1/home")
                     loads.incrementAndGet()
                     val day = today().toString()
                     val events = workspace.events.filter { dayOf(it.start).toString() == day && it.status == "scheduled" && (it.kind == "booking" || it.kind == "break") }
@@ -147,6 +180,7 @@ class ScreenTest {
                 }
                 request.path?.matches(Regex("/v1/days/\\d{4}-\\d{2}-\\d{2}")) == true -> {
                     val day = request.path!!.substringAfterLast('/')
+                    scheduleCalls.add("GET /v1/days/$day")
                     val events = workspace.events.filter { dayOf(it.start).toString() == day && it.status != "cancelled" && it.status != "no_show" }
                     MockResponse().setBody(wireJson.encodeToString(DayPage(day, events, day in workspace.closedDays)))
                 }
@@ -298,14 +332,14 @@ class ScreenTest {
                     MockResponse().setBody(wireJson.encodeToString(NotificationPage(page, if (rest.size > limit) page.last().id else null, all.count { it.readAt == null }, pending)))
                 }
                 request.path == "/v1/auth/request-code" -> { requestedPhone = wireJson.decodeFromString<RequestCode>(request.body.readUtf8()).phone; MockResponse().setBody(wireJson.encodeToString(Challenge("challenge", "2099-01-01T00:00:00Z", 60))) }
-                request.path?.startsWith("/v1/availability") == true -> MockResponse().also { availabilityQueries.add(request.path!!) }.setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
+                request.path?.startsWith("/v1/availability") == true -> if (failAvailability) MockResponse().setResponseCode(500).setBody("{\"message\":\"Failed\"}") else MockResponse().also { availabilityQueries.add(request.path!!) }.setBody(wireJson.encodeToString(Availability(if (request.requestUrl!!.queryParameter("minutes") == "90") emptyList() else listOf(startAt(java.time.LocalDate.parse(request.requestUrl!!.queryParameter("day")),600)))))
                 else -> MockResponse().setResponseCode(503).setBody("{}")
             }
         }
         server.start()
         application.getSharedPreferences("preferences",Context.MODE_PRIVATE).edit().clear().commit()
     }
-    @After fun after() { promotionSaveGate?.countDown(); pagePutGate?.countDown(); server.shutdown() }
+    @After fun after() { promotionSaveGate?.countDown(); pagePutGate?.countDown(); closedPutGate?.countDown(); server.shutdown() }
     private fun launch(loggedIn: Boolean) {
         val store = MemorySessionStore()
         if (loggedIn) store.write(server.url("/v1").toString(),Session("test-token","2099-01-01T00:00:00Z","master"))
@@ -449,7 +483,7 @@ class ScreenTest {
         // Timeline: only time-occupying visits, each with time range and service.
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
+        compose.runOnUiThread { state.tab = 1; state.schedule.scheduleDay = tomorrow.toString() }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodes(hasText("12:00 – 13:00 · Женская стрижка") and hasAnyAncestor(hasTestTag("day-timeline"))).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("day-timeline").assertExists()
         // Adjacent days stay composed for the swipe, so match only the visible day.
@@ -616,9 +650,9 @@ class ScreenTest {
         val tomorrow = today().plusDays(1)
         workspace = workspace.copy(events = emptyList())
         launch(true)
-        compose.runOnUiThread { state.tab = 1; state.scheduleDay = tomorrow.toString() }
+        compose.runOnUiThread { state.tab = 1; state.schedule.scheduleDay = tomorrow.toString() }
         compose.onNodeWithTag("day-timeline").assertExists()
-        compose.runOnUiThread { state.openTimelineDraft(tomorrow.toString(), 600) }
+        compose.runOnUiThread { state.schedule.openTimelineDraft(tomorrow.toString(), 600) }
         compose.onNodeWithTag("timeline-sheet").assertExists()
         compose.onNodeWithTag("timeline-ghost").assertExists()
         compose.onNodeWithText("Новая запись или перерыв").assertExists()
@@ -632,14 +666,255 @@ class ScreenTest {
         compose.onNodeWithText("Создать запись").assertIsEnabled()
         capture("26-timeline-sheet")
         compose.onNodeWithTag("timeline-create").performClick()
-        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.timelineDraft == null }
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !state.busy && state.schedule.timelineDraft == null }
         Assert.assertEquals("banner.appointmentAdded", state.banner?.key)
         Assert.assertTrue(state.banner!!.dark)
         // "Просмотреть" opens the day and highlights the new block.
-        compose.runOnUiThread { state.scheduleDay = today().toString() }
+        compose.runOnUiThread { state.schedule.scheduleDay = today().toString() }
         compose.onNodeWithText("Просмотреть").performClick()
-        Assert.assertEquals(tomorrow.toString(), state.scheduleDay)
-        Assert.assertNotNull(state.timelineHighlight)
+        Assert.assertEquals(tomorrow.toString(), state.schedule.scheduleDay)
+        Assert.assertNotNull(state.schedule.timelineHighlight)
+    }
+    private fun openFilledForm(day: java.time.LocalDate) {
+        compose.runOnUiThread {
+            state.openBooking(client)
+            state.newAppointment.update { it.copy(services = listOf(service), day = day.toString()) }
+        }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("10:00").performScrollTo().performClick()
+    }
+    @Test fun theFormSendsTheBookingAndReadsTheDraftDayAfterCreate() {
+        val day = today().plusDays(1)
+        launch(true)
+        openFilledForm(day)
+        scheduleCalls.clear()
+        compose.onNodeWithText("Создать запись").performClick()
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null && !state.busy }
+        val body = bookingBody!!
+        Assert.assertEquals(client.id, body["client"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        Assert.assertEquals(service.id, body["services"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
+        Assert.assertEquals(startAt(day, 600), body["starts"]!!.jsonArray.single().jsonPrimitive.content)
+        Assert.assertEquals("", body["note"]!!.jsonPrimitive.content)
+        Assert.assertFalse(body["remindClient"]!!.jsonPrimitive.boolean)
+        Assert.assertNotNull(body["expectedWorkplaces"])
+        Assert.assertNull(body["bufferMinutes"])
+        Assert.assertNull(body["discount"])
+        Assert.assertEquals("main", state.route)
+        Assert.assertEquals("banner.appointmentAdded", state.banner?.key)
+        Assert.assertTrue(state.newAppointment.draft.services.isEmpty())
+        val post = scheduleCalls.indexOf("POST /v1/bookings")
+        Assert.assertTrue(post >= 0)
+        Assert.assertTrue("calls=$scheduleCalls", scheduleCalls.drop(post).contains("GET /v1/days/$day"))
+        compose.runOnUiThread { state.banner!!.action!!() }
+        Assert.assertEquals(day.toString(), state.schedule.scheduleDay)
+        Assert.assertNotNull(state.schedule.timelineHighlight)
+    }
+    @Test fun aFailedCreateKeepsTheFormAndTheRoute() {
+        launch(true)
+        openFilledForm(today().plusDays(1))
+        failBooking = true
+        compose.onNodeWithText("Создать запись").performClick()
+        idleUntil { state.error != null && !state.busy }
+        Assert.assertNull(bookingBody)
+        Assert.assertEquals("booking", state.route)
+        Assert.assertEquals(listOf(service.id), state.newAppointment.draft.services.map { it.id })
+        Assert.assertNull(state.banner)
+    }
+    @Test fun freeSlotsAreReadWhileASaveIsRunning() {
+        launch(true)
+        openFilledForm(today().plusDays(1))
+        val other = today().plusDays(2).toString()
+        closedPutGate = java.util.concurrent.CountDownLatch(1)
+        compose.runOnUiThread { state.schedule.setDayClosed(today().plusDays(9).toString(), true) }
+        Assert.assertTrue(closedPutHeld.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        Assert.assertTrue(state.busy)
+        compose.runOnUiThread { state.newAppointment.update { it.copy(day = other, start = null) } }
+        idleUntil { availabilityQueries.any { it.contains("day=$other") } }
+        Assert.assertTrue("the save must still be running", state.busy)
+        closedPutGate!!.countDown()
+        idleUntil { !state.busy }
+    }
+    /** From the open form: the service picker, "+", the catalog's manicure at one hour, then "Добавить услугу". */
+    private fun addManicureThroughTheForm() {
+        compose.onNodeWithText("Выбрать услуги").performScrollTo().performClick()
+        compose.onNodeWithText("Выбор услуг").assertExists()
+        compose.onNodeWithContentDescription("+ Добавить услугу").performClick()
+        compose.onNodeWithTag("beauty-service-suggestions").performClick()
+        compose.onNodeWithTag("service-section-nails").performClick()
+        compose.onNodeWithText("Маникюр").performClick()
+        compose.onNodeWithText("1 ч").performClick()
+        compose.onAllNodesWithText("Добавить услугу").onLast().performClick()
+    }
+    @Test fun addingAServiceFromTheFormSavesTheCatalogSelectsItAndClosesThePicker() {
+        launch(true)
+        compose.runOnUiThread { state.openBooking(client); state.newAppointment.update { it.copy(start = startAt(today().plusDays(1), 600)) } }
+        addManicureThroughTheForm()
+        idleUntil { !state.busy && state.newAppointment.draft.services.size == 1 }
+        Assert.assertEquals(listOf(service.name, "Маникюр"), workspace.master.profile.services.map { it.name })
+        Assert.assertEquals("Маникюр", state.newAppointment.draft.services.single().name)
+        Assert.assertNull(state.newAppointment.draft.start)
+        compose.onNodeWithText("Выбор услуг").assertDoesNotExist()
+    }
+    @Test fun aFullFormSavesTheNewServiceButDoesNotAddItAndKeepsThePicker() {
+        launch(true)
+        val full = List(20) { Service(name = "Услуга $it") }
+        compose.runOnUiThread { state.openBooking(client); state.newAppointment.update { it.copy(services = full) } }
+        addManicureThroughTheForm()
+        idleUntil { !state.busy && workspace.master.profile.services.any { it.name == "Маникюр" } }
+        Assert.assertEquals(full.map { it.id }, state.newAppointment.draft.services.map { it.id })
+        compose.onNodeWithText("Выбор услуг").assertExists()
+    }
+    /** Switches the open client picker to a new client and picks it. */
+    private fun pickNewClient(name: String, digits: String) {
+        compose.onNode(androidx.compose.ui.test.isToggleable() and androidx.compose.ui.test.hasAnySibling(androidx.compose.ui.test.hasText("Новый клиент"))).performClick()
+        digits.forEach { compose.onNodeWithTag("client-phone").performTextInput(it.toString()) }
+        compose.onNodeWithText("Имя").performTextInput(name)
+        compose.onNodeWithText("Выбрать нового клиента").performScrollTo().performClick()
+    }
+    private fun assertGeneratedClient(body: JsonObject, name: String, phone: String) {
+        val sent = body["client"]!!.jsonObject
+        Assert.assertEquals(name, sent["name"]!!.jsonPrimitive.content)
+        Assert.assertEquals(phone, sent["phone"]!!.jsonPrimitive.content)
+        // The backend schema requires the id that `Client()` generated; it must not be replaced or dropped.
+        java.util.UUID.fromString(sent["id"]!!.jsonPrimitive.content)
+        Assert.assertNotEquals(client.id, sent["id"]!!.jsonPrimitive.content)
+    }
+    @Test fun aNewClientEnteredInTheFormIsSentWithItsGeneratedId() {
+        val day = today().plusDays(1)
+        launch(true)
+        compose.runOnUiThread {
+            state.openBooking()
+            state.newAppointment.update { it.copy(services = listOf(service), day = day.toString()) }
+        }
+        // The card merges its label and placeholder, and the placeholder text is also a node of its own; the card comes first.
+        compose.onAllNodesWithText("Выберите клиента").onFirst().performScrollTo().performClick()
+        pickNewClient("Дана", "7771234567")
+        val generated = state.newAppointment.draft.newClient.id
+        compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("10:00").performScrollTo().performClick()
+        compose.onNodeWithText("Создать запись").performClick()
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null && !state.busy }
+        assertGeneratedClient(bookingBody!!, "Дана", "+77771234567")
+        Assert.assertEquals(generated, bookingBody!!["client"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+    }
+    @Test fun aNewClientEnteredInTheTimelineSheetIsSentWithItsGeneratedId() {
+        val tomorrow = today().plusDays(1)
+        workspace = workspace.copy(events = emptyList())
+        launch(true)
+        compose.runOnUiThread { state.tab = 1; state.schedule.scheduleDay = tomorrow.toString() }
+        compose.onNodeWithTag("day-timeline").assertExists()
+        compose.runOnUiThread { state.schedule.openTimelineDraft(tomorrow.toString(), 600) }
+        compose.onNodeWithTag("timeline-client").performClick()
+        pickNewClient("Дана", "7771234567")
+        compose.onNodeWithTag("timeline-service-${service.id}").performClick()
+        compose.onNodeWithTag("timeline-create").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null && !state.busy }
+        assertGeneratedClient(bookingBody!!, "Дана", "+77771234567")
+        Assert.assertTrue(bookingBody!!["remindClient"]!!.jsonPrimitive.boolean)
+        Assert.assertNull(bookingBody!!["bufferMinutes"])
+        Assert.assertNull(bookingBody!!["discount"])
+    }
+    @Test fun anAvailabilityFailureShowsRetryAndTheSharedErrorThenRetryLoadsTheSlots() {
+        launch(true)
+        failAvailability = true
+        compose.runOnUiThread {
+            state.openBooking(client)
+            state.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.error != null }
+        compose.onNodeWithText("Повторить").performScrollTo().assertExists()
+        compose.onNodeWithText("Создать запись").assertIsNotEnabled()
+        failAvailability = false
+        compose.runOnUiThread { state.error = null }
+        compose.waitForIdle()
+        compose.onNodeWithText("Повторить").performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Повторить").assertDoesNotExist()
+    }
+    @Test fun aBookingAndABreakAtTheSameStartKeepTheStoredOrderOnHomeAndOnTheTimeline() {
+        val shared = event.copy(start = startAt(today(), 900), end = startAt(today(), 960))
+        val pause = Event(newId(), "break", start = startAt(today(), 900), end = startAt(today(), 930))
+        workspace = workspace.copy(events = listOf(pause, shared))
+        launch(true)
+        // Home sorts by start with a stable sort: the break stays above the booking.
+        compose.waitUntil(10000) { compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
+        val homeBreak = compose.onNodeWithText("Перерыв").fetchSemanticsNode().boundsInRoot.top
+        val homeBooking = compose.onNodeWithText(client.name).fetchSemanticsNode().boundsInRoot.top
+        Assert.assertTrue("break=$homeBreak booking=$homeBooking", homeBreak < homeBooking)
+        // The timeline puts the first stored row in the first lane, to the left.
+        compose.runOnUiThread { state.tab = 1; state.schedule.scheduleDay = today().toString() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText(client.name).fetchSemanticsNodes().isNotEmpty() }
+        val laneBooking = compose.onAllNodesWithText(client.name).fetchSemanticsNodes().maxOf { it.boundsInRoot.left }
+        val laneBreak = compose.onAllNodesWithText("Перерыв").fetchSemanticsNodes().maxByOrNull { it.boundsInRoot.top }!!.boundsInRoot.left
+        Assert.assertTrue("break=$laneBreak booking=$laneBooking", laneBreak < laneBooking)
+    }
+    @Test fun discardingTheFormResetsTheDraftAndReturnsToMain() {
+        launch(true)
+        compose.runOnUiThread { state.openBooking(client); state.newAppointment.update { it.copy(services = listOf(service)) } }
+        // The form's BackHandler exists only once the form is composed.
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Отменить изменения").performClick()
+        Assert.assertEquals("main", state.route)
+        Assert.assertTrue(state.newAppointment.draft.services.isEmpty())
+    }
+    @Test fun theTimelineSheetSavesABreakAndShowsTheDarkBanner() {
+        val tomorrow = today().plusDays(1)
+        workspace = workspace.copy(events = emptyList())
+        launch(true)
+        compose.runOnUiThread { state.tab = 1; state.schedule.scheduleDay = tomorrow.toString() }
+        compose.onNodeWithTag("day-timeline").assertExists()
+        compose.runOnUiThread { state.schedule.openTimelineDraft(tomorrow.toString(), 600) }
+        compose.onNodeWithTag("timeline-add-break").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); breakBody != null && !state.busy && state.schedule.timelineDraft == null }
+        Assert.assertEquals(startAt(tomorrow, 600), breakBody!!["start"]!!.jsonPrimitive.content)
+        Assert.assertEquals(60, breakBody!!["minutes"]!!.jsonPrimitive.int)
+        Assert.assertEquals("banner.breakAdded", state.banner?.key)
+        Assert.assertTrue(state.banner!!.dark)
+    }
+    @Test fun reopeningAClosedDaySendsTheRequestWithoutABannerAndReloads() {
+        val tomorrow = today().plusDays(1)
+        workspace = workspace.copy(events = emptyList(), closedDays = listOf(tomorrow.toString()))
+        launch(true)
+        compose.runOnUiThread { state.tab = 1; state.schedule.scheduleDay = tomorrow.toString() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Открыть день и восстановить записи").fetchSemanticsNodes().isNotEmpty() }
+        // The button is disabled while the first load holds the busy lock.
+        idleUntil { !state.busy }
+        scheduleCalls.clear()
+        // The click action, not a touch: performScrollTo would also scroll the day pager, which then
+        // settles on another day.
+        compose.onNodeWithText("Открыть день и восстановить записи").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        idleUntil { closedBodies.isNotEmpty() && !state.busy }
+        Assert.assertEquals(listOf(false), closedBodies.toList())
+        Assert.assertNull(state.banner)
+        val put = scheduleCalls.indexOf("PUT /v1/closed-days/$tomorrow")
+        Assert.assertTrue(put >= 0)
+        Assert.assertTrue(scheduleCalls.drop(put).contains("GET /v1/home"))
+    }
+    @Test fun theNotificationsFeedReadsOnceMoreForABreakOnlyChange() {
+        launch(true)
+        compose.runOnUiThread { state.tab = 3 }
+        idleUntil { state.bookingSettings.pageLoaded && state.bookingRequests.loaded && notificationGets.get() >= 2 && !state.bookingRequests.loading }
+        val before = notificationGets.get()
+        val added = Event(newId(), "break", start = startAt(today(), 800), end = startAt(today(), 830))
+        workspace = workspace.copy(events = workspace.events + added)
+        compose.runOnUiThread { state.refresh() }
+        idleUntil { notificationGets.get() > before && !state.refreshing && !state.bookingRequests.loading }
+        Assert.assertEquals(1, notificationGets.get() - before)
+        workspace = workspace.copy(events = workspace.events.filter { it.id != added.id })
+        compose.runOnUiThread { state.refresh() }
+        idleUntil { notificationGets.get() - before >= 2 && !state.refreshing && !state.bookingRequests.loading }
+        Assert.assertEquals(2, notificationGets.get() - before)
+    }
+    @Test fun theNotificationsFeedReadsOnceMoreWhenOnlyTheClosedDaysChange() {
+        launch(true)
+        compose.runOnUiThread { state.tab = 3 }
+        idleUntil { state.bookingSettings.pageLoaded && state.bookingRequests.loaded && notificationGets.get() >= 2 && !state.bookingRequests.loading }
+        val before = notificationGets.get()
+        workspace = workspace.copy(closedDays = listOf(today().plusDays(3).toString()))
+        compose.runOnUiThread { state.schedule.loadClosedDays() }
+        idleUntil { state.schedule.closedDays.isNotEmpty() && notificationGets.get() > before && !state.bookingRequests.loading }
+        Assert.assertEquals(1, notificationGets.get() - before)
     }
     @Test fun bannerKeysFollowListChanges() {
         val a = Service(id = "a"); val b = Service(id = "b")
@@ -1074,7 +1349,7 @@ class ScreenTest {
         capture("05-client-card-discount")
         // A new booking takes the personal discount: 8 000 ₸ − 800 ₸.
         compose.runOnUiThread { state.banner = null; state.openBooking(client.copy(discount = ClientDiscount("percent", 10, "Свой клиент"))) }
-        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("−800 ₸").assertExists()
         compose.onNodeWithText("7 200 ₸").assertExists()
@@ -1130,7 +1405,7 @@ class ScreenTest {
         capture("08-promotions-list")
         // Booking: the promotion beats the client's 10%; 8 000 ₸ − 1 200 ₸.
         compose.runOnUiThread { state.banner = null; state.promotionsScreen = false; state.openBooking(client.copy(discount = ClientDiscount("percent", 10, "Свой клиент"))) }
-        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Акция «Осеннее предложение»").assertExists()
         compose.onNodeWithText("−1 200 ₸").assertExists()
@@ -1141,10 +1416,10 @@ class ScreenTest {
         capture("08-visit-discount-promotion")
         compose.onNodeWithTag("visit-discount-apply").performClick()
         // A picked promotion is dropped when the day leaves its period: the personal 10% applies again.
-        compose.runOnUiThread { state.booking = state.booking.copy(day = today().plusDays(40).toString()) }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(day = today().plusDays(40).toString()) } }
         compose.waitForIdle()
         compose.onNodeWithText("−800 ₸").assertExists()
-        compose.runOnUiThread { state.booking = state.booking.copy(day = today().plusDays(1).toString()) }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(day = today().plusDays(1).toString()) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("−1 200 ₸").assertExists()
         compose.onNodeWithText("10:00").performScrollTo().performClick()
@@ -1254,7 +1529,7 @@ class ScreenTest {
         // Booking reads again for itself: the new promotion was never seen by Promotions.
         promotions = promotions + promotionOf("Завтрашняя", 1, 5).copy(value = 20)
         compose.runOnUiThread { state.openBooking(client) }
-        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) } }
         idleUntil { reads() == 4 }
         idleUntil { compose.onAllNodesWithText("Акция «Завтрашняя»").fetchSemanticsNodes().isNotEmpty() }
     }
@@ -1448,10 +1723,10 @@ class ScreenTest {
         compose.onNodeWithTag("day-timeline").assertExists()
         compose.onNodeWithTag("timeline-day-pager").performTouchInput { swipeLeft() }
         compose.waitForIdle()
-        Assert.assertEquals(today().plusDays(1).toString(), state.scheduleDay)
+        Assert.assertEquals(today().plusDays(1).toString(), state.schedule.scheduleDay)
         compose.onNodeWithTag("timeline-day-pager").performTouchInput { swipeRight() }
         compose.waitForIdle()
-        Assert.assertEquals(today().toString(), state.scheduleDay)
+        Assert.assertEquals(today().toString(), state.schedule.scheduleDay)
         compose.onNode(hasText("09:00") and hasAnyAncestor(hasTestTag("day-timeline"))).assertExists()
         compose.onNode(hasText("00:00") and hasAnyAncestor(hasTestTag("day-timeline"))).assertDoesNotExist()
         capture("03-schedule-timeline")
@@ -1465,7 +1740,7 @@ class ScreenTest {
         compose.onNodeWithText("Далее").assertDoesNotExist()
         compose.onNodeWithText("Создать запись").assertIsNotEnabled()
         capture("07-booking-empty")
-        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) } }
         compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("10:00").performScrollTo().performClick()
         compose.onNodeWithText("Создать запись").assertIsEnabled()
@@ -1483,11 +1758,11 @@ class ScreenTest {
         compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }
         Assert.assertEquals(15, bookingBody!!["bufferMinutes"]!!.jsonPrimitive.int)
         compose.runOnUiThread { state.openBooking(client) }
-        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service), day = today().plusDays(1).toString()) }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) } }
         compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("10:00").performScrollTo().performClick()
-        compose.runOnUiThread { state.booking = state.booking.copy(services = listOf(service.copy(minutes = 90))) }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.booking.start == null }
+        compose.runOnUiThread { state.newAppointment.update { it.copy(services = listOf(service.copy(minutes = 90))) } }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); state.newAppointment.draft.start == null }
         compose.onNodeWithText("Создать запись").assertIsNotEnabled()
     }
     @Test fun emptyHomePullRefreshAndNotificationsReadPreserveBookingStatus() {
