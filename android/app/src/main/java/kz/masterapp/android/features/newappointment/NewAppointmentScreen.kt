@@ -35,7 +35,8 @@ import kz.masterapp.core.*
 import java.time.LocalDate
 
 @Composable fun BookingScreen(state: AppState) {
-    val vm = newAppointmentViewModel(state)
+    // TODO(arch): module 8b - the catalog save and leaving the form are AppState calls until the profile and the router move.
+    val vm = newAppointmentViewModel(state.dependencies, { services, onSaved -> state.saveServices(services, onSaved) }, { state.route = "main" })
     val draft = vm.draft
     var discard by remember { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }

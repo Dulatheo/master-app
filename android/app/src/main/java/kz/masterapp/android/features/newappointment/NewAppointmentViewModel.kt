@@ -6,7 +6,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.shared.BookingDraft
 import kz.masterapp.android.shared.BookingRequest
 import kz.masterapp.android.shared.ClientsStore
@@ -92,12 +92,15 @@ class NewAppointmentViewModel(
     fun discard() { newAppointment.reset(); onDone() }
 }
 
-// TODO(arch): module 8a - AppState still assembles the stores and is the request coordinator.
-// TODO(arch): module 8b - saving the catalog and leaving the form are session and navigation calls.
-@Composable fun newAppointmentViewModel(state: AppState): NewAppointmentViewModel =
+// TODO(arch): module 8b - saving the catalog and leaving the form are profile and navigation calls; the screen passes them in.
+@Composable fun newAppointmentViewModel(
+    dependencies: AppDependencies,
+    saveServices: (List<Service>, () -> Unit) -> Unit,
+    onDone: () -> Unit,
+): NewAppointmentViewModel =
     viewModel(factory = viewModelFactory {
         initializer {
-            NewAppointmentViewModel(state.newAppointment, state.schedule, state.promotions, state.clients, state, { state.workspace?.master?.profile },
-                { services, onSaved -> state.saveServices(services, onSaved) }, { state.route = "main" })
+            NewAppointmentViewModel(dependencies.newAppointment, dependencies.schedule, dependencies.promotions, dependencies.clients, dependencies.session,
+                dependencies.profile, saveServices, onDone)
         }
     })

@@ -109,7 +109,7 @@ class PromotionsBehaviorTest {
         val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
         state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
         store.put("state", state)
-        vm = PromotionsViewModel(state.promotions, state)
+        vm = PromotionsViewModel(state.promotions, state.session)
         until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
         calls.clear()
     }

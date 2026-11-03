@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.AppointmentStatus
 import kz.masterapp.android.appointmentStatus
 import kz.masterapp.android.shared.BookingsStore
@@ -67,6 +67,5 @@ class BookingsViewModel(
         bookings.saveNote(event.id, text) { onClose(); requests.showBanner(if (removed) "banner.noteDeleted" else "banner.noteSaved") }
 }
 
-// TODO(arch): module 8a - AppState still assembles the stores and is the request coordinator.
-@Composable fun bookingsViewModel(state: AppState): BookingsViewModel =
-    viewModel(factory = viewModelFactory { initializer { BookingsViewModel(state.bookings, state.history, state.clients, state) } })
+@Composable fun bookingsViewModel(dependencies: AppDependencies): BookingsViewModel =
+    viewModel(factory = viewModelFactory { initializer { BookingsViewModel(dependencies.bookings, dependencies.history, dependencies.clients, dependencies.session) } })

@@ -5,7 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 /**
  * The app-wide request rules every feature goes through: one save at a time with the UI held busy,
  * reads that wait for a save and can never undo it, responses from an earlier session dropped, and a
- * 401 signing the master out. Implemented by `AppState` until the session moves out of it.
+ * 401 signing the master out. Implemented by `AuthSession`.
  */
 interface RequestCoordinator {
     /** True while a save runs and the UI is disabled. */

@@ -54,7 +54,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable fun ScheduleScreen(state: AppState) {
-    val vm = scheduleViewModel(state)
+    val vm = scheduleViewModel(state.dependencies)
     val day = vm.scheduleDay
     LaunchedEffect(day) { vm.selectDay(day) }
     LaunchedEffect(Unit) { vm.appear() }

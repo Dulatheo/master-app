@@ -105,7 +105,7 @@ class NotificationsBehaviorTest {
         val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
         state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
         store.put("state", state)
-        vm = NotificationsViewModel(state.bookingRequests, state.bookingSettings, state.bookings, state.schedule, state)
+        vm = NotificationsViewModel(state.bookingRequests, state.bookingSettings, state.bookings, state.schedule, state.session)
         // The first refresh also loads the waiting list; wait until that load has finished, so no test joins it.
         until { state.workspace != null && !state.refreshing && requests.pending.size == 2 }
         calls.clear()

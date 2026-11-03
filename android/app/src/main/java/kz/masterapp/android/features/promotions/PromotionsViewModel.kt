@@ -6,7 +6,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
@@ -37,6 +37,5 @@ class PromotionsViewModel(private val store: PromotionsStore, private val reques
         store.delete(id) { onDone(); requests.showBanner("banner.promotionDeleted") }
 }
 
-// TODO(arch): module 8a - AppState still assembles the store and is the request coordinator.
-@Composable fun promotionsViewModel(state: AppState): PromotionsViewModel =
-    viewModel(factory = viewModelFactory { initializer { PromotionsViewModel(state.promotions, state) } })
+@Composable fun promotionsViewModel(dependencies: AppDependencies): PromotionsViewModel =
+    viewModel(factory = viewModelFactory { initializer { PromotionsViewModel(dependencies.promotions, dependencies.session) } })

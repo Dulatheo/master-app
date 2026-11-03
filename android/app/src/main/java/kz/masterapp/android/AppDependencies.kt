@@ -1,0 +1,69 @@
+package kz.masterapp.android
+
+import android.app.Application
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kz.masterapp.android.features.bookings.ApiBookingsRepository
+import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
+import kz.masterapp.android.features.clients.ApiClientsRepository
+import kz.masterapp.android.features.history.ApiHistoryRepository
+import kz.masterapp.android.features.newappointment.ApiNewAppointmentRepository
+import kz.masterapp.android.features.notifications.ApiNotificationsRepository
+import kz.masterapp.android.features.promotions.ApiPromotionsRepository
+import kz.masterapp.android.features.schedule.ApiScheduleRepository
+import kz.masterapp.android.shared.AuthSession
+import kz.masterapp.android.shared.BookingRequestsStore
+import kz.masterapp.android.shared.BookingSettingsStore
+import kz.masterapp.android.shared.BookingsStore
+import kz.masterapp.android.shared.BreaksStore
+import kz.masterapp.android.shared.ClientsStore
+import kz.masterapp.android.shared.HistoryStore
+import kz.masterapp.android.shared.MarkedDaysCache
+import kz.masterapp.android.shared.NewAppointmentStore
+import kz.masterapp.android.shared.PromotionsStore
+import kz.masterapp.android.shared.ScheduleStore
+import kz.masterapp.android.shared.SessionHost
+import kz.masterapp.android.shared.SessionStores
+import kz.masterapp.core.*
+
+/**
+ * Creates the session and the stores once, in dependency order, and attaches the stores to the session. The
+ * ViewModel factories take their stores and the coordinator from here. [scope] runs the session's coroutines.
+ */
+class AppDependencies(
+    app: Application,
+    storage: SessionStore,
+    endpoint: String,
+    scope: CoroutineScope,
+    host: SessionHost,
+) {
+    val session = AuthSession(storage, endpoint, scope, BuildConfig.DEBUG) { successHaptic(app) }
+    /** The profile the stores read their working hours and defaults from. */
+    val profile: () -> Profile? = { session.workspace?.master?.profile }
+
+    private val api: Api? get() = session.api
+    // [bookings], [history] and [bookingSettings] refer to each other. Their callbacks are lambdas that read the
+    // property when they run, never bound references like `history::noteSaved`.
+    val clients = ClientsStore(session, api?.let(::ApiClientsRepository))
+    val promotions = PromotionsStore(session, api?.let(::ApiPromotionsRepository))
+    val bookings: BookingsStore = BookingsStore(session, api?.let(::ApiBookingsRepository)) { id, text -> history.noteSaved(id, text) }
+    val history: HistoryStore = HistoryStore(session, api?.let(::ApiHistoryRepository)) { page -> bookings.applyHistory(page) }
+    val bookingSettings: BookingSettingsStore = BookingSettingsStore(session, api?.let(::ApiBookingSettingsRepository)) { bookings.setMonthDone(it) }
+    val bookingRequests = BookingRequestsStore(session, api?.let(::ApiNotificationsRepository))
+    val schedule = ScheduleStore(session, api?.let(::ApiScheduleRepository), bookings, profile, PreferencesMarkedDays(app.getSharedPreferences("preferences", Context.MODE_PRIVATE)))
+    val breaks = BreaksStore(session, api?.let(::ApiScheduleRepository), bookings)
+    val newAppointment = NewAppointmentStore(session, api?.let(::ApiNewAppointmentRepository), profile)
+
+    init {
+        session.attach(SessionStores(clients, promotions, bookings, history, bookingSettings, bookingRequests, schedule, newAppointment), host)
+    }
+}
+
+/** The calendar dots in the app's preferences, one entry per master. */
+private class PreferencesMarkedDays(private val prefs: android.content.SharedPreferences) : MarkedDaysCache {
+    private fun key(masterId: String) = "markedDays:$masterId"
+    override fun read(masterId: String): Set<String> =
+        prefs.getString(key(masterId), null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+    override fun write(masterId: String, days: List<String>) { prefs.edit().putString(key(masterId), days.joinToString(",")).apply() }
+    override fun delete(masterId: String) { prefs.edit().remove(key(masterId)).apply() }
+}

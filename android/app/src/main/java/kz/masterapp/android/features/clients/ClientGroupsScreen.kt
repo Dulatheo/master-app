@@ -72,7 +72,7 @@ private val ResetOff = Color(0xFFB8C0C6)
 private val SaveOff = Color(0xFFC9D6D0)
 
 @Composable fun ClientGroupsScreen(state: AppState) {
-    val vm = clientsViewModel(state)
+    val vm = clientsViewModel(state.dependencies)
     // TODO(arch): module 8b - leaving the group settings is navigation.
     BackHandler { state.groupsScreen = false }
     var draft by remember { mutableStateOf<ClientGroupSettings?>(null) }

@@ -6,7 +6,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.shared.BookingRequest
 import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.BreaksStore
@@ -118,8 +118,10 @@ class ScheduleViewModel(
     }
 }
 
-// TODO(arch): module 8a - AppState still assembles the stores and is the request coordinator.
-@Composable fun scheduleViewModel(state: AppState): ScheduleViewModel =
+@Composable fun scheduleViewModel(dependencies: AppDependencies): ScheduleViewModel =
     viewModel(factory = viewModelFactory {
-        initializer { ScheduleViewModel(state.schedule, state.bookings, state.breaks, state.newAppointment, state.clients, state) { state.workspace?.master?.profile } }
+        initializer {
+            ScheduleViewModel(dependencies.schedule, dependencies.bookings, dependencies.breaks, dependencies.newAppointment, dependencies.clients,
+                dependencies.session, dependencies.profile)
+        }
     })

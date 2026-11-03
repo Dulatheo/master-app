@@ -161,7 +161,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
     // "В прошлый раз" opens that visit in place; "‹ Назад к записи" returns.
     var shownId by remember(event.id) { mutableStateOf(event.id) }
     var editing by remember(event.id) { mutableStateOf(startEditing) }
-    val vm = bookingsViewModel(state)
+    val vm = bookingsViewModel(state.dependencies)
     val shown = vm.event(shownId) ?: event.takeIf { it.id == shownId } ?: event
     // A future visit's "В прошлый раз" needs the client's earlier visits.
     LaunchedEffect(event.id) { vm.loadVisitsFor(event) }
