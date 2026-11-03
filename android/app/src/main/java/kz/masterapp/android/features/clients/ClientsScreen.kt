@@ -58,7 +58,7 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
  * The top bar keeps the app's common header.
  */
 @Composable fun ClientsScreen(state: AppState) {
-    val vm = clientsViewModel(state)
+    val vm = clientsViewModel(state.dependencies)
     LaunchedEffect(Unit) { vm.load() }
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
@@ -75,7 +75,7 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
             }
             ToolbarAction(Icons.Rounded.Add, s("addClient.title"), !vm.busy) { adding = true }
         })
-        Refreshable(state, Modifier.weight(1f), onRefresh = { vm.load() }) {
+        Refreshable(state.session, Modifier.weight(1f), onRefresh = { vm.load() }) {
             if (vm.loading && !vm.loaded) {
                 Box(Modifier.fillMaxSize().testTag("clients-loading"), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Green)

@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.shared.BookingSettingsStore
 import kz.masterapp.android.shared.RequestCoordinator
 
@@ -26,6 +26,5 @@ class BookingSettingsViewModel(private val store: BookingSettingsStore, private 
     fun setClientsOnly(value: Boolean) = store.setClientsOnly(value)
 }
 
-// TODO(arch): module 8a - AppState still assembles the store and is the request coordinator.
-@Composable fun bookingSettingsViewModel(state: AppState): BookingSettingsViewModel =
-    viewModel(factory = viewModelFactory { initializer { BookingSettingsViewModel(state.bookingSettings, state) } })
+@Composable fun bookingSettingsViewModel(dependencies: AppDependencies): BookingSettingsViewModel =
+    viewModel(factory = viewModelFactory { initializer { BookingSettingsViewModel(dependencies.bookingSettings, dependencies.session) } })

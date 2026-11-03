@@ -66,7 +66,7 @@ private val Faint = Color(0xFF9AA2AA)
 
 /** "Акции" (More → Акции): running, planned and finished promotions; "+" opens the editor. */
 @Composable fun PromotionsScreen(state: AppState) {
-    val vm = promotionsViewModel(state)
+    val vm = promotionsViewModel(state.dependencies)
     // TODO(arch): module 8b - leaving Promotions is navigation.
     BackHandler { state.promotionsScreen = false }
     LaunchedEffect(Unit) { vm.load() }

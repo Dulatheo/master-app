@@ -73,7 +73,7 @@ private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
 
 /** Dim + sheet over the whole screen (tab bar included). */
 @Composable fun TimelineCreateOverlay(state: AppState) {
-    val vm = scheduleViewModel(state)
+    val vm = scheduleViewModel(state.dependencies)
     val draft = vm.draft
     val dim by animateFloatAsState(if (draft != null) 1f else 0f, tween(250), label = "dim")
     if (dim > 0f) Box(Modifier.fillMaxSize().background(Ink.copy(alpha = .38f * dim))

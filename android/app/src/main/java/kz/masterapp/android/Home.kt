@@ -75,7 +75,7 @@ private val RowHeight = 52.dp
 private val RowGap = 4.dp
 
 @Composable fun HomeScreen(state: AppState) {
-    val vm = scheduleViewModel(state)
+    val vm = scheduleViewModel(state.dependencies)
     var day by rememberSaveable { mutableStateOf(today().toString()) }
     // Waiting requests come from their own request, not the full workspace snapshot.
     LaunchedEffect(Unit) { state.bookingRequests.load() }
@@ -265,7 +265,7 @@ private enum class Phase { DONE, NOW, NEXT }
                 }
                 return@Box
             }
-            Refreshable(state, onRefresh = { state.refresh(day); state.bookingRequests.load() }) {
+            Refreshable(state.session, onRefresh = { state.session.refresh(day); state.bookingRequests.load() }) {
                 val list = rememberLazyListState()
                 var selected by remember { mutableStateOf<String?>(null) }
                 // Today: the visit in progress or the next one at the top (the last visit once all are

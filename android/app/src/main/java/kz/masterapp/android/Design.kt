@@ -112,7 +112,7 @@ fun dateLabel(day: String, lang: String): String = LocalDate.parse(day).format(D
         Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
-@Composable fun Refreshable(state: AppState, modifier: Modifier = Modifier, refreshing: Boolean = state.refreshing, onRefresh: () -> Unit = { state.refresh() }, content: @Composable BoxScope.() -> Unit) {
+@Composable fun Refreshable(session: kz.masterapp.android.shared.AuthSession, modifier: Modifier = Modifier, refreshing: Boolean = session.refreshing, onRefresh: () -> Unit = { session.refresh() }, content: @Composable BoxScope.() -> Unit) {
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize().then(Modifier.testTag("refresh-area")), content = content)
 }
 

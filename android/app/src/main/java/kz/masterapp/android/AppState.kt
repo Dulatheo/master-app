@@ -2,308 +2,102 @@ package kz.masterapp.android
 
 import android.app.Application
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.encodeToString
-import kz.masterapp.android.features.bookings.ApiBookingsRepository
-import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
-import kz.masterapp.android.features.clients.ApiClientsRepository
-import kz.masterapp.android.features.history.ApiHistoryRepository
-import kz.masterapp.android.features.notifications.ApiNotificationsRepository
-import kz.masterapp.android.features.newappointment.ApiNewAppointmentRepository
-import kz.masterapp.android.features.promotions.ApiPromotionsRepository
-import kz.masterapp.android.features.schedule.ApiScheduleRepository
-import kz.masterapp.android.shared.BookingRequestsStore
-import kz.masterapp.android.shared.BookingSettingsStore
-import kz.masterapp.android.shared.BookingsStore
-import kz.masterapp.android.shared.BreaksStore
-import kz.masterapp.android.shared.ClientsStore
-import kz.masterapp.android.shared.HistoryStore
-import kz.masterapp.android.shared.MarkedDaysCache
-import kz.masterapp.android.shared.NewAppointmentStore
-import kz.masterapp.android.shared.PromotionsStore
-import kz.masterapp.android.shared.RequestCoordinator
-import kz.masterapp.android.shared.ScheduleStore
+import kz.masterapp.android.shared.*
 import kz.masterapp.core.*
-import java.security.KeyStore
-import java.security.MessageDigest
-import java.time.Instant
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-
-/** Only encrypted, server-scoped session envelopes are persisted; excluded from Android backup. */
-class SecureSessions(context: Context) : SessionStore {
-    private val prefs = context.getSharedPreferences("sessions", Context.MODE_PRIVATE)
-    private val alias = "masterapp.session.v1"
-    private fun key(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-        }.generateKey()
-    }
-    private fun storageKey(server: String) = MessageDigest.getInstance("SHA-256").digest(server.toByteArray()).joinToString("") { "%02x".format(it) }
-    override fun read(server: String): Session? {
-        val encrypted = prefs.getString(storageKey(server), null) ?: return null
-        return try {
-            val parts = encrypted.split(':')
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
-            cipher.updateAAD(server.toByteArray())
-            wireJson.decodeFromString<Session>(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)).decodeToString())
-        } catch (e: Exception) { throw ApiFailure(key = "backend.keychain") }
-    }
-    override fun write(server: String, session: Session?) {
-        try {
-            val editor = prefs.edit()
-            if (session == null) editor.remove(storageKey(server)) else {
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.ENCRYPT_MODE, key()); cipher.updateAAD(server.toByteArray())
-                val data = cipher.doFinal(wireJson.encodeToString(session).toByteArray())
-                editor.putString(storageKey(server), Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(data, Base64.NO_WRAP))
-            }
-            if (!editor.commit()) throw IllegalStateException("Session storage failed")
-        } catch (e: Exception) { throw ApiFailure(key = "backend.keychain") }
-    }
-}
 
 class AppState @JvmOverloads constructor(
     app: Application,
-    private val storage: SessionStore = SecureSessions(app),
+    storage: SessionStore = SecureSessions(app),
     endpoint: String = BuildConfig.API_URL,
-) : AndroidViewModel(app), RequestCoordinator {
+) : AndroidViewModel(app), SessionHost {
     private val prefs = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
-    val server = endpoint
+    /** The session and the stores; the ViewModel factories take their dependencies from here. */
+    val dependencies = AppDependencies(app, storage, endpoint, viewModelScope, this)
+    val session: AuthSession = dependencies.session
     var language by mutableStateOf(prefs.getString("language", "ru")!!); private set
     /** Intro slides run once per install, before the first phone entry. */
     var introSeen by mutableStateOf(prefs.getBoolean("introSeen", false)); private set
-    var api: Api? = null; private set
-    // TODO(arch): module 8a - stores are assembled in an app-level dependencies object, not here.
-    /** The master's clients; lazy because [api] is set by the init block below. */
-    val clients: ClientsStore by lazy { ClientsStore(this, api?.let(::ApiClientsRepository)) }
-    /** The master's promotions; lazy for the same reason. */
-    val promotions: PromotionsStore by lazy { PromotionsStore(this, api?.let(::ApiPromotionsRepository)) }
-    // [bookings], [history] and [bookingSettings] refer to each other. Their callbacks are lambdas, never bound
-    // references like `history::noteSaved`: a bound reference reads the other lazy store while this one is being
-    // built, which re-enters its initializer. `::ApiXRepository` is fine, it reads no store.
-    /** The bookings of the workspace and the month's completed visits; lazy for the same reason. */
-    val bookings: BookingsStore by lazy { BookingsStore(this, api?.let(::ApiBookingsRepository)) { id, text -> history.noteSaved(id, text) } }
-    /** The appointment history; lazy for the same reason. */
-    val history: HistoryStore by lazy { HistoryStore(this, api?.let(::ApiHistoryRepository)) { page -> bookings.applyHistory(page) } }
-    /** The booking page and custom services; lazy for the same reason. */
-    val bookingSettings: BookingSettingsStore by lazy { BookingSettingsStore(this, api?.let(::ApiBookingSettingsRepository)) { bookings.setMonthDone(it) } }
-    /** The incoming booking requests and the Notifications feed; lazy for the same reason. */
-    val bookingRequests: BookingRequestsStore by lazy { BookingRequestsStore(this, api?.let(::ApiNotificationsRepository)) }
-    /** The days, the closed days, the calendar dots and the timeline draft; lazy for the same reason. */
-    val schedule: ScheduleStore by lazy {
-        ScheduleStore(this, api?.let(::ApiScheduleRepository), bookings, { workspace?.master?.profile }, PreferencesMarkedDays(prefs))
-    }
-    /** Breaks on the timeline; lazy for the same reason. */
-    val breaks: BreaksStore by lazy { BreaksStore(this, api?.let(::ApiScheduleRepository), bookings) }
-    /** The booking being composed and booking creation; lazy for the same reason. */
-    val newAppointment: NewAppointmentStore by lazy {
-        NewAppointmentStore(this, api?.let(::ApiNewAppointmentRepository)) { workspace?.master?.profile }
-    }
-    var workspace by mutableStateOf<Workspace?>(null); private set
-    private var sessionEpoch = 0
-    private val readGenerations = mutableMapOf<String, Int>()
-    var signedIn by mutableStateOf(false); private set
-    var refreshing by mutableStateOf(false); private set
+    // TODO(arch): module 8b - callers read the session and dependencies directly; these forwarders go away.
+    val api: Api? get() = session.api
+    val server: String get() = session.server
+    val workspace: Workspace? get() = session.workspace
+    val signedIn: Boolean get() = session.signedIn
+    val refreshing: Boolean get() = session.refreshing
+    val busy: Boolean get() = session.busy
+    val challenge: Challenge? get() = session.challenge
+    val phone: String get() = session.phone
+    val retryAt: java.time.Instant get() = session.retryAt
+    var error: ApiFailure?
+        get() = session.error
+        set(value) { session.error = value }
+    var notice: String?
+        get() = session.notice
+        set(value) { session.notice = value }
+    var banner: Banner?
+        get() = session.banner
+        set(value) { session.banner = value }
+    val clients: ClientsStore get() = dependencies.clients
+    val promotions: PromotionsStore get() = dependencies.promotions
+    val bookings: BookingsStore get() = dependencies.bookings
+    val history: HistoryStore get() = dependencies.history
+    val bookingSettings: BookingSettingsStore get() = dependencies.bookingSettings
+    val bookingRequests: BookingRequestsStore get() = dependencies.bookingRequests
+    val schedule: ScheduleStore get() = dependencies.schedule
+    val breaks: BreaksStore get() = dependencies.breaks
+    val newAppointment: NewAppointmentStore get() = dependencies.newAppointment
+    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null, args: List<Any> = emptyList()) =
+        session.showBanner(key, subtitle, dark, action, args)
+    fun refresh(day: String? = null) = session.refresh(day)
+    fun fail(t: Throwable) = session.fail(t)
+    fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = session.mutate(action, onSuccess)
+    fun requestCode(value: String) = session.requestCode(value)
+    fun resetChallenge() = session.resetChallenge()
+    fun verify(code: String) = session.verify(code)
+    fun logout() = session.logout()
     var showBookingQr by mutableStateOf(false)
-    override var busy by mutableStateOf(false); private set
-    var error by mutableStateOf<ApiFailure?>(null)
-    var notice by mutableStateOf<String?>(null)
-    /** Success banner at the top of the screen; see SuccessBanner.kt. */
-    var banner by mutableStateOf<Banner?>(null)
-    fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null, args: List<Any> = emptyList()) {
-        banner = Banner(System.nanoTime(), key, subtitle, dark, action, args)
-        successHaptic(getApplication())
-    }
-    // TODO(arch): module 8a - the request rules (busy lock, stale reads, 401, reload after a save) move to the session.
-    override val scope: CoroutineScope get() = viewModelScope
-    override suspend fun <T> read(key: String, request: suspend () -> T): T = readCurrent(api ?: throw CancellationException(), key, request)
-    override fun save(action: suspend () -> Unit) = run { action() }
-    override fun write(action: suspend () -> Unit, onSuccess: () -> Unit) = mutate({ action() }, onSuccess)
-    override fun report(error: Throwable) = fail(error)
-    override fun showBanner(key: String) { showBanner(key, null, false, null, emptyList()) }
-    override fun showBanner(key: String, args: List<Any>) { showBanner(key, null, false, null, args) }
-    override fun showBanner(key: String, subtitle: String?, dark: Boolean, action: (() -> Unit)?) { showBanner(key, subtitle, dark, action, emptyList()) }
-    var challenge by mutableStateOf<Challenge?>(null); private set
-    var phone by mutableStateOf(""); private set
-    var retryAt by mutableStateOf(Instant.EPOCH); private set
-    var tab by mutableIntStateOf(0)
-    var route by mutableStateOf("main")
+    // TODO(arch): module 8b - navigation and the registration draft move to the router and the registration flow.
+    override var tab by mutableIntStateOf(0)
+    override var route by mutableStateOf("main")
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
     var photoProcessing by mutableStateOf(false); private set
-    var selectedClient by mutableStateOf<String?>(null)
-    // Installs that were already signed in before the intro existed skip it.
-    init { connect(); if (signedIn) { if (!introSeen) finishIntro(); refresh() } }
-    private fun connect() {
-        try {
-            api = Api(server, BuildConfig.DEBUG, storage, debugLog = if (BuildConfig.DEBUG) ({ message ->
-                message.chunked(3000).forEach { android.util.Log.d("MasterAppAPI", it) }
-            }) else null)
-            signedIn = api?.session != null
-        }
-        catch (e: ApiFailure) { error = e; api = null; signedIn = false }
-    }
-    fun finishIntro() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }
-    fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }
-    fun fail(t: Throwable) {
-        error = t as? ApiFailure ?: ApiFailure(key = "backend.requestFailed")
-        if (api?.session == null && signedIn) { clearLoadedData(); signedIn = false; workspace = null; route = "main"; newAppointment.reset(); editProfile = Profile() }
-    }
-    private fun run(block: suspend (Api) -> Unit) {
-        if (busy) return
-        val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
-        busy = true
-        writes++
-        viewModelScope.launch { try { block(client) } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { writes++; busy = false } }
-    }
-    /**
-     * Pull-to-refresh is a read: it must not wait for or block `busy`, and a
-     * cold server or a dropped connection gets one quiet retry before an error.
-     */
-    fun refresh(day: String? = null) {
-        if (refreshing) return
-        val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
-        refreshing = true
-        val epoch = sessionEpoch
-        client.session?.masterId?.let { schedule.showCachedMarks(it) }
-        viewModelScope.launch {
-            try {
-                val incoming = try { readCurrent(client, "home") { client.home() } } catch (e: ApiFailure) {
-                    if (e.status != 0 || e.key != "backend.connection") throw e
-                    kotlinx.coroutines.delay(1500)
-                    readCurrent(client, "home") { client.home() }
-                }
-                // A write that started meanwhile reloads on its own; this snapshot may predate it.
-                if (epoch == sessionEpoch) {
-                    applyHome(incoming)
-                    schedule.applyMarked(readCurrent(client, "marked-days") { client.markedDays() }, incoming.master.id)
-                    when {
-                        historyScreen -> history.load()?.join()
-                        route == "client" -> { clients.load()?.join(); selectedClient?.let { bookings.loadClientVisits(it)?.join() } }
-                        tab == 2 -> clients.load()?.join()
-                        else -> (day ?: if (tab == 1) schedule.scheduleDay else schedule.activeDay)?.let {
-                            if (it != incoming.day) schedule.ensureDay(it)?.join()
-                        }
-                    }
-                    bookingRequests.load()
-                }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) } finally { refreshing = false }
-        }
-    }
-    /** Read again after a concurrent write; never apply an older session or request. */
-    private suspend fun <T> readCurrent(client: Api, key: String, request: suspend () -> T): T {
-        val epoch = sessionEpoch
-        val master = client.session?.masterId ?: throw CancellationException()
-        while (busy && epoch == sessionEpoch) kotlinx.coroutines.delay(25)
-        if (epoch != sessionEpoch || client.session?.masterId != master) throw CancellationException()
-        val generation = (readGenerations[key] ?: 0) + 1
-        readGenerations[key] = generation
-        fun current() = epoch == sessionEpoch && client === api && client.session?.masterId == master && readGenerations[key] == generation
-        while (current()) {
-            while (busy && current()) kotlinx.coroutines.delay(25)
-            if (!current()) break
-            val revision = writes
-            try {
-                val result = request()
-                if (!current()) break
-                if (revision == writes && !busy) return result
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                if (e is ApiFailure && e.status == 401 && epoch == sessionEpoch && revision == writes) throw e
-                if (!current()) break
-                if (revision == writes && !busy) throw e
-            }
-        }
-        throw CancellationException("Superseded read")
-    }
-    private var writes = 0
-    private suspend fun reload(api: Api) {
-        // A response that lands after the session ended belongs to no one; drop it before it touches state.
-        val epoch = sessionEpoch
-        suspend fun <T> fresh(request: suspend () -> T): T = request().also { if (epoch != sessionEpoch) throw CancellationException() }
-        val home = fresh { api.home() }
-        applyHome(home)
-        schedule.applyMarked(fresh { api.markedDays() }, home.master.id)
-        // Other cached days are invalidated and fetched when opened again.
-        for (day in schedule.beginSaveRefresh(home.day)) schedule.applyDay(fresh { schedule.dayDuringSave(day) })
-        if (clients.loaded) clients.apply(fresh { clients.rosterDuringSave() })
-        if (history.loaded) { history.beginRefresh(); history.apply(fresh { history.firstPageDuringSave() }) }
-        if (schedule.closedLoaded) schedule.applyClosed(fresh { schedule.closedDaysDuringSave() })
-        if (bookingSettings.pageLoaded) bookingSettings.applyPage(fresh { bookingSettings.pageDuringSave() })
-        if (bookingSettings.servicesLoaded) bookingSettings.applyServices(fresh { bookingSettings.customServicesDuringSave() })
-        val generation = bookingRequests.beginRefresh()
-        bookingRequests.apply(fresh { bookingRequests.requestsDuringSave() }, generation)
-        schedule.finishSaveRefresh()
-    }
-    private fun applyHome(page: HomePage) {
-        val keepRegistrationDraft = workspace?.master?.id == page.master.id &&
-            workspace?.master?.profileComplete == false && route == "profile"
-        val current = workspace
-        workspace = Workspace(page.master, current?.clients.orEmpty())
-        schedule.applyHome(page)
-        if (!page.master.profileComplete) {
-            if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
-            route = "profile"
-        }
-    }
-    // TODO(arch): module 8b - navigation flags move to the router.
+    override var selectedClient by mutableStateOf<String?>(null)
     /** "Группы клиентов" in More. */
     var groupsScreen by mutableStateOf(false)
     /** "Акции" in More. */
     var promotionsScreen by mutableStateOf(false)
     /** Opens More → Appointment history. */
-    var historyScreen by mutableStateOf(false)
+    override var historyScreen by mutableStateOf(false)
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
     var bookingSettingsScreen by mutableStateOf(false)
-    fun requestCode(value: String) {
-        val normalized = normalizePhone(value) ?: kotlin.run { error = ApiFailure(key = "addClient.phoneRequired"); return }
-        run { api -> val next = api.requestCode(normalized); phone = normalized; challenge = next; retryAt = Instant.now().plusSeconds(next.retryAfterSeconds.toLong()) }
-    }
-    fun resetChallenge() { challenge = null }
-    fun verify(code: String) = run { api ->
-        val current = challenge ?: throw ApiFailure(key = "backend.requestCodeAgain")
-        api.verify(current.challengeId, code); signedIn = true; challenge = null; reload(api)
-    }
-    fun logout() = run { api ->
-        api.logout(); showBookingQr = false; bookingSettingsScreen = false; historyScreen = false
-        bookingRequests.reset()
-        workspace?.master?.id?.let { schedule.forgetMarks(it) }
-        clearLoadedData()
-        signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); newAppointment.reset(); selectedClient = null
-    }
-    private fun clearLoadedData() {
-        sessionEpoch++
-        clients.reset()
-        readGenerations.clear()
-        schedule.reset(); groupsScreen = false
-        promotionsScreen = false; promotions.reset()
-        pendingAddressChange = null
-        history.reset()
-        bookings.reset()
-        bookingSettings.reset()
-    }
-    /** Report a committed mutation separately from a failed subsequent refresh. */
-    fun mutate(action: suspend (Api) -> Unit, onSuccess: () -> Unit = {}) = run { api ->
-        action(api); onSuccess()
-        try { reload(api) } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            if (e is ApiFailure && e.status == 401) fail(e) else notice = "backend.savedRefreshFailed"
+    /** The first save finishes registration and shows the "all set" screen; later saves are profile edits. */
+    var pendingAddressChange by mutableStateOf<Pair<Profile, AddressPreview>?>(null)
+    private var addressSaveStaysInEditor = false
+    // Installs that were already signed in before the intro existed skip it. Last, so every property above exists.
+    init { if (session.signedIn) { if (!introSeen) finishIntro(); session.refresh() } }
+    fun finishIntro() { introSeen = true; prefs.edit().putBoolean("introSeen", true).apply() }
+    fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }
+
+    override fun sessionDidLoadHome(page: HomePage, previous: Workspace?) {
+        val keepRegistrationDraft = previous?.master?.id == page.master.id &&
+            previous?.master?.profileComplete == false && route == "profile"
+        if (!page.master.profileComplete) {
+            if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
+            route = "profile"
         }
     }
+    override fun sessionDidEnd(loggedOut: Boolean) {
+        groupsScreen = false; promotionsScreen = false; pendingAddressChange = null
+        route = "main"; editProfile = Profile()
+        // A successful sign-out also closes the open screens; a 401 leaves them as they were.
+        if (loggedOut) { showBookingQr = false; bookingSettingsScreen = false; historyScreen = false; tab = 0; selectedClient = null }
+    }
+
     fun openProfile(step: Int = 0) { editProfile = workspace!!.master.profile; profileStep = step; route = "profile" }
     fun importAvatar(uri: android.net.Uri) {
         // Returning from the system picker can overlap the ON_RESUME refresh.
@@ -314,19 +108,16 @@ class AppState @JvmOverloads constructor(
                 val data = preparePhoto(getApplication(), uri)
                 editProfile = editProfile.copy(photos = editProfile.photos.copy(avatar = Photo(data = data)))
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = ApiFailure(key = "backend.photoInvalid") }
+            catch (e: Exception) { session.error = ApiFailure(key = "backend.photoInvalid") }
             finally { photoProcessing = false }
         }
     }
-    /** The first save finishes registration and shows the "all set" screen; later saves are profile edits. */
-    var pendingAddressChange by mutableStateOf<Pair<Profile, AddressPreview>?>(null)
-    private var addressSaveStaysInEditor = false
     fun saveProfile(confirmationToken: String? = null, stayInEditor: Boolean = false) {
         if (busy) return
         if (pendingAddressChange == null) addressSaveStaysInEditor = stayInEditor
         val finishesRegistration = workspace?.master?.profileComplete == false
-        val epoch = sessionEpoch
-        run { api ->
+        val epoch = session.epoch
+        session.perform { api ->
             val keepEditor = addressSaveStaysInEditor
             val before = workspace?.master?.profile
             val editsHours = profileStep == 3
@@ -334,14 +125,14 @@ class AppState @JvmOverloads constructor(
                 val draft = pendingAddressChange?.first ?: editProfile
                 val preview = api.previewProfile(draft)
                 // A save that outlives its session must not leave a confirmation for the next account.
-                if (epoch != sessionEpoch) throw CancellationException()
+                if (epoch != session.epoch) throw CancellationException()
                 if (preview.affected.isNotEmpty() && confirmationToken != preview.token) {
                     pendingAddressChange = draft to preview
-                    return@run
+                    return@perform
                 }
                 val result = api.profile(draft, confirmationToken)
-                if (epoch != sessionEpoch) throw CancellationException()
-                workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile, profileComplete = true)) }
+                if (epoch != session.epoch) throw CancellationException()
+                session.updateMaster { it.copy(profile = result.profile, profileComplete = true) }
                 editProfile = result.profile
                 pendingAddressChange = null
                 val bannerKey = when {
@@ -353,36 +144,27 @@ class AppState @JvmOverloads constructor(
                 }
                 if (finishesRegistration) route = "welcome" else {
                     if (!keepEditor) route = "main"
-                    if (bannerKey != null) showBanner(bannerKey) else notice = "android.saved"
+                    if (bannerKey != null) session.showBanner(bannerKey) else session.notice = "android.saved"
                 }
-                reload(api)
+                session.reloadAfterSave(api)
             } catch (error: Exception) {
-                if (keepEditor && epoch == sessionEpoch) { editProfile = workspace!!.master.profile; pendingAddressChange = null }
+                if (keepEditor && epoch == session.epoch) { editProfile = workspace!!.master.profile; pendingAddressChange = null }
                 throw error
             }
         }
     }
     /** Settings service changes persist immediately without leaving the list. */
     /** [onSaved] runs after the server accepted the list (e.g. to select a new service in a booking). */
-    fun saveServices(services: List<Service>, onSaved: () -> Unit = {}) = run { api ->
-        val current = workspace?.master?.profile ?: return@run
+    fun saveServices(services: List<Service>, onSaved: () -> Unit = {}) = session.perform { api ->
+        val current = workspace?.master?.profile ?: return@perform
         val result = api.profile(current.copy(services = services))
-        workspace = workspace?.let { it.copy(master = it.master.copy(profile = result.profile)) }
+        session.updateMaster { it.copy(profile = result.profile) }
         editProfile = result.profile
-        showBanner(listChangeKey(current.services, services, { it.id }, "service"))
+        session.showBanner(listChangeKey(current.services, services, { it.id }, "service"))
         onSaved()
     }
     // TODO(arch): module 8b - navigation moves to the router; the draft itself is in [newAppointment].
     fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null, services: List<Service> = emptyList()) {
         newAppointment.open(client, day, start, services); route = "booking"
     }
-}
-
-/** The calendar dots in the app's preferences, one entry per master. */
-private class PreferencesMarkedDays(private val prefs: android.content.SharedPreferences) : MarkedDaysCache {
-    private fun key(masterId: String) = "markedDays:$masterId"
-    override fun read(masterId: String): Set<String> =
-        prefs.getString(key(masterId), null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
-    override fun write(masterId: String, days: List<String>) { prefs.edit().putString(key(masterId), days.joinToString(",")).apply() }
-    override fun delete(masterId: String) { prefs.edit().remove(key(masterId)).apply() }
 }

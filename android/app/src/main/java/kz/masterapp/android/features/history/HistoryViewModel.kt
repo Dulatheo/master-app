@@ -6,7 +6,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.shared.HistoryStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
@@ -39,6 +39,5 @@ class HistoryViewModel(private val store: HistoryStore, private val requests: Re
     fun event(id: String?): Event? = store.items.firstOrNull { it.id == id }
 }
 
-// TODO(arch): module 8a - AppState still assembles the store and is the request coordinator.
-@Composable fun historyViewModel(state: AppState): HistoryViewModel =
-    viewModel(factory = viewModelFactory { initializer { HistoryViewModel(state.history, state) } })
+@Composable fun historyViewModel(dependencies: AppDependencies): HistoryViewModel =
+    viewModel(factory = viewModelFactory { initializer { HistoryViewModel(dependencies.history, dependencies.session) } })

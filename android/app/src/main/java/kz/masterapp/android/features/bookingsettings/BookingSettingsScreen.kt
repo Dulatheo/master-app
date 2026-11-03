@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import kz.masterapp.android.*
 
 @Composable fun BookingSettingsScreen(state: AppState) {
-    val vm = bookingSettingsViewModel(state)
+    val vm = bookingSettingsViewModel(state.dependencies)
     var publish by remember { mutableStateOf(false) }
     val onlineHint = s("bookingPage.publicInfo")
     // TODO(arch): module 8b - leaving Booking settings is navigation.

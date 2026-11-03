@@ -6,7 +6,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.NewAppointmentStore
@@ -101,6 +101,5 @@ class ClientsViewModel(
     }
 }
 
-// TODO(arch): module 8a - AppState still assembles the store and is the request coordinator.
-@Composable fun clientsViewModel(state: AppState): ClientsViewModel =
-    viewModel(factory = viewModelFactory { initializer { ClientsViewModel(state.clients, state.bookings, state.newAppointment, state) } })
+@Composable fun clientsViewModel(dependencies: AppDependencies): ClientsViewModel =
+    viewModel(factory = viewModelFactory { initializer { ClientsViewModel(dependencies.clients, dependencies.bookings, dependencies.newAppointment, dependencies.session) } })

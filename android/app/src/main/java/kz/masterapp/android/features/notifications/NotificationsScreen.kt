@@ -52,12 +52,11 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
 @Composable fun NotificationsScreen(state: AppState) {
     var filter by remember { mutableIntStateOf(0) }
     val filterName = listOf("all", "requests", "cancellations")[filter]
-    val vm = notificationsViewModel(state)
+    val vm = notificationsViewModel(state.dependencies)
     val auto = vm.autoConfirm
     LaunchedEffect(Unit) { vm.appear() }
     // The page and the custom services used to live in the workspace, so applying them reloaded the feed; keep that.
-    // TODO(arch): module 8a - the workspace (the master) moves to the session.
-    LaunchedEffect(filterName, state.workspace, vm.closedDays, vm.bookings, vm.bookingPage, vm.customServices) { vm.load(filterName) }
+    LaunchedEffect(filterName, state.session.workspace, vm.closedDays, vm.bookings, vm.bookingPage, vm.customServices) { vm.load(filterName) }
     Column(Modifier.fillMaxSize().background(Soft)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s("notifications.title"), color = InkText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
@@ -79,9 +78,8 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
                 }
             }
         }
-        // TODO(arch): module 8a - the shared error and the pull-to-refresh container come from the session.
-        Refreshable(state, Modifier.weight(1f), refreshing = vm.loading && vm.loaded, onRefresh = { vm.load(filterName) }) {
-            if (vm.items.isEmpty() && !vm.loaded && state.error == null) {
+        Refreshable(state.session, Modifier.weight(1f), refreshing = vm.loading && vm.loaded, onRefresh = { vm.load(filterName) }) {
+            if (vm.items.isEmpty() && !vm.loaded && state.session.error == null) {
                 Box(Modifier.fillMaxSize().testTag("notifications-loading"), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Green)
                 }

@@ -46,7 +46,7 @@ private val Faint = Color(0xFF9AA2AA)
  * keeps the app's common header; "•••" opens the system dropdown menu.
  */
 @Composable fun ClientDetail(state: AppState, allowBooking: Boolean = true, onBack: () -> Unit = { state.route = "main" }) {
-    val vm = clientsViewModel(state)
+    val vm = clientsViewModel(state.dependencies)
     BackHandler { onBack() }
     // TODO(arch): module 8b - the open client is navigation state.
     val clientId = state.selectedClient
@@ -91,7 +91,7 @@ private val Faint = Color(0xFF9AA2AA)
                 }
             }
         })
-        Refreshable(state, Modifier.weight(1f), onRefresh = { vm.loadCard(client.id); vm.loadVisits(client.id) }) {
+        Refreshable(state.session, Modifier.weight(1f), onRefresh = { vm.loadCard(client.id); vm.loadVisits(client.id) }) {
             LazyColumn(Modifier.fillMaxSize().testTag("client-card"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { CardHeader(client) }
                 item {

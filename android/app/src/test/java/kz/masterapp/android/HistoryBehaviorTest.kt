@@ -106,7 +106,7 @@ class HistoryBehaviorTest {
         val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
         state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
         store.put("state", state)
-        vm = HistoryViewModel(state.history, state)
+        vm = HistoryViewModel(state.history, state.session)
         if (holdHome) until { heldHome.count == 0L }
         else {
             until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }

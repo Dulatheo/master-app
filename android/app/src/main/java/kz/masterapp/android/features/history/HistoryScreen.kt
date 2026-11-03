@@ -50,7 +50,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val vm = historyViewModel(state)
+    val vm = historyViewModel(state.dependencies)
     LaunchedEffect(period, filter) { vm.load(period, filter) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val lastVisible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.key as? String } }
@@ -60,8 +60,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
     BackHandler { state.historyScreen = false }
     Column(Modifier.fillMaxSize()) {
         PageTop(s("history.title"), onBack = { state.historyScreen = false })
-        // TODO(arch): module 8a - Refreshable still takes AppState for the global refresh.
-        Refreshable(state, Modifier.weight(1f), refreshing = vm.refreshing, onRefresh = { vm.refresh() }) {
+        Refreshable(state.session,Modifier.weight(1f), refreshing = vm.refreshing, onRefresh = { vm.refresh() }) {
             LazyColumn(Modifier.fillMaxSize().testTag("history-list"), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)).background(Color.White).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

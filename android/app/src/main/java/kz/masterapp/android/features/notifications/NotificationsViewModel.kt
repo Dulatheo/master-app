@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.shared.BookingRequestsStore
 import kz.masterapp.android.shared.BookingSettingsStore
 import kz.masterapp.android.shared.BookingsStore
@@ -57,6 +57,9 @@ class NotificationsViewModel(
         }
 }
 
-// TODO(arch): module 8a - AppState still assembles the stores and is the request coordinator.
-@Composable fun notificationsViewModel(state: AppState): NotificationsViewModel =
-    viewModel(factory = viewModelFactory { initializer { NotificationsViewModel(state.bookingRequests, state.bookingSettings, state.bookings, state.schedule, state) } })
+@Composable fun notificationsViewModel(dependencies: AppDependencies): NotificationsViewModel =
+    viewModel(factory = viewModelFactory {
+        initializer {
+            NotificationsViewModel(dependencies.bookingRequests, dependencies.bookingSettings, dependencies.bookings, dependencies.schedule, dependencies.session)
+        }
+    })
