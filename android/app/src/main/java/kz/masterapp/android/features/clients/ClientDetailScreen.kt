@@ -78,7 +78,7 @@ private val Faint = Color(0xFF9AA2AA)
             Box {
                 ToolbarAction(Icons.Rounded.MoreVert, s("clientCard.edit")) { menu = true }
                 DropdownMenu(menu, { menu = false }, Modifier.testTag("client-menu")) {
-                    // TODO(arch): module 7 - booking from the card goes through the New appointment store.
+                    // TODO(arch): module 8b - opening the form is navigation; the draft is in the New appointment store.
                     if (canBook) DropdownMenuItem({ Text(s("clientCard.bookMenu")) }, { menu = false; state.openBooking(client) },
                         leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) })
                     DropdownMenuItem({ Text(s("clientCard.edit")) }, { menu = false; editing = true }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
@@ -112,7 +112,7 @@ private val Faint = Color(0xFF9AA2AA)
                 item { NoteCard(vm, client, card?.client?.note ?: client.note) }
                 client.discount?.let { discount -> item { DiscountCard(discount) { editingDiscount = true } } }
                 card?.stats?.takeIf { it.visitCount > 0 }?.let { stats -> item { StatsCard(stats) } }
-                item { VisitHistory(state, events, canBook, { detail = it.id }) { state.openBooking(client, services = state.repeatServices(it)) } }
+                item { VisitHistory(state, events, canBook, { detail = it.id }) { state.openBooking(client, services = vm.repeatServices(it)) } }
             }
         }
     }

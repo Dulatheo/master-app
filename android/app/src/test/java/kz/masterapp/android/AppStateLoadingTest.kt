@@ -125,8 +125,8 @@ class AppStateLoadingTest {
         until { !state.refreshing && state.clients.items.single().name == "Updated" }
         state.tab = 0
         val day = today().plusDays(5).toString()
-        state.ensureDay(day)
-        until { state.hasLoadedDay(day) }
+        state.schedule.ensureDay(day)
+        until { state.schedule.hasLoadedDay(day) }
         val visit = Event(newId(), "booking", start = startAt(java.time.LocalDate.parse(day), 600), end = startAt(java.time.LocalDate.parse(day), 660))
         visits = listOf(visit)
         state.refresh(day)
@@ -229,11 +229,11 @@ class AppStateLoadingTest {
 
     @Test fun savingRefreshesOnlyTheVisibleDay() {
         val days = (1L..8L).map { today().plusDays(it).toString() }
-        for (day in days) { state.ensureDay(day); until { state.hasLoadedDay(day) } }
+        for (day in days) { state.schedule.ensureDay(day); until { state.schedule.hasLoadedDay(day) } }
         paths.clear()
         state.mutate({ it.blockClient(person.id, true) })
         until { !state.busy }
         Assert.assertEquals(listOf("/v1/days/${days.last()}"), paths.filter { it.startsWith("/v1/days/") })
-        Assert.assertFalse(state.hasLoadedDay(days.first()))
+        Assert.assertFalse(state.schedule.hasLoadedDay(days.first()))
     }
 }

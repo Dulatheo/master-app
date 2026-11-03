@@ -28,7 +28,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kz.masterapp.android.features.clients.ClientDetail
 import kz.masterapp.android.features.clients.ClientsScreen
+import kz.masterapp.android.features.newappointment.BookingScreen
 import kz.masterapp.android.features.notifications.NotificationsScreen
+import kz.masterapp.android.features.schedule.ScheduleScreen
+import kz.masterapp.android.features.schedule.TimelineCreateOverlay
 import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
@@ -103,7 +106,7 @@ class MainActivity : ComponentActivity() {
                     selected = state.tab == index,
                     onClick = {
                         if (index == 1 && state.tab != 1) {
-                            state.scheduleDay = kz.masterapp.core.today().toString()
+                            state.schedule.scheduleDay = kz.masterapp.core.today().toString()
                         }
                         if (index != 4) { state.bookingSettingsScreen = false; state.historyScreen = false; state.groupsScreen = false; state.promotionsScreen = false }
                         state.route = "main"

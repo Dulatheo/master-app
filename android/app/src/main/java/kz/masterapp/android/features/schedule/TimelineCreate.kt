@@ -1,5 +1,5 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
-package kz.masterapp.android
+package kz.masterapp.android.features.schedule
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -39,21 +39,17 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.*
+import kz.masterapp.android.shared.TimelineDraft
+import kz.masterapp.android.shared.timelineIsPast
+import kz.masterapp.android.shared.workRange
 import kz.masterapp.core.*
-import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // Quick create on the calendar timeline (design "Schedule Calendar"): a bottom sheet
 // over a dimmed screen with a dashed "ghost" of the future block on the timeline.
-
-/** Sheet state; [day] stays fixed while the sheet is open. */
-data class TimelineDraft(
-    val day: String, val start: Int, val minutes: Int = 60,
-    val client: Client? = null, val clientIsNew: Boolean = false,
-    val serviceId: String? = null, val open: String? = null,
-) { val end: Int get() = start + minutes }
 
 private val Field = Color(0xFFF2F6F4)
 private val Label = Color(0xFF5B646D)
@@ -63,77 +59,6 @@ private val MintSoft = Color(0xFFEEF6F3)
 private val ConflictText = Color(0xFFB0532F)
 private val ConflictTint = Color(0xFFFBEAE3)
 private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
-
-private fun Profile.workRange(date: LocalDate): IntRange? {
-    val spans = intervalsOn(date)
-    if (workIntervals != null) return if (spans.isEmpty()) null else spans.minOf { it.start } until spans.maxOf { it.end }
-    val weekday = date.dayOfWeek.value - 1
-    return if (weekday in hours.weekdays) hours.startOn(weekday) until hours.endOn(weekday) else null
-}
-
-/** Regular breaks: gaps between work intervals, or the classic lunch break. */
-private fun Profile.regularBreaks(date: LocalDate): List<IntRange> {
-    if (workIntervals != null) {
-        val spans = intervalsOn(date).sortedBy { it.start }
-        return spans.zipWithNext().mapNotNull { (a, b) -> if (a.end < b.start) a.end until b.start else null }
-    }
-    return if (hours.breakEnd > hours.breakStart) listOf(hours.breakStart until hours.breakEnd) else emptyList()
-}
-
-private fun minuteOf(value: String): Int = instant(value).atZone(masterZone).let { it.hour * 60 + it.minute }
-
-/** "Асем Есилбаева 10:00–11:45" / "перерыв 14:00–15:00" for everything overlapping start..end. */
-fun AppState.timelineConflicts(day: String, start: Int, end: Int, breakWord: String): List<String> {
-    val w = workspace ?: return emptyList()
-    val date = LocalDate.parse(day)
-    val result = mutableListOf<String>()
-    // TODO(arch): module 7 - read through the Schedule ViewModel.
-    bookings.events.filter { it.active && dayOf(it.start) == date }.forEach { e ->
-        val s = minuteOf(e.start); val f = s + e.minutes.toInt()
-        if (s < end && f > start) result += (if (e.kind == "break") breakWord else e.clientName) + " ${minuteLabel(s)}–${minuteLabel(f)}"
-    }
-    w.master.profile.regularBreaks(date).filter { it.first < end && it.last + 1 > start }
-        .forEach { result += "$breakWord ${minuteLabel(it.first)}–${minuteLabel(it.last + 1)}" }
-    return result
-}
-
-fun timelineIsPast(day: String, minute: Int): Boolean = instant(startAt(LocalDate.parse(day), minute)) <= Instant.now()
-
-/** Tap on a free spot: start rounded down to 15 minutes, 60 minutes by default (not past closing). */
-fun AppState.openTimelineDraft(day: String, start: Int) {
-    val end = workspace?.master?.profile?.workRange(LocalDate.parse(day))?.let { it.last + 1 } ?: (start + 60)
-    timelineDraft = TimelineDraft(day, start, minutes = (end - start).coerceIn(15, 60))
-}
-
-/** "+": the first free hour from 12:00 (not in the past), else the first free 15 minutes. */
-fun AppState.firstFreeTimelineStart(day: String): Int? {
-    val range = workspace?.master?.profile?.workRange(LocalDate.parse(day)) ?: return null
-    val close = range.last + 1
-    val candidates = (maxOf(720, range.first) until close step 15) + (range.first until minOf(720, close) step 15)
-    fun free(s: Int, length: Int) = s + length <= close && !timelineIsPast(day, s) && timelineConflicts(day, s, s + length, "").isEmpty()
-    return candidates.firstOrNull { free(it, 60) } ?: candidates.firstOrNull { free(it, 15) }
-}
-
-/** Saves the draft; on success closes the sheet, highlights the block and shows the dark toast. */
-fun AppState.createFromTimeline(asBreak: Boolean, title: String, subtitle: String) {
-    val draft = timelineDraft ?: return
-    val start = startAt(LocalDate.parse(draft.day), draft.start)
-    val service = workspace?.master?.profile?.services?.find { it.id == draft.serviceId }
-    var createdId: String? = null
-    mutate({ api ->
-        createdId = if (asBreak) api.createBreak(start, draft.minutes).id else {
-            val booked = service!!.copy(minutes = draft.minutes)
-            api.createBooking(draft.client!!, listOf(booked), listOf(start), "", true,
-                listOf(workspace?.master?.profile?.workplaceAt(start, draft.minutes))).ids.firstOrNull()
-        }
-    }) {
-        timelineDraft = null
-        showBanner(title, subtitle, dark = true, action = {
-            scheduleDay = draft.day
-            createdId?.let { highlightTimeline(it) }
-        })
-    }
-}
 
 @Composable private fun shortDay(day: String, pattern: String): String {
     val locale = Locale.forLanguageTag(LocalLanguage.current)
@@ -148,33 +73,34 @@ fun AppState.createFromTimeline(asBreak: Boolean, title: String, subtitle: Strin
 
 /** Dim + sheet over the whole screen (tab bar included). */
 @Composable fun TimelineCreateOverlay(state: AppState) {
-    val draft = state.timelineDraft
+    val vm = scheduleViewModel(state)
+    val draft = vm.draft
     val dim by animateFloatAsState(if (draft != null) 1f else 0f, tween(250), label = "dim")
     if (dim > 0f) Box(Modifier.fillMaxSize().background(Ink.copy(alpha = .38f * dim))
-        .clickable(remember { MutableInteractionSource() }, null, enabled = draft != null && !state.busy) { state.timelineDraft = null })
-    BackHandler(draft != null) { if (!state.busy) state.timelineDraft = null }
+        .clickable(remember { MutableInteractionSource() }, null, enabled = draft != null && !vm.busy) { vm.closeDraft() })
+    BackHandler(draft != null) { if (!vm.busy) vm.closeDraft() }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(draft != null, enter = slideInVertically(spring(dampingRatio = .86f, stiffness = 380f)) { it },
             exit = slideOutVertically(tween(250)) { it } + fadeOut(tween(200))) {
             // Keep the last draft while the sheet slides away.
             var shown by remember { mutableStateOf(draft) }
             if (draft != null) shown = draft
-            shown?.let { TimelineCreateSheet(state, it) }
+            shown?.let { TimelineCreateSheet(vm, it) }
         }
     }
 }
 
-@Composable private fun TimelineCreateSheet(state: AppState, draft: TimelineDraft) {
+@Composable private fun TimelineCreateSheet(vm: ScheduleViewModel, draft: TimelineDraft) {
     var pickingClient by remember { mutableStateOf(false) }
-    val profile = state.workspace!!.master.profile
+    val profile = vm.profile!!
     val date = LocalDate.parse(draft.day)
     val range = profile.workRange(date) ?: (540 until 1260)
     val close = range.last + 1
     val service = profile.services.find { it.id == draft.serviceId }
     val breakWord = s("timeline.conflictBreak")
-    val conflicts = state.timelineConflicts(draft.day, draft.start, draft.end, breakWord)
-    val canSave = conflicts.isEmpty() && !state.busy && !timelineIsPast(draft.day, draft.start)
-    fun update(change: (TimelineDraft) -> TimelineDraft) { state.timelineDraft?.let { state.timelineDraft = change(it) } }
+    val conflicts = vm.conflicts(draft.day, draft.start, draft.end, breakWord)
+    val canSave = conflicts.isEmpty() && !vm.busy && !timelineIsPast(draft.day, draft.start)
+    fun update(change: (TimelineDraft) -> TimelineDraft) = vm.updateDraft(change)
     val rangeText = "${minuteLabel(draft.start)} – ${minuteLabel(draft.end)}"
     val whenText = "${shortDay(draft.day, "EE d MMM")}, $rangeText"
     val breakTitle = "banner.breakAdded"; val apptTitle = "banner.appointmentAdded"
@@ -190,7 +116,7 @@ fun AppState.createFromTimeline(asBreak: Boolean, title: String, subtitle: Strin
                 Text(s(if (draft.client == null) "timeline.newTitle" else "timeline.newAppointmentTitle"), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
                 Text(shortDay(draft.day, "EE, d MMMM"), color = Faint, fontSize = 13.sp)
             }
-            Box(Modifier.size(30.dp).clip(CircleShape).background(Field).clickable(enabled = !state.busy) { state.timelineDraft = null }.testTag("timeline-close"), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Field).clickable(enabled = !vm.busy) { vm.closeDraft() }.testTag("timeline-close"), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, s("registration.cancel"), Modifier.size(16.dp), tint = Label)
             }
         }
@@ -216,7 +142,7 @@ fun AppState.createFromTimeline(asBreak: Boolean, title: String, subtitle: Strin
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     starts.forEach { minute ->
-                        val busy = minute != draft.start && (timelineIsPast(draft.day, minute) || state.timelineConflicts(draft.day, minute, minute + 15, breakWord).isNotEmpty())
+                        val busy = minute != draft.start && (timelineIsPast(draft.day, minute) || vm.conflicts(draft.day, minute, minute + 15, breakWord).isNotEmpty())
                         Chip(minuteLabel(minute), minute == draft.start, busy) { update { it.copy(start = minute, minutes = minOf(it.minutes, maxOf(15, close - minute))) } }
                     }
                 }
@@ -287,13 +213,13 @@ fun AppState.createFromTimeline(asBreak: Boolean, title: String, subtitle: Strin
         // Buttons
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (client == null) SheetButton(s("timeline.addBreak"), Ink, Field, canSave, Modifier.weight(1f).testTag("timeline-add-break"), dimWhenOff = true) {
-                state.createFromTimeline(true, breakTitle, whenText)
+                vm.createFromTimeline(true, breakTitle, whenText)
             }
             val ready = client != null && service != null && canSave
             val label = s(when { client == null -> "timeline.bookClient"; service == null -> "timeline.chooseService"; else -> "timeline.create" })
             val subtitle = if (client != null && service != null) "${client.name} · ${service.name} · $whenText" else ""
             SheetButton(label, if (ready) Color.White else Color(0xFF5F9A85), if (ready) Green else Color(0xFFCFE9DE), ready, Modifier.weight(1f).testTag("timeline-create")) {
-                state.createFromTimeline(false, apptTitle, subtitle)
+                vm.createFromTimeline(false, apptTitle, subtitle)
             }
         }
     }
@@ -304,7 +230,7 @@ fun AppState.createFromTimeline(asBreak: Boolean, title: String, subtitle: Strin
                 TextButton({ pickingClient = false }) { Text(s("registration.done")) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                ClientPickerContent(state) { picked, isNew ->
+                ClientPickerContent(vm.clients, { vm.loadClients() }) { picked, isNew ->
                     update { it.copy(client = picked, clientIsNew = isNew, serviceId = if (it.client?.id == picked.id) it.serviceId else null,
                         open = if (it.client?.id == picked.id && it.serviceId != null) it.open else "services") }
                     pickingClient = false

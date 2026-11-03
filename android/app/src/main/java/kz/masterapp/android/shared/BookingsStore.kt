@@ -14,10 +14,10 @@ import kz.masterapp.core.*
  * The bookings of the workspace, shared by Home, the Schedule, the client card, the appointment sheet
  * and the Notifications feed: the loaded rows, the month's completed-visit count, and the actions on
  * one booking. [repository] is null without an `Api`. [onNoteSaved] lets the history list show a new
- * note right away. Loading a day stays with the session until the schedule module; it passes the rows
- * to [applyHome] and [applyDay].
+ * note right away. The schedule store loads the days and passes the rows to [applyHome] and [applyDay].
  */
-// TODO(arch): module 7 - breaks move to a BreaksStore; they stay in [events] until then.
+// Breaks stay in [events] with the bookings on purpose: the server's order of the two decides the
+// conflict text, equal starts on Home and the lanes on the timeline. BreaksStore creates and queries them.
 class BookingsStore(
     private val requests: RequestCoordinator,
     private val repository: BookingsRepository?,

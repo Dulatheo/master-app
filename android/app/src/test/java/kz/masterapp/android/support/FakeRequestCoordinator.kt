@@ -36,6 +36,15 @@ class FakeRequestCoordinator : RequestCoordinator {
         bannerArgs.add(args)
     }
 
+    /** A banner shown with a subtitle, the dark flag or an action. */
+    data class Shown(val key: String, val subtitle: String?, val dark: Boolean, val action: (() -> Unit)?)
+    val shown = mutableListOf<Shown>()
+
+    override fun showBanner(key: String, subtitle: String?, dark: Boolean, action: (() -> Unit)?) {
+        banners.add(key)
+        shown.add(Shown(key, subtitle, dark, action))
+    }
+
     /** True when [action] finished; a cancelled one is dropped silently, a failed one is reported. */
     private fun execute(action: suspend () -> Unit): Boolean {
         if (busy) return false

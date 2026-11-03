@@ -40,7 +40,7 @@ import kz.masterapp.core.*
             Text(s("registration.addService"), fontWeight = FontWeight.SemiBold)
         }
     }
-    editing?.let { item -> ServiceDialog(item, { editing = null }, state) { updated ->
+    editing?.let { item -> ServiceDialog(item, { editing = null }, state?.bookingSettings, state?.busy == true) { updated ->
         onChange(if (services.any { it.id == updated.id }) services.map { if (it.id == updated.id) updated else it } else services + updated)
         editing = null
     } }

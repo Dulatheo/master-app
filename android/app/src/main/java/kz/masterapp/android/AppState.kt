@@ -17,14 +17,20 @@ import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepositor
 import kz.masterapp.android.features.clients.ApiClientsRepository
 import kz.masterapp.android.features.history.ApiHistoryRepository
 import kz.masterapp.android.features.notifications.ApiNotificationsRepository
+import kz.masterapp.android.features.newappointment.ApiNewAppointmentRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
+import kz.masterapp.android.features.schedule.ApiScheduleRepository
 import kz.masterapp.android.shared.BookingRequestsStore
 import kz.masterapp.android.shared.BookingSettingsStore
 import kz.masterapp.android.shared.BookingsStore
+import kz.masterapp.android.shared.BreaksStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.HistoryStore
+import kz.masterapp.android.shared.MarkedDaysCache
+import kz.masterapp.android.shared.NewAppointmentStore
 import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.RequestCoordinator
+import kz.masterapp.android.shared.ScheduleStore
 import kz.masterapp.core.*
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -98,20 +104,19 @@ class AppState @JvmOverloads constructor(
     val bookingSettings: BookingSettingsStore by lazy { BookingSettingsStore(this, api?.let(::ApiBookingSettingsRepository)) { bookings.setMonthDone(it) } }
     /** The incoming booking requests and the Notifications feed; lazy for the same reason. */
     val bookingRequests: BookingRequestsStore by lazy { BookingRequestsStore(this, api?.let(::ApiNotificationsRepository)) }
+    /** The days, the closed days, the calendar dots and the timeline draft; lazy for the same reason. */
+    val schedule: ScheduleStore by lazy {
+        ScheduleStore(this, api?.let(::ApiScheduleRepository), bookings, { workspace?.master?.profile }, PreferencesMarkedDays(prefs))
+    }
+    /** Breaks on the timeline; lazy for the same reason. */
+    val breaks: BreaksStore by lazy { BreaksStore(this, api?.let(::ApiScheduleRepository), bookings) }
+    /** The booking being composed and booking creation; lazy for the same reason. */
+    val newAppointment: NewAppointmentStore by lazy {
+        NewAppointmentStore(this, api?.let(::ApiNewAppointmentRepository)) { workspace?.master?.profile }
+    }
     var workspace by mutableStateOf<Workspace?>(null); private set
-    /** Dates with a scheduled visit, drawn as calendar dots. Cached per master. */
-    var markedDays by mutableStateOf<Set<String>>(emptySet()); private set
-    private var loadedDays by mutableStateOf<Set<String>>(emptySet())
-    /** A day whose request failed. Until then a day missing from [loadedDays] is still loading. */
-    var dayLoadFailed by mutableStateOf<String?>(null); private set
-    private var dayJob: kotlinx.coroutines.Job? = null
-    private var dayGeneration = 0
-    private var activeDay: String? = null
-    private var changedDays = emptySet<String>()
-    fun refreshDayAfterSave(day: String) { changedDays = changedDays + day }
     private var sessionEpoch = 0
     private val readGenerations = mutableMapOf<String, Int>()
-    private var closedLoaded = false
     var signedIn by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
     var showBookingQr by mutableStateOf(false)
@@ -120,14 +125,6 @@ class AppState @JvmOverloads constructor(
     var notice by mutableStateOf<String?>(null)
     /** Success banner at the top of the screen; see SuccessBanner.kt. */
     var banner by mutableStateOf<Banner?>(null)
-    /** Quick-create sheet over the calendar timeline (TimelineCreate.kt). */
-    var timelineDraft by mutableStateOf<TimelineDraft?>(null)
-    /** A just-created timeline block glows for a moment. */
-    var timelineHighlight by mutableStateOf<String?>(null)
-    fun highlightTimeline(id: String) {
-        timelineHighlight = id
-        viewModelScope.launch { kotlinx.coroutines.delay(2600); if (timelineHighlight == id) timelineHighlight = null }
-    }
     fun showBanner(key: String, subtitle: String? = null, dark: Boolean = false, action: (() -> Unit)? = null, args: List<Any> = emptyList()) {
         banner = Banner(System.nanoTime(), key, subtitle, dark, action, args)
         successHaptic(getApplication())
@@ -140,6 +137,7 @@ class AppState @JvmOverloads constructor(
     override fun report(error: Throwable) = fail(error)
     override fun showBanner(key: String) { showBanner(key, null, false, null, emptyList()) }
     override fun showBanner(key: String, args: List<Any>) { showBanner(key, null, false, null, args) }
+    override fun showBanner(key: String, subtitle: String?, dark: Boolean, action: (() -> Unit)?) { showBanner(key, subtitle, dark, action, emptyList()) }
     var challenge by mutableStateOf<Challenge?>(null); private set
     var phone by mutableStateOf(""); private set
     var retryAt by mutableStateOf(Instant.EPOCH); private set
@@ -148,8 +146,6 @@ class AppState @JvmOverloads constructor(
     var editProfile by mutableStateOf(Profile())
     var profileStep by mutableIntStateOf(0)
     var photoProcessing by mutableStateOf(false); private set
-    var booking by mutableStateOf(BookingDraft())
-    var scheduleDay by mutableStateOf(today().toString())
     var selectedClient by mutableStateOf<String?>(null)
     // Installs that were already signed in before the intro existed skip it.
     init { connect(); if (signedIn) { if (!introSeen) finishIntro(); refresh() } }
@@ -166,7 +162,7 @@ class AppState @JvmOverloads constructor(
     fun chooseLanguage(value: String) { language = value; prefs.edit().putString("language", value).apply() }
     fun fail(t: Throwable) {
         error = t as? ApiFailure ?: ApiFailure(key = "backend.requestFailed")
-        if (api?.session == null && signedIn) { clearLoadedData(); signedIn = false; workspace = null; route = "main"; booking = BookingDraft(); editProfile = Profile() }
+        if (api?.session == null && signedIn) { clearLoadedData(); signedIn = false; workspace = null; route = "main"; newAppointment.reset(); editProfile = Profile() }
     }
     private fun run(block: suspend (Api) -> Unit) {
         if (busy) return
@@ -184,7 +180,7 @@ class AppState @JvmOverloads constructor(
         val client = api ?: kotlin.run { error = ApiFailure(key = "android.serverInvalid"); return }
         refreshing = true
         val epoch = sessionEpoch
-        client.session?.masterId?.let { markedDays = cachedMarkedDays(it) }
+        client.session?.masterId?.let { schedule.showCachedMarks(it) }
         viewModelScope.launch {
             try {
                 val incoming = try { readCurrent(client, "home") { client.home() } } catch (e: ApiFailure) {
@@ -195,13 +191,13 @@ class AppState @JvmOverloads constructor(
                 // A write that started meanwhile reloads on its own; this snapshot may predate it.
                 if (epoch == sessionEpoch) {
                     applyHome(incoming)
-                    applyMarked(readCurrent(client, "marked-days") { client.markedDays() }, incoming.master.id)
+                    schedule.applyMarked(readCurrent(client, "marked-days") { client.markedDays() }, incoming.master.id)
                     when {
                         historyScreen -> history.load()?.join()
                         route == "client" -> { clients.load()?.join(); selectedClient?.let { bookings.loadClientVisits(it)?.join() } }
                         tab == 2 -> clients.load()?.join()
-                        else -> (day ?: if (tab == 1) scheduleDay else activeDay)?.let {
-                            if (it != incoming.day) ensureDay(it)?.join()
+                        else -> (day ?: if (tab == 1) schedule.scheduleDay else schedule.activeDay)?.let {
+                            if (it != incoming.day) schedule.ensureDay(it)?.join()
                         }
                     }
                     bookingRequests.load()
@@ -235,36 +231,6 @@ class AppState @JvmOverloads constructor(
         }
         throw CancellationException("Superseded read")
     }
-    fun hasLoadedDay(day: String) = day in loadedDays
-    fun selectHomeDay(day: String) {
-        activeDay = day
-        if (day != today().toString() || !hasLoadedDay(day)) ensureDay(day)
-    }
-    fun ensureDay(day: String): kotlinx.coroutines.Job? {
-        val client = api ?: return null
-        activeDay = day
-        val generation = ++dayGeneration
-        if (day !in loadedDays) dayLoadFailed = null
-        dayJob?.cancel()
-        return viewModelScope.launch {
-            try { applyDay(readCurrent(client, "day:$day") { client.day(day) }) }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (generation == dayGeneration) { dayLoadFailed = day; fail(e) } }
-        }.also { dayJob = it }
-    }
-    // TODO(arch): module 7 - the booking form's "Repeat" belongs to New appointment.
-    /** A past visit's services at the current catalog's duration and price; services no longer offered keep their own. */
-    fun repeatServices(event: Event): List<Service> {
-        val catalog = workspace?.master?.profile?.services.orEmpty()
-        return event.services.map { old -> catalog.firstOrNull { it.id == old.id } ?: catalog.firstOrNull { it.name == old.name } ?: old }
-    }
-    fun loadClosedDays() {
-        val client = api ?: return
-        viewModelScope.launch {
-            try { applyClosed(readCurrent(client, "closed-days") { client.closedDays() }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
-        }
-    }
     private var writes = 0
     private suspend fun reload(api: Api) {
         // A response that lands after the session ended belongs to no one; drop it before it touches state.
@@ -272,38 +238,28 @@ class AppState @JvmOverloads constructor(
         suspend fun <T> fresh(request: suspend () -> T): T = request().also { if (epoch != sessionEpoch) throw CancellationException() }
         val home = fresh { api.home() }
         applyHome(home)
-        applyMarked(fresh { api.markedDays() }, home.master.id)
+        schedule.applyMarked(fresh { api.markedDays() }, home.master.id)
         // Other cached days are invalidated and fetched when opened again.
-        val visibleDays = setOfNotNull(home.day, activeDay) + changedDays
-        loadedDays = loadedDays.intersect(visibleDays)
-        for (day in visibleDays) if (day != home.day) applyDay(fresh { api.day(day) })
+        for (day in schedule.beginSaveRefresh(home.day)) schedule.applyDay(fresh { schedule.dayDuringSave(day) })
         if (clients.loaded) clients.apply(fresh { clients.rosterDuringSave() })
         if (history.loaded) { history.beginRefresh(); history.apply(fresh { history.firstPageDuringSave() }) }
-        if (closedLoaded) applyClosed(fresh { api.closedDays() })
+        if (schedule.closedLoaded) schedule.applyClosed(fresh { schedule.closedDaysDuringSave() })
         if (bookingSettings.pageLoaded) bookingSettings.applyPage(fresh { bookingSettings.pageDuringSave() })
         if (bookingSettings.servicesLoaded) bookingSettings.applyServices(fresh { bookingSettings.customServicesDuringSave() })
         val generation = bookingRequests.beginRefresh()
         bookingRequests.apply(fresh { bookingRequests.requestsDuringSave() }, generation)
-        changedDays = emptySet()
+        schedule.finishSaveRefresh()
     }
     private fun applyHome(page: HomePage) {
         val keepRegistrationDraft = workspace?.master?.id == page.master.id &&
             workspace?.master?.profileComplete == false && route == "profile"
         val current = workspace
-        val closed = closedDaysAfter(current?.closedDays.orEmpty(), page.day, page.closed)
-        workspace = Workspace(page.master, current?.clients.orEmpty(), closedDays = closed)
-        bookings.applyHome(page.day, page.events)
-        loadedDays = loadedDays + page.day
+        workspace = Workspace(page.master, current?.clients.orEmpty())
+        schedule.applyHome(page)
         if (!page.master.profileComplete) {
             if (!keepRegistrationDraft) { editProfile = page.master.profile; profileStep = 0 }
             route = "profile"
         }
-    }
-    private fun applyDay(page: DayPage) {
-        val current = workspace ?: return
-        workspace = current.copy(closedDays = closedDaysAfter(current.closedDays, page.day, page.closed))
-        bookings.applyDay(page.day, page.events)
-        loadedDays = loadedDays + page.day
     }
     // TODO(arch): module 8b - navigation flags move to the router.
     /** "Группы клиентов" in More. */
@@ -314,17 +270,6 @@ class AppState @JvmOverloads constructor(
     var historyScreen by mutableStateOf(false)
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
     var bookingSettingsScreen by mutableStateOf(false)
-    private fun applyClosed(days: List<String>) {
-        workspace = workspace?.copy(closedDays = days)
-        closedLoaded = true
-    }
-    private fun applyMarked(days: List<String>, masterId: String) {
-        markedDays = days.toSet()
-        prefs.edit().putString(markedKey(masterId), days.joinToString(",")).apply()
-    }
-    private fun cachedMarkedDays(masterId: String) =
-        prefs.getString(markedKey(masterId), null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
-    private fun markedKey(masterId: String) = "markedDays:$masterId"
     fun requestCode(value: String) {
         val normalized = normalizePhone(value) ?: kotlin.run { error = ApiFailure(key = "addClient.phoneRequired"); return }
         run { api -> val next = api.requestCode(normalized); phone = normalized; challenge = next; retryAt = Instant.now().plusSeconds(next.retryAfterSeconds.toLong()) }
@@ -337,22 +282,19 @@ class AppState @JvmOverloads constructor(
     fun logout() = run { api ->
         api.logout(); showBookingQr = false; bookingSettingsScreen = false; historyScreen = false
         bookingRequests.reset()
-        workspace?.master?.id?.let { prefs.edit().remove(markedKey(it)).apply() }
+        workspace?.master?.id?.let { schedule.forgetMarks(it) }
         clearLoadedData()
-        signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); booking = BookingDraft(); selectedClient = null
+        signedIn = false; workspace = null; route = "main"; tab = 0; editProfile = Profile(); newAppointment.reset(); selectedClient = null
     }
     private fun clearLoadedData() {
         sessionEpoch++
         clients.reset()
         readGenerations.clear()
-        dayJob?.cancel()
-        markedDays = emptySet(); groupsScreen = false
+        schedule.reset(); groupsScreen = false
         promotionsScreen = false; promotions.reset()
-        loadedDays = emptySet(); dayLoadFailed = null; activeDay = null; changedDays = emptySet()
         pendingAddressChange = null
         history.reset()
         bookings.reset()
-        closedLoaded = false
         bookingSettings.reset()
     }
     /** Report a committed mutation separately from a failed subsequent refresh. */
@@ -430,26 +372,17 @@ class AppState @JvmOverloads constructor(
         showBanner(listChangeKey(current.services, services, { it.id }, "service"))
         onSaved()
     }
+    // TODO(arch): module 8b - navigation moves to the router; the draft itself is in [newAppointment].
     fun openBooking(client: Client? = null, day: String = today().toString(), start: String? = null, services: List<Service> = emptyList()) {
-        booking = BookingDraft(client = client, day = day, start = start, services = services); route = "booking"
+        newAppointment.open(client, day, start, services); route = "booking"
     }
 }
 
-private fun closedDaysAfter(days: List<String>, day: String, closed: Boolean) = days.filter { it != day } + if (closed) listOf(day) else emptyList()
-
-data class BookingDraft(
-    val client: Client? = null, val newClient: Client = Client(), val isNew: Boolean = false,
-    val services: List<Service> = emptyList(), val day: String = today().toString(), val start: String? = null,
-    val note: String = "", val remindClient: Boolean = false,
-    /** "Перерыв после услуги": minutes kept free after the visit. */
-    val bufferMinutes: Int = 0,
-    /** The master's choice for this visit; until made, the client's own discount applies. */
-    val discountChoice: VisitDiscount? = null, val discountTouched: Boolean = false,
-) {
-    /** Until the master picks one, the best of the client's discount and the promotions on the visit day. */
-    fun discountFor(client: Client?, promotions: List<Promotion>): VisitDiscount? {
-        // A promotion the master picked stops being valid when the day leaves its period: back to the best one.
-        val stale = discountChoice?.promotion?.let { picked -> promotions.none { it.id == picked.id } } == true
-        return if (discountTouched && !stale) discountChoice else VisitDiscount.best(client?.discount, promotions, services.sumOf { it.priceMinor })
-    }
+/** The calendar dots in the app's preferences, one entry per master. */
+private class PreferencesMarkedDays(private val prefs: android.content.SharedPreferences) : MarkedDaysCache {
+    private fun key(masterId: String) = "markedDays:$masterId"
+    override fun read(masterId: String): Set<String> =
+        prefs.getString(key(masterId), null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+    override fun write(masterId: String, days: List<String>) { prefs.edit().putString(key(masterId), days.joinToString(",")).apply() }
+    override fun delete(masterId: String) { prefs.edit().remove(key(masterId)).apply() }
 }

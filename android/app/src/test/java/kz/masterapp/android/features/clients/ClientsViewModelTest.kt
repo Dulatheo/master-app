@@ -3,8 +3,10 @@ package kz.masterapp.android.features.clients
 import kotlinx.coroutines.CompletableDeferred
 import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.ClientsStore
+import kz.masterapp.android.shared.NewAppointmentStore
 import kz.masterapp.android.support.FakeBookingsRepository
 import kz.masterapp.android.support.FakeClientsRepository
+import kz.masterapp.android.support.FakeNewAppointmentRepository
 import kz.masterapp.android.support.FakeRequestCoordinator
 import kz.masterapp.core.*
 import org.junit.Assert.*
@@ -26,6 +28,8 @@ class ClientsViewModelTest {
     private lateinit var store: ClientsStore
     private val bookingsRepository = FakeBookingsRepository()
     private lateinit var bookings: BookingsStore
+    private lateinit var newAppointment: NewAppointmentStore
+    private var profile: Profile? = null
     private lateinit var vm: ClientsViewModel
     private val aigerim = Client(id = "a", name = "Aigerim Bekova", phone = "+77010000001", group = "new", note = "Prefers mornings")
     private val dana = Client(id = "d", name = "Dana Sultan", phone = "+77010000002", group = "regular")
@@ -35,7 +39,8 @@ class ClientsViewModelTest {
     @Before fun setup() {
         store = ClientsStore(requests, repository)
         bookings = BookingsStore(requests, bookingsRepository) { _, _ -> }
-        vm = ClientsViewModel(store, bookings, requests)
+        newAppointment = NewAppointmentStore(requests, FakeNewAppointmentRepository()) { profile }
+        vm = ClientsViewModel(store, bookings, newAppointment, requests)
         repository.clients = listOf(aigerim, dana, mira, blocked)
     }
 

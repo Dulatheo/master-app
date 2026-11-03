@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kz.masterapp.android.AppState
 import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.ClientsStore
+import kz.masterapp.android.shared.NewAppointmentStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.core.*
 
@@ -19,6 +20,7 @@ import kz.masterapp.core.*
 class ClientsViewModel(
     private val store: ClientsStore,
     private val bookings: BookingsStore,
+    private val newAppointment: NewAppointmentStore,
     private val requests: RequestCoordinator,
 ) : ViewModel() {
     val busy: Boolean get() = requests.busy
@@ -65,6 +67,9 @@ class ClientsViewModel(
     /** The client's loaded bookings. */
     fun visits(id: String): List<Event> = bookings.events.filter { it.clientId == id && it.kind == "booking" }
 
+    /** A past visit's services at the current catalog's duration and price, for "Repeat". */
+    fun repeatServices(event: Event): List<Service> = newAppointment.repeatServices(event)
+
     suspend fun groupsPage(preview: ClientGroupSettings? = null): ClientGroupsPage = store.groupsPage(preview)
 
     fun saveGroups(settings: ClientGroupSettings, onSaved: () -> Unit) =
@@ -98,4 +103,4 @@ class ClientsViewModel(
 
 // TODO(arch): module 8a - AppState still assembles the store and is the request coordinator.
 @Composable fun clientsViewModel(state: AppState): ClientsViewModel =
-    viewModel(factory = viewModelFactory { initializer { ClientsViewModel(state.clients, state.bookings, state) } })
+    viewModel(factory = viewModelFactory { initializer { ClientsViewModel(state.clients, state.bookings, state.newAppointment, state) } })
