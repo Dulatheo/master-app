@@ -3,7 +3,7 @@ code yet. Only read: do not modify files.
 
 Check the plan against AGENTS.md, docs/architecture.md, docs/code-style.md, docs/security.md
 and the code it will touch:
-- logic lands in the right layer and module (the target architecture; no new code in AppState);
+- logic lands in the right layer and module (the target architecture; no catch-all class);
 - it fits the existing code instead of duplicating it;
 - iOS and Android stay consistent, copy goes through localization, data stays scoped to the
   master;

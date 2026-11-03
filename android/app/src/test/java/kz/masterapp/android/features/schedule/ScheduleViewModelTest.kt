@@ -39,6 +39,7 @@ class ScheduleViewModelTest {
     private var profile: Profile? = Profile(services = listOf(service))
     private lateinit var bookings: BookingsStore
     private lateinit var schedule: ScheduleStore
+    private lateinit var appointment: NewAppointmentStore
     private lateinit var vm: ScheduleViewModel
 
     @Before fun setup() {
@@ -46,6 +47,7 @@ class ScheduleViewModelTest {
         schedule = ScheduleStore(requests, scheduleRepository, bookings, { profile }, cache)
         val breaks = BreaksStore(requests, scheduleRepository, bookings)
         val newAppointment = NewAppointmentStore(requests, appointmentRepository) { profile }
+        appointment = newAppointment
         vm = ScheduleViewModel(schedule, bookings, breaks, newAppointment, ClientsStore(requests, FakeClientsRepository()), requests) { profile }
     }
 
@@ -54,6 +56,20 @@ class ScheduleViewModelTest {
 
     private fun home(vararg events: Event, closed: Boolean = false) =
         schedule.applyHome(HomePage(Master("m", "+77000000001", true, profile ?: Profile()), events.toList(), closed, day))
+
+    @Test fun startBookingOpensAnEmptyDraftForTheDay() {
+        vm.startBooking(day)
+        assertEquals(day, appointment.draft.day)
+        assertNull(appointment.draft.client)
+        assertNull(appointment.draft.start)
+        assertTrue(appointment.draft.services.isEmpty())
+    }
+
+    @Test fun resetScheduleDayShowsToday() {
+        vm.scheduleDay = day
+        vm.resetScheduleDay()
+        assertEquals(today().toString(), vm.scheduleDay)
+    }
 
     @Test fun rowsKeepTheOrderOfTheAnswerAndHomeSortsByStart() {
         home(row("a", "booking", 660, 720, "Anna"), row("b", "break", 600, 630), row("c", "booking", 630, 675, "Bela"))

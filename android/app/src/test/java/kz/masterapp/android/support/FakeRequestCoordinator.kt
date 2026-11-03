@@ -27,7 +27,20 @@ class FakeRequestCoordinator : RequestCoordinator {
         if (execute(action)) onSuccess()
     }
 
+    /** How many times a save asked for the reload that follows it. */
+    var reloads = 0
+    /** Set to make the reload fail. */
+    var reloadFails: Exception? = null
+    val notices = mutableListOf<String>()
+
+    override suspend fun reload() {
+        reloads++
+        reloadFails?.let { throw it }
+    }
+
     override fun report(error: Throwable) { reported.add(error) }
+
+    override fun showNotice(key: String) { notices.add(key) }
 
     override fun showBanner(key: String) { banners.add(key) }
 

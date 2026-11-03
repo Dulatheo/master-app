@@ -49,14 +49,15 @@ private val DeepGreen = Color(0xFF0B7A58)
 /** Next page of 20 starts loading when the 12th row of the current page is on screen. */
 private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1) / 20) * 20 + 11 else -1
 
-@Composable fun NotificationsScreen(state: AppState) {
+@Composable fun NotificationsScreen(dependencies: AppDependencies) {
+    val session = dependencies.session
     var filter by remember { mutableIntStateOf(0) }
     val filterName = listOf("all", "requests", "cancellations")[filter]
-    val vm = notificationsViewModel(state.dependencies)
+    val vm = notificationsViewModel(dependencies)
     val auto = vm.autoConfirm
     LaunchedEffect(Unit) { vm.appear() }
     // The page and the custom services used to live in the workspace, so applying them reloaded the feed; keep that.
-    LaunchedEffect(filterName, state.session.workspace, vm.closedDays, vm.bookings, vm.bookingPage, vm.customServices) { vm.load(filterName) }
+    LaunchedEffect(filterName, session.workspace, vm.closedDays, vm.bookings, vm.bookingPage, vm.customServices) { vm.load(filterName) }
     Column(Modifier.fillMaxSize().background(Soft)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s("notifications.title"), color = InkText, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
@@ -78,8 +79,8 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
                 }
             }
         }
-        Refreshable(state.session, Modifier.weight(1f), refreshing = vm.loading && vm.loaded, onRefresh = { vm.load(filterName) }) {
-            if (vm.items.isEmpty() && !vm.loaded && state.session.error == null) {
+        Refreshable(session, Modifier.weight(1f), refreshing = vm.loading && vm.loaded, onRefresh = { vm.load(filterName) }) {
+            if (vm.items.isEmpty() && !vm.loaded && session.error == null) {
                 Box(Modifier.fillMaxSize().testTag("notifications-loading"), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Green)
                 }

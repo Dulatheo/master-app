@@ -22,7 +22,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins what the Notifications module does through the real `AppState` coordinator, the real store and
+ * Pins what the Notifications module does through the real session coordinator, the real store and
  * repository, and a mock server: Home's waiting list and its decisions, the feed and its paging, the
  * decisions on feed rows, the busy lock, and the sign-out races. Quirks that differ from iOS are pinned
  * on purpose (see "Known differences from iOS" in docs/architecture.md).
@@ -42,7 +42,9 @@ class NotificationsBehaviorTest {
 
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
     private lateinit var vm: NotificationsViewModel
     private val master = Master("master", "+77000000001", true)
     /** Requests the server has accepted a decision for; they leave the waiting list. */
@@ -102,12 +104,12 @@ class NotificationsBehaviorTest {
         }
         server.start()
         val endpoint = server.url("/v1").toString()
-        val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
-        store.put("state", state)
-        vm = NotificationsViewModel(state.bookingRequests, state.bookingSettings, state.bookings, state.schedule, state.session)
+        val sessions = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
+        vm = NotificationsViewModel(dependencies.bookingRequests, dependencies.bookingSettings, dependencies.bookings, dependencies.schedule, session)
         // The first refresh also loads the waiting list; wait until that load has finished, so no test joins it.
-        until { state.workspace != null && !state.refreshing && requests.pending.size == 2 }
+        until { session.workspace != null && !session.refreshing && requests.pending.size == 2 }
         calls.clear()
         requestArrivals.set(0)
     }
@@ -126,20 +128,20 @@ class NotificationsBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}")
+        Assert.fail("Timed out; error=${session.error?.message}")
     }
 
     /** Lets waiting reads poll a few times, to show that nothing is sent. */
     private fun settle() = repeat(15) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30)); Thread.sleep(10) }
 
-    private val requests get() = state.bookingRequests
+    private val requests get() = dependencies.bookingRequests
 
     private fun gated(queue: LinkedBlockingQueue<Gate>): Gate = Gate().also { queue.add(it); created.add(it) }
 
     private fun ids(list: List<Event>) = list.map { it.id }
     private fun feedIds() = requests.items.map { it.id }
     private fun feedCalls() = calls.count { it == "GET /v1/notifications" }
-    private fun reloaded() = until { !state.busy && calls.contains("GET /v1/booking-requests") }
+    private fun reloaded() = until { !session.busy && calls.contains("GET /v1/booking-requests") }
 
     private fun loadPending() {
         val job = requests.load()!!
@@ -154,8 +156,8 @@ class NotificationsBehaviorTest {
 
     /** What any request answered with 401 does: the session is gone and the master is signed out. */
     private fun expireSession() {
-        state.api!!.clearSession()
-        state.fail(ApiFailure(401, "backend.sessionExpired"))
+        session.api!!.clearSession()
+        session.fail(ApiFailure(401, "backend.sessionExpired"))
     }
 
     private fun feedOf(vararg rows: MasterNotification, next: String? = null, unread: Int = 0, pending: Int = 0) =
@@ -183,7 +185,7 @@ class NotificationsBehaviorTest {
         settle()
         Assert.assertEquals(listOf("PUT /v1/bookings/e1/cancel"), calls.toList())
         gate.release.countDown()
-        until { job.isCompleted && !state.busy }
+        until { job.isCompleted && !session.busy }
         Assert.assertTrue(calls.contains("GET /v1/booking-requests"))
         Assert.assertEquals(listOf("e2"), ids(requests.pending))
     }
@@ -195,7 +197,7 @@ class NotificationsBehaviorTest {
         val job = requests.load()!!
         until { gate.held.count == 0L }
         requests.confirm("e1") {}
-        until { !state.busy && ids(requests.pending) == listOf("e2") }
+        until { !session.busy && ids(requests.pending) == listOf("e2") }
         gate.release.countDown()
         until { job.isCompleted }
         Assert.assertEquals(3, requestArrivals.get())
@@ -205,16 +207,32 @@ class NotificationsBehaviorTest {
     @Test fun homeConfirmAndDeclineSendTheRequestThenDropRunTheCallbackAndReload() {
         loadPending()
         val order = mutableListOf<String>()
-        requests.confirm("e1") { order.add("callback:" + ids(requests.pending)); state.showBanner("banner.requestConfirmed"); order.add("banner:" + state.banner?.key) }
+        requests.confirm("e1") { order.add("callback:" + ids(requests.pending)); session.showBanner("banner.requestConfirmed"); order.add("banner:" + session.banner?.key) }
         reloaded()
         Assert.assertEquals(listOf("PUT /v1/bookings/e1/confirm", "GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-requests"), calls.toList())
         Assert.assertEquals(listOf("callback:[e2]", "banner:banner.requestConfirmed"), order)
         calls.clear()
         requests.decline("e2") { order.add("callback:" + ids(requests.pending)) }
-        until { !state.busy && calls.count { it == "GET /v1/booking-requests" } == 1 }
+        until { !session.busy && calls.count { it == "GET /v1/booking-requests" } == 1 }
         Assert.assertEquals(listOf("PUT /v1/bookings/e2/cancel", "GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-requests"), calls.toList())
         Assert.assertEquals("callback:[]", order.last())
-        Assert.assertNull(state.notice)
+        Assert.assertNull(session.notice)
+    }
+
+    @Test fun homeViewModelShowsTheBannerAfterTheCallbackForConfirmAndDecline() {
+        loadPending()
+        Assert.assertEquals(listOf("e1", "e2"), vm.pending.map { it.id })
+        val order = mutableListOf<String>()
+        vm.confirmPending(vm.pending.first { it.id == "e1" }) { order.add("callback:" + session.banner?.key) }
+        reloaded()
+        Assert.assertEquals(listOf("callback:null"), order)
+        Assert.assertEquals("banner.requestConfirmed", session.banner?.key)
+        calls.clear()
+        session.banner = null
+        vm.declinePending(vm.pending.first { it.id == "e2" }) { order.add("callback:" + session.banner?.key) }
+        until { !session.busy && calls.count { it == "GET /v1/booking-requests" } == 1 }
+        Assert.assertEquals("callback:null", order.last())
+        Assert.assertEquals("banner.requestDeclined", session.banner?.key)
     }
 
     @Test fun aDecisionIsIgnoredWhileAnotherSaveRuns() {
@@ -222,7 +240,7 @@ class NotificationsBehaviorTest {
         val gate = gated(putGates)
         requests.confirm("e1") {}
         until { gate.held.count == 0L }
-        Assert.assertTrue(state.busy)
+        Assert.assertTrue(session.busy)
         var ran = false
         requests.decline("e2") { ran = true }
         gate.release.countDown()
@@ -240,14 +258,14 @@ class NotificationsBehaviorTest {
                 else MockResponse().setBody("{\"ok\":true}")
         }
         requests.confirm("e1") {}
-        until { !state.busy && state.notice != null }
-        Assert.assertEquals("backend.savedRefreshFailed", state.notice)
+        until { !session.busy && session.notice != null }
+        Assert.assertEquals("backend.savedRefreshFailed", session.notice)
     }
 
     @Test fun refreshReadsTheWaitingListAtTheEnd() {
         pendingFor = { listOf(requestEvent("fresh")) }
-        state.refresh()
-        until { !state.refreshing && ids(requests.pending) == listOf("fresh") }
+        session.refresh()
+        until { !session.refreshing && ids(requests.pending) == listOf("fresh") }
         Assert.assertEquals(listOf("GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-requests"), calls.toList())
     }
 
@@ -258,7 +276,7 @@ class NotificationsBehaviorTest {
         }
         val job = requests.load()!!
         until { job.isCompleted }
-        Assert.assertEquals(500, state.error!!.status)
+        Assert.assertEquals(500, session.error!!.status)
         Assert.assertEquals(listOf("e1", "e2"), ids(requests.pending))
     }
 
@@ -345,7 +363,7 @@ class NotificationsBehaviorTest {
         feedFor = { _, _ -> feedOf(notification("a")) }
         val job = requests.loadFeed("all")!!
         until { job.isCompleted }
-        Assert.assertTrue(state.busy)
+        Assert.assertTrue(session.busy)
         Assert.assertEquals(listOf("a"), feedIds())
         Assert.assertEquals(listOf("PUT /v1/bookings/e1/cancel", "GET /v1/notifications"), calls.toList())
     }
@@ -356,7 +374,7 @@ class NotificationsBehaviorTest {
         feedStatus = 500
         val job = requests.loadFeed("all")!!
         until { job.isCompleted }
-        Assert.assertEquals(500, state.error!!.status)
+        Assert.assertEquals(500, session.error!!.status)
         Assert.assertEquals(listOf("a"), feedIds())
         Assert.assertFalse(requests.loading)
     }
@@ -369,10 +387,10 @@ class NotificationsBehaviorTest {
         until { gate.held.count == 0L }
         feedStatus = null
         loadFeed("all")
-        Assert.assertNull(state.error)
+        Assert.assertNull(session.error)
         gate.release.countDown()
         until { older.isCompleted }
-        Assert.assertEquals(500, state.error!!.status)
+        Assert.assertEquals(500, session.error!!.status)
         Assert.assertEquals(listOf("a"), feedIds())
         Assert.assertFalse(requests.loading)
     }
@@ -387,10 +405,10 @@ class NotificationsBehaviorTest {
         vm.respond(row, true)
         Assert.assertEquals("scheduled", requests.items.single().event.status)
         Assert.assertEquals(0, requests.pendingCount)
-        until { !state.busy && state.banner != null && calls.contains("GET /v1/booking-requests") }
+        until { !session.busy && session.banner != null && calls.contains("GET /v1/booking-requests") }
         Assert.assertEquals(listOf("PUT /v1/bookings/e1/confirm", "GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-requests"), calls.toList())
-        Assert.assertEquals("notifications.confirmedToast", state.banner!!.key)
-        Assert.assertEquals(listOf<Any>("Aigul"), state.banner!!.args)
+        Assert.assertEquals("notifications.confirmedToast", session.banner!!.key)
+        Assert.assertEquals(listOf<Any>("Aigul"), session.banner!!.args)
     }
 
     @Test fun decliningARowSendsTheCancelRequestAndShowsTheBannerWithoutArguments() {
@@ -401,10 +419,10 @@ class NotificationsBehaviorTest {
         vm.respond(row, false)
         Assert.assertEquals("cancelled", requests.items.single().event.status)
         Assert.assertEquals(2, requests.pendingCount)
-        until { !state.busy && state.banner != null && calls.contains("GET /v1/booking-requests") }
+        until { !session.busy && session.banner != null && calls.contains("GET /v1/booking-requests") }
         Assert.assertEquals("PUT /v1/bookings/e1/cancel", calls.first())
-        Assert.assertEquals("notifications.declinedToast", state.banner!!.key)
-        Assert.assertEquals(emptyList<Any>(), state.banner!!.args)
+        Assert.assertEquals("notifications.declinedToast", session.banner!!.key)
+        Assert.assertEquals(emptyList<Any>(), session.banner!!.args)
     }
 
     @Test fun theRowChangesEvenWhenTheSaveIsIgnoredBecauseAnotherRuns() {
@@ -421,7 +439,7 @@ class NotificationsBehaviorTest {
         gate.release.countDown()
         reloaded()
         Assert.assertEquals(listOf("PUT /v1/bookings/other/confirm"), calls.filter { it.startsWith("PUT") })
-        Assert.assertNull(state.banner)
+        Assert.assertNull(session.banner)
     }
 
     @Test fun aFailedDecisionShowsTheErrorWithoutBannerOrReloadAndIsNotRolledBack() {
@@ -431,10 +449,10 @@ class NotificationsBehaviorTest {
         calls.clear()
         putStatus = 500
         vm.respond(row, true)
-        until { state.error != null && !state.busy }
-        Assert.assertEquals(500, state.error!!.status)
+        until { session.error != null && !session.busy }
+        Assert.assertEquals(500, session.error!!.status)
         Assert.assertEquals(listOf("PUT /v1/bookings/e1/confirm"), calls.toList())
-        Assert.assertNull(state.banner)
+        Assert.assertNull(session.banner)
         Assert.assertEquals("scheduled", requests.items.single().event.status)
         Assert.assertEquals(0, requests.pendingCount)
     }
@@ -464,8 +482,8 @@ class NotificationsBehaviorTest {
         val gate = gated(feedGates)
         val job = requests.loadFeed("all")!!
         until { gate.held.count == 0L }
-        state.logout()
-        until { !state.busy && !state.signedIn }
+        session.logout()
+        until { !session.busy && !session.signedIn }
         Assert.assertTrue(requests.items.isEmpty())
         Assert.assertNull(requests.cursor)
         Assert.assertEquals(0, requests.unreadCount)
@@ -485,7 +503,7 @@ class NotificationsBehaviorTest {
         feedFor = { _, _ -> feedOf(notification("a"), unread = 2, pending = 1) }
         loadFeed("all")
         expireSession()
-        Assert.assertFalse(state.signedIn)
+        Assert.assertFalse(session.signedIn)
         Assert.assertEquals(listOf("a"), feedIds())
         Assert.assertTrue(requests.hasUnread)
         Assert.assertEquals(1, requests.pendingCount)

@@ -47,6 +47,18 @@ class ClientsViewModelTest {
     private fun visit(id: String, clientId: String, kind: String = "booking") =
         Event(id, kind, clientId = clientId, start = "2026-10-20T10:00:00Z", end = "2026-10-20T10:30:00Z", status = "scheduled")
 
+    @Test fun startBookingOpensADraftForTheClientToday() {
+        val manicure = Service(id = "s1", name = "Manicure")
+        vm.startBooking(aigerim, listOf(manicure))
+        assertEquals(aigerim, newAppointment.draft.client)
+        assertEquals(today().toString(), newAppointment.draft.day)
+        assertNull(newAppointment.draft.start)
+        assertEquals(listOf(manicure), newAppointment.draft.services)
+        vm.startBooking(dana)
+        assertEquals(dana, newAppointment.draft.client)
+        assertTrue(newAppointment.draft.services.isEmpty())
+    }
+
     @Test fun visitsAreTheOpenClientsBookingsAndLoadVisitsFillsThem() {
         bookings.applyHome("2026-10-20", listOf(visit("x", "a"), visit("y", "d"), visit("br", "a", kind = "break")))
         assertEquals(listOf("x"), vm.visits("a").map { it.id })

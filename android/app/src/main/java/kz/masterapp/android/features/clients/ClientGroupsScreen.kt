@@ -71,10 +71,10 @@ private val ErrorText = Color(0xFFB0532F)
 private val ResetOff = Color(0xFFB8C0C6)
 private val SaveOff = Color(0xFFC9D6D0)
 
-@Composable fun ClientGroupsScreen(state: AppState) {
-    val vm = clientsViewModel(state.dependencies)
-    // TODO(arch): module 8b - leaving the group settings is navigation.
-    BackHandler { state.groupsScreen = false }
+@Composable fun ClientGroupsScreen(dependencies: AppDependencies) {
+    val vm = clientsViewModel(dependencies)
+    val router = dependencies.router
+    BackHandler { router.groupsScreen = false }
     var draft by remember { mutableStateOf<ClientGroupSettings?>(null) }
     var counts by remember { mutableStateOf<ClientGroupCounts?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -99,7 +99,7 @@ private val SaveOff = Color(0xFFC9D6D0)
     // Live counts: each change previews with the unsaved values.
     LaunchedEffect(draft) { if (draft?.valid == true) { delay(250); reload() } }
     Column(Modifier.fillMaxSize().background(Soft).testTag("client-groups")) {
-        PageTop(s("more.clientGroups"), { state.groupsScreen = false })
+        PageTop(s("more.clientGroups"), { router.groupsScreen = false })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(s("clientGroups.intro"), Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp), color = Muted, fontSize = 13.sp, lineHeight = 19.sp)

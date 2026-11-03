@@ -19,6 +19,8 @@ class PromotionsViewModel(private val store: PromotionsStore, private val reques
     val busy: Boolean get() = requests.busy
     val isEmpty: Boolean get() = store.items.isEmpty()
     val today: String get() = store.today
+    /** The promotions running today, for More's row. */
+    val activeCount: Int get() = store.activeCount
 
     /** The promotions with this [status] ("active", "planned" or "finished"), oldest start first. */
     fun items(status: String): List<Promotion> = store.items.filter { it.status(store.today) == status }.sortedBy { it.startsOn }

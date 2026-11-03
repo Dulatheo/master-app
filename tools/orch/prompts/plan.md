@@ -18,5 +18,5 @@ what you propose for each, or "None".
 What the human should decide or watch.
 
 The human approves this plan and you then implement it, so be specific. Follow AGENTS.md and
-docs/architecture.md: new logic goes into the feature's module, not AppState; iOS and Android
+docs/architecture.md: new logic goes into the feature's module, not a catch-all class; iOS and Android
 stay consistent; copy goes through localization.

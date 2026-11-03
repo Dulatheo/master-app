@@ -50,6 +50,12 @@ class ScheduleViewModel(
         set(value) { schedule.scheduleDay = value }
     val clients: List<Client> get() = clientsStore.items
 
+    /** Switching to the Schedule tab shows today. */
+    fun resetScheduleDay() { schedule.scheduleDay = today().toString() }
+
+    /** Starts a new booking draft for [day]; the caller then opens the form through the router. */
+    fun startBooking(day: String) = newAppointment.open(null, day, null, emptyList())
+
     fun isClosed(day: String) = day in schedule.closedDays
 
     fun hasLoadedDay(day: String) = schedule.hasLoadedDay(day)

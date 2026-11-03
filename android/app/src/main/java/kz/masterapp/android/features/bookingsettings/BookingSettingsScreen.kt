@@ -18,14 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kz.masterapp.android.*
 
-@Composable fun BookingSettingsScreen(state: AppState) {
-    val vm = bookingSettingsViewModel(state.dependencies)
+@Composable fun BookingSettingsScreen(dependencies: AppDependencies) {
+    val vm = bookingSettingsViewModel(dependencies)
+    val router = dependencies.router
     var publish by remember { mutableStateOf(false) }
     val onlineHint = s("bookingPage.publicInfo")
-    // TODO(arch): module 8b - leaving Booking settings is navigation.
-    BackHandler { state.bookingSettingsScreen = false }
+    BackHandler { router.bookingSettingsScreen = false }
     Column(Modifier.fillMaxSize()) {
-        PageTop(s("more.bookingSettings"), onBack = { state.bookingSettingsScreen = false })
+        PageTop(s("more.bookingSettings"), onBack = { router.bookingSettingsScreen = false })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
             CardBlock {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

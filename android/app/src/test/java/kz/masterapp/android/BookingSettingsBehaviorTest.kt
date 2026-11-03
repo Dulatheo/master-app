@@ -22,7 +22,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins what the Booking settings module does through the real `AppState` coordinator, the real
+ * Pins what the Booking settings module does through the real session coordinator, the real
  * store and repository, and a mock server: request order, the retry when a save overtakes a read,
  * the switches' one-field saves, custom services, callbacks, the busy lock and the sign-out races.
  */
@@ -44,7 +44,10 @@ class BookingSettingsBehaviorTest {
 
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
+    private val router get() = dependencies.router
     private val master = Master("master", "+77000000001", true)
     @Volatile private var page: BookingPage? = BookingPage("slug", enabled = false)
     @Volatile private var monthDone = 7
@@ -109,10 +112,10 @@ class BookingSettingsBehaviorTest {
         }
         server.start()
         val endpoint = server.url("/v1").toString()
-        val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
-        store.put("state", state)
-        until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
+        val sessions = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
         calls.clear()
     }
 
@@ -129,100 +132,100 @@ class BookingSettingsBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}")
+        Assert.fail("Timed out; error=${session.error?.message}")
     }
 
     /** Lets waiting reads poll a few times, to show that nothing is sent. */
     private fun settle() = repeat(15) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30)); Thread.sleep(10) }
 
     private fun loadAll() {
-        val pageJob = state.bookingSettings.loadPage()!!
-        val servicesJob = state.bookingSettings.loadCustomServices()!!
+        val pageJob = dependencies.bookingSettings.loadPage()!!
+        val servicesJob = dependencies.bookingSettings.loadCustomServices()!!
         until { pageJob.isCompleted && servicesJob.isCompleted }
         calls.clear()
     }
 
     private fun pageCalls() = calls.filter { it.endsWith("/v1/booking-page") }
-    private fun reloaded() = until { !state.busy && calls.contains("GET /v1/booking-requests") }
+    private fun reloaded() = until { !session.busy && calls.contains("GET /v1/booking-requests") }
     private fun sentBody(key: String) = wireJson.parseToJsonElement(bodies[key]!!).jsonObject
-    private fun ids() = state.bookingSettings.customServices.map { it.id }
+    private fun ids() = dependencies.bookingSettings.customServices.map { it.id }
 
     /** What any request answered with 401 does: the session is gone and the master is signed out. */
     private fun expireSession() {
-        state.api!!.clearSession()
-        state.fail(ApiFailure(401, "backend.sessionExpired"))
+        session.api!!.clearSession()
+        session.fail(ApiFailure(401, "backend.sessionExpired"))
     }
 
     // Reads
 
     @Test fun aLoadSendsOnlyTheGetAndAppliesThePageAndMonthDone() {
         page = BookingPage("slug", enabled = true, autoConfirm = true)
-        val job = state.bookingSettings.loadPage()!!
+        val job = dependencies.bookingSettings.loadPage()!!
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/booking-page"), calls.toList())
-        Assert.assertEquals(BookingPage("slug", enabled = true, autoConfirm = true), state.bookingSettings.page)
-        Assert.assertEquals(7, state.bookings.monthDone)
-        Assert.assertTrue(state.bookingSettings.pageLoaded)
-        Assert.assertFalse(state.bookingSettings.servicesLoaded)
+        Assert.assertEquals(BookingPage("slug", enabled = true, autoConfirm = true), dependencies.bookingSettings.page)
+        Assert.assertEquals(7, dependencies.bookings.monthDone)
+        Assert.assertTrue(dependencies.bookingSettings.pageLoaded)
+        Assert.assertFalse(dependencies.bookingSettings.servicesLoaded)
     }
 
     @Test fun aServicesLoadSendsOnlyTheGetAndMarksThemLoaded() {
-        val job = state.bookingSettings.loadCustomServices()!!
+        val job = dependencies.bookingSettings.loadCustomServices()!!
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/custom-services"), calls.toList())
         Assert.assertEquals(listOf("s1", "s2"), ids())
-        Assert.assertTrue(state.bookingSettings.servicesLoaded)
+        Assert.assertTrue(dependencies.bookingSettings.servicesLoaded)
     }
 
     @Test fun aSaveThatOvertakesARunningLoadMakesItSendAgainAndTheSecondAnswerWins() {
         readGate.armed = true
-        val job = state.bookingSettings.loadPage()!!
+        val job = dependencies.bookingSettings.loadPage()!!
         until { readGate.held.count == 0L }
-        state.bookingSettings.setAutoConfirm(true)
-        until { !state.busy && calls.contains("PUT /v1/booking-page") }
+        dependencies.bookingSettings.setAutoConfirm(true)
+        until { !session.busy && calls.contains("PUT /v1/booking-page") }
         readGate.release.countDown()
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/booking-page", "PUT /v1/booking-page", "GET /v1/booking-page"), pageCalls())
-        Assert.assertEquals(true, state.bookingSettings.page?.autoConfirm)
-        Assert.assertNull(state.error)
+        Assert.assertEquals(true, dependencies.bookingSettings.page?.autoConfirm)
+        Assert.assertNull(session.error)
     }
 
     @Test fun aLoadStartedDuringASaveIsSentOnlyAfterTheSaveCompletes() {
         putGate.armed = true
-        state.bookingSettings.setClientsOnly(true)
+        dependencies.bookingSettings.setClientsOnly(true)
         until { putGate.held.count == 0L }
-        val job = state.bookingSettings.loadPage()!!
+        val job = dependencies.bookingSettings.loadPage()!!
         settle()
         Assert.assertEquals(listOf("PUT /v1/booking-page"), pageCalls())
         putGate.release.countDown()
         until { job.isCompleted }
         Assert.assertEquals(listOf("PUT /v1/booking-page", "GET /v1/booking-page"), pageCalls())
-        Assert.assertEquals(true, state.bookingSettings.page?.clientsOnly)
+        Assert.assertEquals(true, dependencies.bookingSettings.page?.clientsOnly)
     }
 
     @Test fun aNewerLoadDropsTheOlderAnswerWithoutARetry() {
         page = BookingPage("old")
         readGate.armed = true
-        val first = state.bookingSettings.loadPage()!!
+        val first = dependencies.bookingSettings.loadPage()!!
         until { readGate.held.count == 0L }
         page = BookingPage("new")
-        val second = state.bookingSettings.loadPage()!!
+        val second = dependencies.bookingSettings.loadPage()!!
         until { second.isCompleted }
         readGate.release.countDown()
         until { first.isCompleted }
         Assert.assertEquals(2, pageCalls().size)
-        Assert.assertEquals("new", state.bookingSettings.page?.slug)
-        Assert.assertNull(state.error)
+        Assert.assertEquals("new", dependencies.bookingSettings.page?.slug)
+        Assert.assertNull(session.error)
     }
 
     @Test fun aFailedLoadKeepsTheDataAndShowsTheError() {
         loadAll()
         readStatus = 500
-        val job = state.bookingSettings.loadPage()!!
+        val job = dependencies.bookingSettings.loadPage()!!
         until { job.isCompleted }
-        Assert.assertEquals(500, state.error!!.status)
-        Assert.assertEquals("slug", state.bookingSettings.page?.slug)
-        Assert.assertEquals(7, state.bookings.monthDone)
+        Assert.assertEquals(500, session.error!!.status)
+        Assert.assertEquals("slug", dependencies.bookingSettings.page?.slug)
+        Assert.assertEquals(7, dependencies.bookings.monthDone)
     }
 
     // Switches
@@ -230,51 +233,51 @@ class BookingSettingsBehaviorTest {
     @Test fun eachSwitchSendsItsOneFieldThenReloadsInOrder() {
         loadAll()
         val switches = listOf<Pair<(Boolean) -> Unit, String>>(
-            state.bookingSettings::setEnabled to "enabled", state.bookingSettings::setAutoConfirm to "autoConfirm", state.bookingSettings::setClientsOnly to "clientsOnly")
+            dependencies.bookingSettings::setEnabled to "enabled", dependencies.bookingSettings::setAutoConfirm to "autoConfirm", dependencies.bookingSettings::setClientsOnly to "clientsOnly")
         for ((setter, field) in switches) {
             calls.clear()
             setter(true)
             reloaded()
             Assert.assertEquals(listOf("PUT /v1/booking-page", "GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-page", "GET /v1/custom-services", "GET /v1/booking-requests"), calls.toList())
             Assert.assertEquals(buildJsonObject { put(field, true) }, sentBody("PUT /v1/booking-page"))
-            Assert.assertNull(state.banner)
+            Assert.assertNull(session.banner)
         }
-        Assert.assertEquals(BookingPage("slug", enabled = true, autoConfirm = true, clientsOnly = true), state.bookingSettings.page)
+        Assert.assertEquals(BookingPage("slug", enabled = true, autoConfirm = true, clientsOnly = true), dependencies.bookingSettings.page)
     }
 
     @Test fun theAnswerOfTheSaveIsIgnoredAndTheReloadDecides() {
         loadAll()
-        state.bookingSettings.setAutoConfirm(true)
+        dependencies.bookingSettings.setAutoConfirm(true)
         reloaded()
-        Assert.assertEquals(BookingPage("slug", autoConfirm = true), state.bookingSettings.page)
-        Assert.assertNotEquals("decoy", state.bookingSettings.page?.slug)
+        Assert.assertEquals(BookingPage("slug", autoConfirm = true), dependencies.bookingSettings.page)
+        Assert.assertNotEquals("decoy", dependencies.bookingSettings.page?.slug)
     }
 
     @Test fun aSaveBeforeThePageWasLoadedLeavesItEmptyAndDoesNotReadIt() {
-        state.bookingSettings.setEnabled(true)
+        dependencies.bookingSettings.setEnabled(true)
         reloaded()
         Assert.assertEquals(listOf("PUT /v1/booking-page", "GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-requests"), calls.toList())
-        Assert.assertNull(state.bookingSettings.page)
-        Assert.assertFalse(state.bookingSettings.pageLoaded)
+        Assert.assertNull(dependencies.bookingSettings.page)
+        Assert.assertFalse(dependencies.bookingSettings.pageLoaded)
     }
 
     @Test fun aFailedSaveShowsTheErrorWithoutReloadAndChangesNothing() {
         loadAll()
         putStatus = 500
-        state.bookingSettings.setAutoConfirm(true)
-        until { state.error != null && !state.busy }
-        Assert.assertEquals(500, state.error!!.status)
+        dependencies.bookingSettings.setAutoConfirm(true)
+        until { session.error != null && !session.busy }
+        Assert.assertEquals(500, session.error!!.status)
         Assert.assertEquals(listOf("PUT /v1/booking-page"), calls.toList())
-        Assert.assertEquals(false, state.bookingSettings.page?.autoConfirm)
-        Assert.assertNull(state.banner)
+        Assert.assertEquals(false, dependencies.bookingSettings.page?.autoConfirm)
+        Assert.assertNull(session.banner)
     }
 
     @Test fun aSaveStartedWhileAnotherRunsIsIgnored() {
         putGate.armed = true
-        state.bookingSettings.setEnabled(true)
+        dependencies.bookingSettings.setEnabled(true)
         until { putGate.held.count == 0L }
-        Assert.assertTrue(state.busy)
-        state.bookingSettings.setClientsOnly(true)
+        Assert.assertTrue(session.busy)
+        dependencies.bookingSettings.setClientsOnly(true)
         putGate.release.countDown()
         reloaded()
         Assert.assertEquals(1, calls.count { it == "PUT /v1/booking-page" })
@@ -287,40 +290,40 @@ class BookingSettingsBehaviorTest {
         loadAll()
         createId = "s1"
         var added: CustomService? = null
-        state.bookingSettings.addCustomService("  Nails  ") { added = it }
-        until { added != null && !state.busy }
+        dependencies.bookingSettings.addCustomService("  Nails  ") { added = it }
+        until { added != null && !session.busy }
         Assert.assertEquals(listOf("POST /v1/custom-services"), calls.toList())
         // `Api.create` adds a `requestId` to every POST; only the name is the caller's.
         Assert.assertEquals(setOf("name", "requestId"), sentBody("POST /v1/custom-services").keys)
         Assert.assertEquals("Nails", sentBody("POST /v1/custom-services")["name"]!!.jsonPrimitive.content)
         Assert.assertEquals(CustomService("s1", "Nails"), added)
         Assert.assertEquals(listOf("s2", "s1"), ids())
-        Assert.assertEquals("Nails", state.bookingSettings.customServices.last().name)
-        Assert.assertNull(state.banner)
+        Assert.assertEquals("Nails", dependencies.bookingSettings.customServices.last().name)
+        Assert.assertNull(session.banner)
     }
 
     @Test fun deletingRemovesTheEntryAndSendsNoReload() {
         loadAll()
-        state.bookingSettings.deleteCustomService("s1")
-        until { !state.busy && ids() == listOf("s2") }
+        dependencies.bookingSettings.deleteCustomService("s1")
+        until { !session.busy && ids() == listOf("s2") }
         Assert.assertEquals(listOf("DELETE /v1/custom-services/s1"), calls.toList())
-        Assert.assertNull(state.error)
+        Assert.assertNull(session.error)
     }
 
     @Test fun deletingWithANotFoundAnswerStillRemovesTheEntry() {
         loadAll()
         deleteStatus = 404
-        state.bookingSettings.deleteCustomService("s1")
-        until { !state.busy && ids() == listOf("s2") }
-        Assert.assertNull(state.error)
+        dependencies.bookingSettings.deleteCustomService("s1")
+        until { !session.busy && ids() == listOf("s2") }
+        Assert.assertNull(session.error)
     }
 
     @Test fun aFailedDeleteKeepsTheEntryAndShowsTheError() {
         loadAll()
         deleteStatus = 500
-        state.bookingSettings.deleteCustomService("s1")
-        until { state.error != null && !state.busy }
-        Assert.assertEquals(500, state.error!!.status)
+        dependencies.bookingSettings.deleteCustomService("s1")
+        until { session.error != null && !session.busy }
+        Assert.assertEquals(500, session.error!!.status)
         Assert.assertEquals(listOf("s1", "s2"), ids())
     }
 
@@ -328,37 +331,37 @@ class BookingSettingsBehaviorTest {
         loadAll()
         postGate.armed = true
         val added = mutableListOf<CustomService>()
-        state.bookingSettings.addCustomService("Nails") { added.add(it) }
+        dependencies.bookingSettings.addCustomService("Nails") { added.add(it) }
         until { postGate.held.count == 0L }
         expireSession()
         postGate.release.countDown()
-        until { !state.busy }
-        Assert.assertFalse(state.signedIn)
-        Assert.assertTrue("The previous account's services must not come back", state.bookingSettings.customServices.isEmpty())
+        until { !session.busy }
+        Assert.assertFalse(session.signedIn)
+        Assert.assertTrue("The previous account's services must not come back", dependencies.bookingSettings.customServices.isEmpty())
         Assert.assertEquals(listOf(CustomService("created", "Nails")), added)
-        Assert.assertFalse(state.bookingSettings.servicesLoaded)
+        Assert.assertFalse(dependencies.bookingSettings.servicesLoaded)
     }
 
     @Test fun aDeleteThatOutlivesTheSessionChangesNothingAndAddsNoError() {
         loadAll()
         deleteGate.armed = true
-        state.bookingSettings.deleteCustomService("s1")
+        dependencies.bookingSettings.deleteCustomService("s1")
         until { deleteGate.held.count == 0L }
         expireSession()
         deleteGate.release.countDown()
-        until { !state.busy }
-        Assert.assertTrue(state.bookingSettings.customServices.isEmpty())
-        Assert.assertEquals(401, state.error!!.status)
+        until { !session.busy }
+        Assert.assertTrue(dependencies.bookingSettings.customServices.isEmpty())
+        Assert.assertEquals(401, session.error!!.status)
     }
 
     // Reload after another module's save
 
     @Test fun aClientSavesReloadReadsThePageAndServicesOnlyOnceTheyWereLoaded() {
-        state.clients.setBlocked("c", true) {}
+        dependencies.clients.setBlocked("c", true) {}
         reloaded()
         Assert.assertFalse(calls.any { it.endsWith("/v1/booking-page") || it.endsWith("/v1/custom-services") })
         loadAll()
-        state.clients.setBlocked("c", true) {}
+        dependencies.clients.setBlocked("c", true) {}
         reloaded()
         Assert.assertEquals(listOf("PUT /v1/clients/c/block", "GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-page", "GET /v1/custom-services", "GET /v1/booking-requests"), calls.toList())
     }
@@ -367,45 +370,45 @@ class BookingSettingsBehaviorTest {
 
     @Test fun aSuccessfulLogoutClearsTheDataAndTheFlagsAndDropsAnAnswerInFlight() {
         loadAll()
-        state.showBookingQr = true
-        state.bookingSettingsScreen = true
+        router.showBookingQr = true
+        router.bookingSettingsScreen = true
         readGate.armed = true
-        val job = state.bookingSettings.loadPage()!!
+        val job = dependencies.bookingSettings.loadPage()!!
         until { readGate.held.count == 0L }
-        state.logout()
-        until { !state.busy && !state.signedIn }
-        Assert.assertNull(state.bookingSettings.page)
-        Assert.assertTrue(state.bookingSettings.customServices.isEmpty())
-        Assert.assertFalse(state.bookingSettings.pageLoaded)
-        Assert.assertFalse(state.bookingSettings.servicesLoaded)
-        Assert.assertEquals(0, state.bookings.monthDone)
-        Assert.assertFalse(state.showBookingQr)
-        Assert.assertFalse(state.bookingSettingsScreen)
+        session.logout()
+        until { !session.busy && !session.signedIn }
+        Assert.assertNull(dependencies.bookingSettings.page)
+        Assert.assertTrue(dependencies.bookingSettings.customServices.isEmpty())
+        Assert.assertFalse(dependencies.bookingSettings.pageLoaded)
+        Assert.assertFalse(dependencies.bookingSettings.servicesLoaded)
+        Assert.assertEquals(0, dependencies.bookings.monthDone)
+        Assert.assertFalse(router.showBookingQr)
+        Assert.assertFalse(router.bookingSettingsScreen)
         readGate.release.countDown()
         until { job.isCompleted }
-        Assert.assertNull("The previous account's page must not come back", state.bookingSettings.page)
-        Assert.assertFalse(state.bookingSettings.pageLoaded)
+        Assert.assertNull("The previous account's page must not come back", dependencies.bookingSettings.page)
+        Assert.assertFalse(dependencies.bookingSettings.pageLoaded)
     }
 
     @Test fun anUnauthorizedSignOutClearsTheDataButLeavesTheScreenAndQrFlags() {
         loadAll()
-        state.showBookingQr = true
-        state.bookingSettingsScreen = true
+        router.showBookingQr = true
+        router.bookingSettingsScreen = true
         expireSession()
-        Assert.assertFalse(state.signedIn)
-        Assert.assertNull(state.bookingSettings.page)
-        Assert.assertTrue(state.bookingSettings.customServices.isEmpty())
-        Assert.assertFalse(state.bookingSettings.pageLoaded)
-        Assert.assertFalse(state.bookingSettings.servicesLoaded)
-        Assert.assertEquals(0, state.bookings.monthDone)
-        Assert.assertTrue(state.showBookingQr)
-        Assert.assertTrue(state.bookingSettingsScreen)
+        Assert.assertFalse(session.signedIn)
+        Assert.assertNull(dependencies.bookingSettings.page)
+        Assert.assertTrue(dependencies.bookingSettings.customServices.isEmpty())
+        Assert.assertFalse(dependencies.bookingSettings.pageLoaded)
+        Assert.assertFalse(dependencies.bookingSettings.servicesLoaded)
+        Assert.assertEquals(0, dependencies.bookings.monthDone)
+        Assert.assertTrue(router.showBookingQr)
+        Assert.assertTrue(router.bookingSettingsScreen)
     }
 
     @Test fun theLinkFollowsThePageAndIsEmptyWithoutOne() {
-        Assert.assertNull(state.bookingSettings.link)
+        Assert.assertNull(dependencies.bookingSettings.link)
         loadAll()
-        Assert.assertEquals(state.api!!.bookingUrl(BookingPage("slug")), state.bookingSettings.link)
-        Assert.assertTrue(state.bookingSettings.link!!.endsWith("/book/slug"))
+        Assert.assertEquals(session.api!!.bookingUrl(BookingPage("slug")), dependencies.bookingSettings.link)
+        Assert.assertTrue(dependencies.bookingSettings.link!!.endsWith("/book/slug"))
     }
 }

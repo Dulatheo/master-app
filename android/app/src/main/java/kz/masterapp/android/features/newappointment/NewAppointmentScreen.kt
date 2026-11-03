@@ -34,9 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kz.masterapp.core.*
 import java.time.LocalDate
 
-@Composable fun BookingScreen(state: AppState) {
-    // TODO(arch): module 8b - the catalog save and leaving the form are AppState calls until the profile and the router move.
-    val vm = newAppointmentViewModel(state.dependencies, { services, onSaved -> state.saveServices(services, onSaved) }, { state.route = "main" })
+@Composable fun BookingScreen(dependencies: AppDependencies) {
+    val vm = newAppointmentViewModel(dependencies)
     val draft = vm.draft
     var discard by remember { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
@@ -196,7 +195,7 @@ import java.time.LocalDate
         }
     }
     // Same editor as "My services" in More; the new service is saved and selected for this booking.
-    if (addingService) ServiceDialog(Service(), { addingService = false }, state.bookingSettings, vm.busy) { created ->
+    if (addingService) ServiceDialog(Service(), { addingService = false }, dependencies.bookingSettings, vm.busy) { created ->
         addingService = false
         vm.addService(created) { picker = null }
     }

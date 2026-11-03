@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.features.notifications.NotificationsViewModel
+import kz.masterapp.android.shared.AuthSession
 import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
@@ -54,7 +56,7 @@ private val Divider = Color(0xFFE6ECE9)
 private val Inset = 20.dp
 
 /** Edge-to-edge section; widens itself past the list's 20 dp side padding. */
-@Composable fun PendingRequestsSection(state: AppState, requests: List<Event>) {
+@Composable fun PendingRequestsSection(vm: NotificationsViewModel, session: AuthSession, requests: List<Event>) {
     var opened by remember { mutableStateOf<String?>(null) }
     var declining by remember { mutableStateOf<Event?>(null) }
     Column(Modifier.fillMaxWidth().testTag("pending-requests"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -76,21 +78,20 @@ private val Inset = 20.dp
             HorizontalPager(pager, Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = Inset, end = Inset, bottom = 4.dp),
                 pageSize = PageSize.Fixed(cardWidth), pageSpacing = 10.dp, verticalAlignment = Alignment.Top,
                 snapPosition = EdgeAwareCenter, key = { requests[it].id }) { index ->
-                PendingRequestCard(state, requests[index],
+                PendingRequestCard(vm, requests[index],
                     Modifier.heightIn(min = with(density) { tallest.toDp() }).onSizeChanged { if (it.height > tallest) tallest = it.height },
                     onOpen = { opened = requests[index].id }, onDecline = { declining = requests[index] })
             }
         }
     }
-    requests.firstOrNull { it.id == opened }?.let { PendingRequestSheet(state, it, { opened = null }) { declining = it } }
+    requests.firstOrNull { it.id == opened }?.let { PendingRequestSheet(vm, session, it, { opened = null }) { declining = it } }
     declining?.let { event ->
         AlertDialog(onDismissRequest = { declining = null }, text = { Text(s("request.declineConfirm", event.clientName)) },
             confirmButton = {
                 TextButton({
                     val closeSheet = opened == event.id
                     declining = null
-                    // TODO(arch): module 8b - Home's pending list has no ViewModel yet, so it calls the store and keeps the banner here.
-                    state.bookingRequests.decline(event.id) { if (closeSheet) opened = null; state.showBanner("banner.requestDeclined") }
+                    vm.declinePending(event) { if (closeSheet) opened = null }
                 }, Modifier.testTag("decline-confirm")) { Text(s("home.decline")) }
             },
             dismissButton = { TextButton({ declining = null }) { Text(s("registration.cancel")) } })
@@ -110,7 +111,7 @@ private val EdgeAwareCenter = object : SnapPosition {
 }
 
 /** Name and "5 мин назад", the service, then when and how long; the phone and the client's note are in the sheet a tap opens. */
-@Composable private fun PendingRequestCard(state: AppState, event: Event, modifier: Modifier = Modifier, onOpen: () -> Unit, onDecline: () -> Unit) {
+@Composable private fun PendingRequestCard(vm: NotificationsViewModel, event: Event, modifier: Modifier = Modifier, onOpen: () -> Unit, onDecline: () -> Unit) {
     val locale = Locale.forLanguageTag(LocalLanguage.current)
     val past = instant(event.start) <= Instant.now()
     val shape = RoundedCornerShape(20.dp)
@@ -130,10 +131,10 @@ private val EdgeAwareCenter = object : SnapPosition {
             agoLabel(event.createdAt)?.let { Text(it, Modifier.padding(top = 3.dp), color = Faint, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RequestButton(s("home.confirm"), Color.White, Green, FontWeight.SemiBold, !state.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("request-confirm")) {
-                state.bookingRequests.confirm(event.id) { state.showBanner("banner.requestConfirmed") }
+            RequestButton(s("home.confirm"), Color.White, Green, FontWeight.SemiBold, !vm.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("request-confirm")) {
+                vm.confirmPending(event)
             }
-            RequestButton(s("home.decline"), Label, Soft, FontWeight.Medium, !state.busy, Modifier.weight(1f).testTag("request-decline"), onClick = onDecline)
+            RequestButton(s("home.decline"), Label, Soft, FontWeight.Medium, !vm.busy, Modifier.weight(1f).testTag("request-decline"), onClick = onDecline)
         }
         if (past) Text(s("bookingPage.pastRequest"), color = Faint, fontSize = 11.5.sp)
     }
@@ -144,7 +145,7 @@ private val EdgeAwareCenter = object : SnapPosition {
  * came, service, time, price and the client's note, with the same Confirm / Decline.
  * Decline asks first. The sheet closes after either action; the banner reports it.
  */
-@Composable private fun PendingRequestSheet(state: AppState, event: Event, onDismiss: () -> Unit, onDecline: () -> Unit) {
+@Composable private fun PendingRequestSheet(vm: NotificationsViewModel, session: AuthSession, event: Event, onDismiss: () -> Unit, onDecline: () -> Unit) {
     val context = LocalContext.current
     val locale = Locale.forLanguageTag(LocalLanguage.current)
     val past = instant(event.start) <= Instant.now()
@@ -157,7 +158,7 @@ private val EdgeAwareCenter = object : SnapPosition {
                     Text(event.clientName, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     if (event.clientPhone.isNotBlank()) Text(requestPhone(event.clientPhone), Modifier.clickable {
                         try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + event.clientPhone.filter { it.isDigit() || it == '+' }))) }
-                        catch (e: ActivityNotFoundException) { state.error = ApiFailure(key = "clients.contactUnavailableMessage") }
+                        catch (e: ActivityNotFoundException) { session.error = ApiFailure(key = "clients.contactUnavailableMessage") }
                     }, color = Green, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                 }
                 Text(agoLabel(event.createdAt)?.let { s("request.pendingAgo", it) } ?: s("request.pendingStatus"),
@@ -187,10 +188,10 @@ private val EdgeAwareCenter = object : SnapPosition {
                     color = Label, fontSize = 13.sp, lineHeight = 19.sp)
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RequestButton(s("home.confirm"), Color.White, Green, FontWeight.Bold, !state.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("sheet-confirm"), 15.dp, 14.5f) {
-                    state.bookingRequests.confirm(event.id) { onDismiss(); state.showBanner("banner.requestConfirmed") }
+                RequestButton(s("home.confirm"), Color.White, Green, FontWeight.Bold, !vm.busy && !past, Modifier.weight(1f).alpha(if (past) .5f else 1f).testTag("sheet-confirm"), 15.dp, 14.5f) {
+                    vm.confirmPending(event) { onDismiss() }
                 }
-                RequestButton(s("home.decline"), Label, Soft, FontWeight.SemiBold, !state.busy, Modifier.weight(1f).testTag("sheet-decline"), 15.dp, 14.5f, onDecline)
+                RequestButton(s("home.decline"), Label, Soft, FontWeight.SemiBold, !vm.busy, Modifier.weight(1f).testTag("sheet-decline"), 15.dp, 14.5f, onDecline)
             }
             if (past) Text(s("bookingPage.pastRequest"), Modifier.padding(top = 8.dp), color = Faint, fontSize = 12.sp)
         }

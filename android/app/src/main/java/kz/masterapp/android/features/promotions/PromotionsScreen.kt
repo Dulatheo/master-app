@@ -65,17 +65,17 @@ private val Secondary = Color(0xFF7B848D)
 private val Faint = Color(0xFF9AA2AA)
 
 /** "Акции" (More → Акции): running, planned and finished promotions; "+" opens the editor. */
-@Composable fun PromotionsScreen(state: AppState) {
-    val vm = promotionsViewModel(state.dependencies)
-    // TODO(arch): module 8b - leaving Promotions is navigation.
-    BackHandler { state.promotionsScreen = false }
+@Composable fun PromotionsScreen(dependencies: AppDependencies) {
+    val vm = promotionsViewModel(dependencies)
+    val router = dependencies.router
+    BackHandler { router.promotionsScreen = false }
     LaunchedEffect(Unit) { vm.load() }
     var editing by remember { mutableStateOf<Promotion?>(null) }
     var creating by remember { mutableStateOf(false) }
     var showFinished by remember { mutableStateOf(false) }
     val today = vm.today
     Column(Modifier.fillMaxSize().background(Soft).testTag("promotions")) {
-        PageTop(s("promotions.title"), { state.promotionsScreen = false }) {
+        PageTop(s("promotions.title"), { router.promotionsScreen = false }) {
             ToolbarAction(Icons.Rounded.Add, s("promotions.new")) { creating = true }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),

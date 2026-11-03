@@ -53,8 +53,8 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-@Composable fun ScheduleScreen(state: AppState) {
-    val vm = scheduleViewModel(state.dependencies)
+@Composable fun ScheduleScreen(dependencies: AppDependencies) {
+    val vm = scheduleViewModel(dependencies)
     val day = vm.scheduleDay
     LaunchedEffect(day) { vm.selectDay(day) }
     LaunchedEffect(Unit) { vm.appear() }
@@ -83,7 +83,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
                     if (months) MonthsCalendar(day, vm.rows, { vm.scheduleDay = it; expanded = false }, Modifier.fillMaxSize(), marked = vm.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet())
                     else Column(Modifier.fillMaxSize()) {
                         Surface(color = Color.White) { WeekPager(day, { vm.scheduleDay = it }) }
-                        TimelineDayPager(state, vm, profile, onEvent = { detail = it }) { close = true }
+                        TimelineDayPager(dependencies, vm, profile, onEvent = { detail = it }) { close = true }
                     }
                 }
                 CompactAction(s("calendarPicker.today"), Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 8.dp).width(180.dp).testTag("schedule-today"), filled = true) { vm.scheduleDay = today().toString(); expanded = false }
@@ -92,12 +92,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
     if (close) Confirm(s("schedule.closeDayConfirmTitle"), s("android.closeDay"), s("schedule.closeDayButton"), { close = false }) { close = false; vm.closeDay(day) }
     detail?.let { id -> vm.event(id)?.let { event ->
         // Bookings open the details sheet; breaks keep the short dialog.
-        if (event.kind == "booking") AppointmentSheet(state, event) { detail = null }
-        else AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, state) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } })
+        if (event.kind == "booking") AppointmentSheet(dependencies, event) { detail = null }
+        else AlertDialog(onDismissRequest = { detail = null }, text = { EventCard(event, dependencies) }, confirmButton = { TextButton({ detail = null }) { Text(s("registration.done")) } })
     } }
 }
 /** Horizontal day paging. A sideways drag opens the previous or next day; the hours still scroll vertically. */
-@Composable private fun TimelineDayPager(state: AppState, vm: ScheduleViewModel, profile: Profile, onEvent: (String) -> Unit, onClose: () -> Unit) {
+@Composable private fun TimelineDayPager(dependencies: AppDependencies, vm: ScheduleViewModel, profile: Profile, onEvent: (String) -> Unit, onClose: () -> Unit) {
     val day = vm.scheduleDay
     val anchor = remember { today() }
     val center = 2600
@@ -137,11 +137,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
         userScrollEnabled = vm.draft == null,
     ) { page ->
         val pageDay = anchor.plusDays((page - center).toLong()).toString()
-        TimelineDayColumn(state, vm, profile, pageDay, pageDay == day, onEvent, onClose)
+        TimelineDayColumn(dependencies, vm, profile, pageDay, pageDay == day, onEvent, onClose)
     }
 }
 
-@Composable private fun TimelineDayColumn(state: AppState, vm: ScheduleViewModel, profile: Profile, day: String, selected: Boolean, onEvent: (String) -> Unit, onClose: () -> Unit) {
+@Composable private fun TimelineDayColumn(dependencies: AppDependencies, vm: ScheduleViewModel, profile: Profile, day: String, selected: Boolean, onEvent: (String) -> Unit, onClose: () -> Unit) {
     val closed = vm.isClosed(day)
     val events = vm.dayRows(day)
     val timelineScroll = rememberScrollState()
@@ -178,7 +178,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
         val spans = profile.intervalsOn(date)
         val open = if (profile.workIntervals != null) spans.minOfOrNull { it.start } else h.startOn(weekday)
         val closing = if (profile.workIntervals != null) spans.maxOfOrNull { it.end } else h.endOn(weekday)
-        events.filter { open == null || closing == null || instant(it.start) < instant(startAt(date, open)) || instant(it.end) > instant(startAt(date, closing)) }.forEach { EventCard(it, state) }
+        events.filter { open == null || closing == null || instant(it.start) < instant(startAt(date, open)) || instant(it.end) > instant(startAt(date, closing)) }.forEach { EventCard(it, dependencies) }
         TextButton({
             if (closed) vm.reopenDay(day) else if (selected) onClose()
         }, enabled = !vm.busy && (closed || selected)) { Text(s(if (closed) "schedule.reopenDayButton" else "schedule.closeDayButton")) }

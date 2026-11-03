@@ -41,6 +41,22 @@ class NotificationsViewModel(
     val bookingPage: BookingPage? get() = settings.page
     val customServices: List<CustomService> get() = settings.customServices
 
+    /** Home's waiting requests, by start. */
+    val pending: List<Event> get() = store.pending.sortedBy { it.start }
+    /** The tab bar's unread dot. */
+    val hasUnread: Boolean get() = store.hasUnread
+
+    /** Home opened or was pulled down: the waiting list is read again. */
+    fun loadPending() { store.load() }
+
+    /** Home's confirm: the request leaves the list, then [onDone], then the banner. */
+    fun confirmPending(event: Event, onDone: () -> Unit = {}) =
+        store.confirm(event.id) { onDone(); requests.showBanner("banner.requestConfirmed") }
+
+    /** Home's decline, the same way. */
+    fun declinePending(event: Event, onDone: () -> Unit = {}) =
+        store.decline(event.id) { onDone(); requests.showBanner("banner.requestDeclined") }
+
     /** The page decides [autoConfirm]; read it when the screen opens. */
     fun appear() { settings.loadPage() }
 

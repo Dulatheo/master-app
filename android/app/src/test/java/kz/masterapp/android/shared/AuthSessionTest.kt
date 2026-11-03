@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /**
- * `AuthSession` wired by `AppDependencies` over a mock server, with a fake host in place of `AppState`:
+ * `AuthSession` wired by `AppDependencies` over a mock server, with a fake host in place of `AppSessionHost`:
  * what the session tells its host, what it reads from the host's navigation, and that the stores are
  * attached and answer to the session.
  */
@@ -84,6 +84,14 @@ class AuthSessionTest {
         Assert.assertNotNull(session.api)
         Assert.assertNull(session.workspace)
         Assert.assertEquals(0, calls.size)
+    }
+
+    @Test fun startRefreshesASignedInSessionAndMarksTheIntroSeen() {
+        Assert.assertFalse(dependencies.registration.introSeen)
+        dependencies.start()
+        until { session.workspace != null && !session.refreshing }
+        Assert.assertTrue(dependencies.registration.introSeen)
+        Assert.assertEquals("GET /v1/home", calls.first())
     }
 
     @Test fun theHostIsToldAboutEveryHomeAnswerWithTheWorkspaceItReplaced() {

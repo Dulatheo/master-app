@@ -60,24 +60,25 @@ fun nationalPhone(value: String): String {
     val digits = value.filter { it in '0'..'9' }
     return (if (digits.length == 11 && (digits.startsWith('7') || digits.startsWith('8'))) digits.drop(1) else digits).take(10)
 }
-@Composable fun AuthScreen(state: AppState) {
-    var number by rememberSaveable { mutableStateOf(nationalPhone(state.phone)) }
-    var code by rememberSaveable(state.challenge?.challengeId) { mutableStateOf("") }
-    val verification = state.challenge != null
+@Composable fun AuthScreen(dependencies: AppDependencies) {
+    val session = dependencies.session
+    var number by rememberSaveable { mutableStateOf(nationalPhone(session.phone)) }
+    var code by rememberSaveable(session.challenge?.challengeId) { mutableStateOf("") }
+    val verification = session.challenge != null
     var remaining by remember { mutableLongStateOf(0) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(state.challenge?.challengeId, state.retryAt) {
+    LaunchedEffect(session.challenge?.challengeId, session.retryAt) {
         if (verification) { focus.requestFocus(); keyboard?.show() }
         while (verification) {
-            remaining = Duration.between(Instant.now(), state.retryAt).seconds.coerceAtLeast(0)
+            remaining = Duration.between(Instant.now(), session.retryAt).seconds.coerceAtLeast(0)
             delay(1000)
         }
     }
-    BackHandler(verification) { if (!state.busy) state.resetChallenge() }
+    BackHandler(verification) { if (!session.busy) session.resetChallenge() }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s(if (verification) "auth.codeTitle" else "auth.appBadge"), leading = {
-            if (verification) ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("auth.back"), !state.busy) { state.resetChallenge() }
+            if (verification) ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("auth.back"), !session.busy) { session.resetChallenge() }
         })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (!verification) {
@@ -94,17 +95,17 @@ fun nationalPhone(value: String): String {
                     }
                 }
             } else {
-                Hint(s("auth.codeSubtitle", state.phone))
+                Hint(s("auth.codeSubtitle", session.phone))
                 VerificationCodeField(code, { code = it }, Modifier.focusRequester(focus).testTag("sms-code"))
-                TextButton({ state.requestCode(state.phone) }, enabled = remaining == 0L && !state.busy, contentPadding = PaddingValues(0.dp)) {
+                TextButton({ session.requestCode(session.phone) }, enabled = remaining == 0L && !session.busy, contentPadding = PaddingValues(0.dp)) {
                     Text(if (remaining > 0) s("auth.resendIn", "${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}") else s("auth.resendNow"), fontSize = 13.sp)
                 }
             }
         }
         Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = .8f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!verification) Text(s("auth.termsNotice"), color = Muted, fontSize = 11.sp)
-            Action(s(if (verification) "auth.confirm" else "auth.getCode"), !state.busy && (if (verification) code.length == 6 else number.length == 10)) {
-                if (verification) state.verify(code) else state.requestCode("+7$number")
+            Action(s(if (verification) "auth.confirm" else "auth.getCode"), !session.busy && (if (verification) code.length == 6 else number.length == 10)) {
+                if (verification) session.verify(code) else session.requestCode("+7$number")
             }
         }
     }

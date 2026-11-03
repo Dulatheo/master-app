@@ -20,9 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.shared.BookingSettingsStore
 import kz.masterapp.core.*
 
-@Composable fun ServicesEditor(services: List<Service>, onChange: (List<Service>) -> Unit, state: AppState? = null,
+@Composable fun ServicesEditor(services: List<Service>, onChange: (List<Service>) -> Unit, bookingSettings: BookingSettingsStore? = null, busy: Boolean = false,
     showAddButton: Boolean = true, addRequest: Int = 0, enabled: Boolean = true) {
     var editing by remember { mutableStateOf<Service?>(null) }
     var removing by remember { mutableStateOf<Service?>(null) }
@@ -40,7 +41,7 @@ import kz.masterapp.core.*
             Text(s("registration.addService"), fontWeight = FontWeight.SemiBold)
         }
     }
-    editing?.let { item -> ServiceDialog(item, { editing = null }, state?.bookingSettings, state?.busy == true) { updated ->
+    editing?.let { item -> ServiceDialog(item, { editing = null }, bookingSettings, busy) { updated ->
         onChange(if (services.any { it.id == updated.id }) services.map { if (it.id == updated.id) updated else it } else services + updated)
         editing = null
     } }

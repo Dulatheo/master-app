@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kz.masterapp.android.features.registration.ProfileViewModel
+import kz.masterapp.android.features.registration.profileViewModel
 import kz.masterapp.core.*
 import java.time.Instant
 import java.time.LocalDate
@@ -36,24 +38,25 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-@Composable fun RegistrationAbout(state: AppState) {
-    val p = state.editProfile
-    ProfileAvatar(state)
+@Composable fun RegistrationAbout(dependencies: AppDependencies) {
+    val vm = profileViewModel(dependencies)
+    val p = vm.draft
+    ProfileAvatar(dependencies, vm)
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(24.dp)) {
         FormFieldRow(s("registration.firstName"), p.firstName, s("registration.firstNamePlaceholder"),
-            { state.editProfile = state.editProfile.copy(firstName = it) }, Modifier.testTag("registration-first-name"))
+            { value -> vm.update { it.copy(firstName = value) } }, Modifier.testTag("registration-first-name"))
         FormRowDivider()
         FormFieldRow(s("registration.lastName"), p.lastName, s("registration.lastNamePlaceholder"),
-            { state.editProfile = state.editProfile.copy(lastName = it) }, Modifier.testTag("registration-last-name"))
+            { value -> vm.update { it.copy(lastName = value) } }, Modifier.testTag("registration-last-name"))
         FormRowDivider()
-        BirthDateField(p.dateOfBirth) { state.editProfile = state.editProfile.copy(dateOfBirth = it) }
+        BirthDateField(p.dateOfBirth) { value -> vm.update { it.copy(dateOfBirth = value) } }
         FormRowDivider()
         FormFieldRow(s("registration.email"), p.email, s("registration.emailPlaceholder"),
-            { state.editProfile = state.editProfile.copy(email = it) }, Modifier.testTag("registration-email"),
+            { value -> vm.update { it.copy(email = value) } }, Modifier.testTag("registration-email"),
             type = KeyboardType.Email, maxLength = 254, imeAction = ImeAction.Done)
     }
     // Sign-in number: read-only for now (changing it will come later).
-    state.workspace?.master?.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+    vm.phone?.takeIf { it.isNotBlank() }?.let { phone ->
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(24.dp)) {
                 Row(Modifier.fillMaxWidth().testTag("profile-phone"), verticalAlignment = Alignment.CenterVertically) {
@@ -71,27 +74,27 @@ import java.util.Locale
     }
 }
 
-@Composable private fun ProfileAvatar(state: AppState) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(state::importAvatar) }
+@Composable private fun ProfileAvatar(dependencies: AppDependencies, vm: ProfileViewModel) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::importAvatar) }
     val focus = LocalFocusManager.current
-    val photo = state.editProfile.photos.avatar
-    val enabled = !state.busy && !state.photoProcessing
+    val photo = vm.draft.photos.avatar
+    val enabled = !vm.busy && !vm.photoProcessing
     val select = { focus.clearFocus(); picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     CardBlock {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Surface(onClick = select, enabled = enabled, modifier = Modifier.size(76.dp).testTag("registration-avatar"),
                 shape = RoundedCornerShape(16.dp), color = Mint) {
-                if (photo != null) PhotoView(photo, state.api, Modifier.fillMaxSize())
+                if (photo != null) PhotoView(photo, dependencies.session.api, Modifier.fillMaxSize())
                 else Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PhotoCamera, s("registration.photoUpload"), tint = Muted) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(s("registration.photoTitle"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(s("registration.photoSubtitle"), style = MaterialTheme.typography.bodySmall, color = Muted)
-                Text(s(if (state.photoProcessing) "android.photoBusy" else "backend.photosSaveHint"), style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(s(if (vm.photoProcessing) "android.photoBusy" else "backend.photosSaveHint"), style = MaterialTheme.typography.bodySmall, color = Muted)
                 TextButton(select, enabled = enabled, contentPadding = PaddingValues(0.dp)) {
                     Text(s(if (photo == null) "registration.photoUpload" else "registration.photoChange"))
                 }
-                if (photo != null) TextButton({ state.editProfile = state.editProfile.copy(photos = state.editProfile.photos.copy(avatar = null)) },
+                if (photo != null) TextButton({ vm.update { it.copy(photos = it.photos.copy(avatar = null)) } },
                     enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text(s("backend.removePhoto"), color = MaterialTheme.colorScheme.error) }
             }
         }

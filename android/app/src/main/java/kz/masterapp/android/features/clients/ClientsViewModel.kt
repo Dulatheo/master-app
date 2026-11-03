@@ -67,6 +67,10 @@ class ClientsViewModel(
     /** The client's loaded bookings. */
     fun visits(id: String): List<Event> = bookings.events.filter { it.clientId == id && it.kind == "booking" }
 
+    /** Starts a booking draft for [client] with [services] today; the caller then opens the form through the router. */
+    fun startBooking(client: Client, services: List<Service> = emptyList()) =
+        newAppointment.open(client, today().toString(), null, services)
+
     /** A past visit's services at the current catalog's duration and price, for "Repeat". */
     fun repeatServices(event: Event): List<Service> = newAppointment.repeatServices(event)
 

@@ -45,15 +45,15 @@ private val Faint = Color(0xFF9AA2AA)
  * note, totals over completed visits, and the visit history with "Repeat". The top bar
  * keeps the app's common header; "•••" opens the system dropdown menu.
  */
-@Composable fun ClientDetail(state: AppState, allowBooking: Boolean = true, onBack: () -> Unit = { state.route = "main" }) {
-    val vm = clientsViewModel(state.dependencies)
+@Composable fun ClientDetail(dependencies: AppDependencies, allowBooking: Boolean = true, onBack: () -> Unit = { dependencies.router.closeClient() }) {
+    val vm = clientsViewModel(dependencies)
+    val router = dependencies.router
     BackHandler { onBack() }
-    // TODO(arch): module 8b - the open client is navigation state.
-    val clientId = state.selectedClient
+    val clientId = router.selectedClient
     LaunchedEffect(clientId) { if (clientId != null) { vm.loadCard(clientId); vm.loadVisits(clientId) } }
     val client = vm.client(clientId)
     if (client == null) {
-        if (vm.loaded) LaunchedEffect(Unit) { state.route = "main" }
+        if (vm.loaded) LaunchedEffect(Unit) { router.closeClient() }
         else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
         if (clientId != null && !vm.loaded) LaunchedEffect(Unit) { vm.load() }
         return
@@ -70,16 +70,16 @@ private val Faint = Color(0xFF9AA2AA)
         ?: events.filter { it.active && instant(it.end) > Instant.now() }.minByOrNull { instant(it.start) }
     val context = LocalContext.current
     fun contact(url: String) {
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { state.error = ApiFailure(key = "clients.contactUnavailableMessage") }
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { dependencies.session.error = ApiFailure(key = "clients.contactUnavailableMessage") }
     }
     fun setBlocked(blocked: Boolean) = vm.setBlocked(client, blocked)
+    fun book(services: List<Service> = emptyList()) { vm.startBooking(client, services); router.openBooking() }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(client.name, leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) { onBack() } }, trailing = {
             Box {
                 ToolbarAction(Icons.Rounded.MoreVert, s("clientCard.edit")) { menu = true }
                 DropdownMenu(menu, { menu = false }, Modifier.testTag("client-menu")) {
-                    // TODO(arch): module 8b - opening the form is navigation; the draft is in the New appointment store.
-                    if (canBook) DropdownMenuItem({ Text(s("clientCard.bookMenu")) }, { menu = false; state.openBooking(client) },
+                    if (canBook) DropdownMenuItem({ Text(s("clientCard.bookMenu")) }, { menu = false; book() },
                         leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) })
                     DropdownMenuItem({ Text(s("clientCard.edit")) }, { menu = false; editing = true }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
                     DropdownMenuItem({ Text(s(if (client.discount == null) "discount.menuAdd" else "discount.menuEdit"), color = DiscountText) },
@@ -91,7 +91,7 @@ private val Faint = Color(0xFF9AA2AA)
                 }
             }
         })
-        Refreshable(state.session, Modifier.weight(1f), onRefresh = { vm.loadCard(client.id); vm.loadVisits(client.id) }) {
+        Refreshable(dependencies.session, Modifier.weight(1f), onRefresh = { vm.loadCard(client.id); vm.loadVisits(client.id) }) {
             LazyColumn(Modifier.fillMaxSize().testTag("client-card"), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { CardHeader(client) }
                 item {
@@ -108,11 +108,11 @@ private val Faint = Color(0xFF9AA2AA)
                             fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
                     }
                 }
-                item { NextVisit(next, card != null, canBook, { detail = it.id }) { state.openBooking(client) } }
+                item { NextVisit(next, card != null, canBook, { detail = it.id }) { book() } }
                 item { NoteCard(vm, client, card?.client?.note ?: client.note) }
                 client.discount?.let { discount -> item { DiscountCard(discount) { editingDiscount = true } } }
                 card?.stats?.takeIf { it.visitCount > 0 }?.let { stats -> item { StatsCard(stats) } }
-                item { VisitHistory(state, events, canBook, { detail = it.id }) { state.openBooking(client, services = vm.repeatServices(it)) } }
+                item { VisitHistory(events, canBook, { detail = it.id }) { book(vm.repeatServices(it)) } }
             }
         }
     }
@@ -121,7 +121,7 @@ private val Faint = Color(0xFF9AA2AA)
     }
     if (editing) ClientEditDialog(vm, client) { editing = false }
     if (editingDiscount) ClientDiscountSheet(client, vm.busy, { discount -> vm.saveDiscount(client, discount) { editingDiscount = false } }) { editingDiscount = false }
-    events.firstOrNull { it.id == detail }?.let { event -> AppointmentSheet(state, event) { detail = null } }
+    events.firstOrNull { it.id == detail }?.let { event -> AppointmentSheet(dependencies, event) { detail = null } }
 }
 
 private val BlockedRed = Color(0xFFB0532F)
@@ -274,7 +274,7 @@ private fun locale(language: String) = java.util.Locale.forLanguageTag(language)
 }
 
 /** Past visits: completed, missed, and cancellations whose time has come. */
-@Composable private fun VisitHistory(state: AppState, events: List<Event>, canBook: Boolean, open: (Event) -> Unit, repeat: (Event) -> Unit) {
+@Composable private fun VisitHistory(events: List<Event>, canBook: Boolean, open: (Event) -> Unit, repeat: (Event) -> Unit) {
     val now = Instant.now()
     val past = events.filter { it.status != "pending" }.filter {
         when (it.appointmentStatus(now)) {

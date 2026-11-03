@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kz.masterapp.android.AppState
+import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.AppointmentSheet
 import kz.masterapp.android.Green
 import kz.masterapp.android.Ink
@@ -46,21 +46,21 @@ private val Faint = Color(0xFF9AA2AA)
 private val Secondary = Color(0xFF5B646D)
 private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(AnnotatedString(priceInput(minor))).text.text
 
-@Composable fun HistoryScreen(state: AppState) {
+@Composable fun HistoryScreen(dependencies: AppDependencies) {
+    val router = dependencies.router
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.MONTH) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val vm = historyViewModel(state.dependencies)
+    val vm = historyViewModel(dependencies)
     LaunchedEffect(period, filter) { vm.load(period, filter) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val lastVisible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.key as? String } }
     LaunchedEffect(lastVisible, vm.items.size, vm.cursor) { vm.loadMoreIfNeeded(lastVisible) }
     val lang = LocalLanguage.current
-    // TODO(arch): module 8b - the screen flag moves to the router.
-    BackHandler { state.historyScreen = false }
+    BackHandler { router.historyScreen = false }
     Column(Modifier.fillMaxSize()) {
-        PageTop(s("history.title"), onBack = { state.historyScreen = false })
-        Refreshable(state.session,Modifier.weight(1f), refreshing = vm.refreshing, onRefresh = { vm.refresh() }) {
+        PageTop(s("history.title"), onBack = { router.historyScreen = false })
+        Refreshable(dependencies.session,Modifier.weight(1f), refreshing = vm.refreshing, onRefresh = { vm.refresh() }) {
             LazyColumn(Modifier.fillMaxSize().testTag("history-list"), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)).background(Color.White).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -115,7 +115,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
         }
     }
     vm.event(selectedId)?.let { event ->
-        AppointmentSheet(state, event) { selectedId = null }
+        AppointmentSheet(dependencies, event) { selectedId = null }
     }
 }
 

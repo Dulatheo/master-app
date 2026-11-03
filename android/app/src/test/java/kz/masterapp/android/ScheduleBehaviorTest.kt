@@ -19,7 +19,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * The schedule through the real `AppState`, a mock server and the real stores: day loading and its
+ * The schedule through the real `AppViewModel`, a mock server and the real stores: day loading and its
  * read rules, the closed days, the reload after a save, the marks cache and what a sign-out clears.
  * The stores' own logic is pinned over fakes in `ScheduleViewModelTest`.
  */
@@ -28,7 +28,10 @@ import java.util.concurrent.TimeUnit
 class ScheduleBehaviorTest {
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
+    private val router get() = dependencies.router
     private val master = Master("master", "+77000000001", true)
     private val calls = CopyOnWriteArrayList<String>()
     @Volatile private var holdHome = false
@@ -75,15 +78,15 @@ class ScheduleBehaviorTest {
 
     private fun start() {
         val endpoint = server.url("/v1").toString()
-        val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
-        store.put("state", state)
+        val sessions = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
     }
 
     private fun startAndWaitForHome() {
         start()
         // The refresh ends with the waiting list; wait for it so that no read lands in the middle of a test.
-        until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
         calls.clear()
     }
 
@@ -94,20 +97,20 @@ class ScheduleBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}; calls=$calls")
+        Assert.fail("Timed out; error=${session.error?.message}; calls=$calls")
     }
 
     private fun save() {
-        state.mutate({ it.closeDay("2031-02-02", true) })
-        until { !state.busy }
+        session.mutate({ it.closeDay("2031-02-02", true) })
+        until { !session.busy }
     }
 
     private fun row(day: String, id: String = newId()) =
         Event(id, "booking", start = startAt(LocalDate.parse(day), 600), end = startAt(LocalDate.parse(day), 660))
 
     private fun signOutByExpiry() {
-        state.api!!.clearSession()
-        state.fail(ApiFailure(status = 401))
+        session.api!!.clearSession()
+        session.fail(ApiFailure(status = 401))
     }
 
     @Test fun aDayAnswerBeforeTheFirstHomeAnswerIsDroppedEntirely() {
@@ -116,40 +119,40 @@ class ScheduleBehaviorTest {
         val day = today().plusDays(3).toString()
         daysOnServer = mapOf(day to listOf(row(day)))
         homeHeld.await(10, TimeUnit.SECONDS)
-        val job = state.schedule.ensureDay(day)!!
+        val job = dependencies.schedule.ensureDay(day)!!
         until { job.isCompleted }
-        Assert.assertFalse(state.schedule.hasLoadedDay(day))
-        Assert.assertTrue(state.bookings.events.isEmpty())
+        Assert.assertFalse(dependencies.schedule.hasLoadedDay(day))
+        Assert.assertTrue(dependencies.bookings.events.isEmpty())
         releaseHome.countDown()
-        until { state.workspace != null && !state.refreshing }
+        until { session.workspace != null && !session.refreshing }
         // The dropped answer still made the day active, so the refresh after Home reads it for real.
-        Assert.assertEquals(day, state.schedule.activeDay)
-        until { state.schedule.hasLoadedDay(day) }
+        Assert.assertEquals(day, dependencies.schedule.activeDay)
+        until { dependencies.schedule.hasLoadedDay(day) }
     }
 
     @Test fun aClosedDaysAnswerBeforeHomeIsDiscardedButTheNextSaveReadsThemAgain() {
         holdHome = true
         start()
         homeHeld.await(10, TimeUnit.SECONDS)
-        state.schedule.loadClosedDays()
-        until { state.schedule.closedLoaded }
-        Assert.assertTrue(state.schedule.closedDays.isEmpty())
+        dependencies.schedule.loadClosedDays()
+        until { dependencies.schedule.closedLoaded }
+        Assert.assertTrue(dependencies.schedule.closedDays.isEmpty())
         releaseHome.countDown()
-        until { state.workspace != null && !state.refreshing }
-        Assert.assertTrue(state.schedule.closedDays.isEmpty())
+        until { session.workspace != null && !session.refreshing }
+        Assert.assertTrue(dependencies.schedule.closedDays.isEmpty())
         calls.clear()
         save()
         val put = calls.indexOf("PUT /v1/closed-days/2031-02-02")
         Assert.assertTrue(put >= 0)
         Assert.assertTrue(calls.drop(put).contains("GET /v1/closed-days"))
-        Assert.assertEquals(listOf("2031-01-01"), state.schedule.closedDays)
+        Assert.assertEquals(listOf("2031-01-01"), dependencies.schedule.closedDays)
     }
 
     @Test fun loadingTheClosedDaysAfterHomeReplacesTheList() {
         startAndWaitForHome()
-        state.schedule.loadClosedDays()
-        until { state.schedule.closedLoaded }
-        Assert.assertEquals(listOf("2031-01-01"), state.schedule.closedDays)
+        dependencies.schedule.loadClosedDays()
+        until { dependencies.schedule.closedLoaded }
+        Assert.assertEquals(listOf("2031-01-01"), dependencies.schedule.closedDays)
         Assert.assertEquals(listOf("GET /v1/closed-days"), calls.toList())
     }
 
@@ -159,34 +162,34 @@ class ScheduleBehaviorTest {
         val second = today().plusDays(5).toString()
         holdDay = first
         failDay = first
-        val stale = state.schedule.ensureDay(first)!!
+        val stale = dependencies.schedule.ensureDay(first)!!
         dayHeld.await(10, TimeUnit.SECONDS)
-        val latest = state.schedule.ensureDay(second)!!
+        val latest = dependencies.schedule.ensureDay(second)!!
         releaseDay.countDown()
         until { latest.isCompleted && stale.isCompleted }
-        Assert.assertTrue(state.schedule.hasLoadedDay(second))
-        Assert.assertNull(state.schedule.dayLoadFailed)
-        Assert.assertNull(state.error)
+        Assert.assertTrue(dependencies.schedule.hasLoadedDay(second))
+        Assert.assertNull(dependencies.schedule.dayLoadFailed)
+        Assert.assertNull(session.error)
     }
 
     @Test fun theLatestDayFailureIsRememberedAndReported() {
         startAndWaitForHome()
         val day = today().plusDays(4).toString()
         failDay = day
-        state.schedule.ensureDay(day)
-        until { state.schedule.dayLoadFailed == day }
-        Assert.assertNotNull(state.error)
-        Assert.assertFalse(state.schedule.hasLoadedDay(day))
+        dependencies.schedule.ensureDay(day)
+        until { dependencies.schedule.dayLoadFailed == day }
+        Assert.assertNotNull(session.error)
+        Assert.assertFalse(dependencies.schedule.hasLoadedDay(day))
     }
 
     @Test fun selectingTodayAgainDoesNotReadItButAnotherDayDoes() {
         startAndWaitForHome()
-        state.schedule.selectHomeDay(today().toString())
+        dependencies.schedule.selectHomeDay(today().toString())
         Assert.assertTrue(calls.isEmpty())
         val day = today().plusDays(2).toString()
-        state.schedule.selectHomeDay(day)
-        until { state.schedule.hasLoadedDay(day) }
-        Assert.assertEquals(day, state.schedule.activeDay)
+        dependencies.schedule.selectHomeDay(day)
+        until { dependencies.schedule.hasLoadedDay(day) }
+        Assert.assertEquals(day, dependencies.schedule.activeDay)
         Assert.assertEquals(listOf("GET /v1/days/$day"), calls.toList())
     }
 
@@ -196,25 +199,25 @@ class ScheduleBehaviorTest {
         val changed = today().plusDays(7).toString()
         val forgotten = today().plusDays(8).toString()
         // The last day opened is the active one.
-        for (day in listOf(forgotten, shown)) { state.schedule.ensureDay(day); until { state.schedule.hasLoadedDay(day) } }
-        state.schedule.markForRefresh(changed)
+        for (day in listOf(forgotten, shown)) { dependencies.schedule.ensureDay(day); until { dependencies.schedule.hasLoadedDay(day) } }
+        dependencies.schedule.markForRefresh(changed)
         calls.clear()
         save()
         val order = listOf("PUT /v1/closed-days/2031-02-02", "GET /v1/home", "GET /v1/marked-days", "GET /v1/days/$shown", "GET /v1/days/$changed", "GET /v1/booking-requests")
         val positions = order.map { calls.indexOf(it) }
         Assert.assertTrue("calls=$calls", positions.all { it >= 0 } && positions == positions.sorted())
         Assert.assertFalse(calls.contains("GET /v1/days/$forgotten"))
-        Assert.assertFalse(state.schedule.hasLoadedDay(forgotten))
-        Assert.assertTrue(state.schedule.hasLoadedDay(changed))
+        Assert.assertFalse(dependencies.schedule.hasLoadedDay(forgotten))
+        Assert.assertTrue(dependencies.schedule.hasLoadedDay(changed))
     }
 
     @Test fun changedDaysSurviveAFailedReload() {
         startAndWaitForHome()
         val changed = today().plusDays(7).toString()
-        state.schedule.markForRefresh(changed)
+        dependencies.schedule.markForRefresh(changed)
         failDay = changed
         save()
-        Assert.assertEquals("backend.savedRefreshFailed", state.notice)
+        Assert.assertEquals("backend.savedRefreshFailed", session.notice)
         failDay = null
         calls.clear()
         save()
@@ -229,10 +232,10 @@ class ScheduleBehaviorTest {
         holdHome = true
         start()
         homeHeld.await(10, TimeUnit.SECONDS)
-        Assert.assertEquals(setOf("2031-05-05"), state.schedule.markedDays)
+        Assert.assertEquals(setOf("2031-05-05"), dependencies.schedule.markedDays)
         releaseHome.countDown()
-        until { state.workspace != null && !state.refreshing }
-        Assert.assertEquals(setOf("2031-01-02"), state.schedule.markedDays)
+        until { session.workspace != null && !session.refreshing }
+        Assert.assertEquals(setOf("2031-01-02"), dependencies.schedule.markedDays)
         Assert.assertEquals("2031-01-02", prefs.getString("markedDays:master", null))
     }
 
@@ -240,50 +243,50 @@ class ScheduleBehaviorTest {
         startAndWaitForHome()
         Assert.assertNotNull(prefs.getString("markedDays:master", null))
         signOutByExpiry()
-        Assert.assertTrue(state.schedule.markedDays.isEmpty())
+        Assert.assertTrue(dependencies.schedule.markedDays.isEmpty())
         Assert.assertNotNull(prefs.getString("markedDays:master", null))
     }
 
     @Test fun logoutDeletesTheMarksCache() {
         startAndWaitForHome()
-        state.logout()
-        until { !state.busy && !state.signedIn }
+        session.logout()
+        until { !session.busy && !session.signedIn }
         Assert.assertNull(prefs.getString("markedDays:master", null))
     }
 
     @Test fun signOutClearsTheLoadedDaysAndTheBookingDraftButKeepsTheScheduleDayTheSheetAndTheHighlight() {
         startAndWaitForHome()
         val day = today().plusDays(2).toString()
-        state.schedule.ensureDay(day)
-        until { state.schedule.hasLoadedDay(day) }
-        state.schedule.loadClosedDays()
-        until { state.schedule.closedLoaded }
-        state.schedule.scheduleDay = day
-        state.schedule.openTimelineDraft(day, 600)
-        state.schedule.highlightTimeline("block")
-        state.newAppointment.update { it.copy(note = "draft") }
+        dependencies.schedule.ensureDay(day)
+        until { dependencies.schedule.hasLoadedDay(day) }
+        dependencies.schedule.loadClosedDays()
+        until { dependencies.schedule.closedLoaded }
+        dependencies.schedule.scheduleDay = day
+        dependencies.schedule.openTimelineDraft(day, 600)
+        dependencies.schedule.highlightTimeline("block")
+        dependencies.newAppointment.update { it.copy(note = "draft") }
         signOutByExpiry()
-        Assert.assertFalse(state.schedule.hasLoadedDay(day))
-        Assert.assertNull(state.schedule.activeDay)
-        Assert.assertNull(state.schedule.dayLoadFailed)
-        Assert.assertTrue(state.schedule.closedDays.isEmpty())
-        Assert.assertFalse(state.schedule.closedLoaded)
-        Assert.assertEquals("", state.newAppointment.draft.note)
-        Assert.assertEquals(day, state.schedule.scheduleDay)
-        Assert.assertNotNull(state.schedule.timelineDraft)
-        Assert.assertEquals("block", state.schedule.timelineHighlight)
+        Assert.assertFalse(dependencies.schedule.hasLoadedDay(day))
+        Assert.assertNull(dependencies.schedule.activeDay)
+        Assert.assertNull(dependencies.schedule.dayLoadFailed)
+        Assert.assertTrue(dependencies.schedule.closedDays.isEmpty())
+        Assert.assertFalse(dependencies.schedule.closedLoaded)
+        Assert.assertEquals("", dependencies.newAppointment.draft.note)
+        Assert.assertEquals(day, dependencies.schedule.scheduleDay)
+        Assert.assertNotNull(dependencies.schedule.timelineDraft)
+        Assert.assertEquals("block", dependencies.schedule.timelineHighlight)
     }
 
     @Test fun closingAndReopeningADaySendTheRequestAndReloadWithoutABanner() {
         startAndWaitForHome()
         val day = today().plusDays(2).toString()
-        state.schedule.setDayClosed(day, true)
-        until { !state.busy && calls.contains("GET /v1/booking-requests") }
+        dependencies.schedule.setDayClosed(day, true)
+        until { !session.busy && calls.contains("GET /v1/booking-requests") }
         Assert.assertEquals("PUT /v1/closed-days/$day", calls.first())
-        Assert.assertNull(state.banner)
+        Assert.assertNull(session.banner)
         calls.clear()
-        state.schedule.setDayClosed(day, false)
-        until { !state.busy && calls.contains("GET /v1/booking-requests") }
+        dependencies.schedule.setDayClosed(day, false)
+        until { !session.busy && calls.contains("GET /v1/booking-requests") }
         Assert.assertEquals("PUT /v1/closed-days/$day", calls.first())
     }
 }

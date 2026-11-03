@@ -21,7 +21,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins what the Promotions module does through the real `AppState` coordinator, the real store and
+ * Pins what the Promotions module does through the real session coordinator, the real store and
  * repository, and a mock server: request order, the retry when a save overtakes a read, callbacks,
  * banners, the busy lock and sign-out.
  */
@@ -30,7 +30,10 @@ import java.util.concurrent.TimeUnit
 class PromotionsBehaviorTest {
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
+    private val router get() = dependencies.router
     private lateinit var vm: PromotionsViewModel
     private val master = Master("master", "+77000000001", true)
     @Volatile private var promos = listOf<Promotion>()
@@ -106,11 +109,11 @@ class PromotionsBehaviorTest {
         }
         server.start()
         val endpoint = server.url("/v1").toString()
-        val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
-        store.put("state", state)
-        vm = PromotionsViewModel(state.promotions, state.session)
-        until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
+        val sessions = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
+        vm = PromotionsViewModel(dependencies.promotions, session)
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
         calls.clear()
     }
 
@@ -127,7 +130,7 @@ class PromotionsBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}")
+        Assert.fail("Timed out; error=${session.error?.message}")
     }
 
     /** Lets waiting reads poll a few times, to show that nothing is sent. */
@@ -149,10 +152,10 @@ class PromotionsBehaviorTest {
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/promotions"), calls.toList())
         Assert.assertEquals(serverToday, vm.today)
-        Assert.assertEquals(4, state.promotions.items.size)
-        Assert.assertEquals(2, state.promotions.activeCount)
+        Assert.assertEquals(4, dependencies.promotions.items.size)
+        Assert.assertEquals(2, dependencies.promotions.activeCount)
         Assert.assertEquals(listOf("p2a", "p2b"), vm.items("active").map { it.id }.sorted())
-        Assert.assertEquals(listOf("p1", "p2a", "p2b"), state.promotions.on(today().toString()).map { it.id })
+        Assert.assertEquals(listOf("p1", "p2a", "p2b"), dependencies.promotions.on(today().toString()).map { it.id })
         Assert.assertEquals(listOf("p1", "p3"), vm.items("finished").map { it.id })
     }
 
@@ -165,13 +168,13 @@ class PromotionsBehaviorTest {
         serverToday = today().plusDays(1).toString()
         var saved = false
         vm.save(null, input()) { saved = true }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         releaseRead.countDown()
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/promotions", "POST /v1/promotions", "GET /v1/promotions"), calls.toList())
-        Assert.assertEquals(listOf("old", "created"), state.promotions.items.map { it.id })
+        Assert.assertEquals(listOf("old", "created"), dependencies.promotions.items.map { it.id })
         Assert.assertEquals(serverToday, vm.today)
-        Assert.assertNull(state.error)
+        Assert.assertNull(session.error)
     }
 
     @Test fun anErrorFromAnOvertakenLoadIsRetriedInsteadOfReported() {
@@ -182,12 +185,12 @@ class PromotionsBehaviorTest {
         until { heldRead.count == 0L }
         var saved = false
         vm.save(null, input()) { saved = true }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         releaseRead.countDown()
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/promotions", "POST /v1/promotions", "GET /v1/promotions"), calls.toList())
-        Assert.assertEquals(listOf("old", "created"), state.promotions.items.map { it.id })
-        Assert.assertNull(state.error)
+        Assert.assertEquals(listOf("old", "created"), dependencies.promotions.items.map { it.id })
+        Assert.assertNull(session.error)
     }
 
     @Test fun aLoadStartedDuringASaveIsSentOnlyAfterTheSaveCompletes() {
@@ -215,8 +218,8 @@ class PromotionsBehaviorTest {
         releaseRead.countDown()
         until { first.isCompleted }
         Assert.assertEquals(2, gets())
-        Assert.assertEquals(listOf("new"), state.promotions.items.map { it.id })
-        Assert.assertNull(state.error)
+        Assert.assertEquals(listOf("new"), dependencies.promotions.items.map { it.id })
+        Assert.assertNull(session.error)
     }
 
     @Test fun savingANewPromotionSendsAPostAndAppendsTheAnswerThenCallbackThenBanner() {
@@ -225,19 +228,19 @@ class PromotionsBehaviorTest {
         var bannerInCallback: String? = "unset"
         var busyInCallback = false
         var saved = false
-        vm.save(null, input("  Fresh ")) { saved = true; bannerInCallback = state.banner?.key; busyInCallback = state.busy }
+        vm.save(null, input("  Fresh ")) { saved = true; bannerInCallback = session.banner?.key; busyInCallback = session.busy }
         // A second save while the first runs sends nothing.
         vm.save(null, input("Ignored")) { Assert.fail("Ignored while busy") }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("POST /v1/promotions"), calls.toList())
         val sent = wireJson.parseToJsonElement(bodies["POST /v1/promotions"]!!).jsonObject
         Assert.assertEquals(setOf("name", "kind", "value", "startsOn", "endsOn"), sent.keys)
         Assert.assertEquals("percent", sent["kind"]!!.jsonPrimitive.content)
         Assert.assertEquals("20", sent["value"]!!.jsonPrimitive.content)
-        Assert.assertEquals(listOf("p1", "created"), state.promotions.items.map { it.id })
+        Assert.assertEquals(listOf("p1", "created"), dependencies.promotions.items.map { it.id })
         Assert.assertNull("The callback runs before the banner", bannerInCallback)
         Assert.assertTrue("The callback runs while busy", busyInCallback)
-        Assert.assertEquals("banner.promotionSaved", state.banner?.key)
+        Assert.assertEquals("banner.promotionSaved", session.banner?.key)
     }
 
     @Test fun savingAnEditedPromotionSendsAPutAndMovesItToTheEnd() {
@@ -245,10 +248,10 @@ class PromotionsBehaviorTest {
         loadAll()
         var saved = false
         vm.save("p1", input("Renamed")) { saved = true }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/promotions/p1"), calls.toList())
-        Assert.assertEquals(listOf("p2", "p1"), state.promotions.items.map { it.id })
-        Assert.assertEquals("Renamed", state.promotions.items.last().name)
+        Assert.assertEquals(listOf("p2", "p1"), dependencies.promotions.items.map { it.id })
+        Assert.assertEquals("Renamed", dependencies.promotions.items.last().name)
     }
 
     @Test fun stopReplacesThePromotionInPlaceAndDeleteRemovesIt() {
@@ -256,20 +259,20 @@ class PromotionsBehaviorTest {
         loadAll()
         var done = false
         vm.stop("p1") { done = true }
-        until { done && !state.busy }
+        until { done && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/promotions/p1/stop"), calls.toList())
         Assert.assertEquals("{}", bodies["PUT /v1/promotions/p1/stop"])
-        Assert.assertEquals(listOf("p1", "p2"), state.promotions.items.map { it.id })
-        Assert.assertTrue(state.promotions.items.first().stopped)
-        Assert.assertEquals("banner.promotionStopped", state.banner?.key)
+        Assert.assertEquals(listOf("p1", "p2"), dependencies.promotions.items.map { it.id })
+        Assert.assertTrue(dependencies.promotions.items.first().stopped)
+        Assert.assertEquals("banner.promotionStopped", session.banner?.key)
         calls.clear()
-        state.banner = null
+        session.banner = null
         done = false
         vm.delete("p2") { done = true }
-        until { done && !state.busy }
+        until { done && !session.busy }
         Assert.assertEquals(listOf("DELETE /v1/promotions/p2"), calls.toList())
-        Assert.assertEquals(listOf("p1"), state.promotions.items.map { it.id })
-        Assert.assertEquals("banner.promotionDeleted", state.banner?.key)
+        Assert.assertEquals(listOf("p1"), dependencies.promotions.items.map { it.id })
+        Assert.assertEquals("banner.promotionDeleted", session.banner?.key)
     }
 
     @Test fun aFailedSaveShowsTheErrorAndChangesNothing() {
@@ -277,10 +280,10 @@ class PromotionsBehaviorTest {
         loadAll()
         failSave = true
         vm.save(null, input()) { Assert.fail("No callback after a failure") }
-        until { state.error != null && !state.busy }
-        Assert.assertEquals(500, state.error!!.status)
-        Assert.assertEquals(listOf("p1"), state.promotions.items.map { it.id })
-        Assert.assertNull(state.banner)
+        until { session.error != null && !session.busy }
+        Assert.assertEquals(500, session.error!!.status)
+        Assert.assertEquals(listOf("p1"), dependencies.promotions.items.map { it.id })
+        Assert.assertNull(session.banner)
         Assert.assertEquals(listOf("POST /v1/promotions"), calls.toList())
     }
 
@@ -292,7 +295,7 @@ class PromotionsBehaviorTest {
         Assert.assertTrue(vm.busy)
         vm.stop("p1") { Assert.fail("Ignored while busy") }
         releaseSave.countDown()
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("POST /v1/promotions"), calls.toList())
     }
 
@@ -302,31 +305,31 @@ class PromotionsBehaviorTest {
         failRead = 500
         val job = vm.load()!!
         until { job.isCompleted }
-        Assert.assertEquals(500, state.error!!.status)
-        Assert.assertEquals(listOf("p1"), state.promotions.items.map { it.id })
+        Assert.assertEquals(500, session.error!!.status)
+        Assert.assertEquals(listOf("p1"), dependencies.promotions.items.map { it.id })
     }
 
     @Test fun anUnauthorizedLoadSignsOut() {
         failRead = 401
         val job = vm.load()!!
-        until { job.isCompleted && !state.signedIn }
-        Assert.assertTrue(state.promotions.items.isEmpty())
+        until { job.isCompleted && !session.signedIn }
+        Assert.assertTrue(dependencies.promotions.items.isEmpty())
     }
 
     @Test fun signOutEmptiesTheListKeepsTheDayAndDropsAnAnswerInFlight() {
         serverToday = today().plusDays(3).toString()
         promos = listOf(promo("p1", -1, 10))
-        state.promotionsScreen = true
+        router.promotionsScreen = true
         loadAll()
         Assert.assertEquals(serverToday, vm.today)
         holdRead = true
         val job = vm.load()!!
         until { heldRead.count == 0L }
-        state.logout()
-        until { !state.busy && !state.signedIn }
+        session.logout()
+        until { !session.busy && !session.signedIn }
         Assert.assertTrue(vm.isEmpty)
         Assert.assertEquals(serverToday, vm.today)
-        Assert.assertFalse(state.promotionsScreen)
+        Assert.assertFalse(router.promotionsScreen)
         releaseRead.countDown()
         until { job.isCompleted }
         Assert.assertTrue("The previous account's list must not come back", vm.isEmpty)
@@ -335,8 +338,8 @@ class PromotionsBehaviorTest {
 
     @Test fun aClientSavesReloadDoesNotReadPromotions() {
         var saved = false
-        state.clients.setBlocked("c", true) { saved = true }
-        until { saved && !state.busy && calls.contains("GET /v1/booking-requests") }
+        dependencies.clients.setBlocked("c", true) { saved = true }
+        until { saved && !session.busy && calls.contains("GET /v1/booking-requests") }
         Assert.assertEquals(0, gets())
     }
 }

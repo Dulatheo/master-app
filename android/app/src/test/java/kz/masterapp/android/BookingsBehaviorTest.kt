@@ -19,7 +19,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins what the Bookings module does through the real `AppState` coordinator, the real store and
+ * Pins what the Bookings module does through the real session coordinator, the real store and
  * repository, and a mock server: the requests each action sends and the reload after it, banner
  * and callback order, the busy lock, failures, the client visits, the merge of Home and day answers,
  * sign-out, and the lazy wiring of the stores that refer to each other.
@@ -29,7 +29,9 @@ import java.util.concurrent.TimeUnit
 class BookingsBehaviorTest {
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
     private lateinit var vm: BookingsViewModel
     private val master = Master("master", "+77000000001", true)
     @Volatile private var putStatus = 200
@@ -96,11 +98,11 @@ class BookingsBehaviorTest {
         }
         server.start()
         val endpoint = server.url("/v1").toString()
-        val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
-        store.put("state", state)
-        vm = BookingsViewModel(state.bookings, state.history, state.clients, state.session)
-        until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
+        val sessions = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
+        vm = BookingsViewModel(dependencies.bookings, dependencies.history, dependencies.clients, session)
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
         calls.clear()
     }
 
@@ -117,13 +119,13 @@ class BookingsBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}")
+        Assert.fail("Timed out; error=${session.error?.message}")
     }
 
     /** Lets waiting reads poll a few times, to show that nothing more is sent. */
     private fun settle() = repeat(15) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30)); Thread.sleep(10) }
 
-    private fun ids() = state.bookings.events.map { it.id }
+    private fun ids() = dependencies.bookings.events.map { it.id }
 
     // Actions
 
@@ -131,12 +133,12 @@ class BookingsBehaviorTest {
         homeEvents = listOf(event("a"))
         start()
         val order = mutableListOf<String>()
-        vm.cancel(event("a")) { order.add("done:${state.banner?.key}") }
-        until { !state.busy && calls.size == 4 }
+        vm.cancel(event("a")) { order.add("done:${session.banner?.key}") }
+        until { !session.busy && calls.size == 4 }
         Assert.assertEquals(listOf("PUT /v1/bookings/a/cancel") + reload, calls.toList())
         Assert.assertEquals(listOf("done:banner.appointmentCancelled"), order)
-        Assert.assertNull(state.error)
-        Assert.assertNull(state.notice)
+        Assert.assertNull(session.error)
+        Assert.assertNull(session.notice)
     }
 
     @Test fun confirmSendsOnePutAndReloadsWithoutABannerOrLocalChange() {
@@ -144,34 +146,34 @@ class BookingsBehaviorTest {
         homeEvents = listOf(pending)
         pendingList = listOf(pending)
         start()
-        until { state.bookingRequests.pending.map { it.id } == listOf("p") }
+        until { dependencies.bookingRequests.pending.map { it.id } == listOf("p") }
         // The reload waits at Home; until it applies, the request stays in the waiting list.
         holdGet = "GET /v1/home"
         vm.confirm(pending)
         until { heldGet.count == 0L }
-        Assert.assertEquals(listOf("p"), state.bookingRequests.pending.map { it.id })
+        Assert.assertEquals(listOf("p"), dependencies.bookingRequests.pending.map { it.id })
         pendingList = emptyList()
         releaseGet.countDown()
-        until { !state.busy && calls.size == 4 }
+        until { !session.busy && calls.size == 4 }
         Assert.assertEquals(listOf("PUT /v1/bookings/p/confirm") + reload, calls.toList())
-        Assert.assertTrue(state.bookingRequests.pending.isEmpty())
-        Assert.assertNull(state.banner)
+        Assert.assertTrue(dependencies.bookingRequests.pending.isEmpty())
+        Assert.assertNull(session.banner)
     }
 
     @Test fun noShowSendsTheFlagInTheBodyThenReloadsAndChangesNothingLocally() {
         homeEvents = listOf(event("a", daysFromToday = -2))
         start()
         val order = mutableListOf<String>()
-        vm.markNoShow(event("a", daysFromToday = -2)) { order.add("done:${state.banner?.key}") }
-        until { !state.busy && calls.size == 4 }
+        vm.markNoShow(event("a", daysFromToday = -2)) { order.add("done:${session.banner?.key}") }
+        until { !session.busy && calls.size == 4 }
         Assert.assertEquals(listOf("PUT /v1/bookings/a/attendance") + reload, calls.toList())
         Assert.assertEquals("{\"noShow\":true}", bodies["PUT /v1/bookings/a/attendance"])
         Assert.assertEquals(listOf("done:banner.noShowMarked"), order)
         // The server's answer did not change the status, and nothing was set locally.
-        Assert.assertEquals("scheduled", state.bookings.events.single { it.id == "a" }.status)
+        Assert.assertEquals("scheduled", dependencies.bookings.events.single { it.id == "a" }.status)
         calls.clear()
-        vm.restoreDone(event("a", daysFromToday = -2)) { order.add("done:${state.banner?.key}") }
-        until { !state.busy && calls.size == 4 }
+        vm.restoreDone(event("a", daysFromToday = -2)) { order.add("done:${session.banner?.key}") }
+        until { !session.busy && calls.size == 4 }
         Assert.assertEquals("{\"noShow\":false}", bodies["PUT /v1/bookings/a/attendance"])
         Assert.assertEquals("done:banner.statusChanged", order.last())
     }
@@ -180,8 +182,8 @@ class BookingsBehaviorTest {
         homeEvents = listOf(event("a", daysFromToday = 1, status = "cancelled"))
         start()
         val order = mutableListOf<String>()
-        vm.restore(event("a", daysFromToday = 1, status = "cancelled")) { order.add("done:${state.banner?.key}") }
-        until { !state.busy && calls.size == 4 }
+        vm.restore(event("a", daysFromToday = 1, status = "cancelled")) { order.add("done:${session.banner?.key}") }
+        until { !session.busy && calls.size == 4 }
         Assert.assertEquals(listOf("PUT /v1/bookings/a/restore") + reload, calls.toList())
         Assert.assertEquals(listOf("done:banner.appointmentRestored"), order)
     }
@@ -190,15 +192,15 @@ class BookingsBehaviorTest {
         homeEvents = listOf(event("a"), event("b"))
         start()
         var closedAt: String? = "unset"
-        vm.saveNote(event("a"), "  New note  ", removed = false) { closedAt = state.banner?.key }
-        until { closedAt != "unset" && !state.busy }
+        vm.saveNote(event("a"), "  New note  ", removed = false) { closedAt = session.banner?.key }
+        until { closedAt != "unset" && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/bookings/a/note"), calls.toList())
         Assert.assertEquals("{\"note\":\"New note\"}", bodies["PUT /v1/bookings/a/note"])
-        Assert.assertEquals("New note", state.bookings.events.first { it.id == "a" }.note)
-        Assert.assertEquals("", state.bookings.events.first { it.id == "b" }.note)
+        Assert.assertEquals("New note", dependencies.bookings.events.first { it.id == "a" }.note)
+        Assert.assertEquals("", dependencies.bookings.events.first { it.id == "b" }.note)
         // The banner follows the close.
         Assert.assertNull(closedAt)
-        Assert.assertEquals("banner.noteSaved", state.banner?.key)
+        Assert.assertEquals("banner.noteSaved", session.banner?.key)
         settle()
         Assert.assertEquals(listOf("PUT /v1/bookings/a/note"), calls.toList())
     }
@@ -208,8 +210,8 @@ class BookingsBehaviorTest {
         start()
         putStatus = 500
         vm.saveNote(event("a"), "New note", removed = false) { Assert.fail("Not saved") }
-        until { !state.busy && state.error != null }
-        Assert.assertEquals("", state.bookings.events.single().note)
+        until { !session.busy && session.error != null }
+        Assert.assertEquals("", dependencies.bookings.events.single().note)
         Assert.assertEquals(listOf("PUT /v1/bookings/a/note"), calls.toList())
     }
 
@@ -225,7 +227,7 @@ class BookingsBehaviorTest {
         vm.restore(event("b", daysFromToday = 1, status = "cancelled")) { Assert.fail("Ignored") }
         vm.confirm(event("b"))
         releasePut.countDown()
-        until { !state.busy && calls.size == 4 }
+        until { !session.busy && calls.size == 4 }
         settle()
         Assert.assertEquals(listOf("PUT /v1/bookings/a/cancel") + reload, calls.toList())
     }
@@ -235,23 +237,23 @@ class BookingsBehaviorTest {
         start()
         putStatus = 500
         vm.cancel(event("a")) { Assert.fail("Not saved") }
-        until { !state.busy && state.error != null }
+        until { !session.busy && session.error != null }
         settle()
         Assert.assertEquals(listOf("PUT /v1/bookings/a/cancel"), calls.toList())
-        Assert.assertNull(state.banner)
-        Assert.assertTrue(state.signedIn)
+        Assert.assertNull(session.banner)
+        Assert.assertTrue(session.signedIn)
     }
 
     @Test fun anUnauthorizedPutSignsOutAndEmptiesTheList() {
         homeEvents = listOf(event("a"))
         start()
-        state.bookings.setMonthDone(5)
+        dependencies.bookings.setMonthDone(5)
         putStatus = 401
         vm.cancel(event("a")) {}
-        until { !state.busy && !state.signedIn }
-        Assert.assertNull(state.workspace)
-        Assert.assertTrue(state.bookings.events.isEmpty())
-        Assert.assertEquals(0, state.bookings.monthDone)
+        until { !session.busy && !session.signedIn }
+        Assert.assertNull(session.workspace)
+        Assert.assertTrue(dependencies.bookings.events.isEmpty())
+        Assert.assertEquals(0, dependencies.bookings.monthDone)
     }
 
     @Test fun aReloadThatFailsAfterASavedPutShowsTheNotice() {
@@ -260,19 +262,18 @@ class BookingsBehaviorTest {
         failHome = true
         val order = mutableListOf<String>()
         vm.cancel(event("a")) { order.add("done") }
-        until { !state.busy && state.notice != null }
+        until { !session.busy && session.notice != null }
         Assert.assertEquals(listOf("done"), order)
-        Assert.assertEquals("backend.savedRefreshFailed", state.notice)
+        Assert.assertEquals("backend.savedRefreshFailed", session.notice)
     }
 
     @Test fun withoutAnApiASaveShowsTheServerError() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val offline = AppState(app, MemorySessionStore(), "")
-        store.put("offline", offline)
-        Assert.assertNull(offline.api)
-        offline.error = null
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val offline = AppViewModel(application, MemorySessionStore(), "").dependencies
+        Assert.assertNull(offline.session.api)
+        offline.session.error = null
         offline.bookings.cancel("a") { Assert.fail("Not saved") }
-        Assert.assertEquals("android.serverInvalid", offline.error?.key)
+        Assert.assertEquals("android.serverInvalid", offline.session.error?.key)
         Assert.assertNull(offline.bookings.loadClientVisits("c"))
     }
 
@@ -282,11 +283,11 @@ class BookingsBehaviorTest {
         homeEvents = listOf(event("a"), event("br", kind = "break"), event("d", clientId = "d"))
         visits = listOf(event("v", daysFromToday = -5), event("v", daysFromToday = -5))
         start()
-        val job = state.bookings.loadClientVisits("c")!!
+        val job = dependencies.bookings.loadClientVisits("c")!!
         until { job.isCompleted }
         Assert.assertEquals(listOf("GET /v1/clients/c/visits"), calls.toList())
         Assert.assertEquals(listOf("br", "d", "v", "v"), ids())
-        Assert.assertNull(state.error)
+        Assert.assertNull(session.error)
     }
 
     @Test fun visitsWaitForARunningSave() {
@@ -296,11 +297,11 @@ class BookingsBehaviorTest {
         holdPath = "/v1/bookings/a/cancel"
         vm.cancel(event("a")) {}
         until { heldPut.count == 0L }
-        val job = state.bookings.loadClientVisits("c")!!
+        val job = dependencies.bookings.loadClientVisits("c")!!
         settle()
         Assert.assertFalse(calls.contains("GET /v1/clients/c/visits"))
         releasePut.countDown()
-        until { job.isCompleted && !state.busy }
+        until { job.isCompleted && !session.busy }
         Assert.assertEquals("PUT /v1/bookings/a/cancel", calls.first())
         Assert.assertTrue(calls.indexOf("GET /v1/clients/c/visits") > calls.indexOf("PUT /v1/bookings/a/cancel"))
     }
@@ -308,10 +309,10 @@ class BookingsBehaviorTest {
     @Test fun visitsAreIgnoredBeforeTheFirstHomeAnswer() {
         visits = listOf(event("v"))
         start()
-        state.bookings.reset()
-        val job = state.bookings.loadClientVisits("c")!!
+        dependencies.bookings.reset()
+        val job = dependencies.bookings.loadClientVisits("c")!!
         until { job.isCompleted }
-        Assert.assertTrue(state.bookings.events.isEmpty())
+        Assert.assertTrue(dependencies.bookings.events.isEmpty())
     }
 
     @Test fun aVisitsFailureGoesToTheSharedError() {
@@ -320,9 +321,9 @@ class BookingsBehaviorTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(500).setBody("{\"message\":\"Failed\"}")
         }
-        val job = state.bookings.loadClientVisits("c")!!
+        val job = dependencies.bookings.loadClientVisits("c")!!
         until { job.isCompleted }
-        Assert.assertNotNull(state.error)
+        Assert.assertNotNull(session.error)
     }
 
     // Merging
@@ -333,7 +334,7 @@ class BookingsBehaviorTest {
         start()
         homeEvents = listOf(event("new"))
         vm.cancel(event("zzz")) {}
-        until { !state.busy && calls.contains("GET /v1/booking-requests") }
+        until { !session.busy && calls.contains("GET /v1/booking-requests") }
         Assert.assertEquals(setOf("new", "keep-cancelled", "keep-no-show", "keep-pending", "other-day"), ids().toSet())
     }
 
@@ -341,12 +342,12 @@ class BookingsBehaviorTest {
         val day = today().plusDays(3)
         homeEvents = listOf(event("home"))
         start()
-        state.bookings.applyHome(today().toString(), listOf(
+        dependencies.bookings.applyHome(today().toString(), listOf(
             event("cancelled", daysFromToday = 3, status = "cancelled"), event("no-show", daysFromToday = 3, status = "no_show"),
             event("pending", daysFromToday = 3, status = "pending"), event("scheduled", daysFromToday = 3), event("home")))
         dayEvents = listOf(event("fresh", daysFromToday = 3))
-        state.refresh(day.toString())
-        until { !state.refreshing && ids().contains("fresh") }
+        session.refresh(day.toString())
+        until { !session.refreshing && ids().contains("fresh") }
         Assert.assertEquals(setOf("home", "cancelled", "no-show", "fresh"), ids().toSet())
     }
 
@@ -357,36 +358,35 @@ class BookingsBehaviorTest {
         visits = listOf(event("v", daysFromToday = -5))
         start()
         holdGet = "GET /v1/clients/c/visits"
-        val job = state.bookings.loadClientVisits("c")!!
+        val job = dependencies.bookings.loadClientVisits("c")!!
         until { heldGet.count == 0L }
-        state.logout()
-        until { !state.signedIn && !state.busy }
+        session.logout()
+        until { !session.signedIn && !session.busy }
         releaseGet.countDown()
         until { job.isCompleted }
-        Assert.assertTrue(state.bookings.events.isEmpty())
-        Assert.assertFalse(state.bookings.loaded)
+        Assert.assertTrue(dependencies.bookings.events.isEmpty())
+        Assert.assertFalse(dependencies.bookings.loaded)
     }
 
     @Test fun signOutEmptiesTheListAndTheMonthCount() {
         homeEvents = listOf(event("a"))
         start()
-        state.bookings.setMonthDone(5)
+        dependencies.bookings.setMonthDone(5)
         Assert.assertEquals(listOf("a"), ids())
-        state.logout()
-        until { !state.signedIn && !state.busy }
-        Assert.assertTrue(state.bookings.events.isEmpty())
-        Assert.assertEquals(0, state.bookings.monthDone)
-        Assert.assertFalse(state.bookings.loaded)
+        session.logout()
+        until { !session.signedIn && !session.busy }
+        Assert.assertTrue(dependencies.bookings.events.isEmpty())
+        Assert.assertEquals(0, dependencies.bookings.monthDone)
+        Assert.assertFalse(dependencies.bookings.loaded)
     }
 
     // Wiring
 
     @Test fun theStoresThatReferToEachOtherBuildInAnyOrder() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val first = AppState(app, MemorySessionStore(), "")
-        val second = AppState(app, MemorySessionStore(), "")
-        val third = AppState(app, MemorySessionStore(), "")
-        store.put("first", first); store.put("second", second); store.put("third", third)
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val first = AppViewModel(application, MemorySessionStore(), "").dependencies
+        val second = AppViewModel(application, MemorySessionStore(), "").dependencies
+        val third = AppViewModel(application, MemorySessionStore(), "").dependencies
         Assert.assertNotNull(first.history)
         Assert.assertNotNull(first.bookings)
         Assert.assertNotNull(first.bookingSettings)

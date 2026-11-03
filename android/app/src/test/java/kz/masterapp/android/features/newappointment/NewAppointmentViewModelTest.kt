@@ -1,16 +1,19 @@
 package kz.masterapp.android.features.newappointment
 
 import kotlinx.coroutines.runBlocking
+import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.android.shared.BookingDraft
 import kz.masterapp.android.shared.BookingsStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.NewAppointmentStore
+import kz.masterapp.android.shared.ProfileStore
 import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.ScheduleStore
 import kz.masterapp.android.support.FakeBookingsRepository
 import kz.masterapp.android.support.FakeClientsRepository
 import kz.masterapp.android.support.FakeMarkedDaysCache
 import kz.masterapp.android.support.FakeNewAppointmentRepository
+import kz.masterapp.android.support.FakeProfileRepository
 import kz.masterapp.android.support.FakePromotionsRepository
 import kz.masterapp.android.support.FakeRequestCoordinator
 import kz.masterapp.android.support.FakeScheduleRepository
@@ -39,8 +42,12 @@ class NewAppointmentViewModelTest {
     private val requests = FakeRequestCoordinator()
     private val repository = FakeNewAppointmentRepository()
     private var profile = Profile(services = listOf(manicure))
-    private val savedServices = mutableListOf<List<Service>>()
-    private var finished = 0
+    private val profileRepository = FakeProfileRepository()
+    private val router = AppRouter()
+    /** The catalogs the form saved, read from the profile repository. */
+    private val savedServices get() = profileRepository.saved.map { it.first.services }
+    /** 1 once the form went back to the main route, 0 while it is still open. */
+    private val finished get() = if (router.route == "main") 1 else 0
     private lateinit var store: NewAppointmentStore
     private lateinit var schedule: ScheduleStore
     private lateinit var vm: NewAppointmentViewModel
@@ -51,7 +58,8 @@ class NewAppointmentViewModelTest {
         store = NewAppointmentStore(requests, repository) { profile }
         vm = NewAppointmentViewModel(store, schedule, PromotionsStore(requests, FakePromotionsRepository()),
             ClientsStore(requests, FakeClientsRepository()), requests, { profile },
-            { services, onSaved -> savedServices.add(services); onSaved() }, { finished++ })
+            ProfileStore(requests, profileRepository, { profile }, { }, { "" }, { }), router)
+        router.openBooking()
     }
 
     @Test fun openReplacesTheWholeDraft() {
