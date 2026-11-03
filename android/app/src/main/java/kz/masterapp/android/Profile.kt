@@ -25,58 +25,61 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kz.masterapp.android.features.registration.profileViewModel
 import kz.masterapp.core.*
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 
-@Composable fun ProfileScreen(state: AppState) {
-    val p = state.editProfile
+@Composable fun ProfileScreen(dependencies: AppDependencies) {
+    val vm = profileViewModel(dependencies)
+    val session = dependencies.session
+    val p = vm.draft
     val scroll = rememberScrollState()
-    LaunchedEffect(state.profileStep) { scroll.scrollTo(0) }
-    val onboarding = state.workspace?.master?.profileComplete != true
-    val servicesSettings = !onboarding && state.profileStep == 1
-    val workplaceSettings = !onboarding && state.profileStep == 2
+    LaunchedEffect(vm.step) { scroll.scrollTo(0) }
+    val onboarding = vm.registering
+    val servicesSettings = !onboarding && vm.step == 1
+    val workplaceSettings = !onboarding && vm.step == 2
     var addServiceRequest by remember { mutableIntStateOf(0) }
     var addWorkplaceRequest by remember { mutableIntStateOf(0) }
     // Settings open one section as a single page; only registration pages through steps.
-    val changed = !onboarding && p != state.workspace?.master?.profile
+    val changed = !onboarding && p != vm.saved
     var discard by remember { mutableStateOf(false) }
-    val back = { if (!state.busy && !state.photoProcessing) { if (onboarding) { if (state.profileStep > 0) state.profileStep-- } else if (changed && !servicesSettings && !workplaceSettings) discard = true else state.route = "main" } }
+    val back = { if (!vm.busy && !vm.photoProcessing) { if (onboarding) { if (vm.step > 0) vm.step-- } else if (changed && !servicesSettings && !workplaceSettings) discard = true else vm.leave() } }
     // Registration is a signed-in root flow. System Back on its first step exits the activity.
-    BackHandler(enabled = !onboarding || state.profileStep > 0) { back() }
+    BackHandler(enabled = !onboarding || vm.step > 0) { back() }
     val names = listOf("registration.aboutYouTitle", "registration.myServicesTitle", "places.title", "registration.workingHoursTitle")
     Column(Modifier.fillMaxSize()) {
-        if (onboarding && state.profileStep == 0) ScreenHeader(s(names[0]))
-        else PageTop(s(if (!onboarding && state.profileStep == 0) "more.profile" else names[state.profileStep]), back)
+        if (onboarding && vm.step == 0) ScreenHeader(s(names[0]))
+        else PageTop(s(if (!onboarding && vm.step == 0) "more.profile" else names[vm.step]), back)
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            when (state.profileStep) {
-                0 -> RegistrationAbout(state)
+            when (vm.step) {
+                0 -> RegistrationAbout(dependencies)
                 1 -> {
                     Hint(s("registration.myServicesSubtitle"))
-                    ServicesEditor(p.services, { if (servicesSettings) state.saveServices(it) else state.editProfile = p.copy(services = it) }, state,
-                        showAddButton = !servicesSettings, addRequest = addServiceRequest, enabled = !state.busy)
+                    ServicesEditor(p.services, { if (servicesSettings) vm.saveServices(it) else vm.set(p.copy(services = it)) }, bookingSettings = dependencies.bookingSettings, busy = vm.busy,
+                        showAddButton = !servicesSettings, addRequest = addServiceRequest, enabled = !vm.busy)
                 }
-                2 -> WorkplacesEditor(p, addWorkplaceRequest, enabled = !state.busy) { if (!state.busy) { state.editProfile = it; if (workplaceSettings) state.saveProfile(stayInEditor = true) } }
-                3 -> WorkIntervalsEditor(p) { state.editProfile = it }
+                2 -> WorkplacesEditor(p, addWorkplaceRequest, enabled = !vm.busy) { if (!vm.busy) { vm.set(it); if (workplaceSettings) vm.save(stayInEditor = true) } }
+                3 -> WorkIntervalsEditor(p) { vm.set(it) }
             }
             Spacer(Modifier.height(12.dp))
         }
         Surface(color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.profileStep == 2) Action(s("places.add"), !state.busy && p.workplaces.orEmpty().size < 30) { addWorkplaceRequest++ }
+                if (vm.step == 2) Action(s("places.add"), !vm.busy && p.workplaces.orEmpty().size < 30) { addWorkplaceRequest++ }
                 if (workplaceSettings) { /* Address changes save as each edit is completed. */ }
-                else if (servicesSettings) Action(s("registration.addService"), !state.busy && p.services.size < 100) { addServiceRequest++ }
-                else if (onboarding && state.profileStep < names.lastIndex) Action(s("registration.next"), !state.busy && !state.photoProcessing && ((state.profileStep != 0 || p.firstName.isNotBlank()) && (state.profileStep != 2 || !p.workplaces.isNullOrEmpty()))) { state.profileStep++ }
-                else Action(s(if (onboarding) "registration.done" else "more.saveChanges"), !state.busy && !state.photoProcessing, dark = onboarding) {
+                else if (servicesSettings) Action(s("registration.addService"), !vm.busy && p.services.size < 100) { addServiceRequest++ }
+                else if (onboarding && vm.step < names.lastIndex) Action(s("registration.next"), !vm.busy && !vm.photoProcessing && ((vm.step != 0 || p.firstName.isNotBlank()) && (vm.step != 2 || !p.workplaces.isNullOrEmpty()))) { vm.step++ }
+                else Action(s(if (onboarding) "registration.done" else "more.saveChanges"), !vm.busy && !vm.photoProcessing, dark = onboarding) {
                     val dobValid = p.dateOfBirth == null || runCatching { LocalDate.parse(p.dateOfBirth) <= today() }.getOrDefault(false)
-                    if (p.workplaces.isNullOrEmpty() || p.workIntervals.isNullOrEmpty() || p.firstName.isBlank() || !dobValid || !validHours(p.hours) || p.services.any { it.name.isBlank() || it.minutes !in 5..720 || it.priceMinor !in 0..1_000_000_000L }) state.error = ApiFailure(key = "android.profileValidation") else state.saveProfile()
+                    if (p.workplaces.isNullOrEmpty() || p.workIntervals.isNullOrEmpty() || p.firstName.isBlank() || !dobValid || !validHours(p.hours) || p.services.any { it.name.isBlank() || it.minutes !in 5..720 || it.priceMinor !in 0..1_000_000_000L }) session.error = ApiFailure(key = "android.profileValidation") else vm.save()
                 }
-                if (onboarding) RegistrationProgress(state.profileStep, names.size)
+                if (onboarding) RegistrationProgress(vm.step, names.size)
             }
         }
     }
     if (discard) Confirm(s("android.discard"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) {
-        discard = false; state.route = "main"
+        discard = false; vm.leave()
     }
 }
 @Composable fun TimeInput(label: String, minutes: Int, allowMidnight: Boolean = false, onChange: (Int) -> Unit) {

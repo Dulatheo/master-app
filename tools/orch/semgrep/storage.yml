@@ -18,7 +18,7 @@ rules:
     severity: ERROR
     message: >-
       A token, session or secret written to SharedPreferences under a plain key is kept in plain
-      text (docs/security.md). Encrypt it first, as the session store in AppState.kt does.
+      text (docs/security.md). Encrypt it first, as the session store in shared/SecureSessions.kt does.
     patterns:
       - pattern: $E.putString($K, $V)
       - metavariable-regex:

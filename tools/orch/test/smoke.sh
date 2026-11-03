@@ -4,6 +4,10 @@
 # No network, no tokens. Exits non-zero on the first failed expectation.
 set -euo pipefail
 
+# The test sets every option it needs: drop the ones of the run that started it (orch checks run
+# this test with the run's own ORCH_CURSOR_MODEL, ORCH_REVIEWERS and the rest).
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep '^ORCH_' || true)
+
 ORCH=$(cd "$(dirname "$0")/.." && pwd)/orch
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

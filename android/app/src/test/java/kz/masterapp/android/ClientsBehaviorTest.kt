@@ -22,7 +22,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins what the Clients module does through the real `AppState` coordinator, the real store and
+ * Pins what the Clients module does through the real session coordinator, the real store and
  * repository, and a mock server: request order, callbacks, banners, the busy lock and sign-out.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -30,7 +30,10 @@ import java.util.concurrent.TimeUnit
 class ClientsBehaviorTest {
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
+    private val router get() = dependencies.router
     private lateinit var vm: ClientsViewModel
     private val master = Master("master", "+77000000001", true)
     @Volatile private var person = Client(id = newId(), name = "Client", phone = "+77000000003")
@@ -100,11 +103,11 @@ class ClientsBehaviorTest {
         }
         server.start()
         val endpoint = server.url("/v1").toString()
-        val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
-        store.put("state", state)
-        vm = ClientsViewModel(state.clients, state.bookings, state.newAppointment, state.session)
-        until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
+        val sessions = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
+        vm = ClientsViewModel(dependencies.clients, dependencies.bookings, dependencies.newAppointment, session)
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
         calls.clear()
     }
 
@@ -121,7 +124,7 @@ class ClientsBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}")
+        Assert.fail("Timed out; error=${session.error?.message}")
     }
 
     private fun loadRoster() {
@@ -177,29 +180,29 @@ class ClientsBehaviorTest {
         val client = vm.client(person.id)!!
         var saved = false
         var bannerWhenSaved: String? = "unset"
-        vm.saveNote(client, "  Likes tea  ") { saved = true; bannerWhenSaved = state.banner?.key }
+        vm.saveNote(client, "  Likes tea  ") { saved = true; bannerWhenSaved = session.banner?.key }
         // A second save while the first runs sends nothing.
         vm.saveNote(client, "Ignored") { Assert.fail("Ignored while busy") }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/clients/${person.id}", "GET /v1/clients/${person.id}") + reloadCalls(), calls.toList())
         val sent = wireJson.parseToJsonElement(bodies["PUT /v1/clients/${person.id}"]!!).jsonObject
         Assert.assertEquals("Client", sent["name"]!!.jsonPrimitive.content)
         Assert.assertEquals("+77000000003", sent["phone"]!!.jsonPrimitive.content)
         Assert.assertEquals("Likes tea", sent["note"]!!.jsonPrimitive.content)
         Assert.assertNull("The callback runs before the banner", bannerWhenSaved)
-        Assert.assertEquals("banner.noteSaved", state.banner?.key)
+        Assert.assertEquals("banner.noteSaved", session.banner?.key)
     }
 
     @Test fun detailsSaveSendsTheTrimmedNameNormalizedPhoneAndNote() {
         loadRoster()
         var saved = false
         vm.saveDetails(vm.client(person.id)!!, "  Dana  ", "+77010000005", "  Note  ") { saved = true }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         val sent = wireJson.parseToJsonElement(bodies["PUT /v1/clients/${person.id}"]!!).jsonObject
         Assert.assertEquals("Dana", sent["name"]!!.jsonPrimitive.content)
         Assert.assertEquals("+77010000005", sent["phone"]!!.jsonPrimitive.content)
         Assert.assertEquals("Note", sent["note"]!!.jsonPrimitive.content)
-        Assert.assertEquals("banner.clientUpdated", state.banner?.key)
+        Assert.assertEquals("banner.clientUpdated", session.banner?.key)
     }
 
     @Test fun discountIsSavedOrRemovedThenTheCardIsReadAgain() {
@@ -207,41 +210,41 @@ class ClientsBehaviorTest {
         val client = vm.client(person.id)!!
         var saved = false
         vm.saveDiscount(client, ClientDiscount("percent", 10, "Regular")) { saved = true }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/clients/${person.id}/discount", "GET /v1/clients/${person.id}") + reloadCalls(), calls.toList())
         val sent = wireJson.parseToJsonElement(bodies["PUT /v1/clients/${person.id}/discount"]!!).jsonObject
         Assert.assertEquals("percent", sent["kind"]!!.jsonPrimitive.content)
         Assert.assertEquals("10", sent["value"]!!.jsonPrimitive.content)
         Assert.assertEquals("Regular", sent["note"]!!.jsonPrimitive.content)
-        Assert.assertEquals("banner.discountSaved", state.banner?.key)
+        Assert.assertEquals("banner.discountSaved", session.banner?.key)
         calls.clear()
-        state.banner = null
+        session.banner = null
         saved = false
         vm.saveDiscount(client, null) { saved = true }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals("DELETE /v1/clients/${person.id}/discount", calls.first())
-        Assert.assertEquals("banner.discountRemoved", state.banner?.key)
+        Assert.assertEquals("banner.discountRemoved", session.banner?.key)
     }
 
     @Test fun blockingBannersThenReloadsAndReadsTheCardLast() {
         loadRoster()
         vm.setBlocked(vm.client(person.id)!!, true)
-        until { !state.busy && calls.lastOrNull() == "GET /v1/clients/${person.id}" }
+        until { !session.busy && calls.lastOrNull() == "GET /v1/clients/${person.id}" }
         Assert.assertEquals(listOf("PUT /v1/clients/${person.id}/block") + reloadCalls() + "GET /v1/clients/${person.id}", calls.toList())
         Assert.assertTrue(bodies["PUT /v1/clients/${person.id}/block"]!!.contains("\"blocked\":true"))
-        Assert.assertEquals("banner.clientBlocked", state.banner?.key)
+        Assert.assertEquals("banner.clientBlocked", session.banner?.key)
         Assert.assertTrue(vm.client(person.id)!!.blocked)
-        state.banner = null
+        session.banner = null
         vm.setBlocked(vm.client(person.id)!!, false)
-        until { !state.busy && calls.count { it == "GET /v1/clients/${person.id}" } == 2 }
-        Assert.assertEquals("banner.clientUnblocked", state.banner?.key)
+        until { !session.busy && calls.count { it == "GET /v1/clients/${person.id}" } == 2 }
+        Assert.assertEquals("banner.clientUnblocked", session.banner?.key)
     }
 
     @Test fun addingThroughTheDialogSendsNoReadOnlyFieldsAndShowsNoBanner() {
         loadRoster()
         var dismissed = false
         vm.addClient(Client(name = "  Dana  ", phone = "+77010000005")) { dismissed = true }
-        until { dismissed && !state.busy }
+        until { dismissed && !session.busy }
         val sent = wireJson.parseToJsonElement(bodies["POST /v1/clients"]!!).jsonObject
         val contact = sent["client"]!!.jsonObject
         Assert.assertEquals("Dana", contact["name"]!!.jsonPrimitive.content)
@@ -249,7 +252,7 @@ class ClientsBehaviorTest {
         Assert.assertFalse(contact.containsKey("blocked"))
         Assert.assertFalse(contact.containsKey("discount"))
         Assert.assertTrue(sent.containsKey("requestId"))
-        Assert.assertNull(state.banner)
+        Assert.assertNull(session.banner)
         Assert.assertEquals("POST /v1/clients", calls.first())
     }
 
@@ -257,18 +260,18 @@ class ClientsBehaviorTest {
         loadRoster()
         var dismissed = false
         vm.addContact("  Dina ", "7058123456") { dismissed = true }
-        until { dismissed && !state.busy }
+        until { dismissed && !session.busy }
         val contact = wireJson.parseToJsonElement(bodies["POST /v1/clients"]!!).jsonObject["client"]!!.jsonObject
         Assert.assertEquals("Dina", contact["name"]!!.jsonPrimitive.content)
         Assert.assertEquals("+77058123456", contact["phone"]!!.jsonPrimitive.content)
-        Assert.assertEquals("banner.clientAdded", state.banner?.key)
+        Assert.assertEquals("banner.clientAdded", session.banner?.key)
     }
 
     @Test fun nothingIsInsertedLocallyAndTheRowArrivesThroughTheReload() {
         loadRoster()
         var dismissed = false
         vm.addClient(Client(name = "Dana", phone = "+77010000005")) { dismissed = true }
-        until { dismissed && !state.busy }
+        until { dismissed && !session.busy }
         // The mock roster does not know the new client: only the server's answer is shown.
         Assert.assertEquals(listOf(person.id), vm.clients.map { it.id })
         Assert.assertTrue(calls.contains("GET /v1/clients"))
@@ -293,7 +296,7 @@ class ClientsBehaviorTest {
         } catch (e: ApiFailure) {
             Assert.assertEquals(500, e.status)
         }
-        Assert.assertNull(state.error)
+        Assert.assertNull(session.error)
     }
 
     @Test fun groupsSaveRereadsTheRosterOnlyWhenLoadedAndSkipsTheReload() {
@@ -302,16 +305,16 @@ class ClientsBehaviorTest {
         vm.saveGroups(ClientGroupSettings(7, 3, 90, 60)) { saved = true }
         // A second save while the first runs sends nothing.
         vm.saveGroups(ClientGroupSettings(8, 3, 90, 60)) { Assert.fail("Ignored while busy") }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/client-groups", "GET /v1/clients"), calls.toList())
         Assert.assertEquals(7, vm.groups.newDays)
-        Assert.assertEquals("banner.settingsSaved", state.banner?.key)
+        Assert.assertEquals("banner.settingsSaved", session.banner?.key)
     }
 
     @Test fun groupsSaveWithoutALoadedRosterSendsOnlyThePut() {
         var saved = false
         vm.saveGroups(ClientGroupSettings(7, 3, 90, 60)) { saved = true }
-        until { saved && !state.busy }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/client-groups"), calls.toList())
         Assert.assertFalse(vm.loaded)
     }
@@ -325,16 +328,16 @@ class ClientsBehaviorTest {
         vm.saveGroups(ClientGroupSettings(7, 3, 90, 60)) { saved = true }
         until { heldRoster.count == 0L }
         // What any request answered with 401 does while the save waits.
-        state.api!!.clearSession()
-        state.fail(ApiFailure(401, "backend.sessionExpired"))
+        session.api!!.clearSession()
+        session.fail(ApiFailure(401, "backend.sessionExpired"))
         releaseRoster.countDown()
-        until { !state.busy }
+        until { !session.busy }
         Assert.assertTrue("The previous account's rows must not come back", vm.clients.isEmpty())
         Assert.assertFalse(vm.loaded)
         Assert.assertNull(vm.counts)
         Assert.assertEquals(ClientGroupSettings.Defaults, vm.groups)
         Assert.assertFalse(saved)
-        Assert.assertNull(state.banner)
+        Assert.assertNull(session.banner)
     }
 
     @Test fun groupsSaveThatOutlivesTheSessionInItsPutAppliesNothing() {
@@ -342,13 +345,13 @@ class ClientsBehaviorTest {
         var saved = false
         vm.saveGroups(ClientGroupSettings(7, 3, 90, 60)) { saved = true }
         until { heldGroupsSave.count == 0L }
-        state.api!!.clearSession()
-        state.fail(ApiFailure(401, "backend.sessionExpired"))
+        session.api!!.clearSession()
+        session.fail(ApiFailure(401, "backend.sessionExpired"))
         releaseGroupsSave.countDown()
-        until { !state.busy }
+        until { !session.busy }
         Assert.assertEquals(ClientGroupSettings.Defaults, vm.groups)
         Assert.assertFalse(saved)
-        Assert.assertNull(state.banner)
+        Assert.assertNull(session.banner)
     }
 
     @Test fun aFailedReloadAfterAClientSaveIsANoticeNotAnError() {
@@ -356,23 +359,23 @@ class ClientsBehaviorTest {
         failHome = true
         var saved = false
         vm.saveNote(vm.client(person.id)!!, "Note") { saved = true }
-        until { saved && !state.busy }
-        Assert.assertEquals("backend.savedRefreshFailed", state.notice)
-        Assert.assertNull(state.error)
+        until { saved && !session.busy }
+        Assert.assertEquals("backend.savedRefreshFailed", session.notice)
+        Assert.assertNull(session.error)
     }
 
     @Test fun signOutClearsEverythingTheStoreHolds() {
         rosterGroups = ClientGroupSettings(7, 3, 90, 60)
         rosterCounts = ClientGroupCounts(all = 1, new = 1)
-        state.groupsScreen = true
+        router.groupsScreen = true
         loadRoster()
-        state.logout()
-        until { !state.busy && !state.signedIn }
+        session.logout()
+        until { !session.busy && !session.signedIn }
         Assert.assertTrue(vm.clients.isEmpty())
         Assert.assertFalse(vm.loaded)
         Assert.assertFalse(vm.loading)
         Assert.assertEquals(ClientGroupSettings.Defaults, vm.groups)
         Assert.assertNull(vm.counts)
-        Assert.assertFalse(state.groupsScreen)
+        Assert.assertFalse(router.groupsScreen)
     }
 }

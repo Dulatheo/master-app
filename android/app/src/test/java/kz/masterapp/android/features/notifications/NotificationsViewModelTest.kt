@@ -49,6 +49,54 @@ class NotificationsViewModelTest {
     private fun page(vararg ids: String, next: String? = null, unread: Int = 0, pending: Int = 0) =
         NotificationPage(ids.map { notification(it) }, next, unread, pending)
 
+    @Test fun homesWaitingListIsSortedByStartAndLoadedByLoadPending() {
+        val later = requestEvent("later").copy(start = startAt(java.time.LocalDate.of(2031, 3, 4), 600))
+        val earlier = requestEvent("earlier").copy(start = startAt(java.time.LocalDate.of(2031, 3, 3), 600))
+        repository.pending = listOf(later, earlier)
+        vm.loadPending()
+        assertEquals(listOf("earlier", "later"), vm.pending.map { it.id })
+    }
+
+    @Test fun confirmingAWaitingRequestRunsTheCallbackThenShowsTheBanner() {
+        val request = requestEvent("r1")
+        repository.pending = listOf(request)
+        vm.loadPending()
+        val order = mutableListOf<String>()
+        vm.confirmPending(request) { order.add("callback:${requests.banners.size}") }
+        assertEquals(listOf("callback:0"), order)
+        assertEquals(listOf("banner.requestConfirmed"), requests.banners)
+        assertTrue(repository.calls.contains("confirm:r1"))
+        assertTrue(vm.pending.isEmpty())
+    }
+
+    @Test fun decliningAWaitingRequestRunsTheCallbackThenShowsTheBanner() {
+        val request = requestEvent("r1")
+        repository.pending = listOf(request)
+        vm.loadPending()
+        val order = mutableListOf<String>()
+        vm.declinePending(request) { order.add("callback:${requests.banners.size}") }
+        assertEquals(listOf("callback:0"), order)
+        assertEquals(listOf("banner.requestDeclined"), requests.banners)
+        assertTrue(repository.calls.contains("decline:r1"))
+    }
+
+    @Test fun aWaitingRequestIsNotDecidedWhileASaveRuns() {
+        val request = requestEvent("r1")
+        repository.pending = listOf(request)
+        vm.loadPending()
+        requests.busy = true
+        vm.confirmPending(request)
+        assertFalse(repository.calls.contains("confirm:r1"))
+        assertTrue(requests.banners.isEmpty())
+    }
+
+    @Test fun theUnreadDotFollowsTheFeedsCount() {
+        assertFalse(vm.hasUnread)
+        repository.feedFor = { _, _ -> page("n1", unread = 2) }
+        vm.load("all")
+        assertTrue(vm.hasUnread)
+    }
+
     @Test fun autoConfirmFollowsThePageAndAppearLoadsIt() {
         assertFalse(vm.autoConfirm)
         settingsRepository.page = BookingPage("slug", autoConfirm = true)

@@ -139,9 +139,10 @@ A module is done when: its properties and methods have left the legacy shared ob
 ### Current
 
 - `core/` is plain Kotlin: `Api`, models, tests with MockWebServer. This layer stays.
-- `app/` holds the Compose screens (one file per section, in the root package `kz.masterapp.android`) and `AppState`, an `AndroidViewModel` that is still the legacy god object. It is being split module by module (see "Android migration plan").
+- `app/` holds the Compose screens (one file per section, in the root package `kz.masterapp.android`) and the root `AppViewModel`, an `AndroidViewModel` that owns `AppDependencies`. The former god object `AppState` is gone (see "Android migration plan"): navigation is `AppRouter`, the one-time intro and the registration step are `RegistrationFlow`, the profile draft and its save are `ProfileStore` (with `ProfileViewModel`), and `AppSessionHost` connects the session's sign-in and sign-out steps to them. Android has no notification toggles, so there is no `NotificationPreferences`.
 - Done so far: the Clients module (module 1). The client roster, client card, group thresholds and every client save left `AppState` for `shared/ClientsStore`, `features/clients/ClientsViewModel` and `ClientsRepository`. Promotions (module 2): the list, the master's today and every promotion save left for `shared/PromotionsStore`, `features/promotions/PromotionsViewModel` and `PromotionsRepository`. History (module 3): the pages, stats, cursor and paging left for `shared/HistoryStore`, `features/history/HistoryViewModel` and `HistoryRepository`; the page's bookings are merged into the booking list by `BookingsStore`. Booking settings (module 4): the booking page, the custom services and the three switches left `AppState` and the workspace for `shared/BookingSettingsStore`, `features/bookingsettings/BookingSettingsViewModel` and `BookingSettingsRepository`; More, Notifications, the "All set" screen and the service picker read the store. Notifications (module 5): the pending requests of Home, the feed with its unread and pending counts, and the decisions on requests left `AppState` for `shared/BookingRequestsStore`, `features/notifications/NotificationsViewModel` and `NotificationsRepository`; `NotificationsScreen` moved to the feature. The store is shared because Home, the tab bar's unread dot and the save reload read it. Android has no notification preferences, and the feed filter stays in the screen. Bookings (module 6): the booking list (`workspace.events`), `monthDone`, the client visits, cancel, confirm, no-show, restore and the visit note left `AppState` for `shared/BookingsStore`, `features/bookings/BookingsViewModel` and `BookingsRepository`; `AppointmentSheet` and `EventCard` call the ViewModel. `Workspace.events` stays in the `core` model but is no longer filled. Schedule + New appointment (module 7): the loaded days, the failed day, the closed days, the calendar dots (cached per master), the Schedule tab's day, the timeline draft and highlight left `AppState` for `shared/ScheduleStore`; break creation for `shared/BreaksStore`; the booking draft, "Repeat" and booking creation (the form and the timeline sheet) for `shared/NewAppointmentStore`; the timeline's time rules for `shared/TimelineSlots`. The screens moved to `features/schedule` (`ScheduleScreen`, `TimelineCreate`) and `features/newappointment` (`NewAppointmentScreen`) and talk to `ScheduleViewModel` and `NewAppointmentViewModel`; Home reads `ScheduleViewModel`. The session's `applyHome` passes the page to `ScheduleStore`, and its refresh and reload call the store's hooks in the same request order. `Workspace.closedDays` stays in the `core` model but is no longer filled; the Notifications feed reloads on `ScheduleStore.closedDays` instead. The break rows stay in the one combined list of `BookingsStore` (see the known differences below).
-- Session (module 8a): sign-in, restore, the Home and marked-days reads of a refresh and of the reload after a save, sign-out, the busy, error, notice and banner state, and the `RequestCoordinator` rules (busy lock, stale reads, sign-out on 401, reload after a save) left `AppState` for `shared/AuthSession`. `AppDependencies` (root package) builds the session and the stores once, in dependency order, and attaches the stores to the session (`AuthSession.attach`); the ViewModel factories are `xViewModel(dependencies: AppDependencies)` and pass `dependencies.session` as the coordinator. `bookings`, `history` and `bookingSettings` refer to each other, so their callbacks are lambdas that read the property when they run, never bound references. `SecureSessions` moved to `shared/SecureSessions`. `AppState` stays an `AndroidViewModel` that owns `AppDependencies` and passes its `viewModelScope` to the session, so the coroutines still start on `Main.immediate` and end with the ViewModel. It implements `SessionHost`, the part of the navigation and registration state the session reads and resets (`tab`, `route`, `historyScreen`, `selectedClient`; `sessionDidLoadHome` opens registration for an incomplete profile; `sessionDidEnd(loggedOut)` resets the screens). `AppState` no longer implements `RequestCoordinator`. Left for module 8b, marked `// TODO(arch): module 8b`: navigation, onboarding, registration and the profile save (`saveProfile`, `saveServices`, which call `AuthSession.perform`, `epoch`, `updateMaster` and `reloadAfterSave`), and the getters and forwarders to the session and the stores that keep the screens compiling.
+- Session (module 8a): sign-in, restore, the Home and marked-days reads of a refresh and of the reload after a save, sign-out, the busy, error, notice and banner state, and the `RequestCoordinator` rules (busy lock, stale reads, sign-out on 401, reload after a save) left `AppState` for `shared/AuthSession`. `AppDependencies` (root package) builds the session and the stores once, in dependency order, and attaches the stores to the session (`AuthSession.attach`); the ViewModel factories are `xViewModel(dependencies: AppDependencies)` and pass `dependencies.session` as the coordinator. `bookings`, `history` and `bookingSettings` refer to each other, so their callbacks are lambdas that read the property when they run, never bound references. `SecureSessions` moved to `shared/SecureSessions`. `SessionHost` is the part of the navigation and registration state the session reads and resets (`tab`, `route`, `historyScreen`, `selectedClient`; `sessionDidLoadHome` opens registration for an incomplete profile; `sessionDidEnd(loggedOut)` resets the screens); module 8b implements it in `AppSessionHost`.
+- Router + Registration (module 8b, the last one): the rest of `AppState` is gone and the class is deleted. Navigation (`tab`, `route`, `selectedClient` and the More sub-screen flags `groupsScreen`, `promotionsScreen`, `historyScreen`, `bookingSettingsScreen`, `showBookingQr`) went to `shared/AppRouter`; the one-time intro and the registration step to `features/registration/RegistrationFlow`; the profile draft, the photo import, the address-change confirmation and the two saves (`save`, `saveServices`) to `shared/ProfileStore` over `ProfileRepository`, which goes through `RequestCoordinator` (`save`, `reload`, `showNotice`) instead of `AuthSession.perform`, `epoch` or `reloadAfterSave`; the language to `AppLanguage`. `AppViewModel` is the only thing `MainActivity` creates: it owns `AppDependencies`, passes its `viewModelScope` to the session (so the coroutines still start on `Main.immediate` and end with the Activity's ViewModel store) and calls `AppDependencies.start()` after everything is wired. Screens take `dependencies: AppDependencies`, read session state from `dependencies.session` and navigation from `dependencies.router`, and reach any store through a ViewModel (`ProfileViewModel`, and new members of the existing ones: Home's pending list is in `NotificationsViewModel`, `monthDone` in `BookingsViewModel`, the booking link in `BookingSettingsViewModel`, opening the form from the schedule or a client in `ScheduleViewModel` and `ClientsViewModel`). The getters and forwarders to the session and stores are removed. Known differences from iOS that this module kept on purpose: a profile save whose reload fails shows the error alert (iOS: a warning); `saveServices` has no reset check and no reload; a sign-out resets neither the registration step nor the remembered "stay in editor" choice of the address confirmation; a photo error is assigned to the session's `error` directly, not through the request rules (a `fail()` could advance the epoch and drop a 401 still in flight); routes are strings (`"main"`, `"profile"`, `"welcome"`, `"booking"`, `"client"`), not a `Screen` type; the intro flag and the language live in the `"preferences"` file.
 
 ### Target architecture: ViewModel + Repository + shared stores
 
@@ -160,6 +161,8 @@ app/src/main/java/kz/masterapp/android/
     ScheduleStore.kt         the loaded days, closed days, calendar dots, the Schedule tab's day and the timeline draft (iOS: Core/Stores/ScheduleStore)
     BreaksStore.kt           break creation and break queries; the rows stay in BookingsStore (iOS: Core/Stores/BreaksStore)
     NewAppointmentStore.kt   the booking draft, "Repeat" and booking creation (iOS: Core/Stores/NewAppointmentStore)
+    AppRouter.kt             tab, route, selected client and the More sub-screen flags (iOS: Core/Navigation/AppRouter)
+    ProfileStore.kt          the profile draft, photo import, address-change confirmation, profile and catalog saves (iOS: Core/Stores/ProfileStore)
     TimelineSlots.kt         pure time rules of the timeline: work range, conflicts, first free start (iOS: FreeSlots)
   features/
     clients/                 the reference module: repeat its structure and naming
@@ -180,12 +183,20 @@ app/src/main/java/kz/masterapp/android/
       ScheduleRepository.kt, ScheduleViewModel.kt, ScheduleScreen.kt, TimelineCreate.kt
     newappointment/          module 7: the new appointment form
       NewAppointmentRepository.kt, NewAppointmentViewModel.kt, NewAppointmentScreen.kt
-  AppDependencies.kt         creates the session and the stores once and wires them (iOS: App/AppDependencies)
+    registration/            module 8b: the profile draft, registration steps and the catalog save
+      ProfileRepository.kt, ProfileViewModel.kt, RegistrationFlow.kt (the intro and the step; iOS: Features/Registration/RegistrationFlow)
+  AppDependencies.kt         creates the session, the router, the stores and the host once and wires them; start() runs the first refresh (iOS: App/AppDependencies)
+  AppViewModel.kt            the Activity's ViewModel that owns AppDependencies and its coroutine scope
+  AppSessionHost.kt          SessionHost over the router, the registration flow and the profile store (iOS: App/AppSessionHost)
+  AppLanguage.kt             the UI language in the "preferences" file (iOS: LocalizationManager)
   ClientPicker.kt            the client picker and client fields, shared UI of the form, the timeline sheet and the clients feature
   Design.kt, Plural.kt, ...  shared UI helpers stay in the root package
 app/src/test/java/kz/masterapp/android/
-  SessionBehaviorTest.kt     pins sign-in, startup, refresh, sign-out and the 401 path through the real AppState and a mock server
-  ClientsBehaviorTest.kt     pins the behavior through the real AppState and a mock server
+  SessionBehaviorTest.kt     pins sign-in, startup, refresh, sign-out and the 401 path through the real AppViewModel and a mock server
+  SessionLoadingTest.kt      pins the refresh's choice of what to re-read and the stale answers after a sign-out
+  ClientsBehaviorTest.kt     pins the behavior through the real AppViewModel and a mock server
+  ProfileBehaviorTest.kt     pins the profile save, the address confirmation, the catalog save and the photo import
+  NavigationBehaviorTest.kt  pins the tab bar, the booking link and opening the form
   PromotionsBehaviorTest.kt
   HistoryBehaviorTest.kt
   BookingSettingsBehaviorTest.kt
@@ -200,9 +211,12 @@ app/src/test/java/kz/masterapp/android/
   features/bookings/BookingsViewModelTest.kt
   features/schedule/ScheduleViewModelTest.kt
   features/newappointment/NewAppointmentViewModelTest.kt
+  features/registration/ProfileViewModelTest.kt
+  AppSessionHostTest.kt
+  shared/AppRouterTest.kt, shared/ProfileStoreTest.kt
   shared/TimelineSlotsTest.kt
   shared/AuthSessionTest.kt  AppDependencies + AuthSession over a mock server and FakeSessionHost
-  support/                   FakeRequestCoordinator, FakeSessionHost, FakeClientsRepository, FakePromotionsRepository, FakeHistoryRepository, FakeBookingSettingsRepository, FakeNotificationsRepository, FakeBookingsRepository, FakeScheduleRepository (with FakeMarkedDaysCache), FakeNewAppointmentRepository
+  support/                   FakeRequestCoordinator, FakeSessionHost, FakeClientsRepository, FakePromotionsRepository, FakeHistoryRepository, FakeBookingSettingsRepository, FakeNotificationsRepository, FakeBookingsRepository, FakeScheduleRepository (with FakeMarkedDaysCache), FakeNewAppointmentRepository, FakeProfileRepository, AppActions
 ```
 
 Rules:
@@ -218,14 +232,14 @@ Rules:
    - `save` for a save without that reload;
    - `report` for a failed read.
 7. **A save that reads inside itself** (after its `PUT`, it calls the API directly) skips the read rules, so the store captures a reset counter when the save starts and throws `CancellationException` if `reset()` ran meanwhile. Otherwise the answer of a sign-out-overtaken save would bring the previous account's data back.
-8. **A feature does not import another feature's internals.** Shared data goes through `shared/`. Navigation and the other cross-feature state stay in `AppState` until module 8b.
-9. Keep leftovers that only `AppState` can provide marked `// TODO(arch): module N`, where N is the module that will take them.
+8. **A feature does not import another feature's internals.** Shared data goes through `shared/`. Navigation and the other cross-feature state live in `AppRouter`.
+9. There is no legacy god object to park leftovers in. New cross-feature logic goes into a `shared/` store or the feature's module; do not add a catch-all class.
 
 ### Android tests
 
-- `ClientsBehaviorTest` (Robolectric + MockWebServer): the real `AppState`, store and repository. It pins request order, callbacks, banners, the busy lock and sign-out races. Write one first, against the entry points that exist today, before moving a module's code; when the code moves, point it at the new actions without changing the assertions.
+- `ClientsBehaviorTest` (Robolectric + MockWebServer): the real `AppViewModel` (which owns `AppDependencies`), store and repository. It pins request order, callbacks, banners, the busy lock and sign-out races. Write one first, against the entry points that exist today, before moving a module's code; when the code moves, point it at the new actions without changing the assertions.
 - `ClientsViewModelTest`: the ViewModel and store over `FakeClientsRepository` and `FakeRequestCoordinator`. The fake coordinator runs reads at once and a save followed by its callback; it does **not** model the busy lock or the reload, which only the real-coordinator test covers. `kotlinx-coroutines-test` is not a dependency, so the fake injects an unconfined scope.
-- Existing screen tests (`ScreenTest`) and `AppStateLoadingTest` keep driving the app through `AppState`; when state moves out, only the receiver changes (`state.clients.loaded` instead of `state.clientsLoaded`).
+- Existing screen tests (`ScreenTest`) and `SessionLoadingTest` drive the app through `AppViewModel` and its `dependencies`; when state moves, only the receiver changes (`dependencies.clients.loaded`, `dependencies.router.tab`).
 - Run: `cd android && ./gradlew :core:test :app:testDebugUnitTest`.
 
 ### Android migration plan (strangler)
@@ -234,15 +248,15 @@ The same module table as iOS; one module per PR. After each PR the app builds an
 
 | # | Module | What leaves `AppState` | Status |
 |---|---|---|---|
-| 1 | **Clients** (reference) | clients, client card, groups, discounts, blocking | done: `ClientsStore`, `ClientsViewModel`, `ClientsRepository`; left: `groupsScreen`, `selectedClient`, opening the form from Book and Repeat (module 8b); Repeat reads `NewAppointmentStore` through `ClientsViewModel` |
-| 2 | Promotions | promotions | done: `PromotionsStore`, `PromotionsViewModel`, `PromotionsRepository`; left: `promotionsScreen` (module 8b) |
-| 3 | History | history, stats, pagination | done: `HistoryStore`, `HistoryViewModel`, `HistoryRepository`; left: `historyScreen` (module 8b) |
-| 4 | Booking settings | booking page, custom services, auto-confirm | done: `BookingSettingsStore`, `BookingSettingsViewModel`, `BookingSettingsRepository`; left: `bookingSettingsScreen`, `showBookingQr` (module 8b); `ServiceEditor` takes the store and the busy flag instead of `AppState` |
-| 5 | Notifications | incoming requests, confirmation | done: `BookingRequestsStore`, `NotificationsViewModel`, `NotificationsRepository`; left: Home's confirm/decline calls the store without a ViewModel (module 8b) |
-| 6 | Bookings store | the shared booking list, client visits, cancellation, no-show, notes | done: `BookingsStore`, `BookingsViewModel`, `BookingsRepository`; left: `More` reads `monthDone` (module 8b) |
-| 7 | Schedule + New appointment | day, free slots, booking creation, breaks, closed days | done: `ScheduleStore`, `BreaksStore`, `NewAppointmentStore`, `ScheduleViewModel`, `NewAppointmentViewModel`, `ScheduleRepository`, `NewAppointmentRepository`; left: Home's pending list and decline have no ViewModel, opening the form (`openBooking`, `route`) and the catalog save (`saveServices`) are navigation and session calls (module 8b) |
-| 8a | Session | sign-in, restore, workspace refresh, sign-out, busy/error/sync state, `RequestCoordinator`, store assembly | done: `AuthSession` (with `SessionHost`, `SessionStores`), `SecureSessions`, `AppDependencies`; left: `AppState` keeps the navigation, onboarding, registration and profile save, and getters and forwarders to the session and stores (module 8b) |
-| 8b | Router + Registration | navigation, onboarding, registration, the profile save; then `AppState` is deleted | |
+| 1 | **Clients** (reference) | clients, client card, groups, discounts, blocking | done: `ClientsStore`, `ClientsViewModel`, `ClientsRepository`; `groupsScreen` and `selectedClient` went to `AppRouter` and Book and Repeat open the form through `ClientsViewModel.startBooking` (module 8b); Repeat reads `NewAppointmentStore` through `ClientsViewModel` |
+| 2 | Promotions | promotions | done: `PromotionsStore`, `PromotionsViewModel`, `PromotionsRepository` |
+| 3 | History | history, stats, pagination | done: `HistoryStore`, `HistoryViewModel`, `HistoryRepository` |
+| 4 | Booking settings | booking page, custom services, auto-confirm | done: `BookingSettingsStore`, `BookingSettingsViewModel`, `BookingSettingsRepository`; `ServiceEditor` takes the store and the busy flag instead of `AppState` |
+| 5 | Notifications | incoming requests, confirmation | done: `BookingRequestsStore`, `NotificationsViewModel`, `NotificationsRepository`; Home's pending list, confirm and decline use `NotificationsViewModel` (module 8b) |
+| 6 | Bookings store | the shared booking list, client visits, cancellation, no-show, notes | done: `BookingsStore`, `BookingsViewModel`, `BookingsRepository`; `monthDone` is read through `BookingsViewModel` (module 8b) |
+| 7 | Schedule + New appointment | day, free slots, booking creation, breaks, closed days | done: `ScheduleStore`, `BreaksStore`, `NewAppointmentStore`, `ScheduleViewModel`, `NewAppointmentViewModel`, `ScheduleRepository`, `NewAppointmentRepository`; opening the form is `ScheduleViewModel.startBooking` and `AppRouter.openBooking`, and the catalog save is `ProfileStore.saveServices` (module 8b) |
+| 8a | Session | sign-in, restore, workspace refresh, sign-out, busy/error/sync state, `RequestCoordinator`, store assembly | done: `AuthSession` (with `SessionHost`, `SessionStores`), `SecureSessions`, `AppDependencies` |
+| 8b | Router + Registration | navigation, onboarding, registration, the profile save; then `AppState` is deleted | done: `AppRouter`, `RegistrationFlow`, `ProfileStore`, `ProfileViewModel`, `ProfileRepository`, `AppSessionHost`, `AppLanguage`, `AppViewModel`; `AppState` is deleted (no `NotificationPreferences`: Android has no notification toggles) |
 
 Rules that stay:
 - Before moving logic, pin its behavior with a test if there is none.

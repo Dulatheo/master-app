@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.isActive
+import kz.masterapp.android.features.bookingsettings.bookingSettingsViewModel
+import kz.masterapp.android.features.registration.profileViewModel
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -61,7 +63,8 @@ private val CanvasHeight = 400.dp
 private const val SlideCount = 3
 
 /** Intro shown once per install. The illustration morphs between slides; the copy fades up. */
-@Composable fun OnboardingScreen(state: AppState) {
+@Composable fun OnboardingScreen(dependencies: AppDependencies) {
+    val registration = dependencies.registration
     var step by rememberSaveable { mutableIntStateOf(0) }
     val swipe = with(LocalDensity.current) { 50.dp.toPx() }
     BackHandler(step > 0) { step-- }
@@ -88,14 +91,14 @@ private const val SlideCount = 3
             Spacer(Modifier.weight(1f))
             Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 PillButton(s(if (step == SlideCount - 1) "onboarding.start" else "onboarding.next"), Modifier.testTag("onboarding-next")) {
-                    if (step < SlideCount - 1) step++ else state.finishIntro()
+                    if (step < SlideCount - 1) step++ else registration.finishIntro()
                 }
                 // Kept in layout on every slide so the button never jumps.
                 val linkAlpha by animateFloatAsState(if (step == 0) 1f else 0f, tween(400), label = "sign-in")
                 Row(Modifier.fillMaxWidth().height(18.dp).graphicsLayer { alpha = linkAlpha }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(s("onboarding.haveAccount") + " ", fontSize = 13.sp, color = Muted)
                     Text(s("onboarding.signIn"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Green,
-                        modifier = Modifier.testTag("onboarding-sign-in").then(if (step == 0) Modifier.clickable { state.finishIntro() } else Modifier))
+                        modifier = Modifier.testTag("onboarding-sign-in").then(if (step == 0) Modifier.clickable { registration.finishIntro() } else Modifier))
                 }
             }
         }
@@ -103,12 +106,14 @@ private const val SlideCount = 3
 }
 
 /** Shown once after the first profile save, before the tab shell. */
-@Composable fun RegistrationDoneScreen(state: AppState) {
+@Composable fun RegistrationDoneScreen(dependencies: AppDependencies) {
     val context = LocalContext.current
-    val page = state.bookingSettings.page
-    val link = if (page?.enabled == true) state.bookingSettings.link else null
-    val name = state.workspace?.master?.profile?.firstName?.trim().orEmpty()
-    BackHandler { state.route = "main" }
+    val vm = profileViewModel(dependencies)
+    val settings = bookingSettingsViewModel(dependencies)
+    val router = dependencies.router
+    val link = if (settings.enabled) settings.link else null
+    val name = vm.firstName
+    BackHandler { vm.leave() }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("registration-done")) {
         val scale = canvasScale(maxWidth - 32.dp, maxHeight - 360.dp)
         Column(Modifier.fillMaxSize()) {
@@ -124,10 +129,10 @@ private const val SlideCount = 3
             Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PillButton(s("onboarding.doneInvite"), Modifier.testTag("done-invite"), icon = { Icon(Icons.Rounded.IosShare, null, Modifier.size(18.dp)) }) {
                     // Without a published page this opens More, where booking is switched on.
-                    shareBookingLink(context, state)
+                    shareBookingLink(context, settings)
                 }
-                PillButton(s("onboarding.doneAddAppointment"), Modifier.testTag("done-add-booking"), container = Color.White, content = Green) { state.openBooking() }
-                TextButton({ state.route = "main"; state.tab = 1 }, Modifier.padding(top = 4.dp).testTag("done-schedule")) {
+                PillButton(s("onboarding.doneAddAppointment"), Modifier.testTag("done-add-booking"), container = Color.White, content = Green) { vm.startFirstBooking() }
+                TextButton({ router.closeToMain(); router.tab = 1 },Modifier.padding(top = 4.dp).testTag("done-schedule")) {
                     Text(s("onboarding.doneSchedule"), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Green)
                 }
             }

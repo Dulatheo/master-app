@@ -7,10 +7,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Job
 import kz.masterapp.android.AppDependencies
+import kz.masterapp.android.listChangeKey
+import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.android.shared.BookingDraft
 import kz.masterapp.android.shared.BookingRequest
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.NewAppointmentStore
+import kz.masterapp.android.shared.ProfileStore
 import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.RequestCoordinator
 import kz.masterapp.android.shared.ScheduleStore
@@ -19,8 +22,8 @@ import kz.masterapp.core.*
 /**
  * The new appointment form: the draft, the promotions of the visit day, the free slots, adding a
  * service from the form, discarding, and the save with the banner that jumps to the new block.
- * [saveServices] saves the whole catalog; [onDone] leaves the form for the main screen. Both come
- * from the session. [profile] is the master's profile from the session.
+ * [profileStore] saves the whole catalog; [router] leaves the form for the main screen.
+ * [profileOf] is the master's profile from the session.
  */
 class NewAppointmentViewModel(
     private val newAppointment: NewAppointmentStore,
@@ -29,8 +32,8 @@ class NewAppointmentViewModel(
     private val clientsStore: ClientsStore,
     private val requests: RequestCoordinator,
     private val profileOf: () -> Profile?,
-    private val saveServices: (List<Service>, () -> Unit) -> Unit,
-    private val onDone: () -> Unit,
+    private val profileStore: ProfileStore,
+    private val router: AppRouter,
 ) : ViewModel() {
     val busy: Boolean get() = requests.busy
     val profile: Profile? get() = profileOf()
@@ -69,7 +72,7 @@ class NewAppointmentViewModel(
                 listOf(draft.start).map { start -> profileOf()?.workplaceAt(start, minutes) }, draft.bufferMinutes, discount)
         }) { id ->
             schedule.markForRefresh(draft.day)
-            onDone()
+            router.closeToMain()
             requests.showBanner("banner.appointmentAdded", null, false) {
                 schedule.scheduleDay = draft.day
                 id?.let { schedule.highlightTimeline(it) }
@@ -80,7 +83,9 @@ class NewAppointmentViewModel(
 
     /** Saves [created] into the catalog; [onAdded] runs when it was also added to the draft. */
     fun addService(created: Service, onAdded: () -> Unit) {
-        saveServices(profileOf()?.services.orEmpty() + created) {
+        val services = profileOf()?.services.orEmpty() + created
+        profileStore.saveServices(services) { before ->
+            requests.showBanner(listChangeKey(before, services, { it.id }, "service"))
             if (newAppointment.draft.services.size < 20) {
                 newAppointment.update { it.copy(services = it.services + created, start = null) }
                 onAdded()
@@ -89,18 +94,13 @@ class NewAppointmentViewModel(
     }
 
     /** Throws the draft away and leaves the form. */
-    fun discard() { newAppointment.reset(); onDone() }
+    fun discard() { newAppointment.reset(); router.closeToMain() }
 }
 
-// TODO(arch): module 8b - saving the catalog and leaving the form are profile and navigation calls; the screen passes them in.
-@Composable fun newAppointmentViewModel(
-    dependencies: AppDependencies,
-    saveServices: (List<Service>, () -> Unit) -> Unit,
-    onDone: () -> Unit,
-): NewAppointmentViewModel =
+@Composable fun newAppointmentViewModel(dependencies: AppDependencies): NewAppointmentViewModel =
     viewModel(factory = viewModelFactory {
         initializer {
             NewAppointmentViewModel(dependencies.newAppointment, dependencies.schedule, dependencies.promotions, dependencies.clients, dependencies.session,
-                dependencies.profile, saveServices, onDone)
+                dependencies.profile, dependencies.profileStore, dependencies.router)
         }
     })

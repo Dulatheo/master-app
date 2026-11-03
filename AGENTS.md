@@ -28,7 +28,7 @@ Run the checks for the part you changed. If a check cannot run (no DB, no simula
 
 ## Core rules
 
-1. **Do not add code to `AppState`** (Android `AppState.kt`; the iOS one is gone). It is a legacy god object being split into modules. New logic goes into the feature's module, following the target architecture in `docs/architecture.md`.
+1. **No new god object.** `AppState` is gone on both platforms. New logic goes into the feature's module (store, ViewModel, repository), following the target architecture in `docs/architecture.md`; do not add a catch-all class.
 2. **Every SQL query on a master's data is scoped to their `master_id`.** No exceptions: this is what keeps one master from seeing another's clients.
 3. **Client input is validated with a zod schema** (`body: unknown` → `schema.parse`). Parameterized SQL only (`$1`), never string concatenation.
 4. **No secrets in code or logs.** Configuration goes through `backend/.env` (only `.env.example` is in git). Do not log phone numbers, codes or tokens.

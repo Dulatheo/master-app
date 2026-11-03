@@ -5,7 +5,7 @@ Check the plan against AGENTS.md, docs/architecture.md (the target architecture 
 migration plan; the Clients module is the reference) and the code it will move:
 - the behavior stays the same: every caller is covered, and the "Behavior that must not change"
   list matches what the code does now;
-- the code lands in the right layer and module, and nothing new goes into AppState;
+- the code lands in the right layer and module, and no catch-all class is added;
 - it fits the existing patterns instead of inventing new ones;
 - project files are updated (project.pbxproj, host-test-sources.txt);
 - the tests it lists would catch a change in behavior.

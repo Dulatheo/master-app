@@ -1,6 +1,7 @@
 package kz.masterapp.android
 
 import android.content.Context
+import kz.masterapp.android.shared.AuthSession
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -95,12 +96,12 @@ fun <T> listChangeKey(before: List<T>, after: List<T>, id: (T) -> String, prefix
 }
 
 /** Shown in its own popup window so it stays above dialogs and bottom sheets. */
-@Composable fun SuccessBannerHost(state: AppState) {
-    val banner = state.banner ?: return
+@Composable fun SuccessBannerHost(session: AuthSession) {
+    val banner = session.banner ?: return
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Popup(alignment = Alignment.TopCenter, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
         key(banner.id) {
-            SuccessBanner(s(banner.key, *banner.args.toTypedArray()), top, banner.subtitle, banner.dark, banner.action) { if (state.banner?.id == banner.id) state.banner = null }
+            SuccessBanner(s(banner.key, *banner.args.toTypedArray()), top, banner.subtitle, banner.dark, banner.action) { if (session.banner?.id == banner.id) session.banner = null }
         }
     }
 }

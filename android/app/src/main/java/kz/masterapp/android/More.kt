@@ -1,10 +1,15 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package kz.masterapp.android
 
+import kz.masterapp.android.features.bookings.bookingsViewModel
 import kz.masterapp.android.features.bookingsettings.BookingSettingsScreen
+import kz.masterapp.android.features.bookingsettings.BookingSettingsViewModel
+import kz.masterapp.android.features.bookingsettings.bookingSettingsViewModel
 import kz.masterapp.android.features.clients.ClientGroupsScreen
 import kz.masterapp.android.features.history.HistoryScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
+import kz.masterapp.android.features.promotions.promotionsViewModel
+import kz.masterapp.android.features.registration.profileViewModel
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -39,19 +44,13 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kz.masterapp.core.*
 
-private fun availableLink(state: AppState): String? {
-    val page = state.bookingSettings.page
-    if (page?.enabled == true) return state.bookingSettings.link
-    state.tab = 4; state.route = "main"; state.bookingSettingsScreen = true; state.notice = "android.enableBookingLink"
-    return null
-}
-fun shareBookingLink(context: Context, state: AppState) {
-    val link = availableLink(state) ?: return
+fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
+    val link = settings.shareableLink() ?: return
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }, null))
 }
-fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.showBookingQr = true }
-@Composable fun BookingQr(state: AppState) {
-    val link = state.bookingSettings.link ?: return
+@Composable fun BookingQr(dependencies: AppDependencies) {
+    val router = dependencies.router
+    val link = bookingSettingsViewModel(dependencies).link ?: return
     val bitmap = remember(link) {
         val matrix = QRCodeWriter().encode(link, BarcodeFormat.QR_CODE, 600, 600)
         Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888).also { image ->
@@ -59,30 +58,36 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
             image.setPixels(pixels, 0, 600, 0, 0, 600, 600)
         }
     }
-    AlertDialog(onDismissRequest = { state.showBookingQr = false }, title = { Text(s("more.qrSheetTitle")) }, text = {
+    AlertDialog(onDismissRequest = { router.showBookingQr = false }, title = { Text(s("more.qrSheetTitle")) }, text = {
         Column { Image(bitmap.asImageBitmap(), s("more.showQR"), Modifier.fillMaxWidth().aspectRatio(1f)); Text(link, fontSize = 12.sp) }
-    }, confirmButton = { TextButton({ state.showBookingQr = false }) { Text(s("registration.done")) } })
+    }, confirmButton = { TextButton({ router.showBookingQr = false }) { Text(s("registration.done")) } })
 }
-@Composable fun MoreScreen(state: AppState) {
-    if (state.bookingSettingsScreen) { BookingSettingsScreen(state); return }
-    if (state.historyScreen) { HistoryScreen(state); return }
-    if (state.groupsScreen) { ClientGroupsScreen(state); return }
-    if (state.promotionsScreen) { PromotionsScreen(state); return }
+@Composable fun MoreScreen(dependencies: AppDependencies) {
+    val router = dependencies.router
+    val session = dependencies.session
+    if (router.bookingSettingsScreen) { BookingSettingsScreen(dependencies); return }
+    if (router.historyScreen) { HistoryScreen(dependencies); return }
+    if (router.groupsScreen) { ClientGroupsScreen(dependencies); return }
+    if (router.promotionsScreen) { PromotionsScreen(dependencies); return }
     val context = LocalContext.current
-    val w = state.workspace!!
+    val settings = bookingSettingsViewModel(dependencies)
+    val promotions = promotionsViewModel(dependencies)
+    val bookings = bookingsViewModel(dependencies)
+    val profile = profileViewModel(dependencies)
+    val appLanguage = dependencies.language
+    val w = session.workspace!!
     val p = w.master.profile
     var logout by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(false) }
     var publish by remember { mutableStateOf(false) }
-    val page = state.bookingSettings.page
-    val link = state.bookingSettings.link
+    val pageEnabled = settings.enabled
+    val link = settings.link
     val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
     // "24 за октябрь": completed visits in the current calendar month.
-    LaunchedEffect(Unit) { state.bookingSettings.loadPage(); state.promotions.load() }
-    // TODO(arch): module 8b - More reads the month count through its own ViewModel.
-    val monthVisits = state.bookings.monthDone
+    LaunchedEffect(Unit) { settings.appear(); promotions.load() }
+    val monthVisits = bookings.monthDone
     val historyValue = monthVisits.takeIf { it > 0 }?.let {
         s("more.historyMonth", it, today().format(java.time.format.DateTimeFormatter.ofPattern("LLLL", locale)).lowercase(locale))
     }
@@ -91,10 +96,10 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Profile
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).clickable(enabled = !state.busy) { state.openProfile() }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).clickable(enabled = !session.busy) { profile.openProfile() }
                 .padding(horizontal = 17.dp, vertical = 15.dp).testTag("more-profile"),
                 horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (p.photos.avatar != null) PhotoView(p.photos.avatar, state.api, Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)))
+                if (p.photos.avatar != null) PhotoView(p.photos.avatar, session.api,Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)))
                 else Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFEEF6F3)), contentAlignment = Alignment.Center) {
                     Text(listOfNotNull(p.firstName.firstOrNull(), p.lastName.firstOrNull()).joinToString("").uppercase().ifEmpty { "?" },
                         color = Green, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -107,28 +112,28 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
                 }
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Chevron)
             }
-            if (link != null && page?.enabled == true) BookingLinkCard(state, link)
+            if (link != null && pageEnabled) BookingLinkCard(dependencies, link)
             MoreGroup {
-                MoreRow(s("history.title"), historyValue) { state.historyScreen = true }; MoreDivider()
-                MoreRow(s("more.myServices"), "${p.services.size}") { if (!state.busy) state.openProfile(1) }; MoreDivider()
-                MoreRow(s("promotions.title"), state.promotions.activeCount.takeIf { it > 0 }?.toString(), icon = {
+                MoreRow(s("history.title"), historyValue) { router.historyScreen = true }; MoreDivider()
+                MoreRow(s("more.myServices"), "${p.services.size}") { if (!session.busy) profile.openProfile(1) }; MoreDivider()
+                MoreRow(s("promotions.title"), promotions.activeCount.takeIf { it > 0 }?.toString(), icon = {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 15.dp) }
-                }) { state.promotionsScreen = true }; MoreDivider()
-                MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!state.busy) state.openProfile(2) }; MoreDivider()
-                MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!state.busy) state.openProfile(3) }; MoreDivider()
-                MoreRow(s("more.notifications")) { state.tab = 3 }; MoreDivider()
-                MoreRow(s("more.bookingSettings")) { state.bookingSettingsScreen = true }; MoreDivider()
+                }) { router.promotionsScreen = true }; MoreDivider()
+                MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!session.busy) profile.openProfile(2) }; MoreDivider()
+                MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!session.busy) profile.openProfile(3) }; MoreDivider()
+                MoreRow(s("more.notifications")) { router.tab = 3 }; MoreDivider()
+                MoreRow(s("more.bookingSettings")) { router.bookingSettingsScreen = true }; MoreDivider()
                 MoreRow(s("more.bookingPage")) {
-                    if (page?.enabled == true && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
+                    if (pageEnabled && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
                 }; MoreDivider()
-                MoreRow(s("more.clientGroups")) { state.groupsScreen = true }
+                MoreRow(s("more.clientGroups")) { router.groupsScreen = true }
             }
-            MoreGroup { MoreRow(s("more.language"), when (state.language) { "kk" -> "Қазақша"; "en" -> "English"; else -> "Русский" }) { language = true } }
+            MoreGroup { MoreRow(s("more.language"), when (appLanguage.current) { "kk" -> "Қазақша"; "en" -> "English"; else -> "Русский" }) { language = true } }
             MoreGroup {
                 MoreRow(s("more.helpAndSupport")) { help = true }; MoreDivider()
                 MoreRow(s("more.about"), BuildConfig.VERSION_NAME.removeSuffix("-debug")) { about = true }
             }
-            Text(s("more.logOut"), Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = !state.busy) { logout = true }
+            Text(s("more.logOut"), Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = !session.busy) { logout = true }
                 .padding(vertical = 12.dp), color = Color(0xFFC0603A), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
@@ -136,14 +141,14 @@ fun openBookingQr(state: AppState) { if (availableLink(state) != null) state.sho
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Heading(s("more.language"))
             listOf("ru" to "Русский", "kk" to "Қазақша", "en" to "English").forEach { (id, name) ->
-                Row(Modifier.fillMaxWidth().clickable { state.chooseLanguage(id); language = false }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(state.language == id, { state.chooseLanguage(id); language = false }); Text(name)
+                Row(Modifier.fillMaxWidth().clickable { appLanguage.choose(id); language = false }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(appLanguage.current == id, { appLanguage.choose(id); language = false }); Text(name)
                 }
             }
         }
     }
-    if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; state.logout() }
-    if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; state.bookingSettings.setEnabled(true) }
+    if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; session.logout() }
+    if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; settings.setEnabled(true) }
     if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
 }
 private val Chevron = Color(0xFFC3CBC7)
@@ -165,8 +170,9 @@ private val RowValue = Color(0xFF9AA2AA)
 }
 
 /** "Клиенты записываются к вам сами": steps, the link with Copy, Share and QR. */
-@Composable private fun BookingLinkCard(state: AppState, link: String) {
+@Composable private fun BookingLinkCard(dependencies: AppDependencies, link: String) {
     val context = LocalContext.current
+    val settings = bookingSettingsViewModel(dependencies)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Mint).padding(horizontal = 17.dp, vertical = 16.dp).testTag("more-link")) {
         Text(s("more.linkTitle"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.16).sp)
         Text(s("more.linkSubtitle"), Modifier.padding(top = 4.dp), color = Color(0xFF3F6B5C), fontSize = 13.sp, lineHeight = 18.sp)
@@ -185,12 +191,12 @@ private val RowValue = Color(0xFF9AA2AA)
             Text(link.substringAfter("://"), Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s("more.copy"), Modifier.clip(RoundedCornerShape(12.dp)).background(Green).clickable {
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Tolyq", link))
-                state.showBanner("banner.linkCopied")
+                dependencies.session.showBanner("banner.linkCopied")
             }.padding(horizontal = 14.dp, vertical = 9.dp).testTag("more-copy"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LinkPill(s("more.share"), Color.White, Green, Modifier.weight(1f)) { shareBookingLink(context, state) }
-            LinkPill(s("more.showQR"), Color(0xFF0B7A58), Color.White, Modifier.weight(1f)) { openBookingQr(state) }
+            LinkPill(s("more.share"), Color.White, Green, Modifier.weight(1f)) { shareBookingLink(context, settings) }
+            LinkPill(s("more.showQR"), Color(0xFF0B7A58), Color.White, Modifier.weight(1f)) { settings.openQr() }
         }
     }
 }

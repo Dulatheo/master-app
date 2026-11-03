@@ -27,6 +27,8 @@ class BookingsViewModel(
     private val requests: RequestCoordinator,
 ) : ViewModel() {
     val busy: Boolean get() = requests.busy
+    /** Completed visits in the current month, for More's history row. */
+    val monthDone: Int get() = bookings.monthDone
 
     /** The visit with this id from the booking list, then from the history list. */
     fun event(id: String): Event? = bookings.events.firstOrNull { it.id == id } ?: history.items.firstOrNull { it.id == id }

@@ -19,8 +19,8 @@ import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
 
-@Composable fun EventCard(event: Event, state: AppState, showDate: Boolean = false, allowChanges: Boolean = true) {
-    val vm = bookingsViewModel(state.dependencies)
+@Composable fun EventCard(event: Event, dependencies: AppDependencies, showDate: Boolean = false, allowChanges: Boolean = true) {
+    val vm = bookingsViewModel(dependencies)
     var cancel by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     CardBlock {

@@ -10,7 +10,10 @@ import kz.masterapp.android.features.history.ApiHistoryRepository
 import kz.masterapp.android.features.newappointment.ApiNewAppointmentRepository
 import kz.masterapp.android.features.notifications.ApiNotificationsRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
+import kz.masterapp.android.features.registration.ApiProfileRepository
+import kz.masterapp.android.features.registration.RegistrationFlow
 import kz.masterapp.android.features.schedule.ApiScheduleRepository
+import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.android.shared.AuthSession
 import kz.masterapp.android.shared.BookingRequestsStore
 import kz.masterapp.android.shared.BookingSettingsStore
@@ -20,6 +23,7 @@ import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.HistoryStore
 import kz.masterapp.android.shared.MarkedDaysCache
 import kz.masterapp.android.shared.NewAppointmentStore
+import kz.masterapp.android.shared.ProfileStore
 import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.ScheduleStore
 import kz.masterapp.android.shared.SessionHost
@@ -27,16 +31,18 @@ import kz.masterapp.android.shared.SessionStores
 import kz.masterapp.core.*
 
 /**
- * Creates the session and the stores once, in dependency order, and attaches the stores to the session. The
- * ViewModel factories take their stores and the coordinator from here. [scope] runs the session's coroutines.
+ * Creates the session, the stores, the router and the registration flow once, in dependency order, and attaches
+ * the stores and the host to the session. The ViewModel factories take their stores and the coordinator from
+ * here. [scope] runs the session's coroutines. [host] is `AppSessionHost` unless a test passes its own.
  */
 class AppDependencies(
     app: Application,
     storage: SessionStore,
     endpoint: String,
     scope: CoroutineScope,
-    host: SessionHost,
+    host: SessionHost? = null,
 ) {
+    private val preferences = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     val session = AuthSession(storage, endpoint, scope, BuildConfig.DEBUG) { successHaptic(app) }
     /** The profile the stores read their working hours and defaults from. */
     val profile: () -> Profile? = { session.workspace?.master?.profile }
@@ -50,12 +56,30 @@ class AppDependencies(
     val history: HistoryStore = HistoryStore(session, api?.let(::ApiHistoryRepository)) { page -> bookings.applyHistory(page) }
     val bookingSettings: BookingSettingsStore = BookingSettingsStore(session, api?.let(::ApiBookingSettingsRepository)) { bookings.setMonthDone(it) }
     val bookingRequests = BookingRequestsStore(session, api?.let(::ApiNotificationsRepository))
-    val schedule = ScheduleStore(session, api?.let(::ApiScheduleRepository), bookings, profile, PreferencesMarkedDays(app.getSharedPreferences("preferences", Context.MODE_PRIVATE)))
+    val schedule = ScheduleStore(session, api?.let(::ApiScheduleRepository), bookings, profile, PreferencesMarkedDays(preferences))
     val breaks = BreaksStore(session, api?.let(::ApiScheduleRepository), bookings)
     val newAppointment = NewAppointmentStore(session, api?.let(::ApiNewAppointmentRepository), profile)
 
+    val router = AppRouter()
+    val registration = RegistrationFlow(preferences)
+    val language = AppLanguage(preferences)
+    /** The profile draft and its saves; named so it does not collide with the [profile] lambda. */
+    val profileStore = ProfileStore(session, api?.let(::ApiProfileRepository), profile, session::updateMaster, { uri -> preparePhoto(app, uri) }, { session.error = it })
+
     init {
-        session.attach(SessionStores(clients, promotions, bookings, history, bookingSettings, bookingRequests, schedule, newAppointment), host)
+        session.attach(SessionStores(clients, promotions, bookings, history, bookingSettings, bookingRequests, schedule, newAppointment),
+            host ?: AppSessionHost(router, registration, profileStore))
+    }
+
+    /**
+     * Opens the app: a master who was already signed in before the intro existed skips it, and the workspace is
+     * read. Runs after everything is wired, since the first answer reaches the host.
+     */
+    fun start() {
+        if (session.signedIn) {
+            if (!registration.introSeen) registration.finishIntro()
+            session.refresh()
+        }
     }
 }
 

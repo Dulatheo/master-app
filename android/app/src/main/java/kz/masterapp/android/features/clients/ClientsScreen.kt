@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kz.masterapp.android.*
 import kz.masterapp.android.R
+import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.core.*
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -57,8 +58,9 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
  * rule with a link to "Группы клиентов", and rows with each client's group.
  * The top bar keeps the app's common header.
  */
-@Composable fun ClientsScreen(state: AppState) {
-    val vm = clientsViewModel(state.dependencies)
+@Composable fun ClientsScreen(dependencies: AppDependencies) {
+    val vm = clientsViewModel(dependencies)
+    val router = dependencies.router
     LaunchedEffect(Unit) { vm.load() }
     var search by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
@@ -75,7 +77,7 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
             }
             ToolbarAction(Icons.Rounded.Add, s("addClient.title"), !vm.busy) { adding = true }
         })
-        Refreshable(state.session, Modifier.weight(1f), onRefresh = { vm.load() }) {
+        Refreshable(dependencies.session, Modifier.weight(1f), onRefresh = { vm.load() }) {
             if (vm.loading && !vm.loaded) {
                 Box(Modifier.fillMaxSize().testTag("clients-loading"), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Green)
@@ -106,7 +108,7 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
                                     if (key == "all") null else groupStyle(key).dot, filter == key) { filter = key }
                             }
                         }
-                        GroupRule(state, vm, filter)
+                        GroupRule(router, vm, filter)
                     }
                 }
                 if (clients.isEmpty()) item {
@@ -114,8 +116,7 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
                         fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 items(clients, key = { it.id }) { client ->
-                    // TODO(arch): module 8b - opening a card is navigation.
-                    ClientRow(client, showStatus = filter == "all" || filter == "blocked") { state.selectedClient = client.id; state.route = "client" }
+                    ClientRow(client, showStatus = filter == "all" || filter == "blocked") { router.openClient(client.id) }
                 }
             }
         }
@@ -154,7 +155,7 @@ private val ChipText = Color(0xFF5B646D)
 }
 
 /** The selected group's rule from the saved thresholds, with "Изменить" leading to the group settings. */
-@Composable private fun GroupRule(state: AppState, vm: ClientsViewModel, filter: String) {
+@Composable private fun GroupRule(router: AppRouter, vm: ClientsViewModel, filter: String) {
     if (filter == "all") return
     val g = vm.groups
     val text = when (filter) {
@@ -167,8 +168,7 @@ private val ChipText = Color(0xFF5B646D)
     Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(style.fill).padding(horizontal = 14.dp, vertical = 10.dp)
         .testTag("group-rule"), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), color = style.text, fontSize = 12.5.sp, lineHeight = 17.sp)
-        // TODO(arch): module 8b - opening the group settings is navigation.
-        if (filter != "blocked") Text(s("clients.ruleEdit"), Modifier.clickable { state.tab = 4; state.groupsScreen = true }.testTag("group-rule-edit"),
+        if (filter != "blocked") Text(s("clients.ruleEdit"), Modifier.clickable { router.openGroupsFromClients() }.testTag("group-rule-edit"),
             color = style.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
     }
 }

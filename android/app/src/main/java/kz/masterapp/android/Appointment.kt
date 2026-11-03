@@ -109,12 +109,12 @@ fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.5.dp) = drawWi
 }
 
 /** Day list of appointments and breaks (Home and the Schedule list); tapping a booking opens its sheet. */
-@Composable fun AppointmentList(state: AppState, events: List<Event>) {
+@Composable fun AppointmentList(dependencies: AppDependencies, events: List<Event>) {
     var selected by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         events.forEach { event -> AppointmentRow(event) { if (event.kind == "booking") selected = event.id } }
     }
-    events.firstOrNull { it.id == selected }?.let { event -> AppointmentSheet(state, event) { selected = null } }
+    events.firstOrNull { it.id == selected }?.let { event -> AppointmentSheet(dependencies, event) { selected = null } }
 }
 
 /**
@@ -157,11 +157,11 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
  * mark a finished one as a no-show, restore a cancelled future one, or return a no-show to
  * completed. Destructive actions ask for confirmation; each success closes with a banner.
  */
-@Composable fun AppointmentSheet(state: AppState, event: Event, startEditing: Boolean = false, onDismiss: () -> Unit) {
+@Composable fun AppointmentSheet(dependencies: AppDependencies, event: Event, startEditing: Boolean = false, onDismiss: () -> Unit) {
     // "В прошлый раз" opens that visit in place; "‹ Назад к записи" returns.
     var shownId by remember(event.id) { mutableStateOf(event.id) }
     var editing by remember(event.id) { mutableStateOf(startEditing) }
-    val vm = bookingsViewModel(state.dependencies)
+    val vm = bookingsViewModel(dependencies)
     val shown = vm.event(shownId) ?: event.takeIf { it.id == shownId } ?: event
     // A future visit's "В прошлый раз" needs the client's earlier visits.
     LaunchedEffect(event.id) { vm.loadVisitsFor(event) }

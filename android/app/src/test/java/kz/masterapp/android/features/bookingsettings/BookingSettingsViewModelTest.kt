@@ -1,5 +1,6 @@
 package kz.masterapp.android.features.bookingsettings
 
+import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.android.shared.BookingSettingsStore
 import kz.masterapp.android.support.FakeBookingSettingsRepository
 import kz.masterapp.android.support.FakeRequestCoordinator
@@ -21,13 +22,44 @@ import org.robolectric.annotation.Config
 class BookingSettingsViewModelTest {
     private val repository = FakeBookingSettingsRepository()
     private val requests = FakeRequestCoordinator()
+    private val router = AppRouter()
     private val monthDone = mutableListOf<Int>()
     private lateinit var store: BookingSettingsStore
     private lateinit var vm: BookingSettingsViewModel
 
     @Before fun setup() {
         store = BookingSettingsStore(requests, repository) { monthDone.add(it) }
-        vm = BookingSettingsViewModel(store, requests)
+        vm = BookingSettingsViewModel(store, requests, router)
+    }
+
+    @Test fun withThePageOffTheLinkIsNotSharedAndBookingSettingsOpenWithANotice() {
+        repository.page = BookingPage("slug", enabled = false)
+        loaded()
+        router.tab = 1
+        router.route = "client"
+        assertNull(vm.shareableLink())
+        assertEquals(4, router.tab)
+        assertEquals("main", router.route)
+        assertTrue(router.bookingSettingsScreen)
+        assertEquals(listOf("android.enableBookingLink"), requests.notices)
+    }
+
+    @Test fun withThePageOffTheQrIsNotOpened() {
+        repository.page = BookingPage("slug", enabled = false)
+        loaded()
+        vm.openQr()
+        assertFalse(router.showBookingQr)
+        assertTrue(router.bookingSettingsScreen)
+    }
+
+    @Test fun withThePageOnTheLinkIsSharedAndTheQrOpens() {
+        repository.page = BookingPage("slug", enabled = true)
+        loaded()
+        assertEquals(store.link, vm.shareableLink())
+        vm.openQr()
+        assertTrue(router.showBookingQr)
+        assertFalse(router.bookingSettingsScreen)
+        assertTrue(requests.notices.isEmpty())
     }
 
     private fun loaded() {

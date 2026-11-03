@@ -23,8 +23,8 @@ class SessionStores(
 )
 
 /**
- * What the session needs from the navigation and registration state it does not own yet.
- * TODO(arch): module 8b - the router and the registration flow implement this instead of `AppState`.
+ * What the session needs from the navigation and registration state it does not own. `AppSessionHost`
+ * implements it over the router, the registration flow and the profile store.
  */
 interface SessionHost {
     val tab: Int
@@ -100,7 +100,9 @@ class AuthSession(
     override suspend fun <T> read(key: String, request: suspend () -> T): T = readCurrent(api ?: throw CancellationException(), key, request)
     override fun save(action: suspend () -> Unit) = perform { action() }
     override fun write(action: suspend () -> Unit, onSuccess: () -> Unit) = mutate({ action() }, onSuccess)
+    override suspend fun reload() { reloadAfterSave(api ?: throw CancellationException()) }
     override fun report(error: Throwable) = fail(error)
+    override fun showNotice(key: String) { notice = key }
 
     fun fail(t: Throwable) {
         error = t as? ApiFailure ?: ApiFailure(key = "backend.requestFailed")

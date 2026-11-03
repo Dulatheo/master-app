@@ -21,8 +21,15 @@ interface RequestCoordinator {
     fun save(action: suspend () -> Unit)
     /** Runs one save, then [onSuccess], then re-reads Home and the open screens. */
     fun write(action: suspend () -> Unit, onSuccess: () -> Unit = {})
+    /**
+     * Re-reads Home and every loaded screen. Only valid inside a [save]: a failure is thrown to the save,
+     * unlike [write], which reports it as a soft "saved, but refresh failed" notice.
+     */
+    suspend fun reload()
     /** Shows a failed request in the shared error alert; a 401 signs out. */
     fun report(error: Throwable)
+    /** Shows the plain-text notice alert for [key]. */
+    fun showNotice(key: String)
     fun showBanner(key: String)
     /** A success banner whose text takes [args]. */
     fun showBanner(key: String, args: List<Any>)

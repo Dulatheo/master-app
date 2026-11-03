@@ -20,7 +20,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins the session through the real `AppState`, a mock server and the real stores: sign-in, startup,
+ * Pins the session through the real `AppViewModel`, a mock server and the real stores: sign-in, startup,
  * refresh and its retry, sign-out, and what a 401 keeps that a sign-out clears.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -28,7 +28,11 @@ import java.util.concurrent.TimeUnit
 class SessionBehaviorTest {
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
+    private val router get() = dependencies.router
+    private val profileStore get() = dependencies.profileStore
     private val master = Master("master", "+77000000001", true)
     /** "METHOD /path" in arrival order. */
     private val calls = CopyOnWriteArrayList<String>()
@@ -86,14 +90,14 @@ class SessionBehaviorTest {
     private fun start(storage: SessionStore? = null, signedIn: Boolean = true) {
         val endpoint = server.url("/v1").toString()
         val sessions = storage ?: MemorySessionStore().apply { if (signedIn) write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
-        store.put("state", state)
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
     }
 
     private fun startAndWaitForHome() {
         start()
         // The refresh ends with the waiting list, which lands after the refresh is over.
-        until { state.workspace != null && !state.refreshing && state.bookingRequests.pending.isNotEmpty() }
+        until { session.workspace != null && !session.refreshing && dependencies.bookingRequests.pending.isNotEmpty() }
         calls.clear()
     }
 
@@ -105,7 +109,7 @@ class SessionBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}; calls=$calls")
+        Assert.fail("Timed out; error=${session.error?.message}; calls=$calls")
     }
 
     /** Lets anything that would be sent get sent, to show that nothing is. */
@@ -114,14 +118,14 @@ class SessionBehaviorTest {
     private fun homeCalls() = calls.count { it == "GET /v1/home" }
 
     private fun openScreens() {
-        state.tab = 4; state.historyScreen = true; state.showBookingQr = true; state.bookingSettingsScreen = true
-        state.selectedClient = "c"; state.groupsScreen = true; state.promotionsScreen = true; state.route = "client"
-        state.pendingAddressChange = Profile() to AddressPreview("token", emptyList())
+        router.tab = 4; router.historyScreen = true; router.showBookingQr = true; router.bookingSettingsScreen = true
+        router.selectedClient = "c"; router.groupsScreen = true; router.promotionsScreen = true; router.route = "client"
+        profileStore.pendingAddressChange = Profile() to AddressPreview("token", emptyList())
     }
 
     private fun signIn() {
-        state.requestCode("+77000000001")
-        until { !state.busy && state.challenge != null }
+        session.requestCode("+77000000001")
+        until { !session.busy && session.challenge != null }
         calls.clear()
     }
 
@@ -129,30 +133,30 @@ class SessionBehaviorTest {
 
     @Test fun anInvalidPhoneSendsNothing() {
         start(signedIn = false)
-        state.requestCode("12")
-        Assert.assertEquals("addClient.phoneRequired", state.error?.key)
-        Assert.assertFalse(state.busy)
+        session.requestCode("12")
+        Assert.assertEquals("addClient.phoneRequired", session.error?.key)
+        Assert.assertFalse(session.busy)
         settle()
         Assert.assertTrue(calls.isEmpty())
     }
 
     @Test fun aValidPhoneSendsTheNormalizedNumberAndKeepsTheChallenge() {
         start(signedIn = false)
-        state.requestCode("8 (701) 555-12-34")
-        until { !state.busy && state.challenge != null }
+        session.requestCode("8 (701) 555-12-34")
+        until { !session.busy && session.challenge != null }
         Assert.assertEquals("+77015551234", wireJson.decodeFromString<RequestCode>(bodies["POST /v1/auth/request-code"]!!).phone)
-        Assert.assertEquals("+77015551234", state.phone)
-        Assert.assertEquals("challenge", state.challenge?.challengeId)
-        Assert.assertTrue(state.retryAt.isAfter(Instant.now().plusSeconds(30)))
-        state.resetChallenge()
-        Assert.assertNull(state.challenge)
+        Assert.assertEquals("+77015551234", session.phone)
+        Assert.assertEquals("challenge", session.challenge?.challengeId)
+        Assert.assertTrue(session.retryAt.isAfter(Instant.now().plusSeconds(30)))
+        session.resetChallenge()
+        Assert.assertNull(session.challenge)
     }
 
     @Test fun verifyWithoutAChallengeAsksForANewCode() {
         start(signedIn = false)
-        state.verify("1234")
-        until { !state.busy }
-        Assert.assertEquals("backend.requestCodeAgain", state.error?.key)
+        session.verify("1234")
+        until { !session.busy }
+        Assert.assertEquals("backend.requestCodeAgain", session.error?.key)
         Assert.assertTrue(calls.isEmpty())
     }
 
@@ -160,23 +164,23 @@ class SessionBehaviorTest {
         start(signedIn = false)
         signIn()
         rejectCode = true
-        state.verify("0000")
-        until { !state.busy }
-        Assert.assertFalse(state.signedIn)
-        Assert.assertNotNull(state.error)
-        Assert.assertNotNull(state.challenge)
+        session.verify("0000")
+        until { !session.busy }
+        Assert.assertFalse(session.signedIn)
+        Assert.assertNotNull(session.error)
+        Assert.assertNotNull(session.challenge)
         Assert.assertEquals(listOf("POST /v1/auth/verify"), calls)
     }
 
     @Test fun aGoodCodeSignsInAndReloadsWhileBusy() {
         start(signedIn = false)
         signIn()
-        state.verify("1234")
-        Assert.assertTrue(state.busy)
-        until { !state.busy }
-        Assert.assertTrue(state.signedIn)
-        Assert.assertNull(state.challenge)
-        Assert.assertEquals(master.id, state.workspace?.master?.id)
+        session.verify("1234")
+        Assert.assertTrue(session.busy)
+        until { !session.busy }
+        Assert.assertTrue(session.signedIn)
+        Assert.assertNull(session.challenge)
+        Assert.assertEquals(master.id, session.workspace?.master?.id)
         Assert.assertEquals(listOf("POST /v1/auth/verify", "GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-requests"), calls.toList())
     }
 
@@ -187,29 +191,29 @@ class SessionBehaviorTest {
             override fun read(server: String): Session? = throw ApiFailure(key = "backend.keychain")
             override fun write(server: String, session: Session?) {}
         })
-        Assert.assertEquals("backend.keychain", state.error?.key)
-        Assert.assertNull(state.api)
-        Assert.assertFalse(state.signedIn)
+        Assert.assertEquals("backend.keychain", session.error?.key)
+        Assert.assertNull(session.api)
+        Assert.assertFalse(session.signedIn)
         settle()
         Assert.assertTrue(calls.isEmpty())
     }
 
     @Test fun withoutAStoredSessionNothingIsSent() {
         start(signedIn = false)
-        Assert.assertFalse(state.signedIn)
-        Assert.assertNull(state.error)
+        Assert.assertFalse(session.signedIn)
+        Assert.assertNull(session.error)
         settle()
         Assert.assertTrue(calls.isEmpty())
     }
 
     @Test fun aStoredSessionRefreshesHomeThenTheMarksThenTheRequests() {
         start()
-        Assert.assertTrue(state.signedIn)
-        Assert.assertTrue(state.introSeen)
+        Assert.assertTrue(session.signedIn)
+        Assert.assertTrue(dependencies.registration.introSeen)
         // The waiting list is launched at the end of the refresh, so it can arrive after the refresh is over.
-        until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
         Assert.assertEquals(listOf("GET /v1/home", "GET /v1/marked-days", "GET /v1/booking-requests"), calls.toList())
-        Assert.assertEquals(setOf("2031-01-02"), state.schedule.markedDays)
+        Assert.assertEquals(setOf("2031-01-02"), dependencies.schedule.markedDays)
     }
 
     // Refresh
@@ -218,10 +222,10 @@ class SessionBehaviorTest {
         holdHome = true
         start()
         Assert.assertTrue(homeHeld.await(10, TimeUnit.SECONDS))
-        state.refresh()
-        state.refresh()
+        session.refresh()
+        session.refresh()
         releaseHome.countDown()
-        until { state.workspace != null && !state.refreshing }
+        until { session.workspace != null && !session.refreshing }
         Assert.assertEquals(1, homeCalls())
     }
 
@@ -229,11 +233,11 @@ class SessionBehaviorTest {
         homeDisconnects = true
         start()
         until { homeCalls() >= 1 }
-        Assert.assertNull(state.error)
-        until { state.error != null && !state.refreshing }
-        Assert.assertEquals("backend.connection", state.error?.key)
+        Assert.assertNull(session.error)
+        until { session.error != null && !session.refreshing }
+        Assert.assertEquals("backend.connection", session.error?.key)
         Assert.assertTrue(homeCalls() >= 2)
-        Assert.assertNull(state.workspace)
+        Assert.assertNull(session.workspace)
     }
 
     @Test fun aConnectionErrorThatClearsOnTheRetryShowsNoError() {
@@ -241,18 +245,18 @@ class SessionBehaviorTest {
         start()
         until { homeCalls() >= 1 }
         homeDisconnects = false
-        until { state.workspace != null && !state.refreshing }
-        Assert.assertNull(state.error)
+        until { session.workspace != null && !session.refreshing }
+        Assert.assertNull(session.error)
     }
 
     @Test fun aServerErrorIsNotRetried() {
         homeStatus = 500
         start()
-        until { state.error != null && !state.refreshing }
+        until { session.error != null && !session.refreshing }
         settle()
-        Assert.assertEquals(500, state.error?.status)
+        Assert.assertEquals(500, session.error?.status)
         Assert.assertEquals(1, homeCalls())
-        Assert.assertTrue(state.signedIn)
+        Assert.assertTrue(session.signedIn)
     }
 
     // Sign-out
@@ -261,21 +265,21 @@ class SessionBehaviorTest {
         startAndWaitForHome()
         Assert.assertTrue(prefs.contains(marksKey))
         openScreens()
-        state.logout()
-        until { !state.busy && !state.signedIn }
+        session.logout()
+        until { !session.busy && !session.signedIn }
         Assert.assertEquals("DELETE /v1/auth/session", calls.first())
-        Assert.assertNull(state.workspace)
-        Assert.assertEquals("main", state.route)
-        Assert.assertEquals(0, state.tab)
-        Assert.assertNull(state.selectedClient)
-        Assert.assertEquals(Profile(), state.editProfile)
-        Assert.assertFalse(state.historyScreen)
-        Assert.assertFalse(state.showBookingQr)
-        Assert.assertFalse(state.bookingSettingsScreen)
-        Assert.assertFalse(state.groupsScreen)
-        Assert.assertFalse(state.promotionsScreen)
-        Assert.assertNull(state.pendingAddressChange)
-        Assert.assertTrue(state.bookingRequests.pending.isEmpty())
+        Assert.assertNull(session.workspace)
+        Assert.assertEquals("main", router.route)
+        Assert.assertEquals(0, router.tab)
+        Assert.assertNull(router.selectedClient)
+        Assert.assertEquals(Profile(), profileStore.draft)
+        Assert.assertFalse(router.historyScreen)
+        Assert.assertFalse(router.showBookingQr)
+        Assert.assertFalse(router.bookingSettingsScreen)
+        Assert.assertFalse(router.groupsScreen)
+        Assert.assertFalse(router.promotionsScreen)
+        Assert.assertNull(profileStore.pendingAddressChange)
+        Assert.assertTrue(dependencies.bookingRequests.pending.isEmpty())
         Assert.assertFalse(prefs.contains(marksKey))
     }
 
@@ -283,43 +287,43 @@ class SessionBehaviorTest {
         startAndWaitForHome()
         openScreens()
         logoutStatus = 500
-        state.logout()
-        until { !state.busy }
-        Assert.assertEquals(500, state.error?.status)
-        Assert.assertTrue(state.signedIn)
-        Assert.assertNotNull(state.workspace)
-        Assert.assertTrue(state.showBookingQr)
-        Assert.assertEquals(4, state.tab)
+        session.logout()
+        until { !session.busy }
+        Assert.assertEquals(500, session.error?.status)
+        Assert.assertTrue(session.signedIn)
+        Assert.assertNotNull(session.workspace)
+        Assert.assertTrue(router.showBookingQr)
+        Assert.assertEquals(4, router.tab)
         Assert.assertTrue(prefs.contains(marksKey))
     }
 
     // 401
 
     private fun assertExpiredSessionKeepsTheOpenScreenState() {
-        Assert.assertFalse(state.signedIn)
-        Assert.assertNull(state.workspace)
-        Assert.assertEquals("main", state.route)
-        Assert.assertEquals(Profile(), state.editProfile)
-        Assert.assertFalse(state.groupsScreen)
-        Assert.assertFalse(state.promotionsScreen)
-        Assert.assertNull(state.pendingAddressChange)
+        Assert.assertFalse(session.signedIn)
+        Assert.assertNull(session.workspace)
+        Assert.assertEquals("main", router.route)
+        Assert.assertEquals(Profile(), profileStore.draft)
+        Assert.assertFalse(router.groupsScreen)
+        Assert.assertFalse(router.promotionsScreen)
+        Assert.assertNull(profileStore.pendingAddressChange)
         // What a successful sign-out clears stays after a 401.
-        Assert.assertEquals(4, state.tab)
-        Assert.assertTrue(state.historyScreen)
-        Assert.assertTrue(state.showBookingQr)
-        Assert.assertTrue(state.bookingSettingsScreen)
-        Assert.assertEquals("c", state.selectedClient)
-        Assert.assertEquals(listOf(waiting), state.bookingRequests.pending)
+        Assert.assertEquals(4, router.tab)
+        Assert.assertTrue(router.historyScreen)
+        Assert.assertTrue(router.showBookingQr)
+        Assert.assertTrue(router.bookingSettingsScreen)
+        Assert.assertEquals("c", router.selectedClient)
+        Assert.assertEquals(listOf(waiting), dependencies.bookingRequests.pending)
         Assert.assertTrue(prefs.contains(marksKey))
     }
 
     @Test fun expiredSessionKeepsTheOpenScreenState() {
         startAndWaitForHome()
-        Assert.assertEquals(listOf(waiting), state.bookingRequests.pending)
+        Assert.assertEquals(listOf(waiting), dependencies.bookingRequests.pending)
         openScreens()
         expired = true
-        state.refresh()
-        until { !state.refreshing && !state.signedIn }
+        session.refresh()
+        until { !session.refreshing && !session.signedIn }
         assertExpiredSessionKeepsTheOpenScreenState()
     }
 
@@ -327,8 +331,8 @@ class SessionBehaviorTest {
         startAndWaitForHome()
         openScreens()
         logoutStatus = 401
-        state.logout()
-        until { !state.busy && !state.signedIn }
+        session.logout()
+        until { !session.busy && !session.signedIn }
         assertExpiredSessionKeepsTheOpenScreenState()
     }
 
@@ -336,17 +340,17 @@ class SessionBehaviorTest {
 
     @Test fun aFailureThatIsNotAnApiFailureBecomesTheGenericError() {
         startAndWaitForHome()
-        state.fail(IllegalStateException("boom"))
-        Assert.assertEquals("backend.requestFailed", state.error?.key)
-        Assert.assertTrue(state.signedIn)
+        session.fail(IllegalStateException("boom"))
+        Assert.assertEquals("backend.requestFailed", session.error?.key)
+        Assert.assertTrue(session.signedIn)
     }
 
     @Test fun eachBannerGetsANewIdAndKeepsItsArguments() {
         startAndWaitForHome()
-        state.showBanner("banner.first", args = listOf<Any>("a", 2))
-        val first = state.banner!!
-        state.showBanner("banner.second")
-        val second = state.banner!!
+        session.showBanner("banner.first", args = listOf<Any>("a", 2))
+        val first = session.banner!!
+        session.showBanner("banner.second")
+        val second = session.banner!!
         Assert.assertEquals("banner.first", first.key)
         Assert.assertEquals(listOf<Any>("a", 2), first.args)
         Assert.assertEquals("banner.second", second.key)

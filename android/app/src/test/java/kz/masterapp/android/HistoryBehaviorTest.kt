@@ -19,7 +19,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Pins what the History module does through the real `AppState` coordinator, the real store and
+ * Pins what the History module does through the real session coordinator, the real store and
  * repository, and a mock server: the query sent, stale answers and errors, the workspace merge,
  * the re-read after a save, the note save and sign-out.
  */
@@ -28,7 +28,10 @@ import java.util.concurrent.TimeUnit
 class HistoryBehaviorTest {
     private val server = MockWebServer()
     private val store = ViewModelStore()
-    private lateinit var state: AppState
+    private lateinit var app: AppViewModel
+    private val dependencies get() = app.dependencies
+    private val session get() = dependencies.session
+    private val router get() = dependencies.router
     private lateinit var vm: HistoryViewModel
     private val master = Master("master", "+77000000001", true)
     @Volatile private var holdHome = false
@@ -103,13 +106,13 @@ class HistoryBehaviorTest {
         }
         server.start()
         val endpoint = server.url("/v1").toString()
-        val session = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
-        state = AppState(ApplicationProvider.getApplicationContext<Application>(), session, endpoint)
-        store.put("state", state)
-        vm = HistoryViewModel(state.history, state.session)
+        val sessions = MemorySessionStore().apply { write(endpoint, Session("token", "2099-01-01T00:00:00Z", master.id)) }
+        app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
+        store.put("app", app)
+        vm = HistoryViewModel(dependencies.history, session)
         if (holdHome) until { heldHome.count == 0L }
         else {
-            until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
+            until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
             calls.clear()
         }
     }
@@ -127,7 +130,7 @@ class HistoryBehaviorTest {
             if (check()) return
             Thread.sleep(10)
         }
-        Assert.fail("Timed out; error=${state.error?.message}")
+        Assert.fail("Timed out; error=${session.error?.message}")
     }
 
     /** Lets waiting reads poll a few times, to show that nothing is sent. */
@@ -141,8 +144,8 @@ class HistoryBehaviorTest {
     private fun historyGets() = calls.count { it == "GET /v1/history" }
 
     private fun saveAndWait() {
-        state.mutate({ it.blockClient("c", true) })
-        until { !state.busy }
+        session.mutate({ it.blockClient("c", true) })
+        until { !session.busy }
     }
 
     @Test fun theFirstLoadSendsTheQueryAndAppliesThePageToTheStoreAndTheWorkspace() {
@@ -150,14 +153,14 @@ class HistoryBehaviorTest {
         load()
         Assert.assertEquals(listOf("GET /v1/history"), calls.toList())
         Assert.assertEquals(listOf("period=month&filter=all&limit=20"), queries.toList())
-        Assert.assertEquals(listOf("m1", "m2"), state.history.items.map { it.id })
-        Assert.assertEquals("a+b==", state.history.cursor)
-        Assert.assertEquals(HistoryStats(2, 0, 1000), state.history.stats)
-        Assert.assertFalse(state.history.loading)
-        Assert.assertTrue(state.history.loaded)
-        Assert.assertEquals(5, state.bookings.monthDone)
-        Assert.assertEquals(setOf("base", "m1", "m2"), state.bookings.events.map { it.id }.toSet())
-        Assert.assertNull(state.error)
+        Assert.assertEquals(listOf("m1", "m2"), dependencies.history.items.map { it.id })
+        Assert.assertEquals("a+b==", dependencies.history.cursor)
+        Assert.assertEquals(HistoryStats(2, 0, 1000), dependencies.history.stats)
+        Assert.assertFalse(dependencies.history.loading)
+        Assert.assertTrue(dependencies.history.loaded)
+        Assert.assertEquals(5, dependencies.bookings.monthDone)
+        Assert.assertEquals(setOf("base", "m1", "m2"), dependencies.bookings.events.map { it.id }.toSet())
+        Assert.assertNull(session.error)
     }
 
     @Test fun changingThePeriodEmptiesTheListAndCursorAtOnceKeepsTheStatsAndSendsTheNewQuery() {
@@ -165,17 +168,17 @@ class HistoryBehaviorTest {
         load()
         holdPeriod = "week"
         val job = vm.load(HistoryPeriod.WEEK, HistoryFilter.ALL)!!
-        Assert.assertTrue(state.history.items.isEmpty())
-        Assert.assertNull(state.history.cursor)
-        Assert.assertEquals(HistoryStats(2, 0, 1000), state.history.stats)
-        Assert.assertTrue(state.history.loading)
+        Assert.assertTrue(dependencies.history.items.isEmpty())
+        Assert.assertNull(dependencies.history.cursor)
+        Assert.assertEquals(HistoryStats(2, 0, 1000), dependencies.history.stats)
+        Assert.assertTrue(dependencies.history.loading)
         until { heldHistory.count == 0L }
         Assert.assertEquals("period=week&filter=all&limit=20", queries.last())
         releaseHistory.countDown()
         until { job.isCompleted }
-        Assert.assertEquals(listOf("w1"), state.history.items.map { it.id })
-        Assert.assertEquals(HistoryStats(1, 0, 500), state.history.stats)
-        Assert.assertEquals(6, state.bookings.monthDone)
+        Assert.assertEquals(listOf("w1"), dependencies.history.items.map { it.id })
+        Assert.assertEquals(HistoryStats(1, 0, 500), dependencies.history.stats)
+        Assert.assertEquals(6, dependencies.bookings.monthDone)
     }
 
     @Test fun changingTheFilterSendsItAndRefreshKeepsThePeriodAndFilter() {
@@ -193,11 +196,11 @@ class HistoryBehaviorTest {
         start()
         load()
         vm.loadMoreIfNeeded("m2")
-        until { state.history.items.size == 3 && !state.history.loading }
+        until { dependencies.history.items.size == 3 && !dependencies.history.loading }
         Assert.assertEquals("period=month&filter=all&limit=20&cursor=a%2Bb%3D%3D", queries.last())
-        Assert.assertEquals(listOf("m1", "m2", "m3"), state.history.items.map { it.id })
-        Assert.assertNull(state.history.cursor)
-        Assert.assertEquals(HistoryStats(3, 0, 1500), state.history.stats)
+        Assert.assertEquals(listOf("m1", "m2", "m3"), dependencies.history.items.map { it.id })
+        Assert.assertNull(dependencies.history.cursor)
+        Assert.assertEquals(HistoryStats(3, 0, 1500), dependencies.history.stats)
         // The last page has no cursor: nothing more is sent.
         vm.loadMoreIfNeeded("m3")
         settle()
@@ -210,7 +213,7 @@ class HistoryBehaviorTest {
         holdPeriod = "month"
         val job = vm.refresh()!!
         until { heldHistory.count == 0L }
-        Assert.assertEquals("a+b==", state.history.cursor)
+        Assert.assertEquals("a+b==", dependencies.history.cursor)
         vm.loadMoreIfNeeded("m2")
         settle()
         Assert.assertEquals(2, historyGets())
@@ -226,14 +229,14 @@ class HistoryBehaviorTest {
         until { heldHistory.count == 0L }
         val second = vm.load(HistoryPeriod.WEEK, HistoryFilter.ALL)!!
         until { second.isCompleted }
-        Assert.assertEquals(listOf("w1"), state.history.items.map { it.id })
-        Assert.assertFalse(state.history.loading)
+        Assert.assertEquals(listOf("w1"), dependencies.history.items.map { it.id })
+        Assert.assertFalse(dependencies.history.loading)
         releaseHistory.countDown()
         until { first.isCompleted }
-        Assert.assertEquals(listOf("w1"), state.history.items.map { it.id })
-        Assert.assertFalse(state.history.loading)
-        Assert.assertEquals(6, state.bookings.monthDone)
-        Assert.assertNull(state.error)
+        Assert.assertEquals(listOf("w1"), dependencies.history.items.map { it.id })
+        Assert.assertFalse(dependencies.history.loading)
+        Assert.assertEquals(6, dependencies.bookings.monthDone)
+        Assert.assertNull(session.error)
     }
 
     @Test fun aStaleFailureIsDroppedSilently() {
@@ -246,9 +249,9 @@ class HistoryBehaviorTest {
         until { second.isCompleted }
         releaseHistory.countDown()
         until { first.isCompleted }
-        Assert.assertNull(state.error)
-        Assert.assertEquals(listOf("w1"), state.history.items.map { it.id })
-        Assert.assertFalse(state.history.loading)
+        Assert.assertNull(session.error)
+        Assert.assertEquals(listOf("w1"), dependencies.history.items.map { it.id })
+        Assert.assertFalse(dependencies.history.loading)
     }
 
     @Test fun aFailureOfTheLatestLoadIsShownAndKeepsTheList() {
@@ -257,33 +260,33 @@ class HistoryBehaviorTest {
         historyStatus = 500
         val job = vm.refresh()!!
         until { job.isCompleted }
-        Assert.assertNotNull(state.error)
-        Assert.assertEquals(listOf("m1", "m2"), state.history.items.map { it.id })
-        Assert.assertFalse(state.history.loading)
-        Assert.assertTrue(state.signedIn)
+        Assert.assertNotNull(session.error)
+        Assert.assertEquals(listOf("m1", "m2"), dependencies.history.items.map { it.id })
+        Assert.assertFalse(dependencies.history.loading)
+        Assert.assertTrue(session.signedIn)
     }
 
     @Test fun anUnauthorizedLoadSignsOut() {
         start()
         historyStatus = 401
         val job = vm.load(HistoryPeriod.MONTH, HistoryFilter.ALL)!!
-        until { job.isCompleted && !state.signedIn }
-        Assert.assertNull(state.workspace)
+        until { job.isCompleted && !session.signedIn }
+        Assert.assertNull(session.workspace)
     }
 
     @Test fun aSaveAfterALoadReadsPageOneAgainForTheCurrentPeriodAndFilterInTheReloadOrder() {
         start()
         load(HistoryPeriod.MONTH, HistoryFilter.DONE)
         vm.loadMoreIfNeeded("m2")
-        until { state.history.items.size == 3 && !state.history.loading }
+        until { dependencies.history.items.size == 3 && !dependencies.history.loading }
         calls.clear(); queries.clear()
         saveAndWait()
         Assert.assertEquals(listOf("PUT /v1/clients/c/block", "GET /v1/home", "GET /v1/marked-days", "GET /v1/history", "GET /v1/booking-requests"), calls.toList())
         Assert.assertEquals(listOf("period=month&filter=done&limit=20"), queries.toList())
-        Assert.assertEquals(listOf("m1", "m2"), state.history.items.map { it.id })
-        Assert.assertEquals("a+b==", state.history.cursor)
-        Assert.assertNull(state.error)
-        Assert.assertNull(state.notice)
+        Assert.assertEquals(listOf("m1", "m2"), dependencies.history.items.map { it.id })
+        Assert.assertEquals("a+b==", dependencies.history.cursor)
+        Assert.assertNull(session.error)
+        Assert.assertNull(session.notice)
     }
 
     @Test fun aSaveWithoutAPriorLoadSendsNoHistoryRequest() {
@@ -296,22 +299,22 @@ class HistoryBehaviorTest {
     @Test fun aPageThatArrivesBeforeTheFirstHomeIsKeptButNeverMarksHistoryLoadedOrTouchesMonthDone() {
         firstPageMonthDone = 7
         start(holdHome = true)
-        Assert.assertNull(state.workspace)
+        Assert.assertNull(session.workspace)
         val job = vm.load(HistoryPeriod.MONTH, HistoryFilter.ALL)!!
         until { job.isCompleted }
-        Assert.assertEquals(listOf("m1", "m2"), state.history.items.map { it.id })
-        Assert.assertEquals("a+b==", state.history.cursor)
-        Assert.assertEquals(HistoryStats(2, 0, 1000), state.history.stats)
-        Assert.assertEquals(0, state.bookings.monthDone)
-        Assert.assertNull(state.workspace)
-        Assert.assertFalse(state.history.loaded)
+        Assert.assertEquals(listOf("m1", "m2"), dependencies.history.items.map { it.id })
+        Assert.assertEquals("a+b==", dependencies.history.cursor)
+        Assert.assertEquals(HistoryStats(2, 0, 1000), dependencies.history.stats)
+        Assert.assertEquals(0, dependencies.bookings.monthDone)
+        Assert.assertNull(session.workspace)
+        Assert.assertFalse(dependencies.history.loaded)
         releaseHome.countDown()
-        until { state.workspace != null && !state.refreshing && calls.contains("GET /v1/booking-requests") }
-        Assert.assertTrue(state.bookings.events.none { it.id.startsWith("m") })
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+        Assert.assertTrue(dependencies.bookings.events.none { it.id.startsWith("m") })
         calls.clear()
         saveAndWait()
         Assert.assertEquals(0, historyGets())
-        Assert.assertEquals(0, state.bookings.monthDone)
+        Assert.assertEquals(0, dependencies.bookings.monthDone)
     }
 
     @Test fun savingANoteSendsOnePutUpdatesBothListsAndReloadsNothing() {
@@ -319,48 +322,48 @@ class HistoryBehaviorTest {
         load()
         calls.clear()
         var saved = false
-        state.bookings.saveNote("m1", "  New note  ") { saved = true }
-        until { saved && !state.busy }
+        dependencies.bookings.saveNote("m1", "  New note  ") { saved = true }
+        until { saved && !session.busy }
         Assert.assertEquals(listOf("PUT /v1/bookings/m1/note"), calls.toList())
         Assert.assertEquals("{\"note\":\"New note\"}", bodies["PUT /v1/bookings/m1/note"])
-        Assert.assertEquals("New note", state.history.items.first { it.id == "m1" }.note)
-        Assert.assertEquals("", state.history.items.first { it.id == "m2" }.note)
-        Assert.assertEquals("New note", state.bookings.events.first { it.id == "m1" }.note)
+        Assert.assertEquals("New note", dependencies.history.items.first { it.id == "m1" }.note)
+        Assert.assertEquals("", dependencies.history.items.first { it.id == "m2" }.note)
+        Assert.assertEquals("New note", dependencies.bookings.events.first { it.id == "m1" }.note)
         settle()
         Assert.assertEquals(listOf("PUT /v1/bookings/m1/note"), calls.toList())
-        Assert.assertNull(state.error)
+        Assert.assertNull(session.error)
     }
 
     @Test fun aFailedNoteSaveChangesNothingAndShowsTheError() {
         start()
         load()
         failNote = true
-        state.bookings.saveNote("m1", "New note") { Assert.fail("Not saved") }
-        until { !state.busy && state.error != null }
-        Assert.assertEquals("", state.history.items.first { it.id == "m1" }.note)
-        Assert.assertEquals("", state.bookings.events.first { it.id == "m1" }.note)
+        dependencies.bookings.saveNote("m1", "New note") { Assert.fail("Not saved") }
+        until { !session.busy && session.error != null }
+        Assert.assertEquals("", dependencies.history.items.first { it.id == "m1" }.note)
+        Assert.assertEquals("", dependencies.bookings.events.first { it.id == "m1" }.note)
     }
 
     @Test fun signOutEmptiesEverythingZeroesTheStatsAndDropsAnAnswerInFlight() {
         start()
-        state.historyScreen = true
+        router.historyScreen = true
         load(HistoryPeriod.WEEK, HistoryFilter.DONE)
-        Assert.assertTrue(state.history.loaded)
+        Assert.assertTrue(dependencies.history.loaded)
         holdPeriod = "week"
         val inFlight = vm.refresh()!!
         until { heldHistory.count == 0L }
-        state.logout()
-        until { !state.busy && !state.signedIn }
-        Assert.assertTrue(state.history.items.isEmpty())
-        Assert.assertNull(state.history.cursor)
-        Assert.assertEquals(HistoryStats(), state.history.stats)
-        Assert.assertFalse(state.history.loading)
-        Assert.assertFalse(state.history.loaded)
-        Assert.assertFalse(state.historyScreen)
+        session.logout()
+        until { !session.busy && !session.signedIn }
+        Assert.assertTrue(dependencies.history.items.isEmpty())
+        Assert.assertNull(dependencies.history.cursor)
+        Assert.assertEquals(HistoryStats(), dependencies.history.stats)
+        Assert.assertFalse(dependencies.history.loading)
+        Assert.assertFalse(dependencies.history.loaded)
+        Assert.assertFalse(router.historyScreen)
         releaseHistory.countDown()
         until { inFlight.isCompleted }
-        Assert.assertTrue("The previous account's history must not come back", state.history.items.isEmpty())
-        Assert.assertEquals(HistoryStats(), state.history.stats)
+        Assert.assertTrue("The previous account's history must not come back", dependencies.history.items.isEmpty())
+        Assert.assertEquals(HistoryStats(), dependencies.history.stats)
         Assert.assertEquals(2, historyGets())
     }
 }

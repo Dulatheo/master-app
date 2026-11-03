@@ -2,6 +2,7 @@ package kz.masterapp.android
 
 import androidx.compose.foundation.layout.*
 import kz.masterapp.android.features.clients.ClientDetail
+import kz.masterapp.android.features.registration.profileViewModel
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -117,28 +118,25 @@ private fun replacePlace(p: Profile, id: String, target: String) = p.copy(
     }
 }
 
-@Composable fun AddressChangeReview(state: AppState) {
-    val pending=state.pendingAddressChange ?: return
+@Composable fun AddressChangeReview(dependencies: AppDependencies) {
+    val vm = profileViewModel(dependencies)
+    val pending=vm.pendingAddressChange ?: return
     var showList by remember(pending) { mutableStateOf(false) }
     var detail by remember(pending) { mutableStateOf(false) }
-    fun cancel() {
-        if (state.busy) return
-        state.pendingAddressChange=null
-        state.editProfile=state.workspace!!.master.profile
-    }
+    fun cancel() = vm.cancelAddressChange()
     if (!showList) AlertDialog(onDismissRequest={cancel()}, title={Text(s("places.review"))},text={Text(s("places.reviewHint"))},
         confirmButton={TextButton({showList=true}){Text(s("places.showClients"))}},
         dismissButton={TextButton({cancel()}){Text(s("places.cancel"))}})
     else Dialog({cancel()},properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.fillMaxSize(),color=Soft) {
-            if(detail) ClientDetail(state, allowBooking=false) { detail=false }
+            if(detail) ClientDetail(dependencies, allowBooking=false) { detail=false }
             else Column(Modifier.safeDrawingPadding()) {
                 PageTop(s("places.showClients"), onBack = { cancel() })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     Hint(s("places.reviewHint"))
                     pending.second.affected.forEach { item ->
                         CardBlock(Modifier.fillMaxWidth()) {
-                            TextButton({state.selectedClient=item.clientId;detail=true}) {Text(item.clientName)}
+                            TextButton({dependencies.router.selectedClient=item.clientId;detail=true}) {Text(item.clientName)}
                             Text(dateLabel(dayOf(item.start).toString(),LocalLanguage.current)+" · "+timeOf(item.start))
                             Hint(s("places.old")+": "+item.oldWorkplace?.label.orEmpty())
                             Hint(s("places.new")+": "+item.newWorkplace?.label.orEmpty())
@@ -146,8 +144,8 @@ private fun replacePlace(p: Profile, id: String, target: String) = p.copy(
                     }
                 }
                 Column(Modifier.padding(20.dp)) {
-                    Action(s("places.confirm"),!state.busy) {state.saveProfile(pending.second.token)}
-                    TextButton({cancel()},enabled=!state.busy){Text(s("places.cancel"))}
+                    Action(s("places.confirm"),!vm.busy) {vm.save(pending.second.token)}
+                    TextButton({cancel()},enabled=!vm.busy){Text(s("places.cancel"))}
                 }
             }
         }

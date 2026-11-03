@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kz.masterapp.android.features.notifications.NotificationsViewModel
+import kz.masterapp.android.features.notifications.notificationsViewModel
 import kz.masterapp.android.features.schedule.ScheduleViewModel
 import kz.masterapp.android.features.schedule.scheduleViewModel
 import kz.masterapp.android.shared.minuteOf
@@ -74,23 +76,24 @@ private val NowTagFill = Color(0xFFE3F3EC)
 private val RowHeight = 52.dp
 private val RowGap = 4.dp
 
-@Composable fun HomeScreen(state: AppState) {
-    val vm = scheduleViewModel(state.dependencies)
+@Composable fun HomeScreen(dependencies: AppDependencies) {
+    val vm = scheduleViewModel(dependencies)
+    val requests = notificationsViewModel(dependencies)
     var day by rememberSaveable { mutableStateOf(today().toString()) }
     // Waiting requests come from their own request, not the full workspace snapshot.
-    LaunchedEffect(Unit) { state.bookingRequests.load() }
+    LaunchedEffect(Unit) { requests.loadPending() }
     LaunchedEffect(vm.timelineHighlight) {
         vm.timelineHighlight?.let { id -> vm.event(id) }?.let { day = dayOf(it.start).toString() }
     }
-    val pending = state.bookingRequests.pending.sortedBy { it.start }
+    val pending = requests.pending
     val marked = remember(vm.markedDays) { vm.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
     LaunchedEffect(day) { vm.selectHomeDay(day) }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
         HomeCalendar(LocalDate.parse(day), marked) { day = it.toString() }
-        if (pending.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { PendingRequestsSection(state, pending) }
-        HomeDay(state, vm, day, Modifier.weight(1f))
+        if (pending.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { PendingRequestsSection(requests, dependencies.session, pending) }
+        HomeDay(dependencies, vm, requests, day, Modifier.weight(1f))
         Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Button({ state.openBooking(day = day) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("home-add"),
+            Button({ vm.startBooking(day); dependencies.router.openBooking() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("home-add"),
                 colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White)) {
                 Text(s("home.addClient"), fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
             }
@@ -232,7 +235,7 @@ private fun shortMonth(date: LocalDate, locale: Locale): String {
 
 private enum class Phase { DONE, NOW, NEXT }
 
-@Composable private fun HomeDay(state: AppState, vm: ScheduleViewModel, day: String, modifier: Modifier) {
+@Composable private fun HomeDay(dependencies: AppDependencies, vm: ScheduleViewModel, requests: NotificationsViewModel, day: String, modifier: Modifier) {
     val date = LocalDate.parse(day)
     // Statuses follow the clock.
     var now by remember { mutableStateOf(Instant.now()) }
@@ -265,7 +268,7 @@ private enum class Phase { DONE, NOW, NEXT }
                 }
                 return@Box
             }
-            Refreshable(state.session, onRefresh = { state.session.refresh(day); state.bookingRequests.load() }) {
+            Refreshable(dependencies.session, onRefresh = { dependencies.session.refresh(day); requests.loadPending() }) {
                 val list = rememberLazyListState()
                 var selected by remember { mutableStateOf<String?>(null) }
                 // Today: the visit in progress or the next one at the top (the last visit once all are
@@ -298,7 +301,7 @@ private enum class Phase { DONE, NOW, NEXT }
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Soft, Soft.copy(alpha = 0f)))))
-                events.firstOrNull { it.id == selected }?.let { event -> AppointmentSheet(state, event, startEditing = writing) { selected = null; writing = false } }
+                events.firstOrNull { it.id == selected }?.let { event -> AppointmentSheet(dependencies, event, startEditing = writing) { selected = null; writing = false } }
             }
         }
     }
