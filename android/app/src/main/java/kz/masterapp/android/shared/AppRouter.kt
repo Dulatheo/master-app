@@ -15,9 +15,9 @@ class AppRouter {
     var route by mutableStateOf("main")
     /** The client whose card is open. */
     var selectedClient by mutableStateOf<String?>(null)
-    /** "Группы клиентов" in More. */
+    /** The client groups screen in More. */
     var groupsScreen by mutableStateOf(false)
-    /** "Акции" in More. */
+    /** The promotions screen in More. */
     var promotionsScreen by mutableStateOf(false)
     /** Opens More → Appointment history. */
     var historyScreen by mutableStateOf(false)
