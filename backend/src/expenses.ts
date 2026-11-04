@@ -85,9 +85,10 @@ export class ExpensesService {
     const values = [masterId, id?.toLowerCase() ?? randomUUID(), input.amountMinor, input.category, input.spentOn, input.note, input.repeat, today];
     let row: ExpenseRow | undefined;
     if (id) {
-      // Only a monthly expense can stay stopped; one stopped earlier keeps its day.
+      // Only a monthly expense can stay stopped; one stopped earlier keeps its day, but never one before its new
+      // first day: moved past it, the expense would have no month left to occur in.
       row = (await this.db.pool.query(`UPDATE expenses SET amount_minor=$3,category=$4,spent_on=$5,note=$6,repeat_monthly=$7<>'none',
-          stopped_on=CASE WHEN $7='stopped' THEN COALESCE(stopped_on,$8::date) END
+          stopped_on=CASE WHEN $7='stopped' THEN GREATEST(COALESCE(stopped_on,$8::date),$5::date) END
         WHERE master_id=$1 AND id=$2 AND ($7<>'stopped' OR repeat_monthly) RETURNING ${columns}`, values)).rows[0];
     } else {
       if (input.repeat === 'stopped') throw new BadRequestException(apiError('A new expense cannot be stopped.', 'expenses.errorStopNew'));

@@ -335,6 +335,12 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       const edit = { amountMinor: 13_000_000, category: 'rent', spentOn: '2025-01-31', note: 'Аренда', repeat: 'stopped' };
       assert.equal((await call(`/expenses/${rent.id}`, 'PUT', edit, first.token)).body.stoppedOn, march.today);
       assert.equal((await month(next)).items.length, 0);
+      // Moving the first day past the stop day moves the stop with it, so the expense still has its month.
+      const stoppedRent = { ...edit, spentOn: '2025-03-15', repeat: 'stopped' };
+      await admin.query(`UPDATE ${schema}.expenses SET stopped_on='2025-02-10' WHERE id=$1`, [rent.id]);
+      assert.equal((await call(`/expenses/${rent.id}`, 'PUT', stoppedRent, first.token)).body.stoppedOn, '2025-03-15');
+      assert.deepEqual((await month('2025-03')).items.filter((item: any) => item.id === rent.id).map((item: any) => item.occursOn), ['2025-03-15']);
+      assert.equal((await month('2025-04')).items.filter((item: any) => item.id === rent.id).length, 0);
       assert.equal((await call(`/expenses/${rent.id}`, 'PUT', { ...edit, repeat: 'monthly' }, first.token)).body.stoppedOn, null);
       assert.equal((await month(next)).items[0].amountMinor, 13_000_000);
       assert.equal((await month('2025-02')).items[0].note, 'Аренда');

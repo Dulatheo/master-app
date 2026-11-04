@@ -53,7 +53,8 @@ final class MockExpensesRepository: ExpensesRepository {
     func save(id: UUID?, _ input: ExpenseInput) async throws {
         guard let id else { rows.append(Row(id: UUID(), input: input)); return }
         guard let index = rows.firstIndex(where: { $0.id == id }) else { throw Missing() }
-        rows[index].stoppedOn = input.repeat == "stopped" ? rows[index].stoppedOn ?? today() : nil
+        // As on the server: a stop day never falls before the (new) first day.
+        rows[index].stoppedOn = input.repeat == "stopped" ? max(rows[index].stoppedOn ?? today(), input.spentOn) : nil
         rows[index].input = input
     }
 
