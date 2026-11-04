@@ -9,6 +9,7 @@ Monorepo, one API for every client.
 | `ios/` | Master's app | SwiftUI, iOS 16.4+, no third-party dependencies |
 | `android/` | Master's app | Kotlin, Jetpack Compose, Material 3; `core/` — API and models, `app/` — UI |
 | `web/` | Client-facing booking page | Plain HTML/CSS/JS, served by the backend |
+| `site/` | Product landing and legal pages for jazu.me (ru/kk/en) | Static HTML/CSS, no JS, served as files by the web server |
 | `localization/` | UI copy for every platform | `strings.json` (ru/en/kk) — the single source |
 
 Details: [architecture](docs/architecture.md), [code style](docs/code-style.md), [security](docs/security.md).

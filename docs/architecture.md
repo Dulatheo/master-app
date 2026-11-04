@@ -266,3 +266,13 @@ Rules that stay:
 ## Web
 
 `web/` is a static booking page (`index.html`, `booking.js`, `booking.css`) served by the backend at `/book/:slug`; it talks to `/v1/public/...` and `/v1/customer/...`. No bundlers or frameworks, and it stays that way.
+
+## Site
+
+`site/` is the public product site for `jazu.me`: the landing page and the Privacy Policy and Terms of Use that the App Store, Google Play, Meta (WhatsApp Business) and the personal data law require. It is static HTML/CSS with no JavaScript, no bundlers and no frameworks, served as plain files by the web server in front of the backend.
+
+- One page per language and path: Russian at `/`, Kazakh at `/kk/`, English at `/en/`; each has `privacy/` and `terms/`. Pages link to each other with `hreflang`.
+- Unlike the apps, the copy lives in the HTML itself rather than in `localization/strings.json`: these are long legal and marketing texts that no app screen shows, and keeping them as plain pages lets search engines and store reviewers read them without a build step. A change to one language must be repeated in the other two.
+- Shared styles are in `site/site.css` (palette taken from `web/booking.css`); icons are copies of `web/icons/`.
+- The legal texts are drafts until a lawyer has reviewed them. When the app starts collecting new personal data or sends it to a new third party, update `privacy/` in all three languages in the same change.
+- Paths used by the site (`kk`, `en`, `privacy`, `terms`, `icons`, `site.css`, `robots.txt`) must stay unavailable as master booking slugs if booking links move to `jazu.me/<slug>`.
