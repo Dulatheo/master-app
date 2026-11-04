@@ -10,6 +10,8 @@ class FakeExpensesRepository : ExpensesRepository {
     var fails: ApiFailure? = null
     /** Fails only month reads, as when a save went through and the refresh after it did not. */
     var readFails: ApiFailure? = null
+    /** Runs once inside the next month read, before it answers: the master acting while the read is in flight. */
+    var duringRead: (() -> Unit)? = null
     val calls = mutableListOf<String>()
     val inputs = mutableListOf<ExpenseInput>()
 
@@ -21,6 +23,7 @@ class FakeExpensesRepository : ExpensesRepository {
     override suspend fun month(month: String?): ExpenseMonth {
         val key = month ?: today.take(7)
         enter("month:$key")
+        duringRead?.let { duringRead = null; it() }
         readFails?.let { throw it }
         val items = months[key].orEmpty()
         val categories = items.groupBy { it.category }.map { (category, list) -> ExpenseCategoryTotal(category, list.sumOf { it.amountMinor }) }

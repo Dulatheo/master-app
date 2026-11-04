@@ -123,14 +123,18 @@ class ExpensesViewModel(private val repository: ExpensesRepository?, private val
 
     /**
      * Re-reads the month after a save. A failure is not the save's: the month shows the error state with its
-     * retry instead, and a 401 still reaches the session.
+     * retry instead, and a 401 still reaches the session. The sheet is already closed, so the master may have moved
+     * to another month meanwhile: the answer, or the failure, then belongs to a month no longer on screen and is dropped.
      */
-    private suspend fun refresh(repo: ExpensesRepository): ExpenseMonth? = try {
-        repo.month(month).also(::apply)
-    } catch (e: CancellationException) { throw e } catch (e: Exception) {
-        page = null; phase = "failed"
-        if ((e as? ApiFailure)?.status == 401) requests.report(e)
-        null
+    private suspend fun refresh(repo: ExpensesRepository): ExpenseMonth? {
+        val requested = month
+        return try {
+            repo.month(requested).takeIf { requested == month }?.also(::apply)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            if (requested == month) { page = null; phase = "failed" }
+            if ((e as? ApiFailure)?.status == 401) requests.report(e)
+            null
+        }
     }
 
     private fun apply(answer: ExpenseMonth) {

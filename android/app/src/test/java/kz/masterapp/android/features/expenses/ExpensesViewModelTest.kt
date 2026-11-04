@@ -104,6 +104,17 @@ class ExpensesViewModelTest {
         assertTrue(requests.reported.isEmpty())
     }
 
+    @Test fun movingToAnotherMonthDuringTheRefreshAfterASaveKeepsThatMonth() {
+        repository.months["2026-10"] = listOf(expense("old", 5_000, "other", "2026-10-15"))
+        vm.open()
+        // The sheet is closed while the refresh runs; the master goes back a month.
+        repository.duringRead = { vm.shift(-1) }
+        vm.save(null, ExpenseInput(100, "other", "2026-11-04", "", "none")) {}
+        assertEquals("2026-10", vm.month)
+        assertEquals(listOf("old"), vm.page?.items?.map { it.id })
+        assertEquals("loaded", vm.phase)
+    }
+
     @Test fun aFailedSaveKeepsTheSheetOpen() {
         vm.open()
         repository.fails = ApiFailure(status = 500)
