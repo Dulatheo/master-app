@@ -138,6 +138,12 @@
 		FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */; };
 		FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */; };
 		FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695BE665CE82410F4659C4D8 /* LocalizationManager.swift */; };
+		E7A5E1D00000000000000003 /* ExpenseModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D00000000000000002 /* ExpenseModels.swift */; };
+		E7A5E1D00000000000000005 /* ExpensesRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D00000000000000004 /* ExpensesRepository.swift */; };
+		E7A5E1D00000000000000007 /* MockExpensesRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D00000000000000006 /* MockExpensesRepository.swift */; };
+		E7A5E1D00000000000000009 /* ExpensesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D00000000000000008 /* ExpensesViewModel.swift */; };
+		E7A5E1D0000000000000000B /* ExpensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D0000000000000000A /* ExpensesView.swift */; };
+		E7A5E1D0000000000000000D /* ExpenseEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D0000000000000000C /* ExpenseEditor.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -274,6 +280,12 @@
 		FA1300000000000000000002 /* ContactImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactImport.swift; sourceTree = "<group>"; };
 		FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		FFD50A4855A214265845A109 /* TabBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarView.swift; sourceTree = "<group>"; };
+		E7A5E1D00000000000000002 /* ExpenseModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseModels.swift; sourceTree = "<group>"; };
+		E7A5E1D00000000000000004 /* ExpensesRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpensesRepository.swift; sourceTree = "<group>"; };
+		E7A5E1D00000000000000006 /* MockExpensesRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockExpensesRepository.swift; sourceTree = "<group>"; };
+		E7A5E1D00000000000000008 /* ExpensesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpensesViewModel.swift; sourceTree = "<group>"; };
+		E7A5E1D0000000000000000A /* ExpensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpensesView.swift; sourceTree = "<group>"; };
+		E7A5E1D0000000000000000C /* ExpenseEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseEditor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -383,6 +395,19 @@
 			path = History;
 			sourceTree = "<group>";
 		};
+		E7A5E1D00000000000000001 /* Expenses */ = {
+			isa = PBXGroup;
+			children = (
+				E7A5E1D00000000000000002 /* ExpenseModels.swift */,
+				E7A5E1D00000000000000004 /* ExpensesRepository.swift */,
+				E7A5E1D00000000000000006 /* MockExpensesRepository.swift */,
+				E7A5E1D00000000000000008 /* ExpensesViewModel.swift */,
+				E7A5E1D0000000000000000A /* ExpensesView.swift */,
+				E7A5E1D0000000000000000C /* ExpenseEditor.swift */,
+			);
+			path = Expenses;
+			sourceTree = "<group>";
+		};
 		A67ACB9A75DB4A80E2F31233 /* Promotions */ = {
 			isa = PBXGroup;
 			children = (
@@ -410,6 +435,7 @@
 			children = (
 				6C2E8F1A5D3B4A7E9B0C200B /* BookingSettings */,
 				9A1262194414C1497B1CE7A1 /* Clients */,
+				E7A5E1D00000000000000001 /* Expenses */,
 				7B3D9E1A4C5F4E2B8A6D100B /* History */,
 				FFE172CC1E1D166FD1660E51 /* NewAppointment */,
 				57FE3DA829CB73432E6D3964 /* Notifications */,
@@ -778,6 +804,12 @@
 				5A7C1E0B93D24F6A8E1B0C04 /* PromotionsRepository.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C06 /* MockPromotionsRepository.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C08 /* PromotionsViewModel.swift in Sources */,
+				E7A5E1D00000000000000003 /* ExpenseModels.swift in Sources */,
+				E7A5E1D00000000000000005 /* ExpensesRepository.swift in Sources */,
+				E7A5E1D00000000000000007 /* MockExpensesRepository.swift in Sources */,
+				E7A5E1D00000000000000009 /* ExpensesViewModel.swift in Sources */,
+				E7A5E1D0000000000000000B /* ExpensesView.swift in Sources */,
+				E7A5E1D0000000000000000D /* ExpenseEditor.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C2002 /* BookingSettingsStore.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C2004 /* BookingSettingsRepository.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C2006 /* MockBookingSettingsRepository.swift in Sources */,

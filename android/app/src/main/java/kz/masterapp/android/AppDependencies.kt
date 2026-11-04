@@ -9,6 +9,7 @@ import kz.masterapp.android.features.clients.ApiClientsRepository
 import kz.masterapp.android.features.history.ApiHistoryRepository
 import kz.masterapp.android.features.newappointment.ApiNewAppointmentRepository
 import kz.masterapp.android.features.notifications.ApiNotificationsRepository
+import kz.masterapp.android.features.expenses.ApiExpensesRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
 import kz.masterapp.android.features.registration.ApiProfileRepository
 import kz.masterapp.android.features.registration.RegistrationFlow
@@ -59,6 +60,8 @@ class AppDependencies(
     val schedule = ScheduleStore(session, api?.let(::ApiScheduleRepository), bookings, profile, PreferencesMarkedDays(preferences))
     val breaks = BreaksStore(session, api?.let(::ApiScheduleRepository), bookings)
     val newAppointment = NewAppointmentStore(session, api?.let(::ApiNewAppointmentRepository), profile)
+    /** Only the Expenses screen reads expenses, so there is no store: its ViewModel works over this. */
+    val expensesRepository = api?.let(::ApiExpensesRepository)
 
     val router = AppRouter()
     val registration = RegistrationFlow(preferences)

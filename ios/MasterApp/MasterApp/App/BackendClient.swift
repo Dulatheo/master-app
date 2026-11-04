@@ -219,6 +219,8 @@ final class BackendClient {
         #endif
         guard (200..<300).contains(response.statusCode) else {
             let payload = (try? JSONSerialization.jsonObject(with: result.0)) as? [String: Any]
+            // A known localization key shows the error in the master's language instead of the server's text.
+            if let key = payload?["key"] as? String, L(key) != key { throw BackendError.server(response.statusCode, L(key)) }
             let message = payload?["message"] as? String ?? L("backend.requestFailed")
             throw BackendError.server(response.statusCode, message)
         }

@@ -7,6 +7,7 @@ import kz.masterapp.android.features.bookingsettings.BookingSettingsViewModel
 import kz.masterapp.android.features.bookingsettings.bookingSettingsViewModel
 import kz.masterapp.android.features.clients.ClientGroupsScreen
 import kz.masterapp.android.features.history.HistoryScreen
+import kz.masterapp.android.features.expenses.ExpensesScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
 import kz.masterapp.android.features.promotions.promotionsViewModel
 import kz.masterapp.android.features.registration.profileViewModel
@@ -69,6 +70,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     if (router.historyScreen) { HistoryScreen(dependencies); return }
     if (router.groupsScreen) { ClientGroupsScreen(dependencies); return }
     if (router.promotionsScreen) { PromotionsScreen(dependencies); return }
+    if (router.expensesScreen) { ExpensesScreen(dependencies); return }
     val context = LocalContext.current
     val settings = bookingSettingsViewModel(dependencies)
     val promotions = promotionsViewModel(dependencies)
@@ -119,6 +121,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
                 MoreRow(s("promotions.title"), promotions.activeCount.takeIf { it > 0 }?.toString(), icon = {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 15.dp) }
                 }) { router.promotionsScreen = true }; MoreDivider()
+                MoreRow(s("expenses.title")) { router.expensesScreen = true }; MoreDivider()
                 MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!session.busy) profile.openProfile(2) }; MoreDivider()
                 MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!session.busy) profile.openProfile(3) }; MoreDivider()
                 MoreRow(s("more.notifications")) { router.tab = 3 }; MoreDivider()

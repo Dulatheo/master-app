@@ -290,6 +290,66 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await event()).discount.label, 'Осеннее предложение');
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [booked.body.ids[0]]); // Later checks count events.
     });
+    await t.test('expenses: month totals, monthly repeats, stopping, editing and deleting', async () => {
+      const expense = { amountMinor: 1_850_000, category: 'materials', spentOn: '2025-03-10', note: '  Гель-лаки, 5 шт.  ', repeat: 'none' };
+      for (const bad of [{ ...expense, amountMinor: 0 }, { ...expense, amountMinor: 1_850_050 }, { ...expense, amountMinor: 1_000_000_100 },
+        { ...expense, category: 'food' }, { ...expense, spentOn: '2025-02-30' }, { ...expense, note: 'x'.repeat(201) }, { ...expense, repeat: 'stopped' },
+        { ...expense, spentOn: DateTime.now().setZone('Asia/Almaty').plus({ days: 2 }).toISODate() }, { ...expense, extra: 1 }])
+        assert.equal((await call('/expenses', 'POST', bad, first.token)).status, 400, JSON.stringify(bad));
+      const created = await call('/expenses', 'POST', expense, first.token);
+      assert.equal(created.status, 201);
+      assert.deepEqual({ ...created.body, id: undefined }, { id: undefined, amountMinor: 1_850_000, category: 'materials', note: 'Гель-лаки, 5 шт.', spentOn: '2025-03-10', repeatMonthly: false, stoppedOn: null });
+      // Rent on the 31st: February gets the 28th, and months before it started get nothing.
+      const rent = (await call('/expenses', 'POST', { amountMinor: 12_000_000, category: 'rent', spentOn: '2025-01-31', note: 'Аренда кресла', repeat: 'monthly' }, first.token)).body;
+      await call('/expenses', 'POST', { amountMinor: 240_000, category: 'transport', spentOn: '2025-03-10', note: '', repeat: 'none' }, first.token);
+      const month = async (value: string, token = first.token) => (await call(`/expenses?month=${value}`, 'GET', undefined, token)).body;
+      assert.deepEqual((await month('2024-12')).items, []);
+      assert.deepEqual((await month('2025-02')).items.map((item: any) => [item.category, item.occursOn]), [['rent', '2025-02-28']]);
+      const march = await month('2025-03');
+      assert.equal(march.month, '2025-03');
+      assert.ok(march.today);
+      assert.equal(march.totalMinor, 12_000_000 + 1_850_000 + 240_000);
+      assert.deepEqual(march.categories, [{ category: 'rent', totalMinor: 12_000_000 }, { category: 'materials', totalMinor: 1_850_000 }, { category: 'transport', totalMinor: 240_000 }]);
+      // Newest day first; within a day, the one added last first.
+      assert.deepEqual(march.items.map((item: any) => [item.category, item.occursOn]), [['rent', '2025-03-31'], ['transport', '2025-03-10'], ['materials', '2025-03-10']]);
+      assert.equal((await call('/expenses?month=2025-13', 'GET', undefined, first.token)).status, 400);
+      assert.equal((await month('2025-03', second.token)).items.length, 0); // Its own expenses only.
+      const missing = await call(`/expenses/${rent.id}`, 'PUT', { ...expense, repeat: 'none' }, second.token);
+      assert.deepEqual([missing.status, missing.body.key], [404, 'expenses.errorNotFound']); // The apps show it in the master's language.
+      const future = await call('/expenses', 'POST', { ...expense, spentOn: DateTime.now().setZone('Asia/Almaty').plus({ days: 2 }).toISODate() }, first.token);
+      assert.equal(future.body.key, 'expenses.errorFutureDate');
+      assert.equal((await call('/expenses', 'POST', { ...expense, repeat: 'stopped' }, first.token)).body.key, 'expenses.errorStopNew');
+      assert.equal((await call('/expenses', 'POST', { ...expense, amountMinor: 0 }, first.token)).body.key, undefined);
+      assert.equal((await call(`/expenses/${rent.id}/stop`, 'PUT', {}, second.token)).status, 404);
+      assert.equal((await call(`/expenses/${rent.id}`, 'DELETE', undefined, second.token)).status, 404);
+      assert.equal((await call(`/expenses/${created.body.id}/stop`, 'PUT', {}, first.token)).status, 404); // Not a monthly one.
+      assert.equal((await call(`/expenses/${created.body.id}`, 'PUT', { ...expense, repeat: 'stopped' }, first.token)).status, 404);
+      // Stopping keeps the current month and every month before it.
+      const current = march.today.slice(0, 7);
+      const next = DateTime.fromISO(march.today).plus({ months: 1 }).toFormat('yyyy-MM');
+      const stopped = await call(`/expenses/${rent.id.toUpperCase()}/stop`, 'PUT', {}, first.token);
+      assert.equal(stopped.body.stoppedOn, march.today);
+      assert.equal((await month(current)).items.filter((item: any) => item.id === rent.id).length, 1);
+      assert.equal((await month(next)).items.length, 0);
+      // Editing keeps it stopped; switching repeating back on resumes it; editing changes every month.
+      const edit = { amountMinor: 13_000_000, category: 'rent', spentOn: '2025-01-31', note: 'Аренда', repeat: 'stopped' };
+      assert.equal((await call(`/expenses/${rent.id}`, 'PUT', edit, first.token)).body.stoppedOn, march.today);
+      assert.equal((await month(next)).items.length, 0);
+      // Moving the first day past the stop day moves the stop with it, so the expense still has its month.
+      const stoppedRent = { ...edit, spentOn: '2025-03-15', repeat: 'stopped' };
+      await admin.query(`UPDATE ${schema}.expenses SET stopped_on='2025-02-10' WHERE id=$1`, [rent.id]);
+      assert.equal((await call(`/expenses/${rent.id}`, 'PUT', stoppedRent, first.token)).body.stoppedOn, '2025-03-15');
+      assert.deepEqual((await month('2025-03')).items.filter((item: any) => item.id === rent.id).map((item: any) => item.occursOn), ['2025-03-15']);
+      assert.equal((await month('2025-04')).items.filter((item: any) => item.id === rent.id).length, 0);
+      assert.equal((await call(`/expenses/${rent.id}`, 'PUT', { ...edit, repeat: 'monthly' }, first.token)).body.stoppedOn, null);
+      assert.equal((await month(next)).items[0].amountMinor, 13_000_000);
+      assert.equal((await month('2025-02')).items[0].note, 'Аренда');
+      // Deleting a monthly expense removes it from every month.
+      assert.equal((await call(`/expenses/${rent.id}`, 'DELETE', undefined, first.token)).status, 200);
+      assert.deepEqual((await month('2025-03')).categories.map((item: any) => item.category), ['materials', 'transport']);
+      assert.equal((await call(`/expenses/${rent.id}`, 'DELETE', undefined, first.token)).status, 404);
+      assert.equal((await month('2025-02')).items.length, 0);
+    });
     await t.test('a break after the visit blocks its time and leaves with the booking', async () => {
       const slot = day.set({ hour: 19 });
       const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [slot.toISO()], bufferMinutes: 15 }, first.token);

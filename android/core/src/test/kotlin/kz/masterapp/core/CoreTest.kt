@@ -87,6 +87,31 @@ class CoreTest {
             test(Api(url,true,store), server, store)
         }
     }
+    @Test fun expensesReadAMonthAndSendTheirSaves() = withApi { api, server, _ ->
+        server.enqueue(MockResponse().setBody("""{"month":"2026-11","today":"2026-11-04","totalMinor":12240000,
+            "categories":[{"category":"rent","totalMinor":12000000},{"category":"transport","totalMinor":240000}],
+            "items":[{"id":"a","amountMinor":12000000,"category":"rent","note":"Аренда кресла","spentOn":"2026-10-31","repeatMonthly":true,"stoppedOn":"2026-11-03","occursOn":"2026-11-30"},
+            {"id":"b","amountMinor":240000,"category":"transport","note":"","spentOn":"2026-11-04","repeatMonthly":false,"stoppedOn":null,"occursOn":"2026-11-04"}]}"""))
+        val month = api.expenses("2026-11")
+        assertEquals("/v1/expenses?month=2026-11", server.takeRequest().path)
+        assertEquals(listOf("2026-11-30", "2026-11-04"), month.items.map { it.occursOn })
+        assertTrue(month.items[0].stopped); assertFalse(month.items[1].stopped)
+        server.enqueue(MockResponse().setBody("""{"month":"2026-11","today":"2026-11-04","totalMinor":0,"categories":[],"items":[]}"""))
+        api.expenses(null)
+        assertEquals("/v1/expenses", server.takeRequest().path)
+        val saved = """{"id":"a","amountMinor":12000000,"category":"rent","note":"","spentOn":"2026-10-31","repeatMonthly":true,"stoppedOn":null}"""
+        server.enqueue(MockResponse().setResponseCode(201).setBody(saved))
+        assertEquals("2026-10-31", api.saveExpense(null, ExpenseInput(12_000_000, "rent", "2026-10-31", "", "monthly")).occursOn)
+        val created = server.takeRequest()
+        assertEquals("POST" to "/v1/expenses", created.method to created.path)
+        assertEquals("monthly", wireJson.parseToJsonElement(created.body.readUtf8()).jsonObject["repeat"]!!.jsonPrimitive.content)
+        server.enqueue(MockResponse().setBody(saved)); api.saveExpense("a", ExpenseInput(12_000_000, "rent", "2026-10-31", "", "stopped"))
+        assertEquals("PUT" to "/v1/expenses/a", server.takeRequest().let { it.method to it.path })
+        server.enqueue(MockResponse().setBody(saved)); api.stopExpense("a")
+        assertEquals("PUT" to "/v1/expenses/a/stop", server.takeRequest().let { it.method to it.path })
+        server.enqueue(MockResponse().setBody("""{"ok":true}""")); api.deleteExpense("a")
+        assertEquals("DELETE" to "/v1/expenses/a", server.takeRequest().let { it.method to it.path })
+    }
     @Test fun mutationsReuseIdAfterAmbiguousFailureAndResetAfterSuccess() = withApi { api, server, _ ->
         val client = Client(name="Test",phone="+77000000002")
         server.enqueue(MockResponse().setResponseCode(503).setBody("{}"))

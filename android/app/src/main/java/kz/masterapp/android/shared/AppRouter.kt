@@ -19,6 +19,8 @@ class AppRouter {
     var groupsScreen by mutableStateOf(false)
     /** The promotions screen in More. */
     var promotionsScreen by mutableStateOf(false)
+    /** The expenses screen in More. */
+    var expensesScreen by mutableStateOf(false)
     /** Opens More → Appointment history. */
     var historyScreen by mutableStateOf(false)
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
@@ -27,7 +29,7 @@ class AppRouter {
 
     /** A tab-bar tap: any tab but More closes the More sub-screens, and every tap returns to the main route. */
     fun selectTab(index: Int) {
-        if (index != 4) { bookingSettingsScreen = false; historyScreen = false; groupsScreen = false; promotionsScreen = false }
+        if (index != 4) { bookingSettingsScreen = false; historyScreen = false; groupsScreen = false; promotionsScreen = false; expensesScreen = false }
         route = "main"
         tab = index
     }
@@ -51,7 +53,7 @@ class AppRouter {
      * first tab; a 401 leaves them as they were.
      */
     fun reset(loggedOut: Boolean) {
-        groupsScreen = false; promotionsScreen = false
+        groupsScreen = false; promotionsScreen = false; expensesScreen = false
         route = "main"
         if (loggedOut) { showBookingQr = false; bookingSettingsScreen = false; historyScreen = false; tab = 0; selectedClient = null }
     }

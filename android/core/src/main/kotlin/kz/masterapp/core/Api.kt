@@ -66,7 +66,11 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
                 log { "[$trace] <-- ${response.code} $method ${HttpDebugLog.url(built.url)} (${(System.nanoTime() - started) / 1_000_000} ms)\n${HttpDebugLog.body(data)}" }
                 if (!response.isSuccessful) {
                     if (authenticated && response.code == 401) clearSession()
-                    val detail = runCatching { wireJson.parseToJsonElement(data.decodeToString()).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+                    val payload = runCatching { wireJson.parseToJsonElement(data.decodeToString()).jsonObject }.getOrNull()
+                    val detail = runCatching { payload?.get("message")?.jsonPrimitive?.content }.getOrNull()
+                    // A localization key shows the error in the master's language instead of the server's text.
+                    val key = runCatching { payload?.get("key")?.jsonPrimitive?.content }.getOrNull()
+                    if (key != null && !(response.code == 401 && authenticated)) throw ApiFailure(response.code, key)
                     throw ApiFailure(response.code, if (response.code == 401 && authenticated) "backend.sessionExpired" else "backend.requestFailed", detail)
                 }
                 data
@@ -157,6 +161,13 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         if (id == null) read("POST", "promotions", wireJson.encodeToString(input)) else read("PUT", "promotions/$id", wireJson.encodeToString(input))
     suspend fun stopPromotion(id: String): Promotion = read("PUT", "promotions/$id/stop", "{}")
     suspend fun deletePromotion(id: String): OkResult = read("DELETE", "promotions/$id")
+    /** One month ("YYYY-MM") of expenses, or the master's current month when [month] is null. */
+    suspend fun expenses(month: String?): ExpenseMonth = read("GET", if (month == null) "expenses" else "expenses?month=$month")
+    /** Creates ([id] null) or edits an expense; the answer has no month to occur in. */
+    suspend fun saveExpense(id: String?, input: ExpenseInput): Expense =
+        if (id == null) read("POST", "expenses", wireJson.encodeToString(input)) else read("PUT", "expenses/$id", wireJson.encodeToString(input))
+    suspend fun stopExpense(id: String): Expense = read("PUT", "expenses/$id/stop", "{}")
+    suspend fun deleteExpense(id: String): OkResult = read("DELETE", "expenses/$id")
     /** Sets the client's "Персональная скидка", or removes it when [discount] is null. */
     suspend fun clientDiscount(id: String, discount: ClientDiscount?): OkResult =
         if (discount == null) read("DELETE", "clients/$id/discount") else read("PUT", "clients/$id/discount", wireJson.encodeToString(discount))
