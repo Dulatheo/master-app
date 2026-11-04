@@ -28,7 +28,7 @@ struct ExpensesViewModelTests {
         let dependencies = AppDependencies()
         var today = "2026-11-04"
         let repository = MockExpensesRepository(seed: false, today: { today })
-        let viewModel = ExpensesViewModel(repository: repository, requests: dependencies.session, isRemote: false)
+        let viewModel = ExpensesViewModel(repository: repository, requests: dependencies.session)
         check(viewModel.phase == .loading, "It starts loading")
         await viewModel.load()
         check(viewModel.phase == .loaded && viewModel.month == "2026-11" && viewModel.today == today, "The first read names the master's month and today")

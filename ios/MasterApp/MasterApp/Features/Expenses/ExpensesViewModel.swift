@@ -33,13 +33,10 @@ final class ExpensesViewModel: ObservableObject {
 
     private let repository: ExpensesRepository
     private unowned let requests: RequestCoordinator
-    /// False in previews and the mock session: saves skip the request rules.
-    private let isRemote: Bool
 
-    init(repository: ExpensesRepository, requests: RequestCoordinator, isRemote: Bool) {
+    init(repository: ExpensesRepository, requests: RequestCoordinator) {
         self.repository = repository
         self.requests = requests
-        self.isRemote = isRemote
     }
 
     var currentMonth: String { String(today.prefix(7)) }
@@ -128,8 +125,6 @@ final class ExpensesViewModel: ObservableObject {
         return true
     }
 
-    private func run(_ work: () async throws -> Void) async -> Bool {
-        guard isRemote else { return (try? await work()) != nil }
-        return await requests.write(work)
-    }
+    /// Previews and the mock session go through the same request rules: there the repository is the mock.
+    private func run(_ work: () async throws -> Void) async -> Bool { await requests.write(work) }
 }

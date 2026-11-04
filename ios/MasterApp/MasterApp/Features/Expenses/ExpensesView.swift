@@ -7,8 +7,8 @@ struct ExpensesView: View {
     @State private var editing: Expense?
     @State private var creating = false
 
-    init(repository: ExpensesRepository, requests: RequestCoordinator, isRemote: Bool) {
-        _viewModel = StateObject(wrappedValue: ExpensesViewModel(repository: repository, requests: requests, isRemote: isRemote))
+    init(repository: ExpensesRepository, requests: RequestCoordinator) {
+        _viewModel = StateObject(wrappedValue: ExpensesViewModel(repository: repository, requests: requests))
     }
 
     private var isEmpty: Bool { viewModel.phase == .loaded && (viewModel.page?.items.isEmpty ?? true) }
