@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// "Новый расход" / "Расход": amount, category, date, note and "Повторять каждый месяц".
-/// Editing adds "Удалить" and, for a running monthly expense, "Больше не повторять".
+/// "New expense" / "Expense": amount, category, date, note and "Repeat every month".
+/// Editing adds "Delete" and, for a running monthly expense, "Stop repeating".
 struct ExpenseEditor: View {
     @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
@@ -200,10 +200,10 @@ struct ExpenseEditor: View {
 
     private var noteRow: some View {
         field(icon: "doc.text", title: Strings.Expenses.note) {
-            TextField(Strings.Expenses.notePlaceholder, text: Binding(get: { note }, set: { note = String($0.prefix(200)) }))
+            TextField(Strings.Expenses.notePlaceholder, text: Binding(get: { note }, set: { note = ExpenseFormat.limited($0) }))
                 .font(.system(size: 16, weight: .semibold)).foregroundColor(AppColor.ink)
         } trailing: {
-            Text("\(note.count)/200").font(.system(size: 13)).monospacedDigit().foregroundColor(AppColor.textMuted)
+            Text("\(note.utf16.count)/200").font(.system(size: 13)).monospacedDigit().foregroundColor(AppColor.textMuted)
         }
     }
 
@@ -306,7 +306,7 @@ struct ExpenseEditor: View {
     }
 }
 
-/// "Дата расхода": today, yesterday, the day before, or a day of the calendar. Future days are off.
+/// "Expense date": today, yesterday, the day before, or a day of the calendar. Future days are off.
 struct ExpenseDatePicker: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var day: String

@@ -8,6 +8,8 @@ class FakeExpensesRepository : ExpensesRepository {
     var today = "2026-11-04"
     val months = mutableMapOf<String, List<Expense>>()
     var fails: ApiFailure? = null
+    /** Fails only month reads, as when a save went through and the refresh after it did not. */
+    var readFails: ApiFailure? = null
     val calls = mutableListOf<String>()
     val inputs = mutableListOf<ExpenseInput>()
 
@@ -19,6 +21,7 @@ class FakeExpensesRepository : ExpensesRepository {
     override suspend fun month(month: String?): ExpenseMonth {
         val key = month ?: today.take(7)
         enter("month:$key")
+        readFails?.let { throw it }
         val items = months[key].orEmpty()
         val categories = items.groupBy { it.category }.map { (category, list) -> ExpenseCategoryTotal(category, list.sumOf { it.amountMinor }) }
             .sortedByDescending { it.totalMinor }

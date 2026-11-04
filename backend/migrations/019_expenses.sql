@@ -1,5 +1,5 @@
--- "Расходы": what the master spends. A monthly expense repeats on the day of the month of
--- spent_on (the month's last day in a shorter month). "Больше не повторять" sets stopped_on:
+-- Expenses: what the master spends. A monthly expense repeats on the day of the month of
+-- spent_on (the month's last day in a shorter month). "Stop repeating" sets stopped_on:
 -- the month it was stopped in still has its occurrence, later months do not.
 CREATE TABLE expenses (
   id uuid NOT NULL,

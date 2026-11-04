@@ -66,7 +66,11 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
                 log { "[$trace] <-- ${response.code} $method ${HttpDebugLog.url(built.url)} (${(System.nanoTime() - started) / 1_000_000} ms)\n${HttpDebugLog.body(data)}" }
                 if (!response.isSuccessful) {
                     if (authenticated && response.code == 401) clearSession()
-                    val detail = runCatching { wireJson.parseToJsonElement(data.decodeToString()).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+                    val payload = runCatching { wireJson.parseToJsonElement(data.decodeToString()).jsonObject }.getOrNull()
+                    val detail = runCatching { payload?.get("message")?.jsonPrimitive?.content }.getOrNull()
+                    // A localization key shows the error in the master's language instead of the server's text.
+                    val key = runCatching { payload?.get("key")?.jsonPrimitive?.content }.getOrNull()
+                    if (key != null && !(response.code == 401 && authenticated)) throw ApiFailure(response.code, key)
                     throw ApiFailure(response.code, if (response.code == 401 && authenticated) "backend.sessionExpired" else "backend.requestFailed", detail)
                 }
                 data

@@ -2295,5 +2295,8 @@
   "banner.expenseAdded": {"ru": "Расход добавлен · %@", "en": "Expense added · %@", "kk": "Шығын қосылды · %@"},
   "banner.expenseSaved": {"ru": "Расход сохранён", "en": "Expense saved", "kk": "Шығын сақталды"},
   "banner.expenseDeleted": {"ru": "Расход удалён", "en": "Expense deleted", "kk": "Шығын жойылды"},
-  "banner.expenseStopped": {"ru": "Повтор остановлен · прошлые месяцы сохранены", "en": "Repeat stopped · past months kept", "kk": "Қайталау тоқтатылды · өткен айлар сақталды"}
+  "banner.expenseStopped": {"ru": "Повтор остановлен · прошлые месяцы сохранены", "en": "Repeat stopped · past months kept", "kk": "Қайталау тоқтатылды · өткен айлар сақталды"},
+  "expenses.errorNotFound": {"ru": "Расход не найден — возможно, его уже удалили.", "en": "Expense not found. It may have been deleted already.", "kk": "Шығын табылмады — мүмкін, ол жойылған."},
+  "expenses.errorFutureDate": {"ru": "Дата расхода не может быть в будущем.", "en": "The expense date can't be in the future.", "kk": "Шығын күні болашақта болмауы керек."},
+  "expenses.errorStopNew": {"ru": "Новый расход нельзя сразу остановить.", "en": "A new expense can't be stopped right away.", "kk": "Жаңа шығынды бірден тоқтату мүмкін емес."}
 }

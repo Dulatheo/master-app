@@ -25,6 +25,12 @@ class ExpensesViewModelTest {
         assertEquals(listOf(0), ExpensesViewModel.percents(listOf<Long>(0)))
     }
 
+    @Test fun aNoteIsCutAt200Utf16UnitsWithoutSplittingAnEmoji() {
+        assertEquals(200, limitNote("💅".repeat(101)).length)
+        assertEquals(199, limitNote("a" + "💅".repeat(100)).length)
+        assertEquals("Гель-лак", limitNote("Гель-лак"))
+    }
+
     @Test fun nextOccurrenceFollowsTheMonthsLength() {
         assertEquals("2026-02-28", ExpensesViewModel.nextOccurrence("2026-01-31", "2026-02-10"))
         assertEquals("2026-12-01", ExpensesViewModel.nextOccurrence("2026-11-01", "2026-11-04"))
@@ -84,6 +90,18 @@ class ExpensesViewModelTest {
         assertEquals(listOf("save:rent", "month:2026-11", "stop:rent", "month:2026-11", "delete:rent", "month:2026-11"), repository.calls)
         assertEquals(listOf("banner.expenseSaved", "banner.expenseStopped", "banner.expenseDeleted"), requests.banners)
         assertNull(vm.highlighted)
+    }
+
+    @Test fun aSaveWhoseRefreshFailsStillClosesTheSheet() {
+        vm.open()
+        repository.readFails = ApiFailure(status = 500)
+        var closed = false
+        vm.save(null, ExpenseInput(100, "other", "2026-11-04", "", "none")) { closed = true }
+        assertTrue(closed) // Pressing Save again would add a second expense.
+        assertEquals(listOf("month:2026-11", "save:new", "month:2026-11"), repository.calls)
+        assertEquals(listOf("banner.expenseAdded"), requests.banners)
+        assertEquals("failed", vm.phase)
+        assertTrue(requests.reported.isEmpty())
     }
 
     @Test fun aFailedSaveKeepsTheSheetOpen() {

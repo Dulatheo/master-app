@@ -24,7 +24,7 @@ data class ExpenseDay(val day: String, val totalMinor: Long, val items: List<Exp
 data class ExpenseShare(val category: String, val totalMinor: Long, val percent: Int)
 
 /**
- * "Расходы": the month on screen, its loading state and every save with its banner. Only this screen reads
+ * Expenses: the month on screen, its loading state and every save with its banner. Only this screen reads
  * expenses, so there is no shared store; [open] starts each visit from the master's current month, so
  * another account's month never shows. [repository] is null without an `Api`.
  */
@@ -98,30 +98,40 @@ class ExpensesViewModel(private val repository: ExpensesRepository?, private val
     fun save(id: String?, input: ExpenseInput, onDone: () -> Unit) = saving({ repo ->
         val before = page?.items.orEmpty().map { it.id }.toSet()
         repo.save(id, input)
-        val target = input.spentOn.take(7)
-        if (id == null) month = target
-        val answer = repo.month(month)
-        apply(answer)
-        if (id == null) answer.items.firstOrNull { it.id !in before }?.let { flash(it.id) }
+        // Saved: the sheet closes whatever the refresh does, so Save can't create the same expense twice.
         onDone()
         if (id == null) requests.showBanner("banner.expenseAdded", listOf(money(input.amountMinor))) else requests.showBanner("banner.expenseSaved")
+        if (id == null) month = input.spentOn.take(7)
+        refresh(repo)?.let { answer -> if (id == null) answer.items.firstOrNull { it.id !in before }?.let { flash(it.id) } }
     })
 
     fun stop(id: String, onDone: () -> Unit) = saving({ repo ->
         repo.stop(id)
-        apply(repo.month(month))
         onDone()
         requests.showBanner("banner.expenseStopped")
+        refresh(repo)
     })
 
     fun delete(id: String, onDone: () -> Unit) = saving({ repo ->
         repo.delete(id)
-        apply(repo.month(month))
         onDone()
         requests.showBanner("banner.expenseDeleted")
+        refresh(repo)
     })
 
     private fun saving(action: suspend (ExpensesRepository) -> Unit) = requests.save { action(connected) }
+
+    /**
+     * Re-reads the month after a save. A failure is not the save's: the month shows the error state with its
+     * retry instead, and a 401 still reaches the session.
+     */
+    private suspend fun refresh(repo: ExpensesRepository): ExpenseMonth? = try {
+        repo.month(month).also(::apply)
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        page = null; phase = "failed"
+        if ((e as? ApiFailure)?.status == 401) requests.report(e)
+        null
+    }
 
     private fun apply(answer: ExpenseMonth) {
         page = answer; month = answer.month; today = answer.today; phase = "loaded"

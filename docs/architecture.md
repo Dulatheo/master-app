@@ -31,7 +31,7 @@ backend/src/
   workspace.ts        master data: clients, bookings, schedule, history, promotions
   customer-booking.ts public booking by link
   schemas.ts, discounts.ts, workplaces.ts, client-groups.ts, ...  schemas and domain rules
-  expenses.ts         "Расходы": the master's expenses by month, monthly repeats (ExpensesService)
+  expenses.ts         Expenses: the master's expenses by month, monthly repeats (ExpensesService)
 backend/migrations/NNN_*.sql   DB schema, applied in order
 ```
 
@@ -185,7 +185,7 @@ app/src/main/java/kz/masterapp/android/
       ScheduleRepository.kt, ScheduleViewModel.kt, ScheduleScreen.kt, TimelineCreate.kt
     newappointment/          module 7: the new appointment form
       NewAppointmentRepository.kt, NewAppointmentViewModel.kt, NewAppointmentScreen.kt
-    expenses/                "Расходы": no shared store (only this screen reads them); the ViewModel's open() starts each visit afresh
+    expenses/                Expenses: no shared store (only this screen reads them); the ViewModel's open() starts each visit afresh
       ExpensesRepository.kt, ExpensesViewModel.kt, ExpensesScreen.kt
     registration/            module 8b: the profile draft, registration steps and the catalog save
       ProfileRepository.kt, ProfileViewModel.kt, RegistrationFlow.kt (the intro and the step; iOS: Features/Registration/RegistrationFlow)

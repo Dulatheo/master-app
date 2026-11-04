@@ -1,13 +1,13 @@
 import Foundation
 
-/// "Расходы" in feature terms. Callers wrap saves in `RequestCoordinator.write`.
+/// Expenses in feature terms. Callers wrap saves in `RequestCoordinator.write`.
 @MainActor
 protocol ExpensesRepository: AnyObject {
     /// One month ("YYYY-MM"), or the master's current month when [month] is nil.
     func month(_ month: String?) async throws -> ExpenseMonth
     /// Creates ([id] nil) or edits an expense; editing a monthly one changes every month.
     func save(id: UUID?, _ input: ExpenseInput) async throws
-    /// "Больше не повторять": the current month keeps its occurrence, later months get none.
+    /// "Stop repeating": the current month keeps its occurrence, later months get none.
     func stop(_ id: UUID) async throws
     func delete(_ id: UUID) async throws
 }

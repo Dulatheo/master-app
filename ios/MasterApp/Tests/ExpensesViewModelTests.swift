@@ -21,6 +21,9 @@ struct ExpensesViewModelTests {
         check(ExpenseFormat.nextOccurrence(spentOn: "2026-11-01", today: "2026-11-04") == "2026-12-01", "After this month's day, the next is next month")
         check(ExpenseFormat.nextOccurrence(spentOn: "2026-11-10", today: "2026-11-04") == "2026-11-10", "Before this month's day, it is this month")
         check(ExpenseFormat.grouped("18500").filter(\.isNumber) == "18500", "Grouping keeps the digits")
+        let emoji = String(repeating: "💅", count: 101)
+        check(ExpenseFormat.limited(emoji).utf16.count == 200 && ExpenseFormat.limited(emoji).count == 100, "A note is cut at 200 UTF-16 units, whole emoji only")
+        check(ExpenseFormat.limited("Гель-лак") == "Гель-лак", "A short note is kept")
 
         let dependencies = AppDependencies()
         var today = "2026-11-04"

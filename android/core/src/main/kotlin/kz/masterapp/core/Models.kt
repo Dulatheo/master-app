@@ -85,18 +85,18 @@ fun defaultServiceColor(id: String): String = serviceColors[(id.take(2).toIntOrN
     fun covers(day: String) = !stopped && startsOn <= day && day <= endsOn
 }
 @Serializable data class PromotionsPage(val items: List<Promotion>, val today: String)
-/** The fixed categories of "Расходы", in the apps' order. The server keeps the code; the apps own copy, icon and color. */
+/** The fixed categories of Expenses, in the apps' order. The server keeps the code; the apps own copy, icon and color. */
 val expenseCategories = listOf("materials", "rent", "advertising", "education", "tools", "transport", "other")
 /**
  * One expense as it occurs in the month that was read ([occursOn]). A monthly one ([repeatMonthly]) has the same id in every
- * month; [stoppedOn] is the day "Больше не повторять" was pressed, and its month is the last with an occurrence.
+ * month; [stoppedOn] is the day "Stop repeating" was pressed, and its month is the last with an occurrence.
  */
 @Serializable data class Expense(val id: String, val amountMinor: Long, val category: String, val note: String = "", val spentOn: String,
     val repeatMonthly: Boolean = false, val stoppedOn: String? = null, val occursOn: String = spentOn) {
     val stopped: Boolean get() = repeatMonthly && stoppedOn != null
 }
 @Serializable data class ExpenseCategoryTotal(val category: String, val totalMinor: Long)
-/** One month ("YYYY-MM") of "Расходы", newest first, with the master's today. */
+/** One month ("YYYY-MM") of Expenses, newest first, with the master's today. */
 @Serializable data class ExpenseMonth(val month: String, val today: String, val totalMinor: Long, val categories: List<ExpenseCategoryTotal>, val items: List<Expense>)
 /** A save: [repeat] is "none", "monthly" (also resumes a stopped one) or "stopped" (keeps a monthly one stopped). */
 @Serializable data class ExpenseInput(val amountMinor: Long, val category: String, val spentOn: String, val note: String, val repeat: String)

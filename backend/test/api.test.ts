@@ -314,7 +314,12 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.deepEqual(march.items.map((item: any) => [item.category, item.occursOn]), [['rent', '2025-03-31'], ['transport', '2025-03-10'], ['materials', '2025-03-10']]);
       assert.equal((await call('/expenses?month=2025-13', 'GET', undefined, first.token)).status, 400);
       assert.equal((await month('2025-03', second.token)).items.length, 0); // Its own expenses only.
-      assert.equal((await call(`/expenses/${rent.id}`, 'PUT', { ...expense, repeat: 'none' }, second.token)).status, 404);
+      const missing = await call(`/expenses/${rent.id}`, 'PUT', { ...expense, repeat: 'none' }, second.token);
+      assert.deepEqual([missing.status, missing.body.key], [404, 'expenses.errorNotFound']); // The apps show it in the master's language.
+      const future = await call('/expenses', 'POST', { ...expense, spentOn: DateTime.now().setZone('Asia/Almaty').plus({ days: 2 }).toISODate() }, first.token);
+      assert.equal(future.body.key, 'expenses.errorFutureDate');
+      assert.equal((await call('/expenses', 'POST', { ...expense, repeat: 'stopped' }, first.token)).body.key, 'expenses.errorStopNew');
+      assert.equal((await call('/expenses', 'POST', { ...expense, amountMinor: 0 }, first.token)).body.key, undefined);
       assert.equal((await call(`/expenses/${rent.id}/stop`, 'PUT', {}, second.token)).status, 404);
       assert.equal((await call(`/expenses/${rent.id}`, 'DELETE', undefined, second.token)).status, 404);
       assert.equal((await call(`/expenses/${created.body.id}/stop`, 'PUT', {}, first.token)).status, 404); // Not a monthly one.

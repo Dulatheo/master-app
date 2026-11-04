@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Расходы" (More → Расходы): one month's total, its split by category and the expenses by day.
+/// Expenses (More → Expenses): one month's total, its split by category and the expenses by day.
 struct ExpensesView: View {
     @EnvironmentObject private var dependencies: AppDependencies
     @StateObject private var viewModel: ExpensesViewModel

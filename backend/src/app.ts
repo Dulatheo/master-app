@@ -74,14 +74,20 @@ class ApiErrors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     let status = 500;
     let message = 'Не удалось выполнить запрос. Попробуйте ещё раз.';
+    let key: string | undefined;
     if (error instanceof ZodError) { status = 400; message = error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '); }
-    else if (error instanceof HttpException) { status = error.getStatus(); message = error.message; }
+    else if (error instanceof HttpException) {
+      status = error.getStatus(); message = error.message;
+      // A localization key lets the apps show the error in the master's language instead of [message].
+      const body = error.getResponse();
+      if (typeof body === 'object' && body !== null && typeof (body as { key?: unknown }).key === 'string') key = (body as { key: string }).key;
+    }
     else if ((error as { code?: string })?.code === '23P01') { status = 409; message = 'Это время уже занято. Выберите другое окно.'; }
     else if ((error as { code?: string })?.code === '23505') { status = 409; message = 'Клиент с таким номером уже существует.'; }
     else if ((error as { type?: string })?.type === 'entity.parse.failed') { status = 400; message = 'Некорректный JSON.'; }
     else if ((error as { type?: string })?.type === 'entity.too.large') { status = 413; message = 'Слишком большой запрос.'; }
     else console.error('Request failed:', error instanceof Error ? error.name : 'unknown error');
-    host.switchToHttp().getResponse<Response>().status(status).json({ statusCode: status, message });
+    host.switchToHttp().getResponse<Response>().status(status).json(key ? { statusCode: status, message, key } : { statusCode: status, message });
   }
 }
 

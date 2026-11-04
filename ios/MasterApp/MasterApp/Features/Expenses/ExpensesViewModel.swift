@@ -16,7 +16,7 @@ struct ExpenseShare: Identifiable {
     var id: ExpenseCategory { category }
 }
 
-/// "Расходы": the month on screen, its loading state and every save. One per open screen,
+/// Expenses: the month on screen, its loading state and every save. One per open screen,
 /// so a sign-out never leaves another master's month behind.
 @MainActor
 final class ExpensesViewModel: ObservableObject {

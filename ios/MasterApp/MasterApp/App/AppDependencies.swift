@@ -21,7 +21,7 @@ final class AppDependencies: ObservableObject {
     let bookingSettingsStore: BookingSettingsStore
     let historyStore: HistoryStore
     let bookingRequestsStore: BookingRequestsStore
-    /// "Расходы" are read by their own screen only, so there is no store: each open screen gets a ViewModel over this.
+    /// Expenses are read by their own screen only, so there is no store: each open screen gets a ViewModel over this.
     let expensesRepository: ExpensesRepository
     /// False in previews and the mock session, where saves skip the request rules.
     let expensesAreRemote: Bool

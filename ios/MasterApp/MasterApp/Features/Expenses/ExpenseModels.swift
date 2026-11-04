@@ -1,6 +1,6 @@
 import Foundation
 
-/// The fixed categories of "Расходы". The server keeps the code; the apps own the copy, icon and color
+/// The fixed categories of Expenses. The server keeps the code; the apps own the copy, icon and color
 /// (the icon and colors are in `ExpensesView.swift`).
 enum ExpenseCategory: String, Codable, CaseIterable, Identifiable {
     case materials, rent, advertising, education, tools, transport, other
@@ -18,7 +18,7 @@ struct Expense: Codable, Identifiable, Hashable {
     /// The first day ("YYYY-MM-DD"); a monthly expense repeats on its day of the month.
     var spentOn: String
     var repeatMonthly: Bool
-    /// "Больше не повторять" was pressed on this day: its month is the last with an occurrence.
+    /// "Stop repeating" was pressed on this day: its month is the last with an occurrence.
     var stoppedOn: String?
     /// The day it falls on in the month that was read.
     var occursOn: String
@@ -33,7 +33,7 @@ struct ExpenseCategoryTotal: Codable, Hashable {
     var totalMinor: Int
 }
 
-/// One month of "Расходы": newest first, with the master's today ("YYYY-MM-DD").
+/// One month of Expenses: newest first, with the master's today ("YYYY-MM-DD").
 struct ExpenseMonth: Codable {
     var month: String
     var today: String
@@ -65,26 +65,26 @@ enum ExpenseFormat {
     /// "262 100 ₸" from minor units.
     static func money(_ minor: Int) -> String { BookingCalendar.money(minor / 100) }
 
-    /// "Ноябрь 2026" for "2026-11".
+    /// "November 2026" for "2026-11".
     static func month(_ month: String) -> String {
         guard let date = BackendDate.parseDay(month + "-01") else { return month }
         return date.formatted(BookingCalendar.formatStyle.locale(locale).month(.wide).year()).capitalized(with: locale)
     }
 
-    /// "3 ноября".
+    /// "November 3".
     static func day(_ day: String) -> String {
         guard let date = BackendDate.parseDay(day) else { return day }
         return date.formatted(BookingCalendar.formatStyle.locale(locale).day().month(.wide))
     }
 
-    /// A list's day header: "Сегодня", "Вчера" or "2 ноября".
+    /// A list's day header: "Today", "Yesterday" or "November 2".
     static func header(_ day: String, today: String) -> String {
         if day == today { return Strings.Expenses.today }
         if day == shift(today, days: -1) { return Strings.Expenses.yesterday }
         return self.day(day)
     }
 
-    /// The sheet's date row: "Сегодня, 4 ноября", "Вчера, 3 ноября" or "2 ноября".
+    /// The sheet's date row: "Today, November 4", "Yesterday, November 3" or "November 2".
     static func dateRow(_ day: String, today: String) -> String {
         if day == today { return Strings.Expenses.todayDate(day: self.day(day)) }
         if day == shift(today, days: -1) { return Strings.Expenses.yesterdayDate(day: self.day(day)) }
@@ -128,6 +128,16 @@ enum ExpenseFormat {
         let order = exact.indices.sorted { exact[$0] - Double(result[$0]) > exact[$1] - Double(result[$1]) }
         for index in order.prefix(100 - result.reduce(0, +)) { result[index] += 1 }
         return result
+    }
+
+    /// [text] cut to [max] UTF-16 units, the way the server (and Android) counts, never splitting a character:
+    /// an emoji counts twice, so a note iOS calls 101 characters can already be too long.
+    static func limited(_ text: String, to max: Int = 200) -> String {
+        var units = 0
+        return String(text.prefix { character in
+            units += character.utf16.count
+            return units <= max
+        })
     }
 
     /// "18 500" while typing: whole tenge, grouped by thousands.

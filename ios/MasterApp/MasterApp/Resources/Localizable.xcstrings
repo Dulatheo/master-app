@@ -668,6 +668,29 @@
         }
       }
     },
+    "expenses.errorFutureDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The expense date can't be in the future."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шығын күні болашақта болмауы керек."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата расхода не может быть в будущем."
+          }
+        }
+      }
+    },
     "expenses.errorHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -687,6 +710,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проверьте интернет и попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "expenses.errorNotFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expense not found. It may have been deleted already."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шығын табылмады — мүмкін, ол жойылған."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расход не найден — возможно, его уже удалили."
+          }
+        }
+      }
+    },
+    "expenses.errorStopNew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new expense can't be stopped right away."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жаңа шығынды бірден тоқтату мүмкін емес."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый расход нельзя сразу остановить."
           }
         }
       }

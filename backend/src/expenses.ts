@@ -6,9 +6,9 @@ import { Database } from './database';
 import { calendarDay } from './discounts';
 
 /**
- * "Расходы": what the master spends, by category. A monthly expense (rent, a subscription) is one
+ * Expenses: what the master spends, by category. A monthly expense (rent, a subscription) is one
  * row that occurs every month on the day of its first date, or on the month's last day when the
- * month is shorter. Editing it changes every occurrence. "Больше не повторять" keeps the months up
+ * month is shorter. Editing it changes every occurrence. "Stop repeating" keeps the months up
  * to the one it was stopped in; switching repeating back on resumes it.
  */
 export const expenseCategories = ['materials', 'rent', 'advertising', 'education', 'tools', 'transport', 'other'] as const;
@@ -26,6 +26,12 @@ export const expenseSchema = z.object({
   note: z.string().trim().max(200),
   repeat: z.enum(['none', 'monthly', 'stopped']),
 }).strict();
+
+/**
+ * An error the apps show in the master's language: [key] is a localization/strings.json key, [message] is for logs
+ * and clients that do not know the key.
+ */
+const apiError = (message: string, key: string) => ({ message, key });
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Invalid month');
 
@@ -75,7 +81,7 @@ export class ExpensesService {
     const input = expenseSchema.parse(body);
     const today = await this.today(masterId);
     // The apps offer no future days: an expense records money already spent.
-    if (input.spentOn > today) throw new BadRequestException('Дата расхода не может быть в будущем.');
+    if (input.spentOn > today) throw new BadRequestException(apiError('Expense date is in the future.', 'expenses.errorFutureDate'));
     const values = [masterId, id?.toLowerCase() ?? randomUUID(), input.amountMinor, input.category, input.spentOn, input.note, input.repeat, today];
     let row: ExpenseRow | undefined;
     if (id) {
@@ -84,21 +90,21 @@ export class ExpensesService {
           stopped_on=CASE WHEN $7='stopped' THEN COALESCE(stopped_on,$8::date) END
         WHERE master_id=$1 AND id=$2 AND ($7<>'stopped' OR repeat_monthly) RETURNING ${columns}`, values)).rows[0];
     } else {
-      if (input.repeat === 'stopped') throw new BadRequestException('Новый расход нельзя остановить.');
+      if (input.repeat === 'stopped') throw new BadRequestException(apiError('A new expense cannot be stopped.', 'expenses.errorStopNew'));
       row = (await this.db.pool.query(`INSERT INTO expenses(master_id,id,amount_minor,category,spent_on,note,repeat_monthly)
           VALUES($1,$2,$3,$4,$5,$6,$7<>'none') RETURNING ${columns}`, values.slice(0, 7))).rows[0];
     }
-    if (!row) throw new NotFoundException('Расход не найден.');
+    if (!row) throw new NotFoundException(apiError('Expense not found.', 'expenses.errorNotFound'));
     return row;
   }
 
-  /** "Больше не повторять": this month keeps its occurrence, the following months do not get one. */
+  /** "Stop repeating": this month keeps its occurrence, the following months do not get one. */
   async stop(masterId: string, id: string) {
     z.string().uuid().parse(id);
     const today = await this.today(masterId);
     const row = (await this.db.pool.query(`UPDATE expenses SET stopped_on=COALESCE(stopped_on,$3)
       WHERE master_id=$1 AND id=$2 AND repeat_monthly RETURNING ${columns}`, [masterId, id.toLowerCase(), today])).rows[0];
-    if (!row) throw new NotFoundException('Расход не найден.');
+    if (!row) throw new NotFoundException(apiError('Expense not found.', 'expenses.errorNotFound'));
     return row as ExpenseRow;
   }
 
@@ -106,7 +112,7 @@ export class ExpensesService {
   async delete(masterId: string, id: string) {
     z.string().uuid().parse(id);
     const result = await this.db.pool.query('DELETE FROM expenses WHERE master_id=$1 AND id=$2', [masterId, id.toLowerCase()]);
-    if (!result.rowCount) throw new NotFoundException('Расход не найден.');
+    if (!result.rowCount) throw new NotFoundException(apiError('Expense not found.', 'expenses.errorNotFound'));
     return { ok: true };
   }
 

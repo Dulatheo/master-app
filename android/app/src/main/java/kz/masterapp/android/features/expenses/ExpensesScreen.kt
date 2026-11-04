@@ -68,13 +68,13 @@ private fun styleOf(category: String) = when (category) {
 
 @Composable private fun locale() = Locale.forLanguageTag(LocalLanguage.current)
 
-/** "Ноябрь 2026". */
+/** "November 2026". */
 @Composable private fun monthTitle(month: String): String {
     val locale = locale()
     return YearMonth.parse(month).format(DateTimeFormatter.ofPattern("LLLL yyyy", locale)).replaceFirstChar { it.titlecase(locale) }
 }
 
-/** "3 ноября". */
+/** "November 3". */
 @Composable private fun dayTitle(day: String) = LocalDate.parse(day).format(DateTimeFormatter.ofPattern("d MMMM", locale()))
 
 @Composable private fun dayHeader(day: String, today: String) = when (day) {
@@ -89,7 +89,7 @@ private fun styleOf(category: String) = when (category) {
     else -> dayTitle(day)
 }
 
-/** "Расходы" (More → Расходы): one month's total, its split by category and the expenses by day. */
+/** Expenses (More → Expenses): one month's total, its split by category and the expenses by day. */
 @Composable fun ExpensesScreen(dependencies: AppDependencies) {
     val vm = expensesViewModel(dependencies)
     val router = dependencies.router
@@ -251,6 +251,13 @@ private fun styleOf(category: String) = when (category) {
     Box((if (width == null) Modifier.fillMaxWidth() else Modifier.width(width.dp)).height(height.dp).clip(CircleShape).background(Stripe))
 }
 
+/** [text] cut to the server's 200 UTF-16 units without leaving half of a surrogate pair at the end. */
+internal fun limitNote(text: String, max: Int = 200): String {
+    if (text.length <= max) return text
+    val end = if (Character.isHighSurrogate(text[max - 1])) max - 1 else max
+    return text.substring(0, end)
+}
+
 /** Groups the typed digits by thousands ("18 500") while the field keeps the digits only. */
 private object ThousandsTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
@@ -270,7 +277,7 @@ private object ThousandsTransformation : VisualTransformation {
     }
 }
 
-/** "Новый расход" / "Расход": amount, category, date, note and "Повторять каждый месяц"; editing adds stop and delete. */
+/** "New expense" / "Expense": amount, category, date, note and "Repeat every month"; editing adds stop and delete. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable private fun ExpenseSheet(vm: ExpensesViewModel, expense: Expense?, onDismiss: () -> Unit) {
     var digits by remember { mutableStateOf(expense?.let { (it.amountMinor / 100).toString() } ?: "") }
@@ -341,7 +348,7 @@ private object ThousandsTransformation : VisualTransformation {
                 Text(if (repeats) s("expenses.dateMonthly", dayTitle(day)) else dateRow(day, today), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Chevron) }
             FieldRow(Icons.Rounded.Description, s("expenses.note"), Modifier, {
-                BasicTextField(note, { note = it.take(200) }, Modifier.fillMaxWidth().testTag("expense-note"), singleLine = true,
+                BasicTextField(note, { note = limitNote(it) }, Modifier.fillMaxWidth().testTag("expense-note"), singleLine = true,
                     textStyle = TextStyle(color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(Green),
                     decorationBox = { field -> Box { if (note.isEmpty()) Text(s("expenses.notePlaceholder"), color = Faint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); field() } })
             }) { Text("${note.length}/200", color = Faint, fontSize = 13.sp) }
@@ -406,7 +413,7 @@ private object ThousandsTransformation : VisualTransformation {
         color = color, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
 }
 
-/** "Дата расхода": the platform calendar with the future switched off. */
+/** "Expense date": the platform calendar with the future switched off. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ExpenseDatePicker(day: String, today: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     fun millis(value: String) = LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
