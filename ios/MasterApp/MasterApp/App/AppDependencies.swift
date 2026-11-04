@@ -21,6 +21,10 @@ final class AppDependencies: ObservableObject {
     let bookingSettingsStore: BookingSettingsStore
     let historyStore: HistoryStore
     let bookingRequestsStore: BookingRequestsStore
+    /// "Расходы" are read by their own screen only, so there is no store: each open screen gets a ViewModel over this.
+    let expensesRepository: ExpensesRepository
+    /// False in previews and the mock session, where saves skip the request rules.
+    let expensesAreRemote: Bool
     /// It lives as long as the app does, so the quick-create draft survives a rebuild of the views.
     let scheduleViewModel: ScheduleViewModel
     let newAppointmentViewModel: NewAppointmentViewModel
@@ -75,6 +79,9 @@ final class AppDependencies: ObservableObject {
 
         let bookingRequests = backend.map { BookingRequestsStore(repository: BackendNotificationsRepository(backend: $0, requests: session), requests: session, isRemote: true, bookings: bookings) }
             ?? BookingRequestsStore(repository: MockNotificationsRepository(), requests: session, isRemote: false, bookings: bookings)
+
+        expensesRepository = backend.map { BackendExpensesRepository(backend: $0, requests: session) } ?? MockExpensesRepository()
+        expensesAreRemote = backend != nil
 
         self.router = router
         self.registration = registration

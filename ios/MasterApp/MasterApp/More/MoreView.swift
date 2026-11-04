@@ -295,6 +295,12 @@ struct MoreView: View {
             .buttonStyle(.plain)
             .task { await promotionsStore.load() }
             rowDivider
+            NavigationLink {
+                ExpensesView(repository: dependencies.expensesRepository, requests: session, isRemote: dependencies.expensesAreRemote)
+            } label: { rowLabel(Strings.Expenses.title, value: nil) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("more-expenses")
+            rowDivider
             settingsRow(.workplace, value: workplaceValue)
             rowDivider
             settingsRow(.hours, value: workScheduleValue)

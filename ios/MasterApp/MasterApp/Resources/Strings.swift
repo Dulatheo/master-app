@@ -488,6 +488,63 @@ enum Strings {
         static var aboutInfoMessage: String { L("more.aboutInfoMessage") }
     }
 
+    enum Expenses {
+        static var title: String { L("expenses.title") }
+        static var spentMonth: String { L("expenses.spentMonth") }
+        static var today: String { L("expenses.today") }
+        static var yesterday: String { L("expenses.yesterday") }
+        static var monthly: String { L("expenses.monthly") }
+        static var stoppedTag: String { L("expenses.stoppedTag") }
+        static var add: String { L("expenses.add") }
+        static var emptyTitle: String { L("expenses.emptyTitle") }
+        static var emptyHint: String { L("expenses.emptyHint") }
+        static var errorTitle: String { L("expenses.errorTitle") }
+        static var errorHint: String { L("expenses.errorHint") }
+        static var retry: String { L("expenses.retry") }
+        static var previousMonth: String { L("expenses.previousMonth") }
+        static var nextMonth: String { L("expenses.nextMonth") }
+        static var new: String { L("expenses.new") }
+        static var edit: String { L("expenses.edit") }
+        static var close: String { L("expenses.close") }
+        static var amount: String { L("expenses.amount") }
+        static var tooMuch: String { L("expenses.tooMuch") }
+        static var zero: String { L("expenses.zero") }
+        static var category: String { L("expenses.category") }
+        static var date: String { L("expenses.date") }
+        static func todayDate(day: String) -> String { String(format: L("expenses.todayDate"), day) }
+        static func yesterdayDate(day: String) -> String { String(format: L("expenses.yesterdayDate"), day) }
+        static func dateMonthly(day: String) -> String { String(format: L("expenses.dateMonthly"), day) }
+        static var note: String { L("expenses.note") }
+        static var notePlaceholder: String { L("expenses.notePlaceholder") }
+        static var `repeat`: String { L("expenses.repeat") }
+        static var repeatHint: String { L("expenses.repeatHint") }
+        static func nextTime(day: String) -> String { String(format: L("expenses.nextTime"), day) }
+        static var resumeHint: String { L("expenses.resumeHint") }
+        static var allMonths: String { L("expenses.allMonths") }
+        static func stoppedSince(day: String) -> String { String(format: L("expenses.stoppedSince"), day) }
+        static var save: String { L("expenses.save") }
+        static var saving: String { L("expenses.saving") }
+        static var stop: String { L("expenses.stop") }
+        static var stopTitle: String { L("expenses.stopTitle") }
+        static func stopBody(name: String) -> String { String(format: L("expenses.stopBody"), name) }
+        static var stopConfirm: String { L("expenses.stopConfirm") }
+        static var delete: String { L("expenses.delete") }
+        static var deleteExpense: String { L("expenses.deleteExpense") }
+        static var deleteTitle: String { L("expenses.deleteTitle") }
+        static var deleteAllTitle: String { L("expenses.deleteAllTitle") }
+        static func deleteAllBody(name: String) -> String { String(format: L("expenses.deleteAllBody"), name) }
+        static var deleteAll: String { L("expenses.deleteAll") }
+        static var cancel: String { L("expenses.cancel") }
+        static var pickDate: String { L("expenses.pickDate") }
+        static var done: String { L("expenses.done") }
+        static func count(_ value: Int) -> String { String(format: L("plural.expense" + Plural.form(value)), value) }
+        static func added(amount: String) -> String { String(format: L("banner.expenseAdded"), amount) }
+        static var bannerSaved: String { L("banner.expenseSaved") }
+        static var bannerDeleted: String { L("banner.expenseDeleted") }
+        static var bannerStopped: String { L("banner.expenseStopped") }
+        static func categoryName(_ code: String) -> String { L("expenses.category." + code) }
+    }
+
     enum TabBar {
         static var home: String { L("tabBar.home") }
         static var schedule: String { L("tabBar.schedule") }

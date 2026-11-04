@@ -64,3 +64,7 @@ Core/Stores/BookingRequestsStore.swift
 Features/Notifications/NotificationsRepository.swift
 Features/Notifications/MockNotificationsRepository.swift
 Features/Notifications/NotificationsViewModel.swift
+Features/Expenses/ExpenseModels.swift
+Features/Expenses/ExpensesRepository.swift
+Features/Expenses/MockExpensesRepository.swift
+Features/Expenses/ExpensesViewModel.swift

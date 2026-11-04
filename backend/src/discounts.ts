@@ -38,7 +38,7 @@ export function discountMinor(totalMinor: number, discount: Discount | null | un
 }
 
 /** "YYYY-MM-DD" that is a real calendar day: Date.parse would turn 2026-02-31 into March 3, the database refuses it. */
-const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(day => {
+export const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(day => {
   const date = new Date(day + 'T00:00:00Z');
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
 }, 'Invalid date');
