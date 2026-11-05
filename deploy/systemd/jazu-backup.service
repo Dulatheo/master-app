@@ -1,0 +1,8 @@
+[Unit]
+Description=Jazu PostgreSQL backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/jazu/app/deploy/backup.sh

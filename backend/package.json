@@ -17,6 +17,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && node dist/src/main.js",
     "start:staging": "node scripts/start-staging.mjs",
+    "sms-hook": "node dist/src/sms-hook.js",
     "demo": "node scripts/demo.mjs",
     "test:android": "npm run build && node scripts/test-android.mjs",
     "test:ios": "npm run build && node scripts/test-ios.mjs",

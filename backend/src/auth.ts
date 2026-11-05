@@ -24,12 +24,12 @@ export class AuthService {
   private readonly vault = new SessionVault(this.config.secret);
   constructor(private readonly db: Database, @Inject(SupabaseAuth) private readonly provider: AuthGateway) {}
   async health() { if (!this.config.fixedTestAuth) await this.provider.health(); }
-  private phoneAllowed(phone: string) { return this.config.fixedTestAuth || this.config.phones.includes(phone); }
+  private phoneAllowed(phone: string) { return this.config.fixedTestAuth || this.config.openSignIn || this.config.phones.includes(phone); }
   private get challengeProvider() { return this.config.fixedTestAuth ? 'staging-fixed-code' : 'supabase'; }
 
   async requestCode(body: unknown, ip: string, audience: Audience = 'master') {
     const { phone } = z.object({ phone: phoneSchema }).strict().parse(body);
-    if (!this.phoneAllowed(phone)) throw new HttpException(this.config.staging
+    if (!this.phoneAllowed(phone)) throw new HttpException(this.config.hosted
       ? 'Этот номер не добавлен в список участников тестирования.'
       : 'Для локальной проверки используйте номер из DEV_PHONE_ALLOWLIST.', 400);
     const ipHash = createHmac('sha256', this.config.secret).update(ip).digest('hex');

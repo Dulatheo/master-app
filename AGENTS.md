@@ -11,6 +11,7 @@ Monorepo, one API for every client.
 | `web/` | Client-facing booking page | Plain HTML/CSS/JS, served by the backend |
 | `site/` | Product landing and legal pages for jazu.me (ru/kk/en) | Static HTML/CSS, no JS, served as files by the web server |
 | `localization/` | UI copy for every platform | `strings.json` (ru/en/kk) — the single source |
+| `deploy/` | Production on the KZ server: Docker Compose, Caddy, backups | see `docs/deploy-production.md` |
 
 Details: [architecture](docs/architecture.md), [code style](docs/code-style.md), [security](docs/security.md).
 Read `docs/architecture.md` before changing code structure or adding a dependency.

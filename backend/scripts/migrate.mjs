@@ -6,9 +6,23 @@ import dotenv from 'dotenv';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: resolve(root, '.env'), quiet: true });
 const staging = process.env.APP_ENV === 'staging';
+const production = process.env.APP_ENV === 'production';
+// Production migrates as the schema owner and then grants the API role data access only.
+// Validate both URLs with the runtime's checks before connecting.
+let apiRole;
+if (production) {
+  const { configuration } = await import('../dist/src/config.js');
+  apiRole = decodeURIComponent(new URL(configuration().databaseUrl).username);
+  const owner = new URL(process.env.MIGRATION_DATABASE_URL ?? 'invalid:');
+  const api = new URL(process.env.DATABASE_URL);
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(apiRole) || !owner.password || owner.username === api.username
+      || owner.hostname !== api.hostname || owner.port !== api.port || owner.pathname !== api.pathname) {
+    throw new Error('Production needs MIGRATION_DATABASE_URL: the owner role of the same database as DATABASE_URL, and a separate API role.');
+  }
+}
 // Staging is built before migrations. Reuse the runtime's project/TLS validation.
 const options = staging ? (await import('../dist/src/config.js')).configuration().databaseOptions
-  : { connectionString: process.env.DATABASE_URL };
+  : { connectionString: production ? process.env.MIGRATION_DATABASE_URL : process.env.DATABASE_URL };
 const client = new pg.Client(options);
 await client.connect();
 try {
@@ -29,6 +43,12 @@ try {
     await client.query(readFileSync(resolve(root, 'migrations', name), 'utf8'));
     await client.query('INSERT INTO schema_migrations(name) VALUES($1)', [name]);
     console.log(`Applied ${name}`);
+  }
+  if (production) {
+    // The role name was checked against a strict identifier pattern above.
+    await client.query(`GRANT USAGE ON SCHEMA public TO ${apiRole}`);
+    await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${apiRole}`);
+    await client.query(`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO ${apiRole}`);
   }
   if (staging) {
     await client.query('REVOKE ALL ON ALL TABLES IN SCHEMA masterapp FROM PUBLIC, anon, authenticated');

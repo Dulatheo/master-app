@@ -165,9 +165,9 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });
-  // Render terminates TLS in front of the service. Trust only the nearest proxy,
-  // never an arbitrary leftmost address supplied by the client.
-  if (configuration().staging) app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  // Render (staging) and Caddy (production) terminate TLS in front of the service. Trust only
+  // the nearest proxy, never an arbitrary leftmost address supplied by the client.
+  if (configuration().hosted) app.getHttpAdapter().getInstance().set('trust proxy', 1);
   if (configuration().lan) app.use((req: Request, res: Response, next: () => void) => {
     if (!isLocalPeer(req.socket.remoteAddress ?? '')) {
       console.warn(`[LAN] Blocked non-local connection from ${req.socket.remoteAddress ?? 'unknown'}`);
