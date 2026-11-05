@@ -55,8 +55,21 @@ test('production fails closed for test auth, public Auth over HTTP and unsafe se
       }
       if (valid === undefined) delete process.env[key]; else process.env[key] = valid;
     }
-    process.env.PRODUCTION_PHONE_ALLOWLIST = ' ';
+    // Fail closed: an empty or missing allowlist stops startup unless sign-in is opened explicitly.
+    for (const value of [' ', '']) {
+      process.env.PRODUCTION_PHONE_ALLOWLIST = value;
+      assert.throws(configuration, /PRODUCTION_PHONE_ALLOWLIST must list/);
+    }
+    delete process.env.PRODUCTION_PHONE_ALLOWLIST;
+    assert.throws(configuration, /PRODUCTION_PHONE_ALLOWLIST must list/);
+    process.env.PRODUCTION_OPEN_SIGN_IN = 'yes';
+    assert.throws(configuration, /true or false/);
+    process.env.PRODUCTION_OPEN_SIGN_IN = 'true';
     assert.equal(configuration().openSignIn, true);
+    process.env.PRODUCTION_PHONE_ALLOWLIST = '+77000000001';
+    assert.throws(configuration, /not both/);
+    process.env.PRODUCTION_OPEN_SIGN_IN = 'false';
+    assert.equal(configuration().openSignIn, false);
     process.env.SUPABASE_AUTH_URL = 'https://auth.example.com';
     assert.equal(configuration().authURL, 'https://auth.example.com');
     // Render's assigned address is a staging-only fallback.

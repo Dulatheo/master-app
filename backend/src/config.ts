@@ -58,9 +58,16 @@ export function configuration() {
   const phoneSetting = staging ? 'STAGING_PHONE_ALLOWLIST' : production ? 'PRODUCTION_PHONE_ALLOWLIST' : 'DEV_PHONE_ALLOWLIST';
   const phones = (process.env[phoneSetting] ?? '').split(',').map(phone => phone.trim()).filter(Boolean);
   if (phones.some(phone => !/^\+[1-9]\d{6,14}$/.test(phone))) throw new Error(`${phoneSetting} must contain only international numbers like +77000000001.`);
-  // Production without an allowlist is open to every number; everywhere else an explicit list is required.
-  if (!fixedTestAuth && !production && !phones.length) throw new Error(`${phoneSetting} must contain explicit test numbers.`);
-  const openSignIn = production && !phones.length;
+  // Production fails closed: an empty or missing allowlist stops startup unless sign-in is opened
+  // explicitly with PRODUCTION_OPEN_SIGN_IN=true (and then no allowlist may be set, to avoid ambiguity).
+  const openSetting = process.env.PRODUCTION_OPEN_SIGN_IN ?? 'false';
+  if (!['true', 'false'].includes(openSetting)) throw new Error('PRODUCTION_OPEN_SIGN_IN must be true or false.');
+  const openSignIn = production && openSetting === 'true';
+  if (openSetting === 'true' && !production) throw new Error('PRODUCTION_OPEN_SIGN_IN is allowed only with APP_ENV=production.');
+  if (openSignIn && phones.length) throw new Error('Set either PRODUCTION_PHONE_ALLOWLIST or PRODUCTION_OPEN_SIGN_IN=true, not both.');
+  if (!fixedTestAuth && !openSignIn && !phones.length) throw new Error(production
+    ? 'PRODUCTION_PHONE_ALLOWLIST must list the numbers allowed to sign in (or set PRODUCTION_OPEN_SIGN_IN=true to open sign-in to everyone).'
+    : `${phoneSetting} must contain explicit test numbers.`);
   const authURL = new URL(process.env.SUPABASE_AUTH_URL ?? 'http://127.0.0.1:9999');
   // In production GoTrue runs next to the API on a private Docker network, reached by its
   // single-label service name (for example http://auth:9999); it is never published.

@@ -30,7 +30,9 @@ Docker Compose project "jazu" (deploy/compose.yaml):
   code to Meta, outside Kazakhstan. Mention it in `site/*/privacy/` before opening sign-in to the
   public. An SMS provider with KZ delivery can be added later as a fallback in the same hook.
 - `PRODUCTION_PHONE_ALLOWLIST` limits sign-in to listed numbers (the WhatsApp test number reaches
-  at most 5 recipients until Meta verifies the business). Empty means open to everyone.
+  at most 5 recipients until Meta verifies the business). Production fails closed: with an empty
+  or missing list the API refuses to start. Opening sign-in to everyone takes an explicit
+  `PRODUCTION_OPEN_SIGN_IN=true` with the list cleared (setting both is rejected).
 
 Commands below are marked **Mac** (Terminal on your Mac, from the repository root) or
 **server** (`root@kz1`, after `ssh -i ~/.ssh/id_ed25519_jazu root@89.126.206.35`).
@@ -268,4 +270,5 @@ Logs contain no phone numbers, codes or tokens by design; keep it that way when 
   paths (`kk`, `en`, `privacy`, `terms`, `icons`, `site.css`, `robots.txt`) must not be valid slugs.
 - SMS fallback in `backend/src/sms-hook.ts` once a KZ SMS provider is chosen.
 - Off-box backup copy in Kazakhstan (1.8).
-- Remove `PRODUCTION_PHONE_ALLOWLIST` after Meta business verification and the privacy policy update.
+- Open sign-in after Meta business verification and the privacy policy update: clear
+  `PRODUCTION_PHONE_ALLOWLIST`, set `PRODUCTION_OPEN_SIGN_IN=true`, `docker compose up -d`.

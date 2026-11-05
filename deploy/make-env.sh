@@ -24,8 +24,10 @@ GOTRUE_JWT_SECRET=$(hex)
 SEND_SMS_HOOK_SECRETS=v1,whsec_$(openssl rand -base64 32)
 
 # Comma-separated numbers allowed to sign in, e.g. +77011234567,+77021234567.
-# Leave empty to open sign-in to every number.
+# Required: the API refuses to start with an empty list.
 PRODUCTION_PHONE_ALLOWLIST=
+# To open sign-in to every number later: clear the list above and set this to true.
+PRODUCTION_OPEN_SIGN_IN=false
 
 # WhatsApp Cloud API (Meta → WhatsApp → API Setup). Use a permanent System User token.
 WHATSAPP_PHONE_NUMBER_ID=

@@ -14,7 +14,9 @@ x-api-env: &api-env
   AUTH_SECRET: ${AUTH_SECRET:?set it in deploy/.env}
   SUPABASE_AUTH_URL: http://auth:9999
   DATABASE_URL: postgresql://masterapp_api:${MASTERAPP_API_PASSWORD:?set it in deploy/.env}@db:5432/masterapp
+  # The API refuses to start with an empty allowlist unless PRODUCTION_OPEN_SIGN_IN=true.
   PRODUCTION_PHONE_ALLOWLIST: ${PRODUCTION_PHONE_ALLOWLIST:-}
+  PRODUCTION_OPEN_SIGN_IN: ${PRODUCTION_OPEN_SIGN_IN:-false}
 
 services:
   db:
