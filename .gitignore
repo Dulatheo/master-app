@@ -77,3 +77,6 @@ android/local.properties
 android/**/build/
 android/*.jks
 android/*.keystore
+
+# Production server secrets (generated on the server by deploy/make-env.sh)
+deploy/.env

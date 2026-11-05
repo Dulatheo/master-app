@@ -1,0 +1,271 @@
+# Production deployment on the KZ server
+
+Production runs on the hoster.kz VPS `kz1` (89.126.206.35, Ubuntu) so that personal data stays in
+Kazakhstan (Law on Personal Data, art. 12). Staging (Render + Supabase, Frankfurt) is unchanged and
+never holds real data.
+
+```
+Internet ──443──▶ Caddy (host) ─┬─ jazu.me      → /var/www/jazu (static site)
+                                └─ api.jazu.me  → 127.0.0.1:3000
+Docker Compose project "jazu" (deploy/compose.yaml):
+  api       NestJS API + booking page /book/<slug>          network: backend
+  migrate   one-shot: backend/migrations as masterapp_owner  network: backend
+  db        PostgreSQL 17: databases masterapp and auth      network: backend
+  auth      Supabase Auth (GoTrue) v2.197.0, phone OTP       networks: backend, hook
+  sms-hook  GoTrue Send SMS hook → WhatsApp Cloud API        networks: hook (internal), egress
+```
+
+- Only the API is published, and only on the host's loopback (`127.0.0.1:3000`). Docker-published
+  ports bypass ufw, so never publish a port on `0.0.0.0`.
+- Database roles: `masterapp_owner` owns the schema and runs migrations (only the `migrate`
+  container has its password). `masterapp_api` can only read and write rows. GoTrue uses
+  `supabase_auth_admin` in its own `auth` database.
+- Secrets live only in `/opt/jazu/app/deploy/.env` on the server (mode 600), generated there by
+  `deploy/make-env.sh`. They are never in git, chats, screenshots or logs.
+- Sign-in codes: the API asks GoTrue for an OTP. GoTrue calls the hook
+  (`http://host.docker.internal:8081/send-sms`, an alias on the internal `hook` network; GoTrue
+  accepts plain-HTTP hooks only for localhost-like names). The hook verifies GoTrue's Standard
+  Webhooks signature and sends the code with a WhatsApp authentication template.
+  **Note for the privacy policy:** sending the code via WhatsApp passes the phone number and the
+  code to Meta, outside Kazakhstan. Mention it in `site/*/privacy/` before opening sign-in to the
+  public. An SMS provider with KZ delivery can be added later as a fallback in the same hook.
+- `PRODUCTION_PHONE_ALLOWLIST` limits sign-in to listed numbers (the WhatsApp test number reaches
+  at most 5 recipients until Meta verifies the business). Empty means open to everyone.
+
+Commands below are marked **Mac** (Terminal on your Mac, from the repository root) or
+**server** (`root@kz1`, after `ssh -i ~/.ssh/id_ed25519_jazu root@89.126.206.35`).
+
+## 1. One-time setup
+
+### 1.1 DNS (hoster.kz panel)
+
+In "Управление ресурсными записями" add an **A** record: name `api`, value `89.126.206.35`.
+Do not touch the existing `@`, `www` and TXT (SPF, Google, Meta) records. Check on the **Mac**:
+
+```bash
+dig +short api.jazu.me
+```
+
+It must print `89.126.206.35` before Caddy can get a certificate.
+
+### 1.2 Docker (server)
+
+The official Docker repository (Ubuntu's `docker.io` package lacks the compose plugin):
+
+```bash
+apt-get update && apt-get install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
+apt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+Limit container log size (the default grows forever):
+
+```bash
+printf '{\n  "log-driver": "local",\n  "log-opts": { "max-size": "20m", "max-file": "5" }\n}\n' > /etc/docker/daemon.json && systemctl restart docker
+```
+
+```bash
+docker compose version && mkdir -p /opt/jazu/app
+```
+
+### 1.3 Copy the code (Mac)
+
+```bash
+deploy/push.sh
+```
+
+It rsyncs `backend/`, `web/` and `deploy/` to `/opt/jazu/app/` and never sends `.env` files,
+`node_modules` or `dist`. Your SSH key passphrase is asked as usual.
+
+### 1.4 Secrets (server)
+
+```bash
+/opt/jazu/app/deploy/make-env.sh
+```
+
+```bash
+nano /opt/jazu/app/deploy/.env
+```
+
+Fill in:
+
+- `PRODUCTION_PHONE_ALLOWLIST`: your test numbers, `+7…` separated by commas.
+- `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`: from Meta → WhatsApp → API Setup. For
+  production use a permanent **System User** token with `whatsapp_business_messaging` only (the
+  temporary token on the API Setup page expires in 24 hours).
+- `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_OTP_TEMPLATE_LANGUAGE`: see 1.6. Until the template is
+  approved, leave them empty: everything starts, but sign-in returns an error.
+
+Save a copy of `.env` in your password manager (it is the only way to read old backups' roles and
+the sessions' `AUTH_SECRET`). Do not paste it into chats.
+
+### 1.5 Start (server)
+
+```bash
+cd /opt/jazu/app/deploy && docker compose up -d --build
+```
+
+The first run builds the image (a few minutes), initialises PostgreSQL (roles and databases from
+`postgres-init/10-roles.sh`), applies the migrations and starts the API.
+
+```bash
+docker compose ps
+```
+
+`db`, `auth`, `api` should be `healthy`; `migrate` is `exited (0)`. `sms-hook` restarts until the
+WhatsApp values are filled in (it refuses to start without them).
+
+```bash
+curl -s http://127.0.0.1:3000/v1/health
+```
+
+Expected: `{"status":"ok","database":"connected","authDelivery":"supabase","environment":"production"}`.
+
+### 1.6 WhatsApp authentication template (Meta Business Manager)
+
+WhatsApp Manager → Message templates → Create → category **Authentication**, "Copy code" button,
+language Russian (`ru`), for example the name `jazu_login_code`. Meta writes the text itself
+("<code> — ваш код подтверждения…"); add the security recommendation and a 5-minute expiry.
+After approval put the name and language into `.env` and run:
+
+```bash
+cd /opt/jazu/app/deploy && docker compose up -d
+```
+
+```bash
+docker compose logs --tail=20 sms-hook
+```
+
+It should print `send-sms hook listening on 0.0.0.0:8081 (WhatsApp template …)`. With the test
+number, add every recipient (up to 5) in API Setup → "To" first.
+
+### 1.7 Caddy: api.jazu.me (server)
+
+```bash
+cp /opt/jazu/app/deploy/api.jazu.me.caddy /etc/caddy/api.jazu.me.caddy
+```
+
+```bash
+grep -q 'import api.jazu.me.caddy' /etc/caddy/Caddyfile || printf '\nimport api.jazu.me.caddy\n' >> /etc/caddy/Caddyfile
+```
+
+```bash
+caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+```
+
+Check on the **Mac**:
+
+```bash
+curl -s https://api.jazu.me/v1/health
+```
+
+The `jazu.me` site must still open as before.
+
+### 1.8 Daily backups (server)
+
+```bash
+cp /opt/jazu/app/deploy/systemd/jazu-backup.service /opt/jazu/app/deploy/systemd/jazu-backup.timer /etc/systemd/system/
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now jazu-backup.timer && systemctl start jazu-backup.service
+```
+
+```bash
+ls -lh /var/backups/jazu && systemctl list-timers jazu-backup.timer
+```
+
+Every night at 04:00 Almaty time `deploy/backup.sh` writes `masterapp-*.dump` and `auth-*.dump`
+(pg_dump custom format, checked with `pg_restore --list`) and `globals-*.sql` (roles) to
+`/var/backups/jazu` (mode 700) and deletes files older than 14 days. A failed run shows up in
+`systemctl status jazu-backup.service`.
+
+**Off-box copy (to do).** A backup on the same disk does not survive losing the VPS. Keep a second
+copy that also stays in Kazakhstan: a second small hoster.kz VPS (or another KZ provider's
+storage) that pulls `/var/backups/jazu` daily over SSH with its own read-only key, ideally
+encrypted (for example with `age`) before it leaves the server. Never copy backups to a foreign
+cloud (iCloud, Google Drive, S3 outside KZ): they contain clients' personal data.
+
+### 1.9 Point the apps at production
+
+Release builds need the API address `https://api.jazu.me` (iOS and Android configuration). That is a
+separate change in the apps; the booking links become `https://api.jazu.me/book/<slug>`.
+
+## 2. Updating
+
+**Mac**, after the change is merged into `main` and checked out:
+
+```bash
+deploy/push.sh
+```
+
+**Server:**
+
+```bash
+cd /opt/jazu/app/deploy && /opt/jazu/app/deploy/backup.sh && docker compose up -d --build
+```
+
+The backup runs first because `migrate` applies new migrations before the new API starts.
+A migration error stops the update: `migrate` exits non-zero and the new API is not started.
+Read `docker compose logs migrate`, check `docker compose ps`, and roll back (section 3) if the
+API is down.
+
+## 3. Rollback
+
+Code only (no migration in between): check out the previous commit on the Mac, run
+`deploy/push.sh`, then `docker compose up -d --build` on the server.
+
+If a migration already ran, restore the database from the backup taken before the update (section 4).
+
+## 4. Restore from a backup (server)
+
+Stop the API so nothing writes meanwhile, then restore the app database (and, if needed, `auth`):
+
+```bash
+cd /opt/jazu/app/deploy && docker compose stop api sms-hook auth
+```
+
+```bash
+docker compose exec -T db pg_restore -U postgres -d masterapp --clean --if-exists --no-owner --role=masterapp_owner < /var/backups/jazu/masterapp-YYYYMMDDTHHMMSSZ.dump
+```
+
+```bash
+docker compose exec -T db pg_restore -U postgres -d auth --clean --if-exists --no-owner --role=supabase_auth_admin < /var/backups/jazu/auth-YYYYMMDDTHHMMSSZ.dump
+```
+
+```bash
+docker compose up -d
+```
+
+`up` re-runs `migrate`, which also re-grants the API role. On a brand-new server, first run 1.2–1.5
+with the **same** `.env` (so the role passwords match), then restore as above.
+
+Test a restore once after setup, and then every few months: a backup that was never restored is
+not known to work.
+
+## 5. Everyday commands (server)
+
+```bash
+cd /opt/jazu/app/deploy && docker compose ps
+```
+
+```bash
+docker compose logs --tail=100 api
+```
+
+```bash
+docker compose exec db psql -U postgres -d masterapp
+```
+
+Logs contain no phone numbers, codes or tokens by design; keep it that way when adding logging.
+
+## 6. Later
+
+- Booking links as `jazu.me/<slug>`: a Caddy rule in the `jazu.me` block that proxies paths which
+  are not site files to the API's `/book/<slug>`, plus moving the booking assets. Reserved site
+  paths (`kk`, `en`, `privacy`, `terms`, `icons`, `site.css`, `robots.txt`) must not be valid slugs.
+- SMS fallback in `backend/src/sms-hook.ts` once a KZ SMS provider is chosen.
+- Off-box backup copy in Kazakhstan (1.8).
+- Remove `PRODUCTION_PHONE_ALLOWLIST` after Meta business verification and the privacy policy update.

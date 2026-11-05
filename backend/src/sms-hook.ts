@@ -1,13 +1,14 @@
 // GoTrue "Send SMS" HTTP hook for production: delivers the sign-in code through a WhatsApp
-// Cloud API authentication template. It runs as its own process next to GoTrue (sharing its
-// network namespace, because GoTrue accepts plain-HTTP hooks only on localhost) and is never
-// published. It never logs phone numbers, codes, tokens or upstream bodies.
+// Cloud API authentication template. It runs as its own container on a private network shared
+// with GoTrue only (see deploy/compose.yaml) and is never published. Every request must carry
+// GoTrue's signature. It never logs phone numbers, codes, tokens or upstream bodies.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer, IncomingMessage, Server } from 'node:http';
 import { z } from 'zod';
 
 export type SmsHookConfig = {
   secrets: Buffer[];
+  host: string;
   port: number;
   whatsapp: { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string };
 };
@@ -34,7 +35,8 @@ export function smsHookConfig(env: NodeJS.ProcessEnv = process.env): SmsHookConf
     if (!pattern.test(value)) throw new Error(`Set ${key}.`);
     return value;
   };
-  return { secrets, port, whatsapp: {
+  const host = env.SEND_SMS_HOOK_HOST?.trim() || '127.0.0.1';
+  return { secrets, host, port, whatsapp: {
     phoneNumberId: required('WHATSAPP_PHONE_NUMBER_ID', /^\d{5,32}$/),
     accessToken: required('WHATSAPP_ACCESS_TOKEN', /^[A-Za-z0-9_-]{20,1024}$/),
     template: required('WHATSAPP_OTP_TEMPLATE', /^[a-z0-9_]{1,512}$/),
@@ -123,8 +125,7 @@ export function createSmsHookServer(secrets: Buffer[], deliver: Delivery): Serve
 
 if (require.main === module) {
   const config = smsHookConfig();
-  // Loopback only: GoTrue shares this network namespace; nothing else can reach the hook.
-  createSmsHookServer(config.secrets, whatsappDelivery(config.whatsapp)).listen(config.port, '127.0.0.1', () => {
-    console.log(`send-sms hook listening on 127.0.0.1:${config.port} (WhatsApp template ${config.whatsapp.template}/${config.whatsapp.language})`);
+  createSmsHookServer(config.secrets, whatsappDelivery(config.whatsapp)).listen(config.port, config.host, () => {
+    console.log(`send-sms hook listening on ${config.host}:${config.port} (WhatsApp template ${config.whatsapp.template}/${config.whatsapp.language})`);
   });
 }

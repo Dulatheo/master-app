@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Run ON THE SERVER once: creates deploy/.env with fresh random secrets (mode 600).
+# Fill in the WhatsApp values and the phone allowlist afterwards with a text editor.
+# Never commit, paste or send this file anywhere.
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ -e .env ]]; then echo ".env already exists; not overwriting it." >&2; exit 1; fi
+umask 077
+hex() { openssl rand -hex 32; }
+cat > .env <<ENV
+# Jazu production secrets. Generated $(date -u +%Y-%m-%dT%H:%M:%SZ). Keep a copy in a password manager.
+PUBLIC_ORIGIN=https://api.jazu.me
+
+# PostgreSQL. The role passwords are applied only on the first start of an empty volume.
+POSTGRES_PASSWORD=$(hex)
+MASTERAPP_OWNER_PASSWORD=$(hex)
+MASTERAPP_API_PASSWORD=$(hex)
+AUTH_DB_PASSWORD=$(hex)
+
+# Protects stored sessions and the encrypted GoTrue tokens. Changing it signs everyone out.
+AUTH_SECRET=$(hex)
+GOTRUE_JWT_SECRET=$(hex)
+# Shared by GoTrue and the sms-hook container (Standard Webhooks secret).
+SEND_SMS_HOOK_SECRETS=v1,whsec_$(openssl rand -base64 32)
+
+# Comma-separated numbers allowed to sign in, e.g. +77011234567,+77021234567.
+# Leave empty to open sign-in to every number.
+PRODUCTION_PHONE_ALLOWLIST=
+
+# WhatsApp Cloud API (Meta → WhatsApp → API Setup). Use a permanent System User token.
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_ACCESS_TOKEN=
+# An approved template of category "Authentication" with a copy-code button.
+WHATSAPP_OTP_TEMPLATE=
+WHATSAPP_OTP_TEMPLATE_LANGUAGE=ru
+WHATSAPP_GRAPH_VERSION=v23.0
+ENV
+echo "Created $(pwd)/.env. Now fill PRODUCTION_PHONE_ALLOWLIST and the WHATSAPP_* values."

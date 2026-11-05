@@ -9,7 +9,7 @@
 | GoTrue tokens | `session-vault.ts` (encrypted on the server; the client only gets an opaque handle) | Supabase account takeover |
 | Sign-in codes | `auth_challenges`, GoTrue | Signing in with someone else's number |
 | Profile photos | `profile_photos` | Access to another master's photos |
-| Secrets | `backend/.env`, Render environment variables | Full access to the DB and Auth |
+| Secrets | `backend/.env`, Render environment variables, `deploy/.env` on the production server | Full access to the DB and Auth; WhatsApp sending |
 
 ## Invariants (a violation is a blocker)
 
@@ -20,7 +20,7 @@
 5. **Sessions:** the DB stores only the token hash; the token is issued once. Never log tokens, codes or phone numbers.
 6. **Web booking (cookies):** mutating client requests are protected by `CustomerOriginGuard` (Origin check) and a CSRF token. Any new `/v1/customer/...` or `/v1/public/...` endpoint that changes data must go through these guards.
 7. **Rate limits** on code requests (per number and per IP) and on attempts (5) are never relaxed.
-8. **Secrets** live only in env. Git holds only `backend/.env.example` with no real values.
+8. **Secrets** live only in env. Git holds only `backend/.env.example` with no real values. Production secrets are generated on the server by `deploy/make-env.sh` and never leave it.
 9. **Clients accept HTTPS only** (`Info-*.plist`, `network_security_config.xml`). Do not add ATS / cleartext exceptions.
 10. **The staging `fixed-code` mode** (any number, code `000000`) is never enabled outside the dedicated staging project.
 
@@ -34,6 +34,7 @@ backend/src/customer-auth.ts
 backend/src/supabase-auth.ts
 backend/src/local-gotrue.ts
 backend/src/session-vault.ts
+backend/src/sms-hook.ts
 backend/src/customer-booking.ts
 backend/src/photos.ts
 backend/src/app.ts
@@ -41,6 +42,7 @@ backend/src/config.ts
 backend/migrations/
 backend/staging/
 render.yaml
+deploy/
 web/
 ios/MasterApp/MasterApp/App/BackendClient.swift
 ios/MasterApp/MasterApp/App/InstallationSessionReset.swift

@@ -1,0 +1,153 @@
+# Jazu production on the KZ server (kz1). Runbook: docs/deploy-production.md.
+# Every value in ${...} comes from deploy/.env on the server (created by make-env.sh, never in git).
+# Nothing here is published to the internet: only the API listens on 127.0.0.1:3000 for Caddy.
+# (Docker-published ports bypass ufw, so never publish a port on 0.0.0.0.)
+name: jazu
+
+x-api-env: &api-env
+  APP_ENV: production
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: "3000"
+  ENABLE_TEST_AUTH: "false"
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set it in deploy/.env}
+  AUTH_SECRET: ${AUTH_SECRET:?set it in deploy/.env}
+  SUPABASE_AUTH_URL: http://auth:9999
+  DATABASE_URL: postgresql://masterapp_api:${MASTERAPP_API_PASSWORD:?set it in deploy/.env}@db:5432/masterapp
+  PRODUCTION_PHONE_ALLOWLIST: ${PRODUCTION_PHONE_ALLOWLIST:-}
+
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in deploy/.env}
+      POSTGRES_DB: postgres
+      # Read only by postgres-init/10-roles.sh on the very first start (empty volume).
+      MASTERAPP_OWNER_PASSWORD: ${MASTERAPP_OWNER_PASSWORD:?set it in deploy/.env}
+      MASTERAPP_API_PASSWORD: ${MASTERAPP_API_PASSWORD:?set it in deploy/.env}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?set it in deploy/.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  auth:
+    # Supabase Auth (GoTrue), the same pinned version as local development.
+    image: supabase/gotrue:v2.197.0
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      PORT: "9999"
+      API_EXTERNAL_URL: http://auth:9999
+      GOTRUE_SITE_URL: https://jazu.me
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: &auth-db postgres://supabase_auth_admin:${AUTH_DB_PASSWORD:?set it in deploy/.env}@db:5432/auth?search_path=auth
+      DATABASE_URL: *auth-db
+      DB_NAMESPACE: auth
+      GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET:?set it in deploy/.env}
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "false"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "true"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_SMS_AUTOCONFIRM: "false"
+      GOTRUE_SMS_OTP_EXP: "300"
+      GOTRUE_SMS_OTP_LENGTH: "6"
+      GOTRUE_SMS_MAX_FREQUENCY: 60s
+      # Codes sent per hour across all numbers (GoTrue's default is 30). The API also limits
+      # each number (10/hour) and each IP (50/hour).
+      GOTRUE_RATE_LIMIT_SMS_SENT: "300"
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "10"
+      # GoTrue accepts plain-HTTP hooks only for localhost, 127.0.0.1, ::1 and
+      # host.docker.internal. The sms-hook container carries that last name as an alias on
+      # the private "hook" network, so the request never leaves the Docker host.
+      GOTRUE_HOOK_SEND_SMS_ENABLED: "true"
+      GOTRUE_HOOK_SEND_SMS_URI: http://host.docker.internal:8081/send-sms
+      GOTRUE_HOOK_SEND_SMS_SECRETS: ${SEND_SMS_HOOK_SECRETS:?set it in deploy/.env}
+      GOTRUE_LOG_LEVEL: warn
+      GOTRUE_TRACING_ENABLED: "false"
+      GOTRUE_METRICS_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend, hook]
+
+  sms-hook:
+    image: jazu-backend:latest
+    # Built by the migrate service; never pulled from a registry.
+    pull_policy: never
+    restart: unless-stopped
+    command: ["node", "dist/src/sms-hook.js"]
+    environment:
+      SEND_SMS_HOOK_HOST: 0.0.0.0
+      SEND_SMS_HOOK_PORT: "8081"
+      SEND_SMS_HOOK_SECRETS: ${SEND_SMS_HOOK_SECRETS:?set it in deploy/.env}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_OTP_TEMPLATE: ${WHATSAPP_OTP_TEMPLATE:-}
+      WHATSAPP_OTP_TEMPLATE_LANGUAGE: ${WHATSAPP_OTP_TEMPLATE_LANGUAGE:-ru}
+      WHATSAPP_GRAPH_VERSION: ${WHATSAPP_GRAPH_VERSION:-v23.0}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks:
+      hook:
+        aliases: [host.docker.internal]
+      # Outbound HTTPS to graph.facebook.com.
+      egress: {}
+
+  migrate:
+    # One-shot: applies backend/migrations as the owner role, then exits. Only this container
+    # gets the owner password; the API connects as masterapp_api (data access only).
+    image: jazu-backend:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["node", "scripts/migrate.mjs"]
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      <<: *api-env
+      MIGRATION_DATABASE_URL: postgresql://masterapp_owner:${MASTERAPP_OWNER_PASSWORD:?set it in deploy/.env}@db:5432/masterapp
+    networks: [backend]
+
+  api:
+    image: jazu-backend:latest
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      auth: { condition: service_healthy }
+    environment: *api-env
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/v1/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+
+networks:
+  # db, auth, migrate, api. Not internal: the API port is published to the host's loopback.
+  backend: {}
+  # auth <-> sms-hook only; no route to the internet.
+  hook:
+    internal: true
+  egress: {}
+
+volumes:
+  postgres-data:

@@ -1,0 +1,11 @@
+# Imported from /etc/caddy/Caddyfile (`import api.jazu.me.caddy`). The jazu.me site block stays as is.
+# Caddy gets the certificate automatically and drops client-supplied X-Forwarded-* headers;
+# the API trusts exactly one proxy hop.
+api.jazu.me {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
