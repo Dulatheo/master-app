@@ -73,7 +73,7 @@ test('fixed-code auth requires explicit staging mode and the dedicated staging d
     process.env.APP_ENV = 'local';
     assert.throws(configuration, /only with APP_ENV=staging/);
     process.env.APP_ENV = 'production';
-    assert.throws(configuration, /Production is not configured/);
+    assert.throws(configuration, /only with APP_ENV=staging/);
     process.env.APP_ENV = 'staging';
     process.env.STAGING_AUTH_MODE = 'typo';
     assert.throws(configuration, /STAGING_AUTH_MODE/);
