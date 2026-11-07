@@ -8,6 +8,6 @@
         <string>LaunchBackground</string>
     </dict>
     <key>MasterAppAPIURL</key>
-    <string>https://masterapp-staging.onrender.com/v1</string>
+    <string>https://api.jazu.me/v1</string>
 </dict>
 </plist>

@@ -73,10 +73,19 @@ The token is stored encrypted with AES-GCM using an Android Keystore key, bound 
 
 ## Before publishing
 
-Release requires HTTPS. The address is passed at build time:
+Environments are chosen by build type, at build time; the address is not shown on the sign-in screen:
+
+| Build type | Server | Application ID | Use |
+|---|---|---|---|
+| `debug` | dev: `https://masterapp-staging.onrender.com/v1` (override with `MASTERAPP_DEBUG_API_URL`) | `kz.masterapp.android.debug` | everyday development, test data only |
+| `prod` | production: `https://api.jazu.me/v1` | `kz.masterapp.android.prod` | checking production from Android Studio; signed with the debug key, not debuggable |
+| `release` | production: `https://api.jazu.me/v1` (override with `-PMASTERAPP_API_URL`) | `kz.masterapp.android` | Google Play |
+
+In Android Studio: Build → Select Build Variant → `prod` for the `app` module. From the command line:
 
 ```sh
-./gradlew :app:bundleRelease -PMASTERAPP_API_URL=https://YOUR-API-DOMAIN/v1
+./gradlew :app:installProd
+./gradlew :app:bundleRelease
 ```
 
-This is only an example — substitute the real domain. The server address is set at build time and is not shown on the sign-in screen. Release signing/Play Console, the production API, an SMS provider, legal documents and account deletion are separate tasks before publishing. The debug APK can be tested now; it is not a finished Google Play release.
+The three apps install side by side. Each keeps its own sign-in (the session is bound to the API address). Release signing/Play Console, the production API, an SMS provider, legal documents and account deletion are separate tasks before publishing. The debug APK can be tested now; it is not a finished Google Play release.

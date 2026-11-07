@@ -192,8 +192,10 @@ cloud (iCloud, Google Drive, S3 outside KZ): they contain clients' personal data
 
 ### 1.9 Point the apps at production
 
-Release builds need the API address `https://api.jazu.me` (iOS and Android configuration). That is a
-separate change in the apps; the booking links become `https://api.jazu.me/book/<slug>`.
+Release builds of both apps use `https://api.jazu.me/v1`; debug builds stay on staging. The iOS
+`MasterApp Prod` scheme and the Android `prod` build type run production from Xcode or Android
+Studio (see `ios/README.md` and `android/README.md`). Booking links become
+`https://api.jazu.me/book/<slug>`.
 
 ## 2. Updating
 

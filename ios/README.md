@@ -68,7 +68,17 @@ In this version, working time is always computed in **Asia/Almaty**, even if the
 
 `App/BackendClient.swift` handles requests, Keychain, and retrying requests with the same identifier after an ambiguous network error. `App/BackendModels.swift` maps API models to screen models. `Core/Session/AuthSession.swift` signs in and out and runs the request rules; the stores in `Core/Stores` and the feature folders save changes through the API — see [architecture](../docs/architecture.md).
 
-The server address can be set with the `MASTERAPP_API_URL` launch variable or the `MasterAppAPIURL` string in Info.plist; it must be HTTPS and include `/v1`. If no address is set, the app shows a configuration error. HTTP is allowed only for the loopback servers of `npm run test:ios` tests (DEBUG flag); in the app itself App Transport Security blocks it.
+Environments are chosen by build configuration:
+
+| Scheme / configuration | Server | Use |
+|---|---|---|
+| `MasterApp` (Run uses Debug) | dev: `https://masterapp-staging.onrender.com/v1` (`Info-Debug.plist`) | everyday development, test data only |
+| `MasterApp Prod` (Run uses Release) | production: `https://api.jazu.me/v1` (`Info-Release.plist`) | checking production from Xcode; no HTTP debug log |
+| Archive (Release, both schemes) | production | TestFlight and the App Store |
+
+Pick the scheme next to the Run button in Xcode. Both schemes install the same app (one bundle ID), so switching replaces it; the session is stored per server address, so the other environment asks you to sign in again. Never run production with the Debug configuration: it writes request and response bodies to the HTTP debug log.
+
+The address can also be overridden with the `MASTERAPP_API_URL` launch variable (only while launched from Xcode); it must be HTTPS and include `/v1`. If no address is set, the app shows a configuration error. HTTP is allowed only for the loopback servers of `npm run test:ios` tests (DEBUG flag); in the app itself App Transport Security blocks it.
 
 The demo `AppDependencies()` (no backend, mocks) remains for SwiftUI Previews and older checks. The normal `RootView()` always creates the dependencies with a `BackendClient`; an arbitrary sign-in code does not bypass it.
 

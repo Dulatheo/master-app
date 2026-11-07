@@ -11,7 +11,8 @@ web/ (client booking) ─┘                  └──▶ Supabase Auth (GoTrue
 ```
 
 - Clients never talk to the database directly, only through `/v1/...`.
-- Staging: Render (`render.yaml`) + Supabase. Debug builds of the apps point to staging.
+- Staging (dev): Render (`render.yaml`) + Supabase. Debug builds of the apps point to staging.
+- App environments are chosen by build type, never by a switch inside the app: iOS Debug → staging, Release (scheme `MasterApp Prod`, archives) → `https://api.jazu.me/v1`; Android `debug` → staging, `prod` and `release` → production.
 - Production: Docker Compose on the VPS in Kazakhstan (`deploy/`, runbook `docs/deploy-production.md`): API, PostgreSQL, GoTrue and the WhatsApp send-SMS hook (`backend/src/sms-hook.ts`) behind Caddy at `api.jazu.me`. Personal data stays in Kazakhstan.
 - UI copy for every platform: `localization/strings.json` → iOS `Localizable.xcstrings` (generator `tools/gen_localizable_xcstrings.py`); Android reads the JSON from assets at build time.
 - Time: working dates are computed in Kazakhstan time (iOS — `Asia/Almaty` via `BookingCalendar`, Android — UTC+5). Never use the phone's time zone for business logic.
