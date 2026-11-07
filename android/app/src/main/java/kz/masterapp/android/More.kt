@@ -154,7 +154,6 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; settings.setEnabled(true) }
     if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
 }
-private val Chevron = Color(0xFFC3CBC7)
 private val RowValue = Color(0xFF9AA2AA)
 
 /** White rounded group of rows, as in the design (padding 2 × 18). */
