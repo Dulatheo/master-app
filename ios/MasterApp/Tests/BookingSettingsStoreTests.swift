@@ -87,5 +87,22 @@ struct BookingSettingsStoreTests {
         subscription.cancel()
         let saved = await viewModel.setEnabled(true)
         check(!saved, "The mock session cannot save a switch")
+
+        // Booking links: production builds use the booking origin (MasterAppBookingURL), the
+        // others derive the link from the API address.
+        let client = BackendClient(baseURL: URL(string: "https://masterapp-staging.onrender.com/v1")!, store: LinkSession())
+        let auth = AuthSession(backend: client)
+        let derived = BackendBookingSettingsRepository(backend: client, requests: auth, bookingOrigin: nil)
+        check(derived.publicURL(slug: "m-test")?.absoluteString == "https://masterapp-staging.onrender.com/book/m-test", "Without a booking origin the link follows the API host")
+        let production = BackendBookingSettingsRepository(backend: client, requests: auth, bookingOrigin: URL(string: "https://jazu.me")!)
+        check(production.publicURL(slug: "m-test")?.absoluteString == "https://jazu.me/book/m-test", "A booking origin gives jazu.me/book/<slug>")
+        withExtendedLifetime(auth) {}
+    }
+
+    @MainActor
+    private final class LinkSession: SessionStore {
+        func read() throws -> StoredSession? { nil }
+        func write(_ session: StoredSession) throws {}
+        func clear() throws {}
     }
 }
