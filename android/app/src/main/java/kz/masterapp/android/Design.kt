@@ -29,6 +29,8 @@ val Ink = Color(0xFF14181C)
 val Soft = Color(0xFFF2F6F4)
 val Muted = Color(0xFF7B848D)
 val Mint = Color(0xFFE3F3EC)
+/** Row chevrons and disabled arrows (More, Expenses). */
+val Chevron = Color(0xFFC3CBC7)
 class Translations(context: Context) {
     private val values = wireJson.parseToJsonElement(context.assets.open("strings.json").bufferedReader().use { it.readText() }).jsonObject
     private val extras = wireJson.parseToJsonElement(context.assets.open("android-strings.json").bufferedReader().use { it.readText() }).jsonObject
