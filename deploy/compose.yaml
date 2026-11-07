@@ -58,7 +58,6 @@ services:
       GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET:?set it in deploy/.env}
       GOTRUE_JWT_EXP: "3600"
       GOTRUE_JWT_AUD: authenticated
-      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       GOTRUE_EXTERNAL_EMAIL_ENABLED: "false"
       GOTRUE_EXTERNAL_PHONE_ENABLED: "true"
       GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
@@ -77,7 +76,12 @@ services:
       GOTRUE_HOOK_SEND_SMS_ENABLED: "true"
       GOTRUE_HOOK_SEND_SMS_URI: http://host.docker.internal:8081/send-sms
       GOTRUE_HOOK_SEND_SMS_SECRETS: ${SEND_SMS_HOOK_SECRETS:?set it in deploy/.env}
-      GOTRUE_LOG_LEVEL: warn
+      # GoTrue puts the phone number (actor_username) into its request and hook log lines,
+      # including warnings and errors, and cannot redact it. Log only fatal startup errors;
+      # delivery failures are logged without personal data by sms-hook. Fixed on purpose,
+      # not read from .env or the shell: the only way to raise it is the explicit
+      # compose.gotrue-debug.yaml override (docs/deploy-production.md, "Everyday commands").
+      GOTRUE_LOG_LEVEL: fatal
       GOTRUE_TRACING_ENABLED: "false"
       GOTRUE_METRICS_ENABLED: "false"
     healthcheck:
