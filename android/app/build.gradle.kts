@@ -17,6 +17,8 @@ require(!debugApiUrl.contains('"') && !debugApiUrl.contains('\n') && !debugApiUr
 require(debugApiUrl.startsWith("https://")) { "MASTERAPP_DEBUG_API_URL must be an HTTPS URL ending in /v1." }
 // Environments: debug builds use dev (staging), release and prod builds use production.
 val productionApiUrl = "https://api.jazu.me/v1"
+// Booking links (/book/<slug>) for production go to the public site; debug derives them from its API host.
+val productionBookingUrl = "https://jazu.me"
 val publicApiUrl = providers.gradleProperty("MASTERAPP_API_URL").orElse(productionApiUrl).get()
 val parsedApiUrl = runCatching { URI(publicApiUrl) }.getOrNull()
 require((parsedApiUrl != null && parsedApiUrl.scheme == "https" &&
@@ -34,9 +36,10 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "API_URL", "\"$publicApiUrl\"")
+        buildConfigField("String", "BOOKING_URL", "\"$productionBookingUrl\"")
     }
     buildTypes {
-        debug { buildConfigField("String", "API_URL", "\"$debugApiUrl\""); applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        debug { buildConfigField("String", "API_URL", "\"$debugApiUrl\""); buildConfigField("String", "BOOKING_URL", "\"\""); applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
         release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
         // A release build against production, signed with the debug key so it installs from
         // Android Studio next to the debug app. Not debuggable: no traffic log, no test hints.

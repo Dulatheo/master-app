@@ -1,0 +1,29 @@
+# Imported from /etc/caddy/Caddyfile (`import jazu.me.caddy`), next to api.jazu.me.caddy.
+# jazu.me is the static product site (/var/www/jazu, built from site/), except the client
+# booking page, which the API serves: the page itself, its assets and the two API areas it
+# calls from the same origin. The API's PUBLIC_ORIGIN must be https://jazu.me so that the
+# customer endpoints accept requests from this page.
+jazu.me {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@booking path /book/* /booking-assets/* /v1/public/* /v1/customer/*
+	handle @booking {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	handle {
+		root * /var/www/jazu
+		file_server
+	}
+}
+
+www.jazu.me {
+	redir https://jazu.me{uri} permanent
+}

@@ -9,5 +9,7 @@
     </dict>
     <key>MasterAppAPIURL</key>
     <string>https://api.jazu.me/v1</string>
+    <key>MasterAppBookingURL</key>
+    <string>https://jazu.me</string>
 </dict>
 </plist>

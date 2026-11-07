@@ -73,7 +73,7 @@ Environments are chosen by build configuration:
 | Scheme / configuration | Server | Use |
 |---|---|---|
 | `MasterApp` (Run uses Debug) | dev: `https://masterapp-staging.onrender.com/v1` (`Info-Debug.plist`) | everyday development, test data only |
-| `MasterApp Prod` (Run uses Release) | production: `https://api.jazu.me/v1` (`Info-Release.plist`) | checking production from Xcode; no HTTP debug log |
+| `MasterApp Prod` (Run uses Release) | production: `https://api.jazu.me/v1` (`Info-Release.plist`); booking links `https://jazu.me/book/<slug>` (`MasterAppBookingURL`) | checking production from Xcode; no HTTP debug log |
 | Archive (Release, both schemes) | production | TestFlight and the App Store |
 
 Pick the scheme next to the Run button in Xcode. Both schemes install the same app (one bundle ID), so switching replaces it; the session is stored per server address, so the other environment asks you to sign in again. Never run production with the Debug configuration: it writes request and response bodies to the HTTP debug log.
