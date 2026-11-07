@@ -262,14 +262,16 @@ docker compose exec db psql -U postgres -d masterapp
 ```
 
 Logs contain no phone numbers, codes or tokens by design; keep it that way when adding logging.
-GoTrue cannot redact the phone number from its own log lines, so it runs with
-`GOTRUE_LOG_LEVEL: fatal` and sign-in failures show up in `docker compose logs sms-hook`.
-If GoTrue itself must be diagnosed, raise the level for one run only (the shell variable
-overrides the default; do not put it into `.env`):
+GoTrue cannot redact the phone number from its own log lines, so `deploy/compose.yaml` fixes
+`GOTRUE_LOG_LEVEL: fatal`; it is not read from `.env` or the shell, so no setting there can bring
+the phone numbers back. Sign-in failures show up in `docker compose logs sms-hook`.
+If GoTrue itself must be diagnosed, add the explicit override file for one run:
 
 ```bash
-GOTRUE_LOG_LEVEL=warn docker compose up -d --force-recreate auth
+docker compose -f compose.yaml -f compose.gotrue-debug.yaml up -d --force-recreate auth
 ```
+
+Never add `compose.gotrue-debug.yaml` to `COMPOSE_FILE` in `.env`.
 
 When done, recreate it with the default. The old container's log, with the phone numbers in it,
 is deleted together with the container:

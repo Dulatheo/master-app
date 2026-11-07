@@ -1,0 +1,9 @@
+# Short GoTrue diagnosis ONLY. Its log lines then contain phone numbers (actor_username).
+# Use it explicitly and for one run, never from .env or COMPOSE_FILE:
+#   docker compose -f compose.yaml -f compose.gotrue-debug.yaml up -d --force-recreate auth
+# Return to the private default (this also deletes the verbose log with the old container):
+#   docker compose up -d --force-recreate auth
+services:
+  auth:
+    environment:
+      GOTRUE_LOG_LEVEL: warn

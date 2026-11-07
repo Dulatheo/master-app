@@ -78,9 +78,10 @@ services:
       GOTRUE_HOOK_SEND_SMS_SECRETS: ${SEND_SMS_HOOK_SECRETS:?set it in deploy/.env}
       # GoTrue puts the phone number (actor_username) into its request and hook log lines,
       # including warnings and errors, and cannot redact it. Log only fatal startup errors;
-      # delivery failures are logged without personal data by sms-hook. For a short
-      # diagnosis see docs/deploy-production.md, "Everyday commands".
-      GOTRUE_LOG_LEVEL: ${GOTRUE_LOG_LEVEL:-fatal}
+      # delivery failures are logged without personal data by sms-hook. Fixed on purpose,
+      # not read from .env or the shell: the only way to raise it is the explicit
+      # compose.gotrue-debug.yaml override (docs/deploy-production.md, "Everyday commands").
+      GOTRUE_LOG_LEVEL: fatal
       GOTRUE_TRACING_ENABLED: "false"
       GOTRUE_METRICS_ENABLED: "false"
     healthcheck:
