@@ -54,7 +54,32 @@ case " $* " in
             pr_title: "Add a greeting", pr_body: "## Summary\n- greeting"}}'
     exit ;;
 esac
+# An epic's plan with one JSON task list. STUB_EPIC=single gives one task; invalid never gives a
+# valid list; invalid-once gives one only after the repair.
+epic_plan() { # <kind> <title of the first task>
+  local t1 t2 list
+  t1=$(jq -cn --arg t "$2" '{id: "t1", title: $t, brief: "Build part one.", scenario: "quick", scope: ["greeting.txt"], depends_on: [], done_when: "Part one works"}')
+  t2='{"id": "t2", "title": "Part | two", "brief": "Build part two.", "scenario": "quick", "scope": ["greeting.txt"], "depends_on": ["t1"], "done_when": "Part two works"}'
+  case "$1" in
+    single) list="{\"tasks\": [$t1]}" ;;
+    invalid) list="{\"tasks\": [$t1, {\"id\": \"t2\", \"title\": \"Later\", \"brief\": \"b\", \"scenario\": \"quick\", \"scope\": [\"a\"], \"depends_on\": [\"t9\"], \"done_when\": \"d\"}]}" ;;
+    *) list="{\"tasks\": [$t1, $t2]}" ;;
+  esac
+  printf '## Approach\n\nSplit it.\n\n## Tasks\n\n```json\n%s\n```\n\n## Risks\n\nNone.' "$list"
+}
 case "$prompt" in
+  "Write the task breakdown"*)
+    touch "$STUB_DIR/epic"
+    printf '%s' "$prompt" > "$STUB_DIR/claude-epic-prompt"
+    case "${STUB_EPIC:-valid}" in invalid*) answer "$(epic_plan invalid "Part one")" ;; *) answer "$(epic_plan "${STUB_EPIC:-valid}" "Part one")" ;; esac ;;
+  "The task list in your plan is invalid"*)
+    printf '%s' "$prompt" > "$STUB_DIR/claude-epic-repair-prompt"
+    if [ "${STUB_EPIC:-valid}" = invalid ]; then answer "$(epic_plan invalid "Part one")"; else answer "$(epic_plan valid "Part repaired")"; fi ;;
+  "Revise the plan"*)
+    if [ -e "$STUB_DIR/epic" ]; then answer "$(epic_plan valid "Part revised")"; exit; fi
+    # STUB_REVISE=fail makes the revision fail, as a Claude error would.
+    if [ "${STUB_REVISE:-ok}" = fail ]; then exit 1; fi
+    answer "$(printf '## Approach\n\nPlan revised')" ;;
   "You will plan and build"*)
     echo call >> "$STUB_DIR/claude-opinions"
     if [ "${STUB_DESIGN:-0}" = 1 ]; then answer "$(printf 'I agree.\n\nDesign: needed — a new screen')"
@@ -63,10 +88,6 @@ case "$prompt" in
   "Write the implementation plan"*)
     printf '%s' "$prompt" > "$STUB_DIR/claude-plan-prompt"
     answer "$(printf '## Approach\n\nPlan v1')" ;;
-  "Revise the plan"*)
-    # STUB_REVISE=fail makes the revision fail, as a Claude error would.
-    if [ "${STUB_REVISE:-ok}" = fail ]; then exit 1; fi
-    answer "$(printf '## Approach\n\nPlan revised')" ;;
   "Diagnose the bug"*)
     printf '%s' "$prompt" > "$STUB_DIR/claude-diagnose-prompt"
     answer "$(printf '## Root cause\n\nDiagnosis: greeting.txt has no greeting')" ;;
@@ -845,5 +866,43 @@ set +e; ORCH_RUN_ID=job-t2 STUB_CHECKS=false orch_in "$repo" quick "Add a greeti
 orch_in "$repo" resume job-t2 2> "$work/workerresume.log" || { cat "$work/workerresume.log"; fail "the stopped worker did not resume by its id"; }
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] && [ -z "$(git -C "$repo" status --porcelain)" ] \
   || fail "the resumed worker did not commit its change"
+
+# 29. An epic's plan: the task list is checked, shown as a table and approved in the issue.
+repo=$(new_repo epicplan)
+set +e; STUB_ISSUE=1 orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicplan.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'task list is approved' "$work/epicplan.log" || { cat "$work/epicplan.log"; fail "the epic did not stop after its approved task list"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+[ "$(jq -r '[.tasks[] | .id + ":" + .status] | join(",")' "$run/epic/tasks.json")" = "t1:pending,t2:pending" ] || fail "the task list was not kept"
+grep -q '^| t1 | Part one | quick | `greeting.txt` | — | Part one works |$' "$repo.stub/issue-body.md" || fail "the issue has no table row for t1: $(cat "$repo.stub/issue-body.md")"
+grep -qF '| t2 | Part \| two |' "$repo.stub/issue-body.md" || fail "a pipe in a title was not escaped"
+grep -q 'Build part one' "$repo.stub/issue-body.md" || fail "the issue does not show what each task is told"
+! grep -q '```json' "$repo.stub/issue-body.md" || fail "the issue shows the raw JSON"
+grep -q 'Part one works' "$repo.stub/codex-arch-prompt-1" && grep -q 'reviewer of a task breakdown' "$repo.stub/codex-arch-prompt-1" \
+  || fail "the reviewer did not get the task table with the breakdown prompt"
+
+# 30. An invalid task list gets one repair; still invalid, the run stops; one task is not an epic.
+repo=$(new_repo epicrepair)
+set +e; STUB_EPIC=invalid-once orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicrepair.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'task list is approved' "$work/epicrepair.log" || { cat "$work/epicrepair.log"; fail "the repaired list was not accepted"; }
+grep -q 'depends_on may name only earlier tasks' "$repo.stub/claude-epic-repair-prompt" || fail "the repair was not told what is wrong"
+jq -e '.tasks[0].title == "Part repaired"' "$repo/.orch/runs/$(run_id "$repo")/epic/tasks.json" >/dev/null || fail "the repaired list was not kept"
+repo=$(new_repo epicinvalid)
+set +e; STUB_EPIC=invalid orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicinvalid.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'still invalid after a repair' "$work/epicinvalid.log" || { cat "$work/epicinvalid.log"; fail "an invalid list did not stop the run"; }
+[ ! -e "$repo/.orch/runs/$(run_id "$repo")/epic/tasks.json" ] || fail "an invalid list was kept"
+repo=$(new_repo epicsingle)
+set +e; STUB_EPIC=single orch_in "$repo" epic "Add a greeting" --approve-plan --no-pr 2> "$work/epicsingle.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'does not divide into several tasks' "$work/epicsingle.log" || { cat "$work/epicsingle.log"; fail "a single task was treated as an epic"; }
+
+# 31. Feedback on an epic's plan brings a new table, and the list too long is refused.
+repo=$(new_repo epicfeedback)
+set +e; STUB_ISSUE=1 orch_in "$repo" epic "Add greetings everywhere" --no-pr 2> /dev/null; status=$?; set -e
+[ $status = 3 ] || fail "the epic did not pause for its approval"
+comment "$repo" tester "Merge the first two parts"
+set +e; STUB_ISSUE=1 orch_in "$repo" resume "$(run_id "$repo")" --no-pr 2> "$work/epicfeedback.log"; status=$?; set -e
+[ $status = 3 ] || { cat "$work/epicfeedback.log"; fail "the epic did not ask again after feedback"; }
+grep -q '| t1 | Part revised |' "$repo.stub/issue-body.md" || fail "the issue did not get the revised table"
+set +e; ORCH_EPIC_MAX_TASKS=1 orch_in "$(new_repo epiclong)" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epiclong.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'at most 1 are allowed' "$work/epiclong.log" || { cat "$work/epiclong.log"; fail "too many tasks were accepted"; }
 
 echo "PASS orch smoke test"

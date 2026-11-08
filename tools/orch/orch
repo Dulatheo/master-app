@@ -17,6 +17,8 @@ ORCH_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$ORCH_DIR/lib/issue.sh"
 . "$ORCH_DIR/lib/copilot.sh"
 . "$ORCH_DIR/lib/security.sh"
+. "$ORCH_DIR/lib/epic.sh"
+. "$ORCH_DIR/scenarios/epic.sh"
 . "$ORCH_DIR/scenarios/quick.sh"
 . "$ORCH_DIR/scenarios/feature.sh"
 . "$ORCH_DIR/scenarios/bug.sh"
@@ -37,6 +39,8 @@ Scenarios:
               fail first, then the fix, check, review, PR
   refactor    a plan that keeps the behavior, reviewed by Codex and approved by you, then
               implement, check, a review that treats any behavior change as high, PR
+  epic        work that divides into several tasks: Claude breaks it down, Codex reviews the
+              breakdown and you approve it as a table
 
 Commands:
   resume      continue a paused or stopped run (run ids are the folders in .orch/runs/)
@@ -74,6 +78,7 @@ Environment:
   ORCH_ISSUE=0                          same as --no-issue
   ORCH_POLL_SECONDS                     how often the issue is read for a plan answer (default: 20)
   ORCH_CAFFEINATE                       keeps the Mac awake during a run (default: caffeinate; empty: off)
+  ORCH_EPIC_MAX_TASKS                   the most tasks an epic may have (default: 6)
   ORCH_RUN_ID                           the id of a new run instead of a generated one; names its
                                         folder and branch (orch/<id>); an id already used is refused
 USAGE
@@ -115,7 +120,7 @@ main() {
     review-pr) review_pr "${2:-}"; exit 0 ;;
     security) shift; security_command "$@"; exit 0 ;;
     resume) shift; resume_run "$@"; exit 0 ;;
-    quick|feature|bug|refactor) ;;
+    quick|feature|bug|refactor|epic) ;;
     *) die "unknown scenario: $1 (try --help)" ;;
   esac
   SCENARIO=$1; shift
