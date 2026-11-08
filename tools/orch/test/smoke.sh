@@ -106,6 +106,12 @@ case "$prompt" in
     printf '%s' "$prompt" > "$STUB_DIR/claude-epic-repair-prompt"
     if [ "${STUB_EPIC:-valid}" = invalid ]; then answer "$(epic_plan invalid "Part one")"; else answer "$(epic_plan valid "Part repaired")"; fi ;;
   "Revise the plan"*)
+    # Once tasks are done, the revision is the list it was given with its last title changed.
+    case "$prompt" in *'"status": "done"'*)
+      list=$(printf '%s\n' "$prompt" | sed -n '/^{/,$p' | jq -c '{tasks: (.tasks | map(del(.status, .run, .open, .decided)) | .[-1].title = "Fix revised")}')
+      answer "$(printf '## Approach\n\nRevised.\n\n## Tasks\n\n```json\n%s\n```' "$list")"
+      exit ;;
+    esac
     if [ -e "$STUB_DIR/epic" ]; then answer "$(epic_plan valid "Part revised")"; exit; fi
     # STUB_REVISE=fail makes the revision fail, as a Claude error would.
     if [ "${STUB_REVISE:-ok}" = fail ]; then exit 1; fi
@@ -1058,5 +1064,32 @@ set +e; STUB_VERDICT=checks STUB_CHECKS='case "$(git branch --show-current)" in 
 [ $status = 2 ] && grep -q 'epic check 0: checks failed' "$work/epicchecks.log" && grep -q 'no fix task is left' "$work/epicchecks.log" \
   || { cat "$work/epicchecks.log"; fail "failing checks of the whole epic did not stop it"; }
 grep -q 'Not reviewed: the checks fail' "$repo.stub/claude-verdict-prompt-1" || fail "the verdict was not told the checks fail"
+
+# 51. A run that only shares a worker's name is not continued as that worker.
+repo=$(new_repo epicclash)
+ORCH_RUN_ID=rel-t1 orch_in "$repo" quick "Unrelated work" --no-pr 2> /dev/null || fail "the unrelated run did not finish"
+other=$(git -C "$repo" rev-parse orch/rel-t1)
+git -C "$repo" switch -q main
+set +e; ORCH_RUN_ID=rel orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicclash.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'a run named rel-t1 already exists and is not this epic' "$work/epicclash.log" || { cat "$work/epicclash.log"; fail "a run with a worker's name was not refused"; }
+[ "$(git -C "$repo" rev-parse orch/rel-t1)" = "$other" ] || fail "the unrelated run's branch moved"
+[ "$(git -C "$repo" rev-list --count main..orch/rel)" = 0 ] || fail "the unrelated run reached the epic"
+jq -e '.tasks[0].status == "pending"' "$repo/.orch/runs/rel/epic/tasks.json" >/dev/null || fail "the refused task is not still pending"
+grep -q 'Unrelated work' "$repo/.orch/runs/rel-t1/task.md" || fail "the unrelated run was overwritten"
+
+# 52. Feedback on a fix task that went past the task limit is not refused for that limit.
+repo=$(new_repo epicfull)
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" epic "Add greetings everywhere" --no-pr 2> /dev/null; status=$?; set -e
+[ $status = 3 ] || fail "the full epic did not pause for its first approval"
+comment "$repo" tester /approve
+id=$(epic_id "$repo")
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicfull.log"; status=$?; set -e
+[ $status = 3 ] && grep -q '| t3 | Join the parts |' "$repo.stub/issue-body.md" || { cat "$work/epicfull.log"; fail "the fix task did not wait for its approval"; }
+comment "$repo" tester "Name it better"
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicfull2.log"; status=$?; set -e
+[ $status = 3 ] && grep -q '| t3 | Fix revised |' "$repo.stub/issue-body.md" || { cat "$work/epicfull2.log"; fail "feedback on the fix task was refused"; }
+comment "$repo" tester /approve
+ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicfull3.log" || { cat "$work/epicfull3.log"; fail "the epic did not finish after the revised fix"; }
+[ "$(git -C "$repo" rev-list --count main..HEAD)" = 3 ] || fail "the revised fix task was not committed"
 
 echo "PASS orch smoke test"

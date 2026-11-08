@@ -48,7 +48,8 @@ EPIC_CORE='def core: {id, title, brief, scenario, scope, depends_on, done_when};
 # the tasks already done are still its first tasks, unchanged.
 epic_list_errors() {
   local errors
-  errors=$(jq -r --argjson max "$ORCH_EPIC_MAX_TASKS" "$EPIC_CHECK" "$1")
+  # A fix task the final check added does not count against the limit, now or in a later revision.
+  errors=$(jq -r --argjson max "$((ORCH_EPIC_MAX_TASKS + ${EPIC_FIXES:-0}))" "$EPIC_CHECK" "$1")
   if [ -z "$errors" ] && [ -f "$(epic_tasks)" ]; then
     errors=$(jq -r --slurpfile old "$(epic_tasks)" "$EPIC_CORE"'
       [$old[0].tasks[] | select(.status == "done") | core] as $done
@@ -195,9 +196,15 @@ epic_worker_task() {
 
 # epic_run_worker <task>: starts the task's worker, or continues it when it already has a run.
 epic_run_worker() {
-  local task=$1 id dir scenario status=0 args=()
+  local task=$1 id dir scenario started status=0 args=()
   id=$(epic_worker_id "$task"); dir=$(epic_worker_dir "$task"); scenario=$(epic_field "$task" scenario)
-  if [ -f "$dir/state.env" ]; then
+  started=$(epic_field "$task" run)
+  # Only a run this epic started is its worker: another run may happen to have the same name, and
+  # continuing it would bring its commits into the epic.
+  if [ -e "$dir" ] && [ -z "$started" ]; then
+    stop "a run named $id already exists and is not this epic's worker. Move $dir and its branch orch/$id away, then run: tools/orch/orch resume $RUN_ID"
+  fi
+  if [ -n "$started" ] && [ -f "$dir/state.env" ]; then
     log "epic: continuing worker $task"
     args=(resume "$id")
   else
@@ -429,11 +436,11 @@ epic_add_fix() {
   [ "${EPIC_FIXES:-0}" -lt "$ORCH_EPIC_MAX_FIXES" ] && jq -e '.fix != null' "$answer" >/dev/null \
     || stop "the epic is not ready and no fix task is left to try: $summary. See $answer and the checks in $RUN_DIR. Commit a fix on $BRANCH, then run: tools/orch/orch resume $RUN_ID"
   next=$(jq '[.tasks[].id | ltrimstr("t") | tonumber] | max + 1' "$(epic_tasks)")
-  jq --arg id "t$next" --slurpfile v "$answer" '{tasks: (.tasks + [$v[0].fix + {id: $id, scenario: "quick", depends_on: []}])}' "$(epic_tasks)" > "$candidate"
-  errors=$(ORCH_EPIC_MAX_TASKS=$((ORCH_EPIC_MAX_TASKS + ORCH_EPIC_MAX_FIXES)) epic_list_errors "$candidate")
-  [ -z "$errors" ] || stop "the orchestrator's fix task is invalid: $(printf '%s' "$errors" | tr '\n' ';'). See $answer"
-  ORCH_EPIC_MAX_TASKS=$((ORCH_EPIC_MAX_TASKS + ORCH_EPIC_MAX_FIXES)) epic_install "$candidate"
   EPIC_FIXES=$((${EPIC_FIXES:-0} + 1))
+  jq --arg id "t$next" --slurpfile v "$answer" '{tasks: (.tasks + [$v[0].fix + {id: $id, scenario: "quick", depends_on: []}])}' "$(epic_tasks)" > "$candidate"
+  errors=$(epic_list_errors "$candidate")
+  [ -z "$errors" ] || stop "the orchestrator's fix task is invalid: $(printf '%s' "$errors" | tr '\n' ';'). See $answer"
+  epic_install "$candidate"
   epic_rewrite_plan "The final check of the epic found a problem: $summary"
   EPIC_APPROVING=1
   save_state
