@@ -10,6 +10,8 @@ tools/orch/orch quick "Show the client's phone on the booking card"
 tools/orch/orch feature "Let clients cancel a booking from the web page"
 tools/orch/orch bug "Booking with a discount shows the full price" --attach ~/Desktop/shot.png
 tools/orch/orch refactor "Move promotions out of AppState (iOS migration plan, module 2)"
+tools/orch/orch epic "Let clients cancel a booking on the backend, the web page, iOS and Android"
+tools/orch/orch status <run-id>  # an epic's task table, what it has cost and its decisions
 tools/orch/orch resume <run-id> --design ~/Downloads/design.zip
 tools/orch/orch review-pr 45     # a Copilot review of any open PR, posted on the PR, no fixes
 tools/orch/orch security         # the security scans on the current branch, no fixes
@@ -254,6 +256,72 @@ reads the answer from the issue.
   changed test file is listed for the reviewer and flagged in the PR. Meant for the iOS
   migration plan: one module per run.
 
+- `epic` — work that divides into tasks nobody can list in advance, such as one change across the
+  backend and both apps. See [Epics](#epics).
+
+## Epics
+
+An epic follows the orchestrator-workers pattern: Claude on the plan model decides how the work
+divides and what happens after each result, and each task is built by an ordinary orch run. The
+loop stays in the script: the model's decisions are JSON that the script checks and carries out,
+so the rules of a run (agents never commit or push, every step resumes) still hold.
+
+```mermaid
+flowchart TD
+    plan["Claude, Opus: plan with a JSON task list<br/>the script checks it, one repair"] --> arch["Codex: review of the breakdown"]
+    arch --> approve{"You: /approve the table,<br/>/reject or feedback"}
+    approve -- feedback --> plan
+    approve -- approve --> worker["Next task: its own orch run on its own branch<br/>implement, checks, review, security, commit"]
+    worker -- "exit 2 or 3" --> human([Stops: fix it, then orch resume the epic])
+    worker -- done --> merge["Fast-forward the epic's branch, write the task report"]
+    merge --> decide{"Claude, Opus: read the report<br/>and record decisions"}
+    decide -- continue --> more{Tasks left?}
+    decide -- stop --> human
+    decide -- "replan, only fewer or moved" --> more
+    decide -- "replan, new or changed tasks" --> arch
+    more -- yes --> worker
+    more -- no --> check["The whole change: checks, Codex review,<br/>Claude, Opus: was the epic delivered?"]
+    check -- "not ready, one fix task" --> arch
+    check -- "not ready, no fix left" --> human
+    check -- ready --> pr["One PR with the task table, Copilot rounds"]
+```
+
+**You approve a table.** The plan holds one JSON block; the script replaces it with a table of the
+tasks, what each is told, what it touches and when it is done, in the issue and the terminal. What
+you approve is what runs. Answer as for any plan: `/approve`, `/reject`, or feedback such as "merge
+t3 and t4". If the work does not divide, the run stops and asks you to use `feature`.
+
+**Tasks run one at a time.** Each starts from the tip of the epic's branch, so it builds on what
+came before, and a parallel writer can never conflict with it. A task is `quick` or `refactor`,
+with no issue or PR of its own: `.orch/runs/<epic>-t1/` and the branch `orch/<epic>-t1`. A finished
+task fast-forwards `orch/<epic>`, which ends up with one commit per task. A `refactor` task's own
+plan is approved by the epic's approval unless it has a high finding.
+
+**A worker starts with a clean context** and gets the task's brief and "done when", the approved
+plan, and `epic/decisions.md`: what the tasks before it settled (contracts, names, formats). The
+orchestrator writes that list after each task, from a report that names the commit and the run
+folder and a read-only session that can open them.
+
+**After each task the orchestrator** continues, stops for you (a resume carries on with the next
+task), or replans. New or changed tasks go back through the reviewer and your approval; only
+dropping or moving tasks applies at once. Tasks already done cannot change.
+
+**At the end**, the combined change gets the checks and a review with a clean context, and the
+orchestrator says whether the epic was delivered. Otherwise it may add one fix task, approved like
+any other. If that does not settle it, the run stops on the epic's branch: commit a fix there and
+resume. The PR carries the task table and the decisions, and only this PR gets Copilot's rounds.
+
+| Limit | Default | When reached |
+|---|---|---|
+| `ORCH_EPIC_MAX_TASKS` | 6 | the list is invalid |
+| `ORCH_EPIC_MAX_REPLANS` | 2 | exit 2 |
+| `ORCH_EPIC_MAX_FIXES` | 1 | exit 2 |
+| `ORCH_EPIC_MAX_COST` | 30, dollars at API prices, workers included | exit 2 before the next worker |
+
+A stopped or paused worker stops the epic with its changes on its branch. `orch resume <epic>`
+continues that worker, then the epic. `--approve-plan` also approves a replan or a fix task
+unless it has a high finding, and is not saved, as usual.
+
 ## Design (feature)
 
 After Claude's opinion, orch asks "Prepare a Claude Design prompt?", defaulting to Claude's
@@ -404,7 +472,7 @@ The terminal (and `orch.log`) shows the run as it goes:
 resume, an unsafe zip), `bug` (attachments, a regression test that fails first, one that never
 does), `refactor`, the security step (a secret, a semgrep fix round, offline semgrep, a
 sensitive path, `--strict`), Cursor taking over from Codex at its usage limit, plan approval in the run's issue (feedback, `/approve`, `/reject`,
-a stranger's comment, the terminal), the PR with Copilot's fix rounds and replies, `orch security` and `review-pr` in throwaway repositories with stub
+a stranger's comment, the terminal), the PR with Copilot's fix rounds and replies, `orch security` `review-pr`, and `epic` (a task list that is invalid or does not divide, workers, what reaches them, a stopped worker, replans, limits, the final check, a fix task and the PR) in throwaway repositories with stub
 agents, scanners and `gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
 
 The script targets the macOS system Bash (3.2), so it avoids associative arrays and `mapfile`.

@@ -60,6 +60,18 @@ case " $* " in
               total_cost_usd: 0.04, structured_output: {action: $a, reason: "Because.", decisions: ["The greeting is plain text"], tasks: $t}}'
       exit ;;
     esac
+    case "$prompt" in "You are checking whether"*)
+      echo call >> "$STUB_DIR/verdict-calls"
+      n=$(wc -l < "$STUB_DIR/verdict-calls" | tr -d ' ')
+      printf '%s' "$prompt" > "$STUB_DIR/claude-verdict-prompt-$n"
+      fix='{"title": "Join the parts", "brief": "Make the parts fit.", "scope": ["greeting.txt"], "done_when": "They fit"}'
+      met=true
+      case "${STUB_VERDICT:-ok}:$n" in fix-once:1|fix-always:*) met=false ;; no-fix:*) met=false; fix=null ;; esac
+      if [ "$met" = true ] && [ "${STUB_VERDICT:-ok}" != checks ]; then fix=null; fi
+      jq -n --argjson m "$met" --argjson f "$fix" '{type: "result", subtype: "success", is_error: false, session_id: "stub-verdict", result: "",
+              total_cost_usd: 0.05, structured_output: {goal_met: $m, summary: "Checked it.", missing: [], fix: $f}}'
+      exit ;;
+    esac
     case "$prompt" in "Copilot reviewed a pull request"*)
       printf '%s' "$prompt" > "$STUB_DIR/claude-copilot-reply-prompt"
       jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-reply", result: "",
@@ -847,7 +859,7 @@ STUB_ISSUE=1 STUB_NO_TTY=0 ORCH_TTY="$repo.tty" ORCH_TTY_OUT="$repo.screen" orch
 grep -q 'approved in issue #12' "$work/quiet.log" || fail "the answer in the issue was not taken"
 wait
 
-# 28. A worker: a run with a known id, started from a branch other than main, commits one change
+# 40. A worker: a run with a known id, started from a branch other than main, commits one change
 # on top of it and opens nothing. A bad or repeated id is refused before any agent runs, and a
 # stopped worker continues by that id.
 repo=$(new_repo worker)
@@ -885,10 +897,10 @@ orch_in "$repo" resume job-t2 2> "$work/workerresume.log" || { cat "$work/worker
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] && [ -z "$(git -C "$repo" status --porcelain)" ] \
   || fail "the resumed worker did not commit its change"
 
-# 29. An epic's plan: the task list is checked, shown as a table and approved in the issue.
+# 41. An epic's plan: the task list is checked, shown as a table and approved in the issue.
 repo=$(new_repo epicplan)
 set +e; STUB_ISSUE=1 orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicplan.log"; status=$?; set -e
-[ $status = 2 ] && grep -q 'every task is done' "$work/epicplan.log" || { cat "$work/epicplan.log"; fail "the epic did not finish its tasks"; }
+[ $status = 0 ] && grep -q 'done: branch' "$work/epicplan.log" || { cat "$work/epicplan.log"; fail "the epic did not finish its tasks"; }
 run="$repo/.orch/runs/$(ls "$repo/.orch/runs" | grep -v -- '-t[0-9]*$')"
 [ "$(jq -r '[.tasks[] | .id + ":" + .status] | join(",")' "$run/epic/tasks.json")" = "t1:done,t2:done" ] || fail "the tasks are not done: $(cat "$run/epic/tasks.json")"
 grep -q '^| t1 | Part one | quick | `greeting.txt` | — | Part one works |$' "$repo.stub/issue-body.md" || fail "the issue has no table row for t1: $(cat "$repo.stub/issue-body.md")"
@@ -898,10 +910,10 @@ grep -q 'Build part one' "$repo.stub/issue-body.md" || fail "the issue does not 
 grep -q 'Part one works' "$repo.stub/codex-arch-prompt-1" && grep -q 'reviewer of a task breakdown' "$repo.stub/codex-arch-prompt-1" \
   || fail "the reviewer did not get the task table with the breakdown prompt"
 
-# 30. An invalid task list gets one repair; still invalid, the run stops; one task is not an epic.
+# 42. An invalid task list gets one repair; still invalid, the run stops; one task is not an epic.
 repo=$(new_repo epicrepair)
 set +e; STUB_EPIC=invalid-once orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicrepair.log"; status=$?; set -e
-[ $status = 2 ] && grep -q 'every task is done' "$work/epicrepair.log" || { cat "$work/epicrepair.log"; fail "the repaired list was not accepted"; }
+[ $status = 0 ] && grep -q 'done: branch' "$work/epicrepair.log" || { cat "$work/epicrepair.log"; fail "the repaired list was not accepted"; }
 grep -q 'depends_on may name only earlier tasks' "$repo.stub/claude-epic-repair-prompt" || fail "the repair was not told what is wrong"
 jq -e '.tasks[0].title == "Part repaired"' "$repo/.orch/runs/$(ls "$repo/.orch/runs" | grep -v -- '-t[0-9]*$')/epic/tasks.json" >/dev/null || fail "the repaired list was not kept"
 repo=$(new_repo epicinvalid)
@@ -912,7 +924,7 @@ repo=$(new_repo epicsingle)
 set +e; STUB_EPIC=single orch_in "$repo" epic "Add a greeting" --approve-plan --no-pr 2> "$work/epicsingle.log"; status=$?; set -e
 [ $status = 2 ] && grep -q 'does not divide into several tasks' "$work/epicsingle.log" || { cat "$work/epicsingle.log"; fail "a single task was treated as an epic"; }
 
-# 31. Feedback on an epic's plan brings a new table, and the list too long is refused.
+# 43. Feedback on an epic's plan brings a new table, and the list too long is refused.
 repo=$(new_repo epicfeedback)
 set +e; STUB_ISSUE=1 orch_in "$repo" epic "Add greetings everywhere" --no-pr 2> /dev/null; status=$?; set -e
 [ $status = 3 ] || fail "the epic did not pause for its approval"
@@ -923,12 +935,12 @@ grep -q '| t1 | Part revised |' "$repo.stub/issue-body.md" || fail "the issue di
 set +e; ORCH_EPIC_MAX_TASKS=1 orch_in "$(new_repo epiclong)" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epiclong.log"; status=$?; set -e
 [ $status = 2 ] && grep -q 'at most 1 are allowed' "$work/epiclong.log" || { cat "$work/epiclong.log"; fail "too many tasks were accepted"; }
 
-# 32. The workers: each task is its own run on top of the last, the orchestrator reads each result,
+# 44. The workers: each task is its own run on top of the last, the orchestrator reads each result,
 # and what one task settled reaches the next.
 epic_id() { ls "$1/.orch/runs" | grep -v -- '-t[0-9]*$'; }
 repo=$(new_repo epicrun)
 set +e; STUB_ISSUE=1 orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicrun.log"; status=$?; set -e
-[ $status = 2 ] && grep -q 'every task is done' "$work/epicrun.log" || { cat "$work/epicrun.log"; fail "the epic did not run its workers"; }
+[ $status = 0 ] && grep -q 'done: branch' "$work/epicrun.log" || { cat "$work/epicrun.log"; fail "the epic did not run its workers"; }
 id=$(epic_id "$repo"); run="$repo/.orch/runs/$id"
 [ "$(git -C "$repo" branch --show-current)" = "orch/$id" ] || fail "the epic did not end on its own branch"
 [ "$(git -C "$repo" rev-list --count main..HEAD)" = 2 ] || fail "the epic does not have one commit per task"
@@ -947,7 +959,7 @@ grep -q '^| t2 | Part \\| two | ✅ done |' "$work/epicstatus.out" && grep -q '(
 awk '{ s += $1 } END { exit !(s > 0) }' "$repo/.orch/runs/$id-t1/costs" || fail "the worker recorded no cost"
 grep -qE 'API prices: \$0\.[1-9]' "$work/epicstatus.out" || fail "the epic's cost leaves out its workers: $(cat "$work/epicstatus.out")"
 
-# 33. A worker that stops stops the epic with its changes on its branch; the resume continues it.
+# 45. A worker that stops stops the epic with its changes on its branch; the resume continues it.
 repo=$(new_repo epicstop)
 set +e; STUB_CHECKS=false orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicstop.log"; status=$?; set -e
 [ $status = 2 ] && grep -q 'worker t1 needs a human' "$work/epicstop.log" || { cat "$work/epicstop.log"; fail "a stopped worker did not stop the epic"; }
@@ -955,10 +967,10 @@ id=$(epic_id "$repo")
 [ "$(git -C "$repo" branch --show-current)" = "orch/$id-t1" ] && [ -n "$(git -C "$repo" status --porcelain)" ] || fail "the stopped worker's changes are not on its branch"
 jq -e '.tasks[0].status == "stopped"' "$repo/.orch/runs/$id/epic/tasks.json" >/dev/null || fail "the task is not marked stopped"
 set +e; orch_in "$repo" resume "$id" --no-pr 2> "$work/epicresume.log"; status=$?; set -e
-[ $status = 2 ] && grep -q 'every task is done' "$work/epicresume.log" || { cat "$work/epicresume.log"; fail "the resume did not finish the epic"; }
+[ $status = 0 ] && grep -q 'done: branch' "$work/epicresume.log" || { cat "$work/epicresume.log"; fail "the resume did not finish the epic"; }
 [ "$(git -C "$repo" rev-list --count main..HEAD)" = 2 ] && [ "$(git -C "$repo" branch --show-current)" = "orch/$id" ] || fail "the resumed epic did not end with both commits on its branch"
 
-# 34. A replan with a new task waits for the reviewer and the issue; the task runs after /approve.
+# 46. A replan with a new task waits for the reviewer and the issue; the task runs after /approve.
 repo=$(new_repo epicreplan)
 set +e; STUB_ISSUE=1 STUB_DECIDE=replan orch_in "$repo" epic "Add greetings everywhere" --no-pr 2> /dev/null; status=$?; set -e
 [ $status = 3 ] || fail "the epic did not pause for its first approval"
@@ -972,13 +984,13 @@ grep -q '| t3 | Part three |' "$repo.stub/issue-body.md" && grep -q 'Because' "$
 [ -e "$repo.stub/codex-arch-prompt-2" ] || fail "the reviewer did not check the replan"
 comment "$repo" tester /approve
 set +e; STUB_ISSUE=1 STUB_DECIDE=replan orch_in "$repo" resume "$id" --no-pr 2> "$work/epicreplan2.log"; status=$?; set -e
-[ $status = 2 ] && [ -d "$repo/.orch/runs/$id-t3" ] && [ ! -d "$repo/.orch/runs/$id-t2" ] || { cat "$work/epicreplan2.log"; fail "the approved new task did not run"; }
+[ $status = 0 ] && [ -d "$repo/.orch/runs/$id-t3" ] && [ ! -d "$repo/.orch/runs/$id-t2" ] || { cat "$work/epicreplan2.log"; fail "the approved new task did not run"; }
 [ "$(jq -r '[.tasks[].id] | join(",")' "$repo/.orch/runs/$id/epic/tasks.json")" = "t1,t3" ] || fail "the list is not the replanned one"
 
-# 35. Dropping tasks needs no approval; the limit, a bad list, the budget and an orchestrator's stop.
+# 47. Dropping tasks needs no approval; the limit, a bad list, the budget and an orchestrator's stop.
 repo=$(new_repo epicdrop)
 set +e; STUB_DECIDE=drop orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicdrop.log"; status=$?; set -e
-[ $status = 2 ] && grep -q 'no new approval needed' "$work/epicdrop.log" || { cat "$work/epicdrop.log"; fail "dropping the rest did not finish the epic"; }
+[ $status = 0 ] && grep -q 'no new approval needed' "$work/epicdrop.log" || { cat "$work/epicdrop.log"; fail "dropping the rest did not finish the epic"; }
 [ ! -e "$repo.stub/codex-arch-prompt-2" ] && [ ! -d "$repo/.orch/runs/$(epic_id "$repo")-t2" ] || fail "a dropped task was reviewed or run"
 repo=$(new_repo epiclimit)
 set +e; STUB_DECIDE=replan ORCH_EPIC_MAX_REPLANS=0 orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epiclimit.log"; status=$?; set -e
@@ -995,6 +1007,56 @@ set +e; STUB_DECIDE=stop orch_in "$repo" epic "Add greetings everywhere" --appro
 id=$(epic_id "$repo")
 [ $status = 2 ] && grep -q 'orchestrator stopped the epic after t1' "$work/epichalt.log" && [ ! -d "$repo/.orch/runs/$id-t2" ] || { cat "$work/epichalt.log"; fail "the orchestrator's stop did not hold"; }
 set +e; orch_in "$repo" resume "$id" --no-pr 2> "$work/epichalt2.log"; status=$?; set -e
-[ $status = 2 ] && [ -d "$repo/.orch/runs/$id-t2" ] && [ "$(wc -l < "$repo.stub/decide-calls" | tr -d ' ')" = 2 ] || { cat "$work/epichalt2.log"; fail "the resume after a stop did not go on to the next task"; }
+[ $status = 0 ] && [ -d "$repo/.orch/runs/$id-t2" ] && [ "$(wc -l < "$repo.stub/decide-calls" | tr -d ' ')" = 2 ] || { cat "$work/epichalt2.log"; fail "the resume after a stop did not go on to the next task"; }
+
+# 48. The whole epic: the combined change is checked and reviewed, the verdict gets it, and one PR
+# with the task table goes up; only that PR gets Copilot.
+repo=$(new_repo epicpr)
+git init -q --bare "$work/epicpr-origin.git" && git -C "$repo" remote add origin "$work/epicpr-origin.git"
+STUB_ISSUE=1 orch_in "$repo" epic "Add greetings everywhere" --approve-plan 2> "$work/epicpr.log" || { cat "$work/epicpr.log"; fail "the epic did not publish"; }
+id=$(epic_id "$repo"); run="$repo/.orch/runs/$id"
+[ "$(wc -l < "$repo.stub/verdict-calls" | tr -d ' ')" = 1 ] || fail "the epic did not get one verdict"
+grep -q 'Build part two\|Add greetings everywhere' "$repo.stub/claude-verdict-prompt-1" && grep -q '✅ done' "$repo.stub/claude-verdict-prompt-1" \
+  && grep -q 'PASS checks' "$repo.stub/claude-verdict-prompt-1" && grep -q 'greeting.txt' "$repo.stub/claude-verdict-prompt-1" \
+  || fail "the verdict did not get the whole picture"
+[ -e "$run/review-0.json" ] && grep -q 'new file mode' "$run/review-0.prompt.md" || fail "the combined change was not reviewed as one diff"
+grep -q '## Tasks' "$repo.stub/pr-body.md" && grep -q '^| t2 | Part \\| two | ✅ done |' "$repo.stub/pr-body.md" && grep -q 'Closes #12' "$repo.stub/pr-body.md" \
+  && grep -q '## Decisions' "$repo.stub/pr-body.md" || fail "the PR does not show the epic: $(cat "$repo.stub/pr-body.md")"
+grep -q 'Commit: ' "$run/finish.prompt.md" || fail "the PR text was not written from the task reports"
+git -C "$work/epicpr-origin.git" rev-parse -q --verify "orch/$id" >/dev/null || fail "the epic's branch was not pushed"
+! git -C "$work/epicpr-origin.git" rev-parse -q --verify "orch/$id-t1" >/dev/null || fail "a worker's branch was pushed"
+[ "$(wc -l < "$repo.stub/copilot-calls" | tr -d ' ')" = 2 ] || fail "Copilot did not review the epic's PR once and its fix once: $(wc -l < "$repo.stub/copilot-calls")"
+[ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$work/epicpr-origin.git" rev-parse "orch/$id")" ] || fail "the Copilot fix was not pushed"
+[ -z "$(git -C "$repo" status --porcelain)" ] || fail "the epic left uncommitted changes"
+grep -qE 'Claude at API prices: \$0\.[1-9]' "$repo.stub/pr-body.md" || fail "the PR cost leaves out the workers: $(grep 'API prices' "$repo.stub/pr-body.md")"
+
+# 49. A failed verdict adds one fix task, approved like any new task; the second check passes.
+repo=$(new_repo epicfix)
+STUB_VERDICT=fix-once orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicfix.log" || { cat "$work/epicfix.log"; fail "the epic with a fix task did not finish"; }
+id=$(epic_id "$repo"); run="$repo/.orch/runs/$id"
+[ "$(jq -r '[.tasks[] | .id + ":" + .status] | join(",")' "$run/epic/tasks.json")" = "t1:done,t2:done,t3:done" ] || fail "the fix task did not run: $(cat "$run/epic/tasks.json")"
+grep -q 'Make the parts fit' "$repo/.orch/runs/$id-t3/task.md" || fail "the fix worker did not get its brief"
+[ "$(wc -l < "$repo.stub/verdict-calls" | tr -d ' ')" = 2 ] && [ -e "$repo.stub/codex-arch-prompt-2" ] || fail "the fix task skipped its review or the second check"
+[ "$(git -C "$repo" rev-list --count main..HEAD)" = 3 ] || fail "the fix task has no commit on the epic's branch"
+grep -q 'found a problem: Checked it' "$run/plan.md" || fail "the plan does not say why the fix task came"
+
+# 50. A fix that does not help, a verdict with no fix, and failing checks stop for a human; a
+# resume after a hand fix checks again.
+repo=$(new_repo epicnofix)
+set +e; STUB_VERDICT=fix-always orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicnofix.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'no fix task is left' "$work/epicnofix.log" || { cat "$work/epicnofix.log"; fail "a fix that did not help did not stop the epic"; }
+id=$(epic_id "$repo")
+[ "$(git -C "$repo" branch --show-current)" = "orch/$id" ] || fail "the stopped epic is not on its branch"
+STUB_VERDICT=ok orch_in "$repo" resume "$id" --no-pr 2> "$work/epicnofix2.log" || { cat "$work/epicnofix2.log"; fail "the resume after a hand fix did not finish"; }
+grep -q 'done: branch' "$work/epicnofix2.log" || fail "the resumed epic did not finish"
+repo=$(new_repo epicneed)
+set +e; STUB_VERDICT=no-fix orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicneed.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'no fix task is left' "$work/epicneed.log" || { cat "$work/epicneed.log"; fail "a verdict with no fix did not stop the epic"; }
+repo=$(new_repo epicchecks)
+set +e; STUB_VERDICT=checks STUB_CHECKS='case "$(git branch --show-current)" in *-t[0-9]*) true ;; *) false ;; esac' \
+  orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicchecks.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'epic check 0: checks failed' "$work/epicchecks.log" && grep -q 'no fix task is left' "$work/epicchecks.log" \
+  || { cat "$work/epicchecks.log"; fail "failing checks of the whole epic did not stop it"; }
+grep -q 'Not reviewed: the checks fail' "$repo.stub/claude-verdict-prompt-1" || fail "the verdict was not told the checks fail"
 
 echo "PASS orch smoke test"

@@ -336,7 +336,7 @@ epic_rewrite_plan() {
     }
     /^<!-- \/epic-tasks -->$/ { inside = 0 }
     !inside { print }' "$RUN_DIR/plan.md" > "$out"
-  printf '\n## Change %s\n\n%s\n' "$EPIC_REPLANS" "$1" >> "$out"
+  printf '\n## Change in plan v%s\n\n%s\n' "$version" "$1" >> "$out"
   cp "$out" "$RUN_DIR/plan.md"
   PLAN_VERSION=$version
 }
@@ -374,4 +374,68 @@ epic_run_queue() {
     epic_decide "$task"
   done
   if [ "$(git branch --show-current)" != "$BRANCH" ]; then git switch -q "$BRANCH"; fi
+}
+
+# ---- The whole epic ----
+#
+# Each worker was checked on its own. Here the combined change gets the checks and a review with a
+# clean context, and the orchestrator says whether the epic was delivered: the one place that
+# looks at the pieces together.
+
+ORCH_EPIC_MAX_FIXES=${ORCH_EPIC_MAX_FIXES:-1}
+
+# epic_verify <round>: sets EPIC_NEEDS_FIX to 1 when the epic is not ready. It returns normally
+# either way: called as a condition, it would run with `set -e` turned off.
+epic_verify() {
+  local round=$1 step="epic-verdict-$1" answer="$RUN_DIR/epic-verdict-$1.out.json" checks=pass high=0
+  EPIC_NEEDS_FIX=0
+  rm -f "$RUN_DIR/review-$round.json"
+  if run_checks "$round"; then
+    review_prompt "$round"
+    codex_run "review-$round" "$RUN_DIR/review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
+    REVIEW="$RUN_DIR/review-$round.json"
+    log "epic check $round: checks passed, review $(jq -r '.verdict' "$REVIEW")"
+    log_findings "$REVIEW"
+    high=$(jq '[.findings[] | select(.severity == "high")] | length' "$REVIEW")
+  else
+    checks=fail
+    log "epic check $round: checks failed"
+    log_failed_checks "$round"
+  fi
+  prompt_file "$step" "$ORCH_DIR/prompts/epic-verdict.md"
+  {
+    printf '\n## The epic\n\n'; cat "$RUN_DIR/task.md"
+    printf '\n## Tasks\n\n'; epic_status_view
+    printf '\n## Decisions\n\n'
+    if [ -s "$RUN_DIR/epic/decisions.md" ]; then cat "$RUN_DIR/epic/decisions.md"; else echo "None."; fi
+    printf '\n## Checks of the combined change\n\n'; cat "$CHECK_SUMMARY"
+    printf '\n## Review of the combined change\n\n'
+    if [ "$checks" = pass ]; then jq -r 'if (.findings | length) == 0 then "No findings." else .findings[] | "- [\(.severity)] \(.file):\(.line // "-") \(.title): \(.detail)" end' "$REVIEW"
+    else echo "Not reviewed: the checks fail."; fi
+    printf '\n## Changed files against %s\n\n```\n' "$BASE"
+    git diff --stat=150 "$BASE"
+    printf '```\n'
+  } >> "$RUN_DIR/$step.prompt.md"
+  claude_check "$step" "$RUN_DIR/$step.prompt.md" "$ORCH_DIR/schemas/epic-verdict.json"
+  log "orchestrator on the epic: goal met: $(jq -r '.goal_met' "$answer"): $(jq -r '.summary' "$answer")"
+  if [ "$checks" = fail ] || [ "$high" != 0 ] || ! jq -e '.goal_met' "$answer" >/dev/null; then EPIC_NEEDS_FIX=1; fi
+}
+
+# epic_add_fix <round>: one more task for what the check found, approved like any new task. With
+# none left to give, a human takes over on the epic's branch and a resume checks it again.
+epic_add_fix() {
+  local round=$1 answer="$RUN_DIR/epic-verdict-$1.out.json" summary next errors candidate="$RUN_DIR/epic/candidate.json"
+  summary=$(jq -r '.summary' "$answer")
+  [ "${EPIC_FIXES:-0}" -lt "$ORCH_EPIC_MAX_FIXES" ] && jq -e '.fix != null' "$answer" >/dev/null \
+    || stop "the epic is not ready and no fix task is left to try: $summary. See $answer and the checks in $RUN_DIR. Commit a fix on $BRANCH, then run: tools/orch/orch resume $RUN_ID"
+  next=$(jq '[.tasks[].id | ltrimstr("t") | tonumber] | max + 1' "$(epic_tasks)")
+  jq --arg id "t$next" --slurpfile v "$answer" '{tasks: (.tasks + [$v[0].fix + {id: $id, scenario: "quick", depends_on: []}])}' "$(epic_tasks)" > "$candidate"
+  errors=$(ORCH_EPIC_MAX_TASKS=$((ORCH_EPIC_MAX_TASKS + ORCH_EPIC_MAX_FIXES)) epic_list_errors "$candidate")
+  [ -z "$errors" ] || stop "the orchestrator's fix task is invalid: $(printf '%s' "$errors" | tr '\n' ';'). See $answer"
+  ORCH_EPIC_MAX_TASKS=$((ORCH_EPIC_MAX_TASKS + ORCH_EPIC_MAX_FIXES)) epic_install "$candidate"
+  EPIC_FIXES=$((${EPIC_FIXES:-0} + 1))
+  epic_rewrite_plan "The final check of the epic found a problem: $summary"
+  EPIC_APPROVING=1
+  save_state
+  epic_refresh_issue
 }

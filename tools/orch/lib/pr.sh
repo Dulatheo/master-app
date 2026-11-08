@@ -55,6 +55,10 @@ open_pr() {
       cat "$RUN_DIR/plan.md"
       printf '\n</details>\n'
     fi
+    if [ "$SCENARIO" = epic ]; then
+      printf '\n## Tasks\n\n'; epic_status_view
+      if [ -s "$RUN_DIR/epic/decisions.md" ]; then printf '\n## Decisions\n\n'; cat "$RUN_DIR/epic/decisions.md"; fi
+    fi
     echo
     echo "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
   } > "$body"

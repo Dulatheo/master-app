@@ -42,7 +42,8 @@ Scenarios:
               implement, check, a review that treats any behavior change as high, PR
   epic        work that divides into several tasks: Claude breaks it down, Codex reviews the
               breakdown and you approve it as a table; each task then runs as its own run, one
-              at a time, and the orchestrator decides what comes next after each
+              at a time, and the orchestrator decides what comes next after each; then a check
+              of the whole change, one PR and Copilot rounds
 
 Commands:
   resume      continue a paused or stopped run (run ids are the folders in .orch/runs/)
@@ -85,6 +86,7 @@ Environment:
   ORCH_EPIC_MAX_REPLANS                 how often the orchestrator may change the tasks (default: 2)
   ORCH_EPIC_MAX_COST                    stop an epic before the next worker at this cost, in dollars
                                         at API prices, its workers included (default: 30)
+  ORCH_EPIC_MAX_FIXES                   fix tasks after an epic's final check fails (default: 1)
   ORCH_RUN_ID                           the id of a new run instead of a generated one; names its
                                         folder and branch (orch/<id>); an id already used is refused
 USAGE
