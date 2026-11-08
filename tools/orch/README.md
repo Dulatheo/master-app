@@ -351,6 +351,10 @@ failure. Gradle with `-q` prints only how many tests failed.
 
 `--strict` is saved with the run, so a resume keeps it.
 
+`ORCH_RUN_ID` gives a new run a known id instead of a generated one, so a script that starts orch
+knows the run's folder (`.orch/runs/<id>/`) and branch (`orch/<id>`). It may hold letters, digits,
+dots, dashes and underscores, and an id already used is refused.
+
 Models: `ORCH_PLAN_MODEL` (opinion, design brief, plan, diagnosis and the `--strict` review, default `opus`), `ORCH_CLAUDE_MODEL`
 (implement and fix, default `sonnet`), `ORCH_FINISH_MODEL` (commit
 and PR text, default `haiku`), `ORCH_CODEX_MODEL` and `ORCH_COPILOT_MODEL` (CLI defaults).

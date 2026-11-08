@@ -87,10 +87,21 @@ preflight() {
 }
 
 # Creates .orch/runs/<id>/ for this run's prompts, answers and logs, and names the branch.
+# ORCH_RUN_ID gives the run a known id instead of a generated one, so a parent process can find
+# the run's folder and branch. It also names a path and a branch, so it is checked, and an id
+# already used is refused: a worker must never write over another run's state.
 start_run() { # <scenario> <task>
   local name exclude
   name=$(slug "$2")
-  RUN_ID="$(date +%Y%m%d-%H%M%S)-$1${name:+-$name}"
+  if [ -n "${ORCH_RUN_ID:-}" ]; then
+    case "$ORCH_RUN_ID" in
+      .*|*[!A-Za-z0-9._-]*) die "ORCH_RUN_ID may hold only letters, digits, dots, dashes and underscores, and must not start with a dot" ;;
+    esac
+    [ ! -e "$REPO_ROOT/.orch/runs/$ORCH_RUN_ID" ] || die "run $ORCH_RUN_ID already exists"
+    RUN_ID=$ORCH_RUN_ID
+  else
+    RUN_ID="$(date +%Y%m%d-%H%M%S)-$1${name:+-$name}"
+  fi
   RUN_DIR="$REPO_ROOT/.orch/runs/$RUN_ID"
   BRANCH="orch/$RUN_ID"
   mkdir -p "$RUN_DIR"

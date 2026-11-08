@@ -808,4 +808,42 @@ STUB_ISSUE=1 STUB_NO_TTY=0 ORCH_TTY="$repo.tty" ORCH_TTY_OUT="$repo.screen" orch
 grep -q 'approved in issue #12' "$work/quiet.log" || fail "the answer in the issue was not taken"
 wait
 
+# 28. A worker: a run with a known id, started from a branch other than main, commits one change
+# on top of it and opens nothing. A bad or repeated id is refused before any agent runs, and a
+# stopped worker continues by that id.
+repo=$(new_repo worker)
+git -C "$repo" switch -q -c integration
+echo base > "$repo/base.txt"
+git -C "$repo" add base.txt
+git -C "$repo" commit -q -m base
+base=$(git -C "$repo" rev-parse HEAD)
+ORCH_RUN_ID=epic-t1 orch_in "$repo" quick "Add a greeting" --base integration --no-pr --no-issue 2> "$work/worker.log" \
+  || { cat "$work/worker.log"; fail "the worker run did not finish"; }
+[ -f "$repo/.orch/runs/epic-t1/state.env" ] || fail "the worker run is not in the folder of its id"
+[ "$(git -C "$repo" branch --show-current)" = orch/epic-t1 ] || fail "the worker is not on the branch of its id"
+[ "$(git -C "$repo" rev-parse HEAD~1)" = "$base" ] || fail "the worker did not commit one change on top of its base"
+[ -z "$(git -C "$repo" status --porcelain)" ] || fail "the worker left uncommitted changes"
+[ ! -e "$repo.stub/copilot-calls" ] || fail "a worker with --no-pr was reviewed by Copilot"
+
+calls=$(wc -l < "$repo.stub/claude-calls")
+branches=$(git -C "$repo" branch --list | wc -l)
+set +e; ORCH_RUN_ID=epic-t1 orch_in "$repo" quick "Add a greeting" --base integration --no-pr 2> "$work/workerdup.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'run epic-t1 already exists' "$work/workerdup.log" || { cat "$work/workerdup.log"; fail "a repeated run id was not refused"; }
+for bad in ../evil a/b .hidden 'a b'; do
+  set +e; ORCH_RUN_ID=$bad orch_in "$repo" quick "Add a greeting" --base integration --no-pr 2> "$work/workerbad.log"; status=$?; set -e
+  [ $status = 1 ] && grep -q 'ORCH_RUN_ID may hold only' "$work/workerbad.log" || { cat "$work/workerbad.log"; fail "the run id '$bad' was not refused"; }
+done
+[ ! -e "$repo/.orch/evil" ] || fail "an unsafe run id created a folder"
+[ "$(wc -l < "$repo.stub/claude-calls")" = "$calls" ] || fail "an agent ran with a refused run id"
+[ "$(git -C "$repo" branch --list | wc -l)" = "$branches" ] || fail "a refused run id created a branch"
+
+repo=$(new_repo workerstop)
+set +e; ORCH_RUN_ID=job-t2 STUB_CHECKS=false orch_in "$repo" quick "Add a greeting" --no-pr --no-issue 2> "$work/workerstop.log"; status=$?; set -e
+[ $status = 2 ] || { cat "$work/workerstop.log"; fail "a worker with failing checks did not stop for a human"; }
+[ "$(git -C "$repo" branch --show-current)" = orch/job-t2 ] && [ -n "$(git -C "$repo" status --porcelain)" ] \
+  || fail "the stopped worker did not keep its changes on its branch"
+orch_in "$repo" resume job-t2 2> "$work/workerresume.log" || { cat "$work/workerresume.log"; fail "the stopped worker did not resume by its id"; }
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] && [ -z "$(git -C "$repo" status --porcelain)" ] \
+  || fail "the resumed worker did not commit its change"
+
 echo "PASS orch smoke test"

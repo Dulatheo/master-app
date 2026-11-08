@@ -74,6 +74,8 @@ Environment:
   ORCH_ISSUE=0                          same as --no-issue
   ORCH_POLL_SECONDS                     how often the issue is read for a plan answer (default: 20)
   ORCH_CAFFEINATE                       keeps the Mac awake during a run (default: caffeinate; empty: off)
+  ORCH_RUN_ID                           the id of a new run instead of a generated one; names its
+                                        folder and branch (orch/<id>); an id already used is refused
 USAGE
 }
 
