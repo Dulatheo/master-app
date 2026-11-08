@@ -19,7 +19,7 @@ def check($n; $before):
     + (if (.brief | blank) then ["\($n): brief is empty"] else [] end)
     + (if (.done_when | blank) then ["\($n): done_when is empty"] else [] end)
     + (if (.scenario | IN("quick", "refactor")) then [] else ["\($n): scenario must be quick or refactor"] end)
-    + (if (.scope | type) != "array" or (.scope | length) == 0 or (.scope | any(blank)) then ["\($n): scope must list the paths it may change"] else [] end)
+    + (if (.scope | type) != "array" or (.scope | length) == 0 or (.scope | any(blank or test("[*?]"))) then ["\($n): scope must list the paths or folders it may change, without wildcards"] else [] end)
     + (if (.depends_on | type) != "array" then ["\($n): depends_on must be a list"]
        elif (.depends_on | all(. as $d | $before | index($d))) then []
        else ["\($n): depends_on may name only earlier tasks"] end)
@@ -142,6 +142,8 @@ epic_revise_context() {
 ORCH_EPIC_MAX_REPLANS=${ORCH_EPIC_MAX_REPLANS:-2}
 # Claude at API prices, the epic and its workers together; checked before each worker.
 ORCH_EPIC_MAX_COST=${ORCH_EPIC_MAX_COST:-30}
+# 0 lets a worker's changes outside its approved scope into the epic.
+ORCH_EPIC_SCOPE_CHECK=${ORCH_EPIC_SCOPE_CHECK:-1}
 
 epic_field() { jq -r --arg id "$1" --arg f "$2" '.tasks[] | select(.id == $id) | .[$f] // empty' "$(epic_tasks)"; }
 
@@ -227,12 +229,28 @@ epic_run_worker() {
     *) epic_set "$task" '.status = "stopped"'; epic_refresh_issue
        die "worker $task failed (exit $status); see $dir/orch.log, then run: tools/orch/orch resume $RUN_ID" ;;
   esac
+  if [ "$ORCH_EPIC_SCOPE_CHECK" != 0 ] && [ -n "$(epic_out_of_scope "$task")" ]; then
+    log "worker $task changed paths outside its scope:"
+    epic_out_of_scope "$task" | log_lines
+    epic_set "$task" '.status = "stopped"'; epic_refresh_issue
+    stop "worker $task changed paths outside the scope you approved; nothing reached the epic's branch. Undo them on orch/$id, or set ORCH_EPIC_SCOPE_CHECK=0 to accept them, then run: tools/orch/orch resume $RUN_ID"
+  fi
   git switch -q "$BRANCH"
   git merge -q --ff-only "orch/$id" || stop "orch/$id does not fast-forward $BRANCH; the epic's branch changed while the worker ran. Rebase or fix it, then run: tools/orch/orch resume $RUN_ID"
   epic_report "$task"
   epic_set "$task" '.status = "done" | .open = ($v | tonumber)' "$(epic_worker_open "$task")"
   epic_refresh_issue
   log "epic: task $task is done"
+}
+
+# epic_out_of_scope <task>: the paths the worker's branch changes outside the task's scope. A scope
+# entry is a file, or a folder and everything in it; "." is the whole repository.
+epic_out_of_scope() {
+  git -c core.quotepath=off diff --name-only "$BRANCH" "orch/$(epic_worker_id "$1")" \
+    | jq -Rr --slurpfile list "$(epic_tasks)" --arg id "$1" '
+        . as $path
+        | [$list[0].tasks[] | select(.id == $id) | .scope[] | ltrimstr("./") | rtrimstr("/")] as $scope
+        | select($scope | any(. == "" or . == "." or . == $path or (. + "/") as $folder | $path | startswith($folder)) | not)'
 }
 
 # The worker's last round, from its saved state.

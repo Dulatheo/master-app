@@ -19,7 +19,10 @@ One fenced ```json block and nothing else in this section, holding exactly:
   tasks handle, and any contract it must follow or publish (API shape, names). State goals and
   boundaries, not line-by-line edits: the engineer reads the code and decides how.
 - scenario: "quick" for a change, "refactor" for a change of structure that keeps the behavior.
-- scope: the paths the task may change.
+- scope: the files or folders the task may change, without wildcards. The pipeline refuses a
+  task that changes anything else, so include what the change regenerates or registers, such as
+  ios/MasterApp/MasterApp.xcodeproj/project.pbxproj for a new Swift file, or the generated
+  localization for a change to localization/strings.json.
 - depends_on: ids of earlier tasks whose result this task needs; [] when none.
 - done_when: a concrete, checkable result.
 

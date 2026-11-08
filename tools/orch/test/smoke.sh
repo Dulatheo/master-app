@@ -95,6 +95,12 @@ epic_plan() { # <kind> <title of the first task>
     invalid) list="{\"tasks\": [$t1, {\"id\": \"t2\", \"title\": \"Later\", \"brief\": \"b\", \"scenario\": \"quick\", \"scope\": [\"a\"], \"depends_on\": [\"t9\"], \"done_when\": \"d\"}]}" ;;
     *) list="{\"tasks\": [$t1, $t2]}" ;;
   esac
+  case "$1" in
+    narrow) list=$(printf '%s' "$list" | jq -c '.tasks[0].scope = ["other/"]') ;;
+    prefix) list=$(printf '%s' "$list" | jq -c '.tasks[0].scope = ["greet"]') ;;
+    folder) list=$(printf '%s' "$list" | jq -c '.tasks[].scope = ["./Tests/", "greeting.txt", "GreetingTests.swift"]') ;;
+    wildcard) list=$(printf '%s' "$list" | jq -c '.tasks[0].scope = ["*.txt"]') ;;
+  esac
   printf '## Approach\n\nSplit it.\n\n## Tasks\n\n```json\n%s\n```\n\n## Risks\n\nNone.' "$list"
 }
 case "$prompt" in
@@ -1091,5 +1097,25 @@ set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo"
 comment "$repo" tester /approve
 ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicfull3.log" || { cat "$work/epicfull3.log"; fail "the epic did not finish after the revised fix"; }
 [ "$(git -C "$repo" rev-list --count main..HEAD)" = 3 ] || fail "the revised fix task was not committed"
+
+# 53. A worker that leaves its approved scope stops the epic with nothing merged.
+repo=$(new_repo epicscope)
+set +e; STUB_EPIC=narrow orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicscope.log"; status=$?; set -e
+id=$(epic_id "$repo")
+[ $status = 2 ] && grep -q 'outside the scope you approved' "$work/epicscope.log" && grep -q '\]   greeting.txt$' "$work/epicscope.log" || { cat "$work/epicscope.log"; fail "a change outside the scope did not stop the epic"; }
+[ "$(git -C "$repo" rev-list --count main.."orch/$id")" = 0 ] || fail "the out-of-scope change reached the epic's branch"
+jq -e '.tasks[0].status == "stopped"' "$repo/.orch/runs/$id/epic/tasks.json" >/dev/null || fail "the task is not marked stopped"
+set +e; orch_in "$repo" resume "$id" --no-pr 2> "$work/epicscope2.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'outside the scope you approved' "$work/epicscope2.log" || { cat "$work/epicscope2.log"; fail "a resume let the out-of-scope change through"; }
+ORCH_EPIC_SCOPE_CHECK=0 orch_in "$repo" resume "$id" --no-pr 2> "$work/epicscope3.log" || { cat "$work/epicscope3.log"; fail "the change was not accepted with the check off"; }
+[ "$(git -C "$repo" rev-list --count main.."orch/$id")" = 2 ] || fail "the accepted change did not reach the epic's branch"
+repo=$(new_repo epicprefix)
+set +e; STUB_EPIC=prefix orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicprefix.log"; status=$?; set -e
+[ $status = 2 ] && grep -q 'outside the scope you approved' "$work/epicprefix.log" || { cat "$work/epicprefix.log"; fail "a scope entry matched as a mere name prefix"; }
+repo=$(new_repo epicfolder)
+STUB_EPIC=folder STUB_TOUCH_TESTS=1 orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicfolder.log" || { cat "$work/epicfolder.log"; fail "changes inside a scope folder were refused"; }
+repo=$(new_repo epicwild)
+set +e; STUB_EPIC=wildcard orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicwild.log"; status=$?; set -e
+grep -q 'without wildcards' "$work/epicwild.log" || { cat "$work/epicwild.log"; fail "a wildcard scope was accepted"; }
 
 echo "PASS orch smoke test"

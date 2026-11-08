@@ -297,6 +297,11 @@ with no issue or PR of its own: `.orch/runs/<epic>-t1/` and the branch `orch/<ep
 task fast-forwards `orch/<epic>`, which ends up with one commit per task. A `refactor` task's own
 plan is approved by the epic's approval unless it has a high finding.
 
+**A task stays inside what you approved.** Before a finished task reaches the epic's branch, the
+script compares its changes with the task's "Touches" list, of files or folders. A change outside
+it stops the epic with nothing merged: undo it on the worker's branch and resume, or resume with
+`ORCH_EPIC_SCOPE_CHECK=0` to accept it.
+
 **A worker starts with a clean context** and gets the task's brief and "done when", the approved
 plan, and `epic/decisions.md`: what the tasks before it settled (contracts, names, formats). The
 orchestrator writes that list after each task, from a report that names the commit and the run
