@@ -254,7 +254,11 @@ epic_out_of_scope() {
 }
 
 # The worker's last round, from its saved state.
-epic_worker_round() { ( . "$(epic_worker_dir "$1")/state.env"; echo "${LAST_ROUND:-0}" ); }
+epic_worker_round() {
+  local round
+  round=$(sed -n 's/^LAST_ROUND=//p' "$(epic_worker_dir "$1")/state.env" | head -n 1)
+  case "$round" in ''|*[!0-9]*) echo 0 ;; *) echo "$round" ;; esac
+}
 
 # How many findings the worker's last review left open.
 epic_worker_open() {

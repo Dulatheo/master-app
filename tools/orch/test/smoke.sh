@@ -896,9 +896,19 @@ for bad in ../evil a/b .hidden 'a b'; do
   set +e; ORCH_RUN_ID=$bad orch_in "$repo" quick "Add a greeting" --base integration --no-pr 2> "$work/workerbad.log"; status=$?; set -e
   [ $status = 1 ] && grep -q 'ORCH_RUN_ID may hold only' "$work/workerbad.log" || { cat "$work/workerbad.log"; fail "the run id '$bad' was not refused"; }
 done
+for bad in a..b a.lock; do
+  set +e; ORCH_RUN_ID=$bad orch_in "$repo" quick "Add a greeting" --base integration --no-pr 2> "$work/workerbad.log"; status=$?; set -e
+  [ $status = 1 ] && grep -q 'cannot name a branch' "$work/workerbad.log" && [ ! -e "$repo/.orch/runs/$bad" ] \
+    || { cat "$work/workerbad.log"; fail "the run id '$bad' left a run behind or was accepted"; }
+done
 [ ! -e "$repo/.orch/evil" ] || fail "an unsafe run id created a folder"
 [ "$(wc -l < "$repo.stub/claude-calls")" = "$calls" ] || fail "an agent ran with a refused run id"
 [ "$(git -C "$repo" branch --list | wc -l)" = "$branches" ] || fail "a refused run id created a branch"
+
+git -C "$repo" branch orch/taken
+set +e; ORCH_RUN_ID=taken orch_in "$repo" quick "Add a greeting" --base integration --no-pr 2> "$work/workerbad.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'branch orch/taken already exists' "$work/workerbad.log" && [ ! -e "$repo/.orch/runs/taken" ] \
+  || { cat "$work/workerbad.log"; fail "a run id with a taken branch left a run behind"; }
 
 repo=$(new_repo workerstop)
 set +e; ORCH_RUN_ID=job-t2 STUB_CHECKS=false orch_in "$repo" quick "Add a greeting" --no-pr --no-issue 2> "$work/workerstop.log"; status=$?; set -e
@@ -1117,5 +1127,15 @@ STUB_EPIC=folder STUB_TOUCH_TESTS=1 orch_in "$repo" epic "Add greetings everywhe
 repo=$(new_repo epicwild)
 set +e; STUB_EPIC=wildcard orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicwild.log"; status=$?; set -e
 grep -q 'without wildcards' "$work/epicwild.log" || { cat "$work/epicwild.log"; fail "a wildcard scope was accepted"; }
+
+# 54. orch status only reads: a command in the state file does not run.
+repo=$(new_repo epicread)
+orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> /dev/null || fail "the epic did not finish"
+id=$(epic_id "$repo")
+echo "INJECTED=\$(touch \"$repo.stub/ran\")" >> "$repo/.orch/runs/$id/state.env"
+orch_in "$repo" status "$id" > "$work/epicread.out" 2> /dev/null || fail "status failed"
+[ ! -e "$repo.stub/ran" ] && grep -q '✅ done' "$work/epicread.out" || fail "status ran the state file or showed nothing"
+set +e; orch_in "$repo" status "$id-t1" 2> "$work/epicread.log" > /dev/null; status=$?; set -e
+[ $status = 1 ] && grep -q 'status shows epics' "$work/epicread.log" || { cat "$work/epicread.log"; fail "status accepted a run that is not an epic"; }
 
 echo "PASS orch smoke test"

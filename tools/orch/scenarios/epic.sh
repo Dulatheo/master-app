@@ -44,7 +44,8 @@ status_command() {
   RUN_ID=${1%/}; RUN_ID=${RUN_ID##*/}
   RUN_DIR="$REPO_ROOT/.orch/runs/$RUN_ID"
   [ -f "$RUN_DIR/state.env" ] || { RUN_DIR=; die "no run $RUN_ID in .orch/runs/"; }
-  . "$RUN_DIR/state.env"
+  # Only reads: the state file is parsed as data here, never run.
+  SCENARIO=$(sed -n 's/^SCENARIO=//p' "$RUN_DIR/state.env" | head -n 1)
   [ "$SCENARIO" = epic ] || die "run $RUN_ID is a $SCENARIO run; status shows epics"
   [ -f "$(epic_tasks)" ] || die "epic $RUN_ID has no task list yet"
   epic_status_view

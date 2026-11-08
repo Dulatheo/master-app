@@ -97,7 +97,9 @@ start_run() { # <scenario> <task>
     case "$ORCH_RUN_ID" in
       .*|*[!A-Za-z0-9._-]*) die "ORCH_RUN_ID may hold only letters, digits, dots, dashes and underscores, and must not start with a dot" ;;
     esac
+    git check-ref-format "refs/heads/orch/$ORCH_RUN_ID" || die "ORCH_RUN_ID $ORCH_RUN_ID cannot name a branch"
     [ ! -e "$REPO_ROOT/.orch/runs/$ORCH_RUN_ID" ] || die "run $ORCH_RUN_ID already exists"
+    ! git rev-parse -q --verify "refs/heads/orch/$ORCH_RUN_ID" >/dev/null || die "branch orch/$ORCH_RUN_ID already exists"
     RUN_ID=$ORCH_RUN_ID
   else
     RUN_ID="$(date +%Y%m%d-%H%M%S)-$1${name:+-$name}"
