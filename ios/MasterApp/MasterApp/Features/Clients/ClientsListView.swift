@@ -5,6 +5,7 @@ import SwiftUI
 /// and search field keep the app's native style.
 struct ClientsListView: View {
     @StateObject private var viewModel: ClientsListViewModel
+    @EnvironmentObject private var router: AppRouter
     @State private var isAddingClient = false
     @State private var pickingContact = false
     @State private var pickedContact: ContactDraft?
@@ -18,6 +19,14 @@ struct ClientsListView: View {
     }
 
     private var filter: ClientFilter { viewModel.filter }
+
+    /// Another screen asked for the "long ago" group. The tab may already exist, or appear only now.
+    private func applyLapsedRequest() {
+        guard router.openLapsedClients else { return }
+        router.openLapsedClients = false
+        viewModel.searchText = ""
+        viewModel.filter = .group(.lapsed)
+    }
 
     var body: some View {
         NavigationStack {
@@ -62,6 +71,8 @@ struct ClientsListView: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await viewModel.load() }
             .task { await viewModel.load() }
+            .onAppear(perform: applyLapsedRequest)
+            .onChange(of: router.openLapsedClients) { _ in applyLapsedRequest() }
             }
             .background(AppColor.screenBackground.ignoresSafeArea())
             .navigationTitle(Strings.Clients.title)

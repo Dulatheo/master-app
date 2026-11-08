@@ -24,12 +24,20 @@ final class AppRouter: ObservableObject {
     @Published var screen: Screen = .auth
     /// Set before opening More so the appointment-settings sheet appears.
     @Published var openBookingSettings = false
+    /// Set before opening Clients so its list shows the "long ago" group.
+    @Published var openLapsedClients = false
     /// Drives Auth's `navigationDestination(isPresented:)` so Get Code
     /// pushes verification as a native stack screen off phone entry.
     @Published var isVerificationCodePresented = false
 
     func go(to screen: Screen) {
         self.screen = screen
+    }
+
+    /// The report's "haven't visited lately": the Clients tab, filtered to that group.
+    func showLapsedClients() {
+        openLapsedClients = true
+        go(to: .clients)
     }
 
     func advanceAuthStep() {
@@ -41,5 +49,6 @@ final class AppRouter: ObservableObject {
         screen = .auth
         isVerificationCodePresented = false
         openBookingSettings = false
+        openLapsedClients = false
     }
 }

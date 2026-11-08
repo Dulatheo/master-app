@@ -488,6 +488,52 @@ enum Strings {
         static var aboutInfoMessage: String { L("more.aboutInfoMessage") }
     }
 
+    enum Report {
+        static var title: String { L("report.title") }
+        static var new: String { L("report.new") }
+        static var heroProfit: String { L("report.heroProfit") }
+        static var heroIncome: String { L("report.heroIncome") }
+        static var profitNoVisits: String { L("report.profitNoVisits") }
+        static var profitCurrent: String { L("report.profitCurrent") }
+        static var profitPast: String { L("report.profitPast") }
+        static var income: String { L("report.income") }
+        static var expenses: String { L("report.expenses") }
+        static var openExpenses: String { L("report.openExpenses") }
+        static var addExpenses: String { L("report.addExpenses") }
+        static var addExpensesHint: String { L("report.addExpensesHint") }
+        static var footnote: String { L("report.footnote") }
+        static var chartTitle: String { L("report.chartTitle") }
+        static var noVisitsTitle: String { L("report.noVisitsTitle") }
+        static var noVisitsHint: String { L("report.noVisitsHint") }
+        static var visits: String { L("report.visits") }
+        static var done: String { L("report.done") }
+        static var average: String { L("report.average") }
+        static var cancelled: String { L("report.cancelled") }
+        static var noShow: String { L("report.noShow") }
+        static var loss: String { L("report.loss") }
+        static var load: String { L("report.load") }
+        static var loadHint: String { L("report.loadHint") }
+        static var busiest: String { L("report.busiest") }
+        static var clients: String { L("report.clients") }
+        static var clientsNew: String { L("report.clientsNew") }
+        static var clientsReturning: String { L("report.clientsReturning") }
+        static var lapsed: String { L("report.lapsed") }
+        static var lapsedHint: String { L("report.lapsedHint") }
+        static var top: String { L("report.top") }
+        static var beforeDiscounts: String { L("report.beforeDiscounts") }
+        static var errorTitle: String { L("report.errorTitle") }
+        static var emptyTitle: String { L("report.emptyTitle") }
+        static var emptyPast: String { L("report.emptyPast") }
+        static var emptyCurrent: String { L("report.emptyCurrent") }
+        static func partial(month: String, day: String) -> String { String(format: L("report.partial"), month, day) }
+        static func chartSum(_ total: String) -> String { String(format: L("report.chartSum"), total) }
+        static func thousands(_ value: String) -> String { String(format: L("report.thousands"), value) }
+        static func millions(_ value: String) -> String { String(format: L("report.millions"), value) }
+        static func clientsMonth(_ value: Int) -> String { String(format: L("report.clientsMonth"), String(format: L("plural.client" + Plural.form(value)), value)) }
+        /// "vs October", from the month number "10".
+        static func versus(month: String) -> String { L("report.vs." + month) }
+    }
+
     enum Expenses {
         static var title: String { L("expenses.title") }
         static var spentMonth: String { L("expenses.spentMonth") }

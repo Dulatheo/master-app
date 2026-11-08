@@ -8,6 +8,7 @@ import kz.masterapp.android.features.bookingsettings.bookingSettingsViewModel
 import kz.masterapp.android.features.clients.ClientGroupsScreen
 import kz.masterapp.android.features.history.HistoryScreen
 import kz.masterapp.android.features.expenses.ExpensesScreen
+import kz.masterapp.android.features.reports.ReportsScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
 import kz.masterapp.android.features.promotions.promotionsViewModel
 import kz.masterapp.android.features.registration.profileViewModel
@@ -71,6 +72,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     if (router.groupsScreen) { ClientGroupsScreen(dependencies); return }
     if (router.promotionsScreen) { PromotionsScreen(dependencies); return }
     if (router.expensesScreen) { ExpensesScreen(dependencies); return }
+    if (router.reportScreen) { ReportsScreen(dependencies); return }
     val context = LocalContext.current
     val settings = bookingSettingsViewModel(dependencies)
     val promotions = promotionsViewModel(dependencies)
@@ -116,6 +118,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
             }
             if (link != null && pageEnabled) BookingLinkCard(dependencies, link)
             MoreGroup {
+                MoreRow(s("report.title"), badge = s("report.new")) { router.reportScreen = true }; MoreDivider()
                 MoreRow(s("history.title"), historyValue) { router.historyScreen = true }; MoreDivider()
                 MoreRow(s("more.myServices"), "${p.services.size}") { if (!session.busy) profile.openProfile(1) }; MoreDivider()
                 MoreRow(s("promotions.title"), promotions.activeCount.takeIf { it > 0 }?.toString(), icon = {
@@ -161,11 +164,12 @@ private val RowValue = Color(0xFF9AA2AA)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 18.dp, vertical = 2.dp), content = content)
 }
 @Composable private fun MoreDivider() = HorizontalDivider(color = Color(0xFFF1F5F3))
-@Composable private fun MoreRow(label: String, value: String? = null, icon: (@Composable () -> Unit)? = null, action: () -> Unit) {
+@Composable private fun MoreRow(label: String, value: String? = null, badge: String? = null, icon: (@Composable () -> Unit)? = null, action: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.invoke()
         // Label keeps its full width; the value takes what is left and ends with "…".
         Text(label, color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (badge != null) Text(badge, Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(Green).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
         Text(value.orEmpty(), Modifier.weight(1f), color = RowValue, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Chevron)
     }

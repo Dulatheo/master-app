@@ -34,6 +34,7 @@ backend/src/
   customer-booking.ts public booking by link
   schemas.ts, discounts.ts, workplaces.ts, client-groups.ts, ...  schemas and domain rules
   expenses.ts         Expenses: the master's expenses by month, monthly repeats (ExpensesService)
+  reports.ts          Monthly report: money, visits, workload, clients, top services; derived, nothing stored (ReportsService)
 backend/migrations/NNN_*.sql   DB schema, applied in order
 ```
 
@@ -89,6 +90,7 @@ MasterApp/
     Registration/                    RegistrationFlow (intro, steps, "All set"), ProfileRepository + BackendProfileRepository, MockProfileRepository
     Notifications/                   also NotificationPreferences (the notification toggles)
     Expenses/                        ExpensesView, ExpenseEditor, ExpensesViewModel (one per open screen), ExpensesRepository; no store: only this screen reads expenses
+    Reports/                         ReportsView, ReportsViewModel (one per open screen), ReportsRepository, MockReportsRepository, ReportModels; no store: only this screen reads the report; opens a month's Expenses through a view the caller provides
   Resources/                 Strings, Localizable.xcstrings
 ```
 
@@ -189,6 +191,8 @@ app/src/main/java/kz/masterapp/android/
       NewAppointmentRepository.kt, NewAppointmentViewModel.kt, NewAppointmentScreen.kt
     expenses/                Expenses: no shared store (only this screen reads them); the ViewModel's open() starts each visit afresh
       ExpensesRepository.kt, ExpensesViewModel.kt, ExpensesScreen.kt
+    reports/                 Report: no shared store (only this screen reads it); opens a month's expenses and the lapsed clients through AppRouter
+      ReportsRepository.kt, ReportsViewModel.kt, ReportsScreen.kt
     registration/            module 8b: the profile draft, registration steps and the catalog save
       ProfileRepository.kt, ProfileViewModel.kt, RegistrationFlow.kt (the intro and the step; iOS: Features/Registration/RegistrationFlow)
   AppDependencies.kt         creates the session, the router, the stores and the host once and wires them; start() runs the first refresh (iOS: App/AppDependencies)

@@ -98,6 +98,18 @@ val expenseCategories = listOf("materials", "rent", "advertising", "education", 
 @Serializable data class ExpenseCategoryTotal(val category: String, val totalMinor: Long)
 /** One month ("YYYY-MM") of Expenses, newest first, with the master's today. */
 @Serializable data class ExpenseMonth(val month: String, val today: String, val totalMinor: Long, val categories: List<ExpenseCategoryTotal>, val items: List<Expense>)
+@Serializable data class ReportTrendPoint(val month: String, val incomeMinor: Long)
+@Serializable data class ReportVisits(val done: Int, val cancelled: Int, val noShow: Int, val averageMinor: Long, val noShowLossMinor: Long)
+/** The fullest three-hour slot; [weekday] 0 is Monday. */
+@Serializable data class ReportBusiestSlot(val weekday: Int, val startHour: Int, val endHour: Int)
+/** Completed visits per weekday, Monday first. */
+@Serializable data class ReportLoad(val weekdays: List<Int>, val busiest: ReportBusiestSlot? = null)
+/** [lapsed] is a count as of today, so only the current month has it. */
+@Serializable data class ReportClients(val new: Int, val returning: Int, val lapsed: Int? = null)
+@Serializable data class ReportService(val name: String, val color: String? = null, val count: Int, val totalMinor: Long)
+/** One month ("YYYY-MM") of the report, with the master's today; [trend] is six months ending with this one. */
+@Serializable data class ReportMonth(val month: String, val today: String, val incomeMinor: Long, val expensesMinor: Long, val profitMinor: Long, val previousIncomeMinor: Long,
+    val trend: List<ReportTrendPoint>, val visits: ReportVisits, val load: ReportLoad, val clients: ReportClients, val topServices: List<ReportService>)
 /** A save: [repeat] is "none", "monthly" (also resumes a stopped one) or "stopped" (keeps a monthly one stopped). */
 @Serializable data class ExpenseInput(val amountMinor: Long, val category: String, val spentOn: String, val note: String, val repeat: String)
 @Serializable data class PromotionInput(val name: String, val kind: String, val value: Long, val startsOn: String, val endsOn: String)

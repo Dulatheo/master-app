@@ -94,7 +94,7 @@ private fun styleOf(category: String) = when (category) {
     val vm = expensesViewModel(dependencies)
     val router = dependencies.router
     BackHandler { router.expensesScreen = false }
-    LaunchedEffect(Unit) { vm.open() }
+    LaunchedEffect(Unit) { vm.open(router.expensesMonth) }
     var editing by remember { mutableStateOf<Expense?>(null) }
     var creating by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Soft).testTag("expenses")) {

@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E7A5E1D10000000000000003 /* ReportModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D10000000000000002 /* ReportModels.swift */; };
+		E7A5E1D10000000000000005 /* ReportsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D10000000000000004 /* ReportsRepository.swift */; };
+		E7A5E1D10000000000000007 /* MockReportsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D10000000000000006 /* MockReportsRepository.swift */; };
+		E7A5E1D10000000000000009 /* ReportsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D10000000000000008 /* ReportsViewModel.swift */; };
+		E7A5E1D1000000000000000B /* ReportsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D1000000000000000A /* ReportsView.swift */; };
 		33A7EC0F61B59E8A21FAC806 /* ClientGroupsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BD693BEE579B8492F32373C /* ClientGroupsViewModel.swift */; };
 		0B265B7F339E7F49CD55B721 /* ClientDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5D306C24CAC9936335B253 /* ClientDetailViewModel.swift */; };
 		815644507EA6B67D7786E361 /* ClientsListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCEDEA163407D79AB6EEFBCE /* ClientsListViewModel.swift */; };
@@ -147,6 +152,11 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		E7A5E1D10000000000000002 /* ReportModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportModels.swift; sourceTree = "<group>"; };
+		E7A5E1D10000000000000004 /* ReportsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportsRepository.swift; sourceTree = "<group>"; };
+		E7A5E1D10000000000000006 /* MockReportsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockReportsRepository.swift; sourceTree = "<group>"; };
+		E7A5E1D10000000000000008 /* ReportsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportsViewModel.swift; sourceTree = "<group>"; };
+		E7A5E1D1000000000000000A /* ReportsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportsView.swift; sourceTree = "<group>"; };
 		4BD693BEE579B8492F32373C /* ClientGroupsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientGroupsViewModel.swift; sourceTree = "<group>"; };
 		5F5D306C24CAC9936335B253 /* ClientDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientDetailViewModel.swift; sourceTree = "<group>"; };
 		CCEDEA163407D79AB6EEFBCE /* ClientsListViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientsListViewModel.swift; sourceTree = "<group>"; };
@@ -395,6 +405,18 @@
 			path = History;
 			sourceTree = "<group>";
 		};
+		E7A5E1D10000000000000001 /* Reports */ = {
+			isa = PBXGroup;
+			children = (
+				E7A5E1D10000000000000002 /* ReportModels.swift */,
+				E7A5E1D10000000000000004 /* ReportsRepository.swift */,
+				E7A5E1D10000000000000006 /* MockReportsRepository.swift */,
+				E7A5E1D10000000000000008 /* ReportsViewModel.swift */,
+				E7A5E1D1000000000000000A /* ReportsView.swift */,
+			);
+			path = Reports;
+			sourceTree = "<group>";
+		};
 		E7A5E1D00000000000000001 /* Expenses */ = {
 			isa = PBXGroup;
 			children = (
@@ -436,6 +458,7 @@
 				6C2E8F1A5D3B4A7E9B0C200B /* BookingSettings */,
 				9A1262194414C1497B1CE7A1 /* Clients */,
 				E7A5E1D00000000000000001 /* Expenses */,
+				E7A5E1D10000000000000001 /* Reports */,
 				7B3D9E1A4C5F4E2B8A6D100B /* History */,
 				FFE172CC1E1D166FD1660E51 /* NewAppointment */,
 				57FE3DA829CB73432E6D3964 /* Notifications */,
@@ -810,6 +833,11 @@
 				E7A5E1D00000000000000009 /* ExpensesViewModel.swift in Sources */,
 				E7A5E1D0000000000000000B /* ExpensesView.swift in Sources */,
 				E7A5E1D0000000000000000D /* ExpenseEditor.swift in Sources */,
+				E7A5E1D10000000000000003 /* ReportModels.swift in Sources */,
+				E7A5E1D10000000000000005 /* ReportsRepository.swift in Sources */,
+				E7A5E1D10000000000000007 /* MockReportsRepository.swift in Sources */,
+				E7A5E1D10000000000000009 /* ReportsViewModel.swift in Sources */,
+				E7A5E1D1000000000000000B /* ReportsView.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C2002 /* BookingSettingsStore.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C2004 /* BookingSettingsRepository.swift in Sources */,
 				6C2E8F1A5D3B4A7E9B0C2006 /* MockBookingSettingsRepository.swift in Sources */,

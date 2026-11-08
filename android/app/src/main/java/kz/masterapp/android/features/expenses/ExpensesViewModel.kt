@@ -63,9 +63,9 @@ class ExpensesViewModel(private val repository: ExpensesRepository?, private val
 
     // Reads
 
-    /** The screen opened: forget the previous visit and show the master's current month. */
-    fun open(): Job? {
-        month = null; page = null; phase = "loading"; highlighted = null
+    /** The screen opened: forget the previous visit and show [initialMonth], or the master's current month. */
+    fun open(initialMonth: String? = null): Job? {
+        month = initialMonth; page = null; phase = "loading"; highlighted = null
         return load()
     }
 

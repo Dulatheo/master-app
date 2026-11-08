@@ -10,6 +10,7 @@ import { WorkspaceService } from './workspace';
 import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { ExpensesService } from './expenses';
+import { ReportsService } from './reports';
 import { resolve } from 'node:path';
 import { CustomerBookingService } from './customer-booking';
 import { CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
@@ -102,7 +103,7 @@ class PublicController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService) {}
   @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
     const bytes = await this.photos.get(req.masterId, id);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
@@ -138,6 +139,7 @@ class PrivateController {
   @Put('expenses/:id') updateExpense(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.expenses.save(req.masterId, body, id); }
   @Put('expenses/:id/stop') stopExpense(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.expenses.stop(req.masterId, id); }
   @Delete('expenses/:id') deleteExpense(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.expenses.delete(req.masterId, id); }
+  @Get('reports/month') reportMonth(@Req() req: AuthenticatedRequest, @Query('month') month?: string) { return this.reports.month(req.masterId, month); }
   @Put('clients/:id/discount') setDiscount(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientDiscount(req.masterId, id, body); }
   @Delete('clients/:id/discount') removeDiscount(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.setClientDiscount(req.masterId, id, null); }
   @Put('clients/:id/block') blockClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientBlocked(req.masterId, id, body); }
@@ -161,7 +163,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
-    AuthService, SessionGuard, WorkspaceService, ExpensesService, NotificationsService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    AuthService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });

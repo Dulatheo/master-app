@@ -290,6 +290,65 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await event()).discount.label, 'Осеннее предложение');
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [booked.body.ids[0]]); // Later checks count events.
     });
+    await t.test('monthly report: money, visits, load, clients and top services, for one master only', async () => {
+      const master = (phone: string) => admin.query(`SELECT id FROM ${schema}.masters WHERE phone=$1`, [phone]).then(result => result.rows[0].id as string);
+      const [ownerId, otherId] = [await master('+77000000001'), await master('+77000000002')];
+      const clientIds = [randomUUID(), randomUUID(), randomUUID()];
+      for (const [index, id] of clientIds.entries()) {
+        await admin.query(`INSERT INTO ${schema}.clients(id,master_id,name,phone) VALUES($1,$2,$3,$4)`, [id, ownerId, `Отчёт ${index}`, `+7700555000${index}`]);
+      }
+      const strangerClient = randomUUID();
+      await admin.query(`INSERT INTO ${schema}.clients(id,master_id,name,phone) VALUES($1,$2,'Чужой','+77005559999')`, [strangerClient, otherId]);
+      const eventIds: string[] = [];
+      const add = async (masterId: string, clientId: string, start: string, status: string, priceMinor = 700_000, discountMinor = 0) => {
+        const id = randomUUID();
+        eventIds.push(id);
+        await admin.query(`INSERT INTO ${schema}.calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,status,discount_minor)
+          VALUES($1,$2,'booking',$3,$4::timestamptz,$4::timestamptz+interval '1 hour',$5::jsonb,$6,$7)`,
+          [id, masterId, clientId, start, JSON.stringify([{ ...service, priceMinor }]), status, discountMinor]);
+      };
+      const [regular, fresh, absent] = clientIds as [string, string, string];
+      await add(ownerId, regular, '2024-03-15T07:00:00Z', 'scheduled', 400_000);        // March: this client's first visit.
+      await add(ownerId, regular, '2024-05-06T11:00:00Z', 'scheduled', 700_000, 100_000); // Monday, 16:00 in Almaty.
+      await add(ownerId, fresh, '2024-05-13T11:30:00Z', 'scheduled');                   // Monday again: the fullest slot.
+      await add(ownerId, fresh, '2024-05-20T11:00:00Z', 'scheduled');                   // A client counts once.
+      await add(ownerId, fresh, '2024-04-30T19:30:00Z', 'scheduled', 100_000);          // 00:30 on May 1 in Almaty.
+      await add(ownerId, absent, '2024-05-21T11:00:00Z', 'no_show', 300_000);
+      await add(ownerId, absent, '2024-05-22T11:00:00Z', 'cancelled', 900_000);
+      await add(otherId, strangerClient, '2024-05-07T11:00:00Z', 'scheduled', 9_900_000); // Another master's visit.
+      const breakId = randomUUID();
+      eventIds.push(breakId);
+      await admin.query(`INSERT INTO ${schema}.calendar_events(id,master_id,kind,starts_at,ends_at) VALUES($1,$2,'break','2024-05-06T13:00:00Z','2024-05-06T14:00:00Z')`, [breakId, ownerId]);
+      const report = async (month: string, token = first.token) => (await call(`/reports/month?month=${month}`, 'GET', undefined, token)).body;
+      const may = await report('2024-05');
+      assert.equal(may.month, '2024-05');
+      assert.equal(may.incomeMinor, 600_000 + 700_000 + 700_000 + 100_000);
+      assert.deepEqual([may.expensesMinor, may.profitMinor], [0, may.incomeMinor]);
+      assert.equal(may.previousIncomeMinor, 0);
+      assert.deepEqual(may.trend.map((row: any) => row.month), ['2023-12', '2024-01', '2024-02', '2024-03', '2024-04', '2024-05']);
+      assert.deepEqual(may.trend.map((row: any) => row.incomeMinor), [0, 0, 0, 400_000, 0, may.incomeMinor]);
+      assert.deepEqual(may.visits, { done: 4, cancelled: 1, noShow: 1, averageMinor: 525_000, noShowLossMinor: 300_000 });
+      assert.deepEqual(may.load.weekdays, [3, 0, 1, 0, 0, 0, 0]); // May 1, 2024 is a Wednesday.
+      assert.deepEqual(may.load.busiest, { weekday: 0, startHour: 16, endHour: 19 });
+      assert.deepEqual(may.clients, { new: 1, returning: 1, lapsed: null }); // Not the current month.
+      assert.deepEqual(may.topServices.map((row: any) => [row.name, row.count, row.totalMinor, row.color]), [['Маникюр', 4, 2_200_000, '#BE185D']]);
+      assert.equal((await report('2024-03')).clients.new, 1);
+      const strangers = await report('2024-05', second.token);
+      assert.deepEqual([strangers.incomeMinor, strangers.visits.done, strangers.clients.new], [9_900_000, 1, 1]);
+      assert.equal(strangers.topServices[0].count, 1);
+      await call('/expenses', 'POST', { amountMinor: 250_000, category: 'tools', spentOn: '2024-05-10', note: '', repeat: 'none' }, first.token).then(result => assert.equal(result.status, 201));
+      const spent = await report('2024-05');
+      assert.deepEqual([spent.expensesMinor, spent.profitMinor], [250_000, may.incomeMinor - 250_000]);
+      const expense = (await call('/expenses?month=2024-05', 'GET', undefined, first.token)).body.items[0];
+      assert.equal((await call(`/expenses/${expense.id}`, 'DELETE', undefined, first.token)).status, 200);
+      const now = (await report(DateTime.now().setZone('Asia/Almaty').toFormat('yyyy-MM')));
+      assert.equal(typeof now.clients.lapsed, 'number');
+      assert.equal((await call('/reports/month', 'GET', undefined, first.token)).body.month, now.month);
+      assert.equal((await call('/reports/month?month=2024-13', 'GET', undefined, first.token)).status, 400);
+      assert.equal((await call('/reports/month')).status, 401);
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=ANY($1)`, [eventIds]); // Later checks count events.
+      await admin.query(`DELETE FROM ${schema}.clients WHERE id=ANY($1)`, [[...clientIds, strangerClient]]);
+    });
     await t.test('expenses: month totals, monthly repeats, stopping, editing and deleting', async () => {
       const expense = { amountMinor: 1_850_000, category: 'materials', spentOn: '2025-03-10', note: '  Гель-лаки, 5 шт.  ', repeat: 'none' };
       for (const bad of [{ ...expense, amountMinor: 0 }, { ...expense, amountMinor: 1_850_050 }, { ...expense, amountMinor: 1_000_000_100 },
