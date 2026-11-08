@@ -19,8 +19,8 @@ import kotlin.math.roundToInt
 
 /**
  * The monthly report: the month on screen and what it shows. Only this screen reads the report, so there is no
- * shared store; [open] starts each visit from the master's current month, so another account's month never shows.
- * [repository] is null without an `Api`.
+ * shared store. One instance serves one session (see [reportsViewModel]), so another account's money never shows;
+ * [open] starts each visit from the master's current month. [repository] is null without an `Api`.
  */
 class ReportsViewModel(private val repository: ReportsRepository?, private val requests: RequestCoordinator) : ViewModel() {
     /** "loading", "loaded" or "failed". */
@@ -93,5 +93,6 @@ class ReportsViewModel(private val repository: ReportsRepository?, private val r
     }
 }
 
+/** Keyed by session: the page lives here rather than in a store the session resets, and must not reach the next account. */
 @Composable fun reportsViewModel(dependencies: AppDependencies): ReportsViewModel =
-    viewModel(factory = viewModelFactory { initializer { ReportsViewModel(dependencies.reportsRepository, dependencies.session) } })
+    viewModel(key = "reports-${dependencies.session.epoch}", factory = viewModelFactory { initializer { ReportsViewModel(dependencies.reportsRepository, dependencies.session) } })

@@ -172,5 +172,6 @@ class ExpensesViewModel(private val repository: ExpensesRepository?, private val
     }
 }
 
+/** Keyed by session: the page lives here rather than in a store the session resets, and must not reach the next account. */
 @Composable fun expensesViewModel(dependencies: AppDependencies): ExpensesViewModel =
-    viewModel(factory = viewModelFactory { initializer { ExpensesViewModel(dependencies.expensesRepository, dependencies.session) } })
+    viewModel(key = "expenses-${dependencies.session.epoch}", factory = viewModelFactory { initializer { ExpensesViewModel(dependencies.expensesRepository, dependencies.session) } })
