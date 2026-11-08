@@ -20,10 +20,12 @@ protocol BookingSettingsRepository: AnyObject {
 final class BackendBookingSettingsRepository: BookingSettingsRepository {
     private let backend: BackendClient
     private unowned let requests: RequestCoordinator
+    private let bookingOrigin: URL?
 
-    init(backend: BackendClient, requests: RequestCoordinator) {
+    init(backend: BackendClient, requests: RequestCoordinator, bookingOrigin: URL? = BackendConfiguration.bookingURL) {
         self.backend = backend
         self.requests = requests
+        self.bookingOrigin = bookingOrigin
     }
 
     func page() async throws -> BookingPageView {
@@ -49,6 +51,7 @@ final class BackendBookingSettingsRepository: BookingSettingsRepository {
     }
 
     func publicURL(slug: String) -> URL? {
+        if let bookingOrigin { return bookingOrigin.appendingPathComponent("book").appendingPathComponent(slug) }
         guard let base = backend.baseURL else { return nil }
         return base.deletingLastPathComponent().appendingPathComponent("book").appendingPathComponent(slug)
     }

@@ -89,6 +89,13 @@ enum BackendConfiguration {
            !configured.isEmpty { return URL(string: configured) }
         return nil
     }
+    /// The public site that serves `/book/<slug>` (Release: https://jazu.me). Without it the
+    /// booking link uses the API host, as Debug does.
+    static var bookingURL: URL? {
+        guard let configured = Bundle.main.object(forInfoDictionaryKey: "MasterAppBookingURL") as? String,
+              let url = URL(string: configured), url.scheme == "https", url.host != nil else { return nil }
+        return url
+    }
 }
 
 @MainActor

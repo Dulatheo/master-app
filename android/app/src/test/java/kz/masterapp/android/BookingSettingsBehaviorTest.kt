@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
 import kz.masterapp.core.*
 import okhttp3.mockwebserver.*
 import org.junit.*
@@ -410,5 +411,12 @@ class BookingSettingsBehaviorTest {
         loadAll()
         Assert.assertEquals(session.api!!.bookingUrl(BookingPage("slug")), dependencies.bookingSettings.link)
         Assert.assertTrue(dependencies.bookingSettings.link!!.endsWith("/book/slug"))
+    }
+
+    @Test fun aBookingOriginGivesTheProductDomainLinkAndNoneFollowsTheApiHost() {
+        val api = session.api!!
+        val page = BookingPage("slug")
+        Assert.assertEquals("https://jazu.me/book/slug", ApiBookingSettingsRepository(api, "https://jazu.me/").publicUrl(page))
+        Assert.assertEquals(api.bookingUrl(page), ApiBookingSettingsRepository(api, "").publicUrl(page))
     }
 }

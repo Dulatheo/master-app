@@ -1,5 +1,6 @@
 package kz.masterapp.android.features.bookingsettings
 
+import kz.masterapp.android.BuildConfig
 import kz.masterapp.core.*
 
 /** Booking page and custom-service data in feature terms. Callers wrap saves in `RequestCoordinator`. */
@@ -16,7 +17,8 @@ interface BookingSettingsRepository {
     fun publicUrl(page: BookingPage): String
 }
 
-class ApiBookingSettingsRepository(private val api: Api) : BookingSettingsRepository {
+/** [bookingOrigin] is the public site that serves `/book/<slug>` (release: https://jazu.me); empty means the API host. */
+class ApiBookingSettingsRepository(private val api: Api, private val bookingOrigin: String = BuildConfig.BOOKING_URL) : BookingSettingsRepository {
     override suspend fun page(): BookingPageView = api.bookingPageView()
     override suspend fun setPage(setting: PageSetting): BookingPage = api.setPage(setting)
     override suspend fun customServices(): List<CustomService> = api.customServices()
@@ -24,5 +26,6 @@ class ApiBookingSettingsRepository(private val api: Api) : BookingSettingsReposi
     override suspend fun deleteCustomService(id: String) {
         try { api.deleteCustomService(id) } catch (e: ApiFailure) { if (e.status != 404) throw e }
     }
-    override fun publicUrl(page: BookingPage): String = api.bookingUrl(page)
+    override fun publicUrl(page: BookingPage): String =
+        if (bookingOrigin.isEmpty()) api.bookingUrl(page) else bookingOrigin.trimEnd('/') + "/book/" + page.slug
 }

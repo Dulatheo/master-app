@@ -9,7 +9,7 @@ umask 077
 hex() { openssl rand -hex 32; }
 cat > .env <<ENV
 # Jazu production secrets. Generated $(date -u +%Y-%m-%dT%H:%M:%SZ). Keep a copy in a password manager.
-PUBLIC_ORIGIN=https://api.jazu.me
+PUBLIC_ORIGIN=https://jazu.me
 
 # PostgreSQL. The role passwords are applied only on the first start of an empty volume.
 POSTGRES_PASSWORD=$(hex)

@@ -5,8 +5,10 @@ Kazakhstan (Law on Personal Data, art. 12). Staging (Render + Supabase, Frankfur
 never holds real data.
 
 ```
-Internet ──443──▶ Caddy (host) ─┬─ jazu.me      → /var/www/jazu (static site)
-                                └─ api.jazu.me  → 127.0.0.1:3000
+Internet ──443──▶ Caddy (host) ─┬─ jazu.me      → /var/www/jazu (static site);
+                                │                 /book/*, /booking-assets/*, /v1/public/*,
+                                │                 /v1/customer/* → 127.0.0.1:3000
+                                └─ api.jazu.me  → 127.0.0.1:3000 (/book/* redirects to jazu.me)
 Docker Compose project "jazu" (deploy/compose.yaml):
   api       NestJS API + booking page /book/<slug>          network: backend
   migrate   one-shot: backend/migrations as masterapp_owner  network: backend
@@ -143,26 +145,38 @@ docker compose logs --tail=20 sms-hook
 It should print `send-sms hook listening on 0.0.0.0:8081 (WhatsApp template …)`. With the test
 number, add every recipient (up to 5) in API Setup → "To" first.
 
-### 1.7 Caddy: api.jazu.me (server)
+### 1.7 Caddy: jazu.me and api.jazu.me (server)
+
+Both site blocks live in the repository: `deploy/jazu.me.caddy` (the static site plus the client
+booking page `jazu.me/book/<slug>`, proxied to the API) and `deploy/api.jazu.me.caddy` (the API;
+old `api.jazu.me/book/…` links redirect to `jazu.me`). `/etc/caddy/Caddyfile` only imports them.
+Keep a copy of the old Caddyfile, then install:
 
 ```bash
-cp /opt/jazu/app/deploy/api.jazu.me.caddy /etc/caddy/api.jazu.me.caddy
+cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-$(date +%Y%m%d)
 ```
 
 ```bash
-grep -q 'import api.jazu.me.caddy' /etc/caddy/Caddyfile || printf '\nimport api.jazu.me.caddy\n' >> /etc/caddy/Caddyfile
+cp /opt/jazu/app/deploy/jazu.me.caddy /opt/jazu/app/deploy/api.jazu.me.caddy /etc/caddy/ && printf 'import jazu.me.caddy\nimport api.jazu.me.caddy\n' > /etc/caddy/Caddyfile
 ```
 
 ```bash
 caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ```
 
-Check on the **Mac**:
+If validation fails, restore the copy (`cp /etc/caddy/Caddyfile.bak-… /etc/caddy/Caddyfile`).
+The API's `PUBLIC_ORIGIN` in `.env` must be `https://jazu.me`: the customer endpoints accept
+requests only from the booking page's own origin. Check on the **Mac**:
 
 ```bash
 curl -s https://api.jazu.me/v1/health
 ```
 
+```bash
+curl -sI https://jazu.me/book/test | head -1 && curl -sI https://api.jazu.me/book/test | grep -i '^location'
+```
+
+Expected: `HTTP/2 200` (or 404 for a slug that does not exist) and `location: https://jazu.me/book/test`.
 The `jazu.me` site must still open as before.
 
 ### 1.8 Daily backups (server)
@@ -192,8 +206,11 @@ cloud (iCloud, Google Drive, S3 outside KZ): they contain clients' personal data
 
 ### 1.9 Point the apps at production
 
-Release builds need the API address `https://api.jazu.me` (iOS and Android configuration). That is a
-separate change in the apps; the booking links become `https://api.jazu.me/book/<slug>`.
+Release builds of both apps use `https://api.jazu.me/v1`; debug builds stay on staging. The iOS
+`MasterApp Prod` scheme and the Android `prod` build type run production from Xcode or Android
+Studio (see `ios/README.md` and `android/README.md`). Production builds share booking links as
+`https://jazu.me/book/<slug>` (iOS `MasterAppBookingURL` in `Info-Release.plist`, Android
+`BOOKING_URL`); debug builds derive the link from the staging API address as before.
 
 ## 2. Updating
 
@@ -282,9 +299,9 @@ docker compose up -d --force-recreate auth
 
 ## 6. Later
 
-- Booking links as `jazu.me/<slug>`: a Caddy rule in the `jazu.me` block that proxies paths which
-  are not site files to the API's `/book/<slug>`, plus moving the booking assets. Reserved site
-  paths (`kk`, `en`, `privacy`, `terms`, `icons`, `site.css`, `robots.txt`) must not be valid slugs.
+- Shorter booking links `jazu.me/<slug>` (without `/book/`): proxy paths that are not site files
+  to the API. Reserved site paths (`kk`, `en`, `privacy`, `terms`, `icons`, `site.css`,
+  `robots.txt`) must then not be valid slugs.
 - SMS fallback in `backend/src/sms-hook.ts` once a KZ SMS provider is chosen.
 - Off-box backup copy in Kazakhstan (1.8).
 - Open sign-in after Meta business verification and the privacy policy update: clear
