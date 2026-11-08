@@ -56,7 +56,7 @@ try {
   await run(binary, [], { MASTERAPP_TEST_URL: `${await app.getUrl()}/v1`, MASTERAPP_TEST_CODE_PATH: codePath, MASTERAPP_TEST_PHOTO_PATH: photoPath });
   await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`), 'ios/MasterApp/Tests/Support/SuccessBanner.swift', 'ios/MasterApp/Tests/BackendTransportTests.swift', '-o', binary]);
   await run(binary, [], { TZ: 'America/Los_Angeles' });
-  for (const test of ['AuthSessionTests', 'RegistrationFlowTests', 'BookingSettingsStoreTests', 'NotificationsStoreTests', 'HistoryStoreTests', 'ExpensesViewModelTests', 'BookingsStoreTests', 'AppointmentHistoryTests', 'AppointmentCancellationTests', 'BookingCalendarTests', 'ScheduleCalendarLayoutTests', 'HTTPDebugLogTests', 'FreeSlotsTests', 'ScheduleStoreTests', 'NewAppointmentFlowTests', 'TimelineCreateTests']) {
+  for (const test of ['AuthSessionTests', 'RegistrationFlowTests', 'BookingSettingsStoreTests', 'NotificationsStoreTests', 'HistoryStoreTests', 'ExpensesViewModelTests', 'ReportsViewModelTests', 'BookingsStoreTests', 'AppointmentHistoryTests', 'AppointmentCancellationTests', 'BookingCalendarTests', 'ScheduleCalendarLayoutTests', 'HTTPDebugLogTests', 'FreeSlotsTests', 'ScheduleStoreTests', 'NewAppointmentFlowTests', 'TimelineCreateTests']) {
     await run('swiftc', ['-D', 'DEBUG', '-module-cache-path', resolve(work, 'modules'), ...files.map(file => `ios/MasterApp/MasterApp/${file}`),
       'ios/MasterApp/Tests/Support/SuccessBanner.swift', 'ios/MasterApp/MasterApp/Features/Schedule/ScheduleCalendarLayout.swift', `ios/MasterApp/Tests/${test}.swift`, '-o', binary]);
     await run(binary, [], { TZ: 'Asia/Almaty' });

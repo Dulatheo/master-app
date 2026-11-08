@@ -68,3 +68,7 @@ Features/Expenses/ExpenseModels.swift
 Features/Expenses/ExpensesRepository.swift
 Features/Expenses/MockExpensesRepository.swift
 Features/Expenses/ExpensesViewModel.swift
+Features/Reports/ReportModels.swift
+Features/Reports/ReportsRepository.swift
+Features/Reports/MockReportsRepository.swift
+Features/Reports/ReportsViewModel.swift

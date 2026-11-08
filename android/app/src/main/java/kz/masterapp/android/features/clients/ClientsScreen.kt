@@ -67,6 +67,8 @@ private val clientFilters = listOf("all", "new", "regular", "lapsed", "blocked")
     var adding by rememberSaveable { mutableStateOf(false) }
     var pickingContact by rememberSaveable { mutableStateOf(false) }
     var picked by remember { mutableStateOf<DevicePhone?>(null) }
+    // Another screen asked for a group (the report's "haven't visited lately").
+    LaunchedEffect(router.clientsFilter) { router.clientsFilter?.let { filter = it; search = ""; router.clientsFilter = null } }
     val clients = vm.visibleClients(filter, search)
     fun count(key: String) = vm.count(key)
     val noClients = vm.showsNoClients(filter, search)

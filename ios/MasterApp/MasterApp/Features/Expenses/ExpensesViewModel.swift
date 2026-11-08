@@ -34,9 +34,11 @@ final class ExpensesViewModel: ObservableObject {
     private let repository: ExpensesRepository
     private unowned let requests: RequestCoordinator
 
-    init(repository: ExpensesRepository, requests: RequestCoordinator) {
+    /// [month] opens that month ("YYYY-MM") instead of the master's current one.
+    init(repository: ExpensesRepository, requests: RequestCoordinator, month: String? = nil) {
         self.repository = repository
         self.requests = requests
+        self.month = month
     }
 
     var currentMonth: String { String(today.prefix(7)) }

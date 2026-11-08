@@ -21,6 +21,12 @@ class AppRouter {
     var promotionsScreen by mutableStateOf(false)
     /** The expenses screen in More. */
     var expensesScreen by mutableStateOf(false)
+    /** The month the expenses screen opens on when the report opened it; null means the current month. */
+    var expensesMonth by mutableStateOf<String?>(null)
+    /** The report screen in More. */
+    var reportScreen by mutableStateOf(false)
+    /** A filter the Clients tab applies when it next shows, set by another screen. */
+    var clientsFilter by mutableStateOf<String?>(null)
     /** Opens More → Appointment history. */
     var historyScreen by mutableStateOf(false)
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
@@ -29,7 +35,7 @@ class AppRouter {
 
     /** A tab-bar tap: any tab but More closes the More sub-screens, and every tap returns to the main route. */
     fun selectTab(index: Int) {
-        if (index != 4) { bookingSettingsScreen = false; historyScreen = false; groupsScreen = false; promotionsScreen = false; expensesScreen = false }
+        if (index != 4) { bookingSettingsScreen = false; historyScreen = false; groupsScreen = false; promotionsScreen = false; expensesScreen = false; reportScreen = false; expensesMonth = null }
         route = "main"
         tab = index
     }
@@ -40,6 +46,9 @@ class AppRouter {
 
     /** The group rule's "edit" on the Clients tab opens the group settings in More. */
     fun openGroupsFromClients() { tab = 4; groupsScreen = true }
+
+    /** The report's "haven't visited lately": the Clients tab, filtered to that group. */
+    fun showLapsedClients() { clientsFilter = "lapsed"; selectTab(2) }
 
     fun openBookingSettings() { tab = 4; route = "main"; bookingSettingsScreen = true }
 
@@ -53,7 +62,7 @@ class AppRouter {
      * first tab; a 401 leaves them as they were.
      */
     fun reset(loggedOut: Boolean) {
-        groupsScreen = false; promotionsScreen = false; expensesScreen = false
+        groupsScreen = false; promotionsScreen = false; expensesScreen = false; reportScreen = false; expensesMonth = null; clientsFilter = null
         route = "main"
         if (loggedOut) { showBookingQr = false; bookingSettingsScreen = false; historyScreen = false; tab = 0; selectedClient = null }
     }

@@ -63,9 +63,9 @@ class ExpensesViewModel(private val repository: ExpensesRepository?, private val
 
     // Reads
 
-    /** The screen opened: forget the previous visit and show the master's current month. */
-    fun open(): Job? {
-        month = null; page = null; phase = "loading"; highlighted = null
+    /** The screen opened: forget the previous visit and show [initialMonth], or the master's current month. */
+    fun open(initialMonth: String? = null): Job? {
+        month = initialMonth; page = null; phase = "loading"; highlighted = null
         return load()
     }
 
@@ -172,5 +172,6 @@ class ExpensesViewModel(private val repository: ExpensesRepository?, private val
     }
 }
 
+/** Keyed by session: the page lives here rather than in a store the session resets, and must not reach the next account. */
 @Composable fun expensesViewModel(dependencies: AppDependencies): ExpensesViewModel =
-    viewModel(factory = viewModelFactory { initializer { ExpensesViewModel(dependencies.expensesRepository, dependencies.session) } })
+    viewModel(key = "expenses-${dependencies.session.epoch}", factory = viewModelFactory { initializer { ExpensesViewModel(dependencies.expensesRepository, dependencies.session) } })

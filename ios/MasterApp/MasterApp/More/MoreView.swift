@@ -284,6 +284,14 @@ struct MoreView: View {
 
     private var settingsGroup1: some View {
         group {
+            NavigationLink {
+                ReportsView(repository: dependencies.reportsRepository) { month in
+                    AnyView(ExpensesView(repository: dependencies.expensesRepository, requests: session, month: month))
+                }
+            } label: { rowLabel(Strings.Report.title, value: nil, badge: Strings.Report.new) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("more-report")
+            rowDivider
             NavigationLink { HistoryView(store: historyStore, bookings: bookingsStore) } label: { rowLabel(L("history.title"), value: historyValue) }
                 .buttonStyle(.plain)
             rowDivider
@@ -335,7 +343,7 @@ struct MoreView: View {
             .buttonStyle(.plain)
     }
 
-    private func rowLabel(_ title: String, value: String?, discountIcon: Bool = false) -> some View {
+    private func rowLabel(_ title: String, value: String?, discountIcon: Bool = false, badge: String? = nil) -> some View {
         HStack(spacing: 9) {
             if discountIcon {
                 PriceTagIcon(size: 15, color: DiscountStyle.text)
@@ -345,6 +353,14 @@ struct MoreView: View {
             Text(title)
                 .font(.system(size: 14.5, weight: .medium))
                 .foregroundColor(AppColor.ink)
+            if let badge {
+                Text(badge)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(AppColor.brand))
+            }
             Spacer(minLength: 8)
             if let value {
                 Text(value)
