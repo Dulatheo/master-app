@@ -30,6 +30,7 @@ plan_title() { if [ "$SCENARIO" = bug ]; then echo Diagnosis; else echo Plan; fi
 issue_body() {
   local plan
   printf '## Task\n\n'; cat "$RUN_DIR/task.md"
+  if [ "$SCENARIO" = epic ] && [ -f "$(epic_tasks)" ]; then printf '\n## Progress\n\n'; epic_status_view; fi
   if [ "${PLAN_VERSION:-0}" -gt 0 ] && [ -f "$RUN_DIR/plan.md" ]; then
     # GitHub rejects a description over 65536 characters.
     plan=$(cat "$RUN_DIR/plan.md")

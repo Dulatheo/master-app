@@ -64,6 +64,7 @@ revise_plan() { # <source> <feedback>
   out="$RUN_DIR/$step.prompt.md"
   prompt_file "$step" "$ORCH_DIR/prompts/plan-revise.md"
   printf '\n## %s\n\n%s\n' "$1" "$2" >> "$out"
+  if [ "$SCENARIO" = epic ]; then epic_revise_context >> "$out"; fi
   claude_run "$step" "$out" read
   plan_accept "$RUN_DIR/$step.md"
   PLAN_VERSION=$((PLAN_VERSION + 1))

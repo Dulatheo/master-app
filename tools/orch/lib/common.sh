@@ -139,6 +139,9 @@ choose() {
   case "${answer:-$2}" in y|Y|yes) return 0 ;; *) return 1 ;; esac
 }
 
+# Claude's cost at API prices so far; an epic's includes its workers (folders named <id>-t<n>).
 total_cost() {
-  if [ -s "$RUN_DIR/costs" ]; then awk '{ s += $1 } END { printf "%.2f", s }' "$RUN_DIR/costs"; else echo 0.00; fi
+  local workers=
+  if [ "${SCENARIO:-}" = epic ]; then workers=$(cat "$RUN_DIR"-t*/costs 2>/dev/null || true); fi
+  { cat "$RUN_DIR/costs" 2>/dev/null || true; printf '%s\n' "$workers"; } | awk '{ s += $1 } END { printf "%.2f", s }'
 }
