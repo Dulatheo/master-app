@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["goal_met", "summary", "missing", "fix"],
+  "properties": {
+    "goal_met": { "type": "boolean" },
+    "summary": { "type": "string" },
+    "missing": { "type": "array", "items": { "type": "string" } },
+    "fix": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "brief", "scope", "done_when"],
+          "properties": {
+            "title": { "type": "string" },
+            "brief": { "type": "string" },
+            "scope": { "type": "array", "items": { "type": "string" } },
+            "done_when": { "type": "string" }
+          }
+        }
+      ]
+    }
+  }
+}

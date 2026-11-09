@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action", "reason", "decisions", "tasks"],
+  "properties": {
+    "action": { "type": "string", "enum": ["continue", "replan", "stop"] },
+    "reason": { "type": "string" },
+    "decisions": { "type": "array", "items": { "type": "string" } },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "brief", "scenario", "scope", "depends_on", "done_when"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "brief": { "type": "string" },
+          "scenario": { "type": "string", "enum": ["quick", "refactor"] },
+          "scope": { "type": "array", "items": { "type": "string" } },
+          "depends_on": { "type": "array", "items": { "type": "string" } },
+          "done_when": { "type": "string" }
+        }
+      }
+    }
+  }
+}

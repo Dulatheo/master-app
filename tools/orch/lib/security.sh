@@ -140,7 +140,8 @@ security_review() {
   codex_run "security-review-$round" "$RUN_DIR/security-review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
   record_review "Codex security review" "$RUN_DIR/security-review-$round.json"
   if [ "${SECURITY_STRICT:-0}" = 1 ]; then
-    claude_check "security-claude-$round" "$RUN_DIR/security-review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
+    claude_check "security-claude-$round" "$(reviewer_prompt "security-claude-$round" "$RUN_DIR/security-review-$round.prompt.md")" "$ORCH_DIR/schemas/review.json"
+    refuse_empty_review claude "security-claude-$round" "$RUN_DIR/security-claude-$round.out.json"
     record_review "Claude security review" "$RUN_DIR/security-claude-$round.out.json"
   fi
 }

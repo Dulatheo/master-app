@@ -17,6 +17,8 @@ ORCH_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$ORCH_DIR/lib/issue.sh"
 . "$ORCH_DIR/lib/copilot.sh"
 . "$ORCH_DIR/lib/security.sh"
+. "$ORCH_DIR/lib/epic.sh"
+. "$ORCH_DIR/scenarios/epic.sh"
 . "$ORCH_DIR/scenarios/quick.sh"
 . "$ORCH_DIR/scenarios/feature.sh"
 . "$ORCH_DIR/scenarios/bug.sh"
@@ -28,6 +30,7 @@ Usage: orch <scenario> "<task>" [options]
        orch resume <run-id> [options]
        orch review-pr <number>
        orch security [--base <ref>] [--strict]
+       orch status <run-id>
 
 Scenarios:
   quick       a small, clear change: implement, check, review, fix, PR, Copilot rounds
@@ -37,11 +40,16 @@ Scenarios:
               fail first, then the fix, check, review, PR
   refactor    a plan that keeps the behavior, reviewed by Codex and approved by you, then
               implement, check, a review that treats any behavior change as high, PR
+  epic        work that divides into several tasks: Claude breaks it down, Codex reviews the
+              breakdown and you approve it as a table; each task then runs as its own run, one
+              at a time, and the orchestrator decides what comes next after each; then a check
+              of the whole change, one PR and Copilot rounds
 
 Commands:
   resume      continue a paused or stopped run (run ids are the folders in .orch/runs/)
   review-pr   a Copilot review of an open PR, posted on the PR, with no fixes
   security    the security scans of the pipeline on the current branch and working tree, no fixes
+  status      the task table of an epic and what it has cost
 
 Options:
   --base <ref>         branch to start from and open the PR against (default: main)
@@ -74,6 +82,14 @@ Environment:
   ORCH_ISSUE=0                          same as --no-issue
   ORCH_POLL_SECONDS                     how often the issue is read for a plan answer (default: 20)
   ORCH_CAFFEINATE                       keeps the Mac awake during a run (default: caffeinate; empty: off)
+  ORCH_EPIC_MAX_TASKS                   the most tasks an epic may have (default: 6)
+  ORCH_EPIC_MAX_REPLANS                 how often the orchestrator may change the tasks (default: 2)
+  ORCH_EPIC_MAX_COST                    stop an epic before the next worker at this cost, in dollars
+                                        at API prices, its workers included (default: 30)
+  ORCH_EPIC_SCOPE_CHECK=0               accept a worker's changes outside its approved scope
+  ORCH_EPIC_MAX_FIXES                   fix tasks after an epic's final check fails (default: 1)
+  ORCH_RUN_ID                           the id of a new run instead of a generated one; names its
+                                        folder and branch (orch/<id>); an id already used is refused
 USAGE
 }
 
@@ -113,7 +129,8 @@ main() {
     review-pr) review_pr "${2:-}"; exit 0 ;;
     security) shift; security_command "$@"; exit 0 ;;
     resume) shift; resume_run "$@"; exit 0 ;;
-    quick|feature|bug|refactor) ;;
+    status) shift; status_command "$@"; exit 0 ;;
+    quick|feature|bug|refactor|epic) ;;
     *) die "unknown scenario: $1 (try --help)" ;;
   esac
   SCENARIO=$1; shift
@@ -123,7 +140,7 @@ main() {
   BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; SECURITY_STRICT=0
   DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; RED_TEST=; LAST_ROUND=0
   DONE_STEPS=; ATTACH=(); USE_ISSUE=${ORCH_ISSUE:-1}; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=
-  PR=; COPILOT_ROUND=0
+  PR=; COPILOT_ROUND=0; EPIC_APPROVING=0; EPIC_REPLANS=0; EPIC_FIXES=0; EPIC_ROUND=0
   parse_options "$@"
 
   preflight
@@ -145,9 +162,11 @@ resume_run() { # <run-id> [options]
   APPROVE_PLAN=0; ATTACH=()
   # Runs saved before issues (or Copilot rounds) existed have none.
   USE_ISSUE=0; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=; PR=; COPILOT_ROUND=0
+  EPIC_APPROVING=0; EPIC_REPLANS=0; EPIC_FIXES=0; EPIC_ROUND=0
   . "$RUN_DIR/state.env"
   parse_options "$@"
-  if [ "$(git branch --show-current)" != "$BRANCH" ]; then
+  # An unfinished epic worker sits on its own branch, perhaps with changes: its own resume handles it.
+  if [ "$(git branch --show-current)" != "$BRANCH" ] && ! epic_worker_active; then
     [ -z "$(git status --porcelain)" ] || die "the working tree has uncommitted changes; switch to $BRANCH yourself"
     git switch -q "$BRANCH"
   fi

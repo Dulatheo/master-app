@@ -87,10 +87,23 @@ preflight() {
 }
 
 # Creates .orch/runs/<id>/ for this run's prompts, answers and logs, and names the branch.
+# ORCH_RUN_ID gives the run a known id instead of a generated one, so a parent process can find
+# the run's folder and branch. It also names a path and a branch, so it is checked, and an id
+# already used is refused: a worker must never write over another run's state.
 start_run() { # <scenario> <task>
   local name exclude
   name=$(slug "$2")
-  RUN_ID="$(date +%Y%m%d-%H%M%S)-$1${name:+-$name}"
+  if [ -n "${ORCH_RUN_ID:-}" ]; then
+    case "$ORCH_RUN_ID" in
+      .*|*[!A-Za-z0-9._-]*) die "ORCH_RUN_ID may hold only letters, digits, dots, dashes and underscores, and must not start with a dot" ;;
+    esac
+    git check-ref-format "refs/heads/orch/$ORCH_RUN_ID" || die "ORCH_RUN_ID $ORCH_RUN_ID cannot name a branch"
+    [ ! -e "$REPO_ROOT/.orch/runs/$ORCH_RUN_ID" ] || die "run $ORCH_RUN_ID already exists"
+    ! git rev-parse -q --verify "refs/heads/orch/$ORCH_RUN_ID" >/dev/null || die "branch orch/$ORCH_RUN_ID already exists"
+    RUN_ID=$ORCH_RUN_ID
+  else
+    RUN_ID="$(date +%Y%m%d-%H%M%S)-$1${name:+-$name}"
+  fi
   RUN_DIR="$REPO_ROOT/.orch/runs/$RUN_ID"
   BRANCH="orch/$RUN_ID"
   mkdir -p "$RUN_DIR"
@@ -128,6 +141,9 @@ choose() {
   case "${answer:-$2}" in y|Y|yes) return 0 ;; *) return 1 ;; esac
 }
 
+# Claude's cost at API prices so far; an epic's includes its workers (folders named <id>-t<n>).
 total_cost() {
-  if [ -s "$RUN_DIR/costs" ]; then awk '{ s += $1 } END { printf "%.2f", s }' "$RUN_DIR/costs"; else echo 0.00; fi
+  local workers=
+  if [ "${SCENARIO:-}" = epic ]; then workers=$(cat "$RUN_DIR"-t*/costs 2>/dev/null || true); fi
+  { cat "$RUN_DIR/costs" 2>/dev/null || true; printf '%s\n' "$workers"; } | awk '{ s += $1 } END { printf "%.2f", s }'
 }
