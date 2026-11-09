@@ -36,7 +36,13 @@ answer() {
 }
 case " $* " in
   *" --json-schema "*)
-    case "$prompt" in "You are the security reviewer"*)
+    case "$prompt" in *"You are the security reviewer"*)
+      printf '%s' "$prompt" > "$STUB_DIR/claude-security-prompt"
+      if [ "${STUB_CLAUDE_SECURITY:-}" = no-findings ]; then
+        jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-check", result: "",
+                total_cost_usd: 0.03, structured_output: {verdict: "changes", summary: "Which one?", findings: []}}'
+        exit
+      fi
       jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-check", result: "",
               total_cost_usd: 0.03, structured_output: {verdict: "approve", summary: "fine",
               findings: [{severity: "low", file: "greeting.txt", line: null, title: "Claude low note", detail: "d"}]}}'
@@ -180,7 +186,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-case "$prompt" in "You are the security reviewer"*) schema=security ;; esac
+case "$prompt" in *"You are the security reviewer"*) schema=security ;; esac
 echo "$schema" >> "$STUB_DIR/codex-calls"
 # With --json, the real CLI streams its events: here, one command it runs.
 case " $ARGS " in *" --json "*) jq -cn '{type: "item.started", item: {type: "command_execution", command: "/bin/zsh -lc \u0027git diff\u0027"}}' ;; esac
@@ -198,7 +204,9 @@ case "$schema" in
   review)
     printf '%s' "$prompt" > "$STUB_DIR/codex-prompt-$((calls - 1))"
     finding='{severity: $s, file: "greeting.txt", line: 1, title: "Say it twice", detail: "One hello is not enough."}'
-    if [ "$STUB_REVIEW" = always-high ]; then
+    if [ "$STUB_REVIEW" = no-findings ]; then
+      jq -n '{verdict: "changes", summary: "Which review do you want?", findings: []}' > "$out"
+    elif [ "$STUB_REVIEW" = always-high ]; then
       jq -n --arg s high "{verdict: \"changes\", summary: \"no\", findings: [$finding]}" > "$out"
     elif [ "$calls" = 1 ]; then
       jq -n --arg s medium "{verdict: \"changes\", summary: \"almost\", findings: [$finding]}" > "$out"
@@ -268,6 +276,11 @@ EOF
 cat > "$work/copilot" <<'EOF'
 #!/usr/bin/env bash
 echo call >> "$STUB_DIR/copilot-calls"
+printf '%s' "$2" > "$STUB_DIR/copilot-prompt"
+if [ "${STUB_COPILOT:-once}" = no-findings ]; then
+  printf '%s\n' '{"verdict": "changes", "summary": "Which one?", "findings": []}'
+  exit
+fi
 if [ "${STUB_COPILOT:-once}" = duplicate ]; then
   finding='{"severity": "medium", "file": "greeting.txt", "line": 1, "title": "Same note", "detail": "Twice."}'
   printf '{"verdict": "changes", "summary": "twice", "findings": [%s, %s]}\n' "$finding" "$finding"
@@ -1137,5 +1150,24 @@ orch_in "$repo" status "$id" > "$work/epicread.out" 2> /dev/null || fail "status
 [ ! -e "$repo.stub/ran" ] && grep -q '✅ done' "$work/epicread.out" || fail "status ran the state file or showed nothing"
 set +e; orch_in "$repo" status "$id-t1" 2> "$work/epicread.log" > /dev/null; status=$?; set -e
 [ $status = 1 ] && grep -q 'status shows epics' "$work/epicread.log" || { cat "$work/epicread.log"; fail "status accepted a run that is not an epic"; }
+
+# 55. A reviewer is told to skip local skills, and "changes" with no findings stops the run.
+repo=$(new_repo noskill)
+set +e; run_orch "$repo" no-findings 2> "$work/noskill.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'asked for changes but listed none' "$work/noskill.log" && grep -q 'Which review do you want' "$work/noskill.log" \
+  || { cat "$work/noskill.log"; fail "a review with no findings did not stop the run"; }
+grep -q 'Do not load or follow any skill' "$repo.stub/codex-prompt-0" || fail "the reviewer was not told to skip local skills"
+[ "$(grep -c '^review$' "$repo.stub/codex-calls")" = 1 ] || fail "the empty review started a fix round"
+repo=$(new_repo noskillclaude)
+set +e; STUB_CLAUDE_SECURITY=no-findings run_orch "$repo" fix-once --strict 2> "$work/noskillclaude.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'claude asked for changes but listed none' "$work/noskillclaude.log" \
+  || { cat "$work/noskillclaude.log"; fail "an empty Claude security review did not stop the run"; }
+grep -q 'Do not load or follow any skill' "$repo.stub/claude-security-prompt" || fail "the Claude security review was not told to skip local skills"
+repo=$(new_repo noskillcopilot)
+mkdir -p "$repo.stub"
+set +e; (cd "$repo" && env STUB_DIR="$repo.stub" ORCH_COPILOT="$work/copilot" ORCH_GH="$work/gh" STUB_COPILOT=no-findings "$ORCH" review-pr 7) 2> "$work/noskillcopilot.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'copilot asked for changes but listed none' "$work/noskillcopilot.log" \
+  || { cat "$work/noskillcopilot.log"; fail "an empty Copilot review counted as a clean one"; }
+grep -q 'Do not load or follow any skill' "$repo.stub/copilot-prompt" || fail "Copilot was not told to skip local skills"
 
 echo "PASS orch smoke test"

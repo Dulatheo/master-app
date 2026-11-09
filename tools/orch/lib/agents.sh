@@ -128,10 +128,25 @@ ORCH_REVIEWERS=${ORCH_REVIEWERS:-codex cursor}
 ORCH_CURSOR=${ORCH_CURSOR:-$(command -v agent 2>/dev/null || echo "$HOME/.local/bin/agent")}
 ORCH_CURSOR_MODEL=${ORCH_CURSOR_MODEL:-gemini-4-argon-high}
 
+# reviewer_prompt <step> <prompt-file>: the path of the prompt to give a reviewer. A reviewer's own
+# local skills can take a prompt about a review and ask a human which kind to run.
+reviewer_prompt() {
+  cat "$ORCH_DIR/prompts/reviewer-preface.md" "$2" > "$RUN_DIR/$1.reviewer-prompt.md"
+  echo "$RUN_DIR/$1.reviewer-prompt.md"
+}
+
+# empty_review <answer-json>: "changes" with nothing to change is not a review.
+empty_review() { jq -e '.verdict == "changes" and (.findings | length) == 0' "$1" >/dev/null; }
+
+refuse_empty_review() { # <reviewer> <step> <answer-json>
+  if empty_review "$3"; then die "$1 asked for changes but listed none at $2: $(jq -r '.summary' "$3")"; fi
+}
+
 # codex_run <step> <prompt-file> <schema-file> [image...]: the review answer in <step>.json, and
 # who gave it in <step>.reviewer. The name stays for the callers: Codex is the usual reviewer.
 codex_run() {
-  local step=$1 prompt=$2 schema=$3 reviewer status started=0
+  local step=$1 prompt schema=$3 reviewer status started=0
+  prompt=$(reviewer_prompt "$step" "$2")
   shift 3
   for reviewer in $ORCH_REVIEWERS; do
     if [ $started = 0 ] && [ -n "${REVIEWER:-}" ] && [ "$reviewer" != "$REVIEWER" ]; then continue; fi
@@ -142,7 +157,11 @@ codex_run() {
       cursor) cursor_call "$step" "$prompt" "$schema" "$@" || status=$? ;;
       *) die "unknown reviewer in ORCH_REVIEWERS: $reviewer" ;;
     esac
-    if [ $status = 0 ]; then reviewer_label "$reviewer" > "$RUN_DIR/$step.reviewer"; return; fi
+    if [ $status = 0 ]; then
+      refuse_empty_review "$reviewer" "$step" "$RUN_DIR/$step.json"
+      reviewer_label "$reviewer" > "$RUN_DIR/$step.reviewer"
+      return
+    fi
     log "$reviewer hit its usage limit at $step; the next reviewer takes over for the rest of the run"
   done
   die "no reviewer left at $step: every one in ORCH_REVIEWERS ($ORCH_REVIEWERS) hit its limit"

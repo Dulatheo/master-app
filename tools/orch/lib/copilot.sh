@@ -21,6 +21,7 @@ copilot_run() {
   json_object < "$raw" > "$out"
   jq -e '(.verdict | IN("approve", "changes")) and (.findings | type == "array")' "$out" >/dev/null 2>&1 \
     || { log "copilot answered without the expected JSON (see $raw)"; return 1; }
+  if empty_review "$out"; then log "copilot asked for changes but listed none: $(jq -r '.summary' "$out")"; return 1; fi
 }
 
 # The prompt reaches Copilot as a command-line argument, and macOS refuses arguments over about
@@ -42,7 +43,7 @@ copilot_review_pr() {
     cat "$diff" >> "$prompt"
   fi
   printf '```\n' >> "$prompt"
-  copilot_run "$step" "$prompt" || return 1
+  copilot_run "$step" "$(reviewer_prompt "$step" "$prompt")" || return 1
   post_review "$pr" "$review"
 }
 
