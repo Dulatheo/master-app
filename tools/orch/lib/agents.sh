@@ -132,9 +132,14 @@ ORCH_GEMINI=${ORCH_GEMINI:-gemini}
 ORCH_GEMINI_MODEL=${ORCH_GEMINI_MODEL:-}
 
 # reviewer_prompt <step> <prompt-file>: the path of the prompt to give a reviewer. A reviewer's own
-# local skills can take a prompt about a review and ask a human which kind to run.
+# local skills can take a prompt about a review and ask a human which kind to run, hence the
+# preface. The rules digest follows it, so the prompt carries the rules and the reviewer has no
+# reason to read the docs; the preface and the digest are the same in every call, which lets the
+# provider's prompt cache hit across calls (it caches the longest stable prefix).
 reviewer_prompt() {
-  cat "$ORCH_DIR/prompts/reviewer-preface.md" "$2" > "$RUN_DIR/$1.reviewer-prompt.md"
+  cat "$ORCH_DIR/prompts/reviewer-preface.md" "$ORCH_DIR/prompts/review-rules.md" > "$RUN_DIR/$1.reviewer-prompt.md"
+  printf '\n---\n\n' >> "$RUN_DIR/$1.reviewer-prompt.md"
+  cat "$2" >> "$RUN_DIR/$1.reviewer-prompt.md"
   echo "$RUN_DIR/$1.reviewer-prompt.md"
 }
 

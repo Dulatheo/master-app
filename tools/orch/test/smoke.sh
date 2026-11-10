@@ -1221,6 +1221,12 @@ set +e; run_orch "$repo" no-findings 2> "$work/noskill.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'asked for changes but listed none' "$work/noskill.log" && grep -q 'Which review do you want' "$work/noskill.log" \
   || { cat "$work/noskill.log"; fail "a review with no findings did not stop the run"; }
 grep -q 'Do not load or follow any skill' "$repo.stub/codex-prompt-0" || fail "the reviewer was not told to skip local skills"
+# The preface and the rules digest come first and unchanged, so the provider's prompt cache can
+# hit across calls; the role prompt and the change come after them.
+prefix="$(dirname "$ORCH")/prompts"
+cat "$prefix/reviewer-preface.md" "$prefix/review-rules.md" > "$work/prefix.md"
+head -c "$(wc -c < "$work/prefix.md")" "$repo.stub/codex-prompt-0" | cmp -s - "$work/prefix.md" \
+  && grep -q '^You are the code reviewer' "$repo.stub/codex-prompt-0" || fail "the review prompt does not start with the preface and the rules digest"
 [ "$(grep -c '^review$' "$repo.stub/codex-calls")" = 1 ] || fail "the empty review started a fix round"
 repo=$(new_repo noskillclaude)
 set +e; STUB_CLAUDE_SECURITY=no-findings run_orch "$repo" fix-once --strict 2> "$work/noskillclaude.log"; status=$?; set -e
