@@ -3,6 +3,7 @@ package kz.masterapp.android
 import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
+import kz.masterapp.android.features.account.ApiAccountDeletionRepository
 import kz.masterapp.android.features.bookings.ApiBookingsRepository
 import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
 import kz.masterapp.android.features.clients.ApiClientsRepository
@@ -65,6 +66,8 @@ class AppDependencies(
     val expensesRepository = api?.let(::ApiExpensesRepository)
     /** Only the Report screen reads the report, so there is no store either. */
     val reportsRepository = api?.let(::ApiReportsRepository)
+    /** Account deletion has no store either: its ViewModel keeps the code step. */
+    val accountDeletionRepository = api?.let(::ApiAccountDeletionRepository)
 
     val router = AppRouter()
     val registration = RegistrationFlow(preferences)

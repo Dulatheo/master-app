@@ -226,6 +226,14 @@ class AuthSession(
     }
     fun logout() = perform { api ->
         api.logout()
+        endLocally()
+    }
+    /**
+     * The account is deleted: the server already ended the session, so only the local state goes, as after
+     * [logout] but without `DELETE auth/session`. Runs inside a save, after `Api.deleteAccount` cleared the token.
+     */
+    fun endAfterAccountDeletion() = endLocally()
+    private fun endLocally() {
         stores.bookingRequests.reset()
         workspace?.master?.id?.let { stores.schedule.forgetMarks(it) }
         clearLoadedData()
