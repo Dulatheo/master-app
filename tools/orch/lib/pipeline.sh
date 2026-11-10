@@ -115,16 +115,59 @@ last_review_before() {
   done
 }
 
-# diff_excerpt [ref]: the diff against the base (or ref), cut at 200,000 characters with a note.
-# Cutting in the shell rather than with `| head` keeps git from dying of SIGPIPE, which pipefail
-# would turn into a failed run.
-diff_excerpt() {
-  local limit=200000 diff ref=${1:-$BASE}
-  diff=$(git diff "$ref")
-  if [ ${#diff} -gt $limit ]; then
-    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${diff:0:$limit}" "$limit" "$ref"
+# diff_excerpt [ref]: the diff against the base (or ref), cut at 200,000 characters.
+diff_excerpt() { cut_diff "$(git diff "${1:-$BASE}")" "${1:-$BASE}"; }
+
+# cut_diff <diff> <ref>: the diff, cut at 200,000 characters with a note. Cutting in the shell
+# rather than with `| head` keeps git from dying of SIGPIPE, which pipefail would turn into a
+# failed run.
+cut_diff() {
+  local limit=200000
+  if [ ${#1} -gt $limit ]; then
+    printf '%s\n[diff cut at %s characters; run git diff %s for the rest]\n' "${1:0:$limit}" "$limit" "$2"
   else
-    printf '%s\n' "$diff"
+    printf '%s\n' "$1"
+  fi
+}
+# The reviewer gets the changed files it would otherwise open itself: each command it runs resends
+# the whole conversation, so a file in the prompt costs far less than a file read in a command.
+# Modified files go in whole while they fit in ORCH_REVIEW_FILES_LIMIT characters together; the
+# diff of a file that does not fit gets ORCH_REVIEW_CONTEXT_LINES lines of context instead of 3.
+# New files are not repeated: their diff already holds all of them.
+ORCH_REVIEW_FILES_LIMIT=${ORCH_REVIEW_FILES_LIMIT:-60000}
+ORCH_REVIEW_CONTEXT_LINES=${ORCH_REVIEW_CONTEXT_LINES:-20}
+
+# review_change [ref] [title]: the diff against the base (or ref) under the title (default: Diff)
+# and the modified files in full, as prompt sections.
+review_change() {
+  local ref=${1:-$BASE} title=${2:-Diff} budget=$ORCH_REVIEW_FILES_LIMIT added deleted path size whole=() wide=() narrow=() diff
+  while IFS=$'\t' read -r -d '' added deleted path; do
+    if [ "$added" != - ] && [ -f "$path" ] && git cat-file -e "$ref:$path" 2>/dev/null; then
+      size=$(wc -c < "$path" | tr -d ' ')
+      if [ "$size" -le "$budget" ]; then whole+=("$path"); budget=$((budget - size)); narrow+=("$path")
+      else wide+=("$path"); fi
+    else
+      narrow+=("$path")
+    fi
+  done < <(git -c core.quotepath=off diff --no-renames --numstat -z "$ref")
+  diff=$(
+    if [ ${#narrow[@]} -gt 0 ]; then git --literal-pathspecs diff --no-renames "$ref" -- "${narrow[@]}"; fi
+    if [ ${#wide[@]} -gt 0 ]; then git --literal-pathspecs diff --no-renames -U"$ORCH_REVIEW_CONTEXT_LINES" "$ref" -- "${wide[@]}"; fi
+  )
+  printf '\n## %s\n\n```diff\n' "$title"
+  cut_diff "$diff" "$ref"
+  printf '```\n'
+  [ ${#whole[@]} -gt 0 ] || [ ${#wide[@]} -gt 0 ] || return 0
+  printf '\n## Changed files in full\n\nThe new version of each modified file, so you need not open it.\n'
+  for path in ${whole[@]+"${whole[@]}"}; do
+    printf '\n### %s\n\n````\n' "$path"
+    cat "$path"
+    if [ -n "$(tail -c 1 "$path")" ]; then printf '\n'; fi
+    printf '````\n'
+  done
+  if [ ${#wide[@]} -gt 0 ]; then
+    printf '\nNot shown in full (over the size limit); their diff above has %s lines of context:\n\n' "$ORCH_REVIEW_CONTEXT_LINES"
+    printf -- '- %s\n' "${wide[@]}"
   fi
 }
 
@@ -144,7 +187,8 @@ plan_and_design() { # <prompt-file>
   design_list >> "$1"
 }
 
-# The first review gets the whole diff; a very large one is cut and Codex reads the files itself.
+# The first review gets the whole diff and the modified files in full (review_change); a very
+# large diff is cut and the reviewer reads the rest itself.
 # A later review gets the findings of the previous one, the implementer's notes since then, and
 # only the changes since then: the previous review read the rest.
 review_prompt() { # <round>
@@ -156,9 +200,7 @@ review_prompt() { # <round>
   printf '\n## Base\n\n%s\n\n## Checks\n\n' "$BASE" >> "$out"
   cat "$CHECK_SUMMARY" >> "$out"
   if [ -z "$previous" ]; then
-    printf '\n## Diff\n\n```diff\n' >> "$out"
-    diff_excerpt >> "$out"
-    printf '```\n' >> "$out"
+    review_change >> "$out"
     return
   fi
   printf '\n## Previous findings\n\n' >> "$out"
@@ -168,9 +210,8 @@ review_prompt() { # <round>
   while [ $n -le "$1" ]; do cat "$RUN_DIR/fix-$n.md" >> "$out"; printf '\n' >> "$out"; n=$((n + 1)); done
   printf '\n## Changed files against %s\n\n```\n' "$BASE" >> "$out"
   git diff --stat=150 "$BASE" >> "$out"
-  printf '```\n\n## Changes since the previous review\n\n```diff\n' >> "$out"
-  diff_excerpt "$(cat "$RUN_DIR/review-$previous.tree")" >> "$out"
   printf '```\n' >> "$out"
+  review_change "$(cat "$RUN_DIR/review-$previous.tree")" "Changes since the previous review" >> "$out"
 }
 
 # What a reviewer of a bug fix or a refactoring checks on top of the usual (prompts/review-*.md).

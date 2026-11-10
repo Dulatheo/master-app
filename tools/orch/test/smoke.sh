@@ -412,6 +412,11 @@ grep -q 'greeting.txt *| *2 ++' "$repo/.orch/runs/"*/finish.prompt.md || fail "t
 grep -q 'Added a greeting' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no implementer summary"
 grep -q 'Claude at API prices: \$0.05;' "$work/happy.log" || fail "the cost is not implement + fix + finish: $(grep -o 'API prices: [^;]*' "$work/happy.log")"
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
+# A new file is all in its diff; a modified one also comes in full, so the reviewer need not open it.
+! grep -q '## Changed files in full' "$repo.stub/codex-prompt-0" || fail "a new file was repeated in full"
+sed -n '/^## Changed files in full$/,$p' "$repo.stub/codex-prompt-1" | grep -q '^### greeting.txt$' \
+  && grep -A 4 '^### greeting.txt$' "$repo.stub/codex-prompt-1" | grep -qx 'hello' \
+  || fail "the second review did not get the modified file in full"
 grep -q -- '--output-format stream-json --verbose' "$repo.stub/claude-calls" || fail "Claude does not stream its tool calls"
 grep -q '\]   edit greeting.txt$' "$work/happy.log" || fail "the log does not show Claude's edits"
 grep -A1 'codex: review-0$' "$work/happy.log" | grep -q '\]   run git diff$' || fail "the log does not show Codex's commands"
@@ -463,6 +468,12 @@ grep -q '\]   failed: checks$' "$work/redchecks.log" && grep -q '\]   test: kz.G
 grep -q 'new file mode' "$repo.stub/codex-prompt-0" && ! grep -q 'Previous findings' "$repo.stub/codex-prompt-0" \
   || fail "the first review after failing checks did not get the whole diff"
 grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" || fail "the second review did not get only the new changes"
+
+# A modified file over ORCH_REVIEW_FILES_LIMIT gets a wider diff instead.
+repo=$(new_repo fullfiles)
+ORCH_REVIEW_FILES_LIMIT=3 ORCH_REVIEW_CONTEXT_LINES=7 run_orch "$repo" fix-once 2> "$work/fullfiles.log" || { cat "$work/fullfiles.log"; fail "the run with a small file limit did not finish"; }
+! grep -q '^### greeting.txt$' "$repo.stub/codex-prompt-1" && grep -q 'diff above has 7 lines of context' "$repo.stub/codex-prompt-1" \
+  && grep -q '^- greeting.txt$' "$repo.stub/codex-prompt-1" || fail "a file over the limit was not left to its wider diff"
 
 # 2. A high finding that survives every round stops the run without a commit.
 repo=$(new_repo blocked)
