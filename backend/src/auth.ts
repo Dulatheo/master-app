@@ -37,11 +37,16 @@ export class AuthService {
     const result = await this.db.transaction(async client => {
       // GoTrue OTP is phone-scoped, so sending for either audience invalidates previous challenges.
       for (const key of [`auth-ip:${ipHash}`, `auth-phone:${phone}`].sort()) await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
+      // Hourly limits count sign-in and account-deletion codes together; the 60 s cooldown counts sign-in codes only.
       const limits = (await client.query(`SELECT
-        count(*) FILTER (WHERE phone=$1 AND created_at > now()-interval '60 seconds') AS recent,
+        count(*) FILTER (WHERE source='login' AND phone=$1 AND created_at > now()-interval '60 seconds') AS recent,
         count(*) FILTER (WHERE phone=$1) AS phone_hour,
         count(*) FILTER (WHERE ip_hash=$2) AS ip_hour
-        FROM auth_challenges WHERE created_at > now()-interval '1 hour' AND (phone=$1 OR ip_hash=$2)`, [phone, ipHash])).rows[0];
+        FROM (
+          SELECT 'login' AS source, phone, ip_hash, created_at FROM auth_challenges
+          UNION ALL
+          SELECT 'deletion', phone, ip_hash, created_at FROM account_deletion_challenges
+        ) requests WHERE created_at > now()-interval '1 hour' AND (phone=$1 OR ip_hash=$2)`, [phone, ipHash])).rows[0];
       if (+limits.recent > 0 || +limits.phone_hour >= 10 || +limits.ip_hour >= 50) throw new HttpException('Слишком много запросов. Подождите перед повторной отправкой.', 429);
       await client.query('UPDATE auth_challenges SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL', [phone]);
       const row = await client.query(`INSERT INTO auth_challenges(id,phone,ip_hash,expires_at,audience,provider)
@@ -168,11 +173,15 @@ export class AuthService {
   async logout(hash: string, audience: Audience = 'master') {
     const { sessions } = tables(audience);
     const row = (await this.db.pool.query(`DELETE FROM ${sessions} WHERE token_hash=$1 RETURNING provider_session`, [hash])).rows[0];
-    if (row?.provider_session && row.provider_session !== fixedTestSession) {
-      try { await this.provider.logout(this.vault.open(row.provider_session, `${audience}:${hash}`).accessToken); }
-      catch { console.warn('Supabase logout unavailable; the local session has been revoked.'); }
-    }
+    await this.revokeProviderSession(hash, row?.provider_session, audience);
     return { ok: true };
+  }
+
+  // Best effort: the local session is already gone, so a provider outage must not fail the caller.
+  async revokeProviderSession(hash: string, sealed: string | null | undefined, audience: Audience = 'master') {
+    if (!sealed || sealed === fixedTestSession) return;
+    try { await this.provider.logout(this.vault.open(sealed, `${audience}:${hash}`).accessToken); }
+    catch { console.warn('Supabase logout unavailable; the local session has been revoked.'); }
   }
 }
 
