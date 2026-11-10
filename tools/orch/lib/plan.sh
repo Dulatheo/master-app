@@ -27,6 +27,7 @@ step_plan() {
   local out="$RUN_DIR/plan-1.prompt.md"
   prompt_file plan-1 "$ORCH_DIR/prompts/$(scenario_prompt plan).md" task
   design_list >> "$out"
+  plan_language "$out"
   claude_run plan-1 "$out" read
   plan_accept "$RUN_DIR/plan-1.md"
   cp "$RUN_DIR/plan-1.md" "$RUN_DIR/plan.md"
@@ -65,6 +66,7 @@ revise_plan() { # <source> <feedback>
   prompt_file "$step" "$ORCH_DIR/prompts/plan-revise.md"
   printf '\n## %s\n\n%s\n' "$1" "$2" >> "$out"
   if [ "$SCENARIO" = epic ]; then epic_revise_context >> "$out"; fi
+  plan_language "$out"
   claude_run "$step" "$out" read
   plan_accept "$RUN_DIR/$step.md"
   PLAN_VERSION=$((PLAN_VERSION + 1))

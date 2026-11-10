@@ -39,7 +39,7 @@ Run the checks for the part you changed. If a check cannot run (no DB, no simula
 7. **iOS and Android behave the same.** If you change a business rule on one platform, note that it must be repeated on the other.
 8. **Do not add dependencies** (npm, SPM, Gradle) unless explicitly asked.
 9. **Do not change** `render.yaml`, `backend/staging/`, `Info-*.plist`, keys or certificates unless explicitly asked.
-10. **English only** for code, comments, commit messages and documentation. Russian and Kazakh appear only as UI copy in `localization/` and as test data.
+10. **English only** for code, comments, commit messages and documentation. Russian and Kazakh appear only as UI copy in `localization/`, as test data, and in the plans `tools/orch` puts into GitHub issues for the human to read.
 
 ## Handing in work
 

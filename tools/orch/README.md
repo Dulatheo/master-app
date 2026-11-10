@@ -196,8 +196,8 @@ Every run opens a GitHub issue with the task (`--no-issue` or `ORCH_ISSUE=0` tur
 commit title starts with its number (`#61: Move booking settings out of AppState`), and the PR
 says `Closes #61`, so the issue closes when the PR is merged.
 
-In `feature`, `bug` and `refactor` the plan (a bug's diagnosis) goes into the issue description,
-and a comment lists Codex's findings and asks for an answer. Answer with a comment:
+In `feature`, `bug`, `refactor` and `epic` the plan (a bug's diagnosis) goes into the issue
+description, and a comment lists Codex's findings and asks for an answer. Answer with a comment:
 
 - `/approve` — implement this plan;
 - `/reject` — stop the run (exit 2) and close the issue as not planned;
@@ -209,6 +209,15 @@ those after the latest question. orch reads the issue every `ORCH_POLL_SECONDS` 
 while it waits; the terminal shows the issue link and still takes `y`, `n` or `e`, whichever
 comes first. With no terminal, or after you close it, the run pauses (exit 3) and `orch resume`
 reads the answer from the issue.
+
+The plan is written in Russian, so you read it in your own language (`prompts/plan-language.md`):
+its text, and in an epic the task table with each task's title, brief and "done when". Everything
+else stays in English: the issue's title (a task written in another language gets an English
+title from Claude on `ORCH_FINISH_MODEL`), orch's own text in the issue, Codex's review of the
+plan, the orchestrator's reasons and decisions, code, commits, the PR text and the terminal.
+
+A run started with `--no-issue` can still move to an issue: `orch resume <run-id> --issue` opens
+one, puts the current plan into it and waits for your answer there.
 
 ## Scenarios
 
@@ -415,6 +424,7 @@ failure. Gradle with `-q` prints only how many tests failed.
 --rounds <n>     fix rounds after the first review (default: 2)
 --no-pr          stop after the commit (by default the branch is pushed and a PR opened)
 --no-issue       no GitHub issue: the plan is approved in the terminal, no issue number in the commit
+--issue          resume: open an issue for a run started with --no-issue and answer the plan there
 --design [<path>]  feature: a design is needed, or here it is (zip or folder)
 --no-design      feature: no design
 --approve-plan   feature, bug, refactor: approve the plan (diagnosis) unless a high finding is open

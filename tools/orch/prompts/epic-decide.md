@@ -20,3 +20,6 @@ Answer with:
 
 State goals and boundaries in a brief, not line-by-line edits. Do not replan for a matter of
 taste, and do not add work the epic did not ask for.
+
+Write reason and decisions in English. The tasks join the plan, which is in Russian, so write
+each task's title, brief and done_when in Russian; keep ids, scenario values and paths as they are.
