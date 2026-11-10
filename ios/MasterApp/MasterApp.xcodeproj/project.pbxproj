@@ -142,6 +142,9 @@
 		FA1300000000000000000001 /* ContactImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1300000000000000000002 /* ContactImport.swift */; };
 		AC0DE0000000000000000011 /* CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000001 /* CodeVerification.swift */; };
 		AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */; };
+		AC0DE0000000000000000013 /* AccountDeletionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000003 /* AccountDeletionRepository.swift */; };
+		AC0DE0000000000000000014 /* MockAccountDeletionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000004 /* MockAccountDeletionRepository.swift */; };
+		AC0DE0000000000000000015 /* AccountDeletionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000005 /* AccountDeletionViewModel.swift */; };
 		FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */; };
 		FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */; };
 		FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695BE665CE82410F4659C4D8 /* LocalizationManager.swift */; };
@@ -244,6 +247,9 @@
 		B26E19CC69B0906F258D0055 /* FormFieldRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormFieldRow.swift; sourceTree = "<group>"; };
 		AC0DE0000000000000000001 /* CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeVerification.swift; sourceTree = "<group>"; };
 		AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AuthSession+CodeVerification.swift"; sourceTree = "<group>"; };
+		AC0DE0000000000000000003 /* AccountDeletionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeletionRepository.swift; sourceTree = "<group>"; };
+		AC0DE0000000000000000004 /* MockAccountDeletionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAccountDeletionRepository.swift; sourceTree = "<group>"; };
+		AC0DE0000000000000000005 /* AccountDeletionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeletionViewModel.swift; sourceTree = "<group>"; };
 		B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationCodeStepView.swift; sourceTree = "<group>"; };
 		6C2E8F1A5D3B4A7E9B0C4001 /* BookingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingsRepository.swift; sourceTree = "<group>"; };
 		6C2E8F1A5D3B4A7E9B0C4003 /* MockBookingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockBookingsRepository.swift; sourceTree = "<group>"; };
@@ -434,6 +440,16 @@
 			path = Expenses;
 			sourceTree = "<group>";
 		};
+		AC0DE0000000000000000020 /* Account */ = {
+			isa = PBXGroup;
+			children = (
+				AC0DE0000000000000000005 /* AccountDeletionViewModel.swift */,
+				AC0DE0000000000000000003 /* AccountDeletionRepository.swift */,
+				AC0DE0000000000000000004 /* MockAccountDeletionRepository.swift */,
+			);
+			path = Account;
+			sourceTree = "<group>";
+		};
 		A67ACB9A75DB4A80E2F31233 /* Promotions */ = {
 			isa = PBXGroup;
 			children = (
@@ -459,6 +475,7 @@
 		D698EAB406FE3B130D574AE4 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				AC0DE0000000000000000020 /* Account */,
 				6C2E8F1A5D3B4A7E9B0C200B /* BookingSettings */,
 				9A1262194414C1497B1CE7A1 /* Clients */,
 				E7A5E1D00000000000000001 /* Expenses */,
@@ -824,6 +841,9 @@
 				FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */,
 				AC0DE0000000000000000011 /* CodeVerification.swift in Sources */,
 				AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */,
+				AC0DE0000000000000000013 /* AccountDeletionRepository.swift in Sources */,
+				AC0DE0000000000000000014 /* MockAccountDeletionRepository.swift in Sources */,
+				AC0DE0000000000000000015 /* AccountDeletionViewModel.swift in Sources */,
 				8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */,
 				FA1300000000000000000001 /* ContactImport.swift in Sources */,
 				628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */,

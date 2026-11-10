@@ -89,6 +89,7 @@ MasterApp/
     Schedule/                        ScheduleView, ScheduleViewModel (timeline quick-create draft), TimelineFormat
     NewAppointment/                  NewAppointmentView, NewAppointmentViewModel, Models/ (booking models)
     Registration/                    RegistrationFlow (intro, steps, "All set"), ProfileRepository + BackendProfileRepository, MockProfileRepository
+    Account/                         AccountDeletionViewModel (the code step of "Delete account" in Profile; the `CodeVerificationSource` of `VerificationCodeStepView` with `.deleteAccount`), AccountDeletionRepository + BackendAccountDeletionRepository, MockAccountDeletionRepository; no store; a confirmed deletion ends the session through `AuthSession.endAfterAccountDeletion` (no `DELETE auth/session`); 400 and 429 keep the master signed in. Android: the same flow is task t5
     Notifications/                   also NotificationPreferences (the notification toggles)
     Expenses/                        ExpensesView, ExpenseEditor, ExpensesViewModel (one per open screen), ExpensesRepository; no store: only this screen reads expenses
     Reports/                         ReportsView, ReportsViewModel (one per open screen), ReportsRepository, MockReportsRepository, ReportModels; no store: only this screen reads the report; opens a month's Expenses through a view the caller provides

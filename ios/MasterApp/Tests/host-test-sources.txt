@@ -21,6 +21,9 @@ Core/Networking/RequestCoordinator.swift
 Core/Session/AuthSession.swift
 DesignSystem/CodeVerification.swift
 Auth/AuthSession+CodeVerification.swift
+Features/Account/AccountDeletionRepository.swift
+Features/Account/MockAccountDeletionRepository.swift
+Features/Account/AccountDeletionViewModel.swift
 App/AppDependencies.swift
 App/AppSessionHost.swift
 More/SettingsEditor.swift

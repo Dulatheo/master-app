@@ -1,4 +1,13 @@
 {
+  "account.deleteButton": {"ru": "Удалить аккаунт", "en": "Delete account", "kk": "Аккаунтты жою"},
+  "account.deleteWarningTitle": {"ru": "Удалить аккаунт?", "en": "Delete account?", "kk": "Аккаунтты жою керек пе?"},
+  "account.deleteWarningMessage": {"ru": "Это действие необратимо. Будут удалены ваши клиенты, записи, история и страница онлайн-записи.", "en": "This cannot be undone. Your clients, appointments, history and online booking page will be deleted.", "kk": "Бұл әрекетті қайтару мүмкін емес. Клиенттеріңіз, жазбаларыңыз, тарихыңыз және онлайн-жазылу бетіңіз жойылады."},
+  "account.deleteWarningConfirm": {"ru": "Продолжить", "en": "Continue", "kk": "Жалғастыру"},
+  "account.deleteCodeTitle": {"ru": "Удаление аккаунта", "en": "Delete account", "kk": "Аккаунтты жою"},
+  "account.deleteCodeSubtitle": {"ru": "Введите код, отправленный на номер %@, чтобы навсегда удалить аккаунт", "en": "Enter the code sent to %@ to permanently delete your account", "kk": "Аккаунтты біржола жою үшін %@ нөміріне жіберілген кодты енгізіңіз"},
+  "account.deleteConfirm": {"ru": "Удалить аккаунт навсегда", "en": "Delete account permanently", "kk": "Аккаунтты біржола жою"},
+  "account.deleteCodeInvalid": {"ru": "Неверный или просроченный код. Проверьте код или запросите новый.", "en": "The code is wrong or has expired. Check it or request a new one.", "kk": "Код дұрыс емес немесе мерзімі өтті. Кодты тексеріңіз немесе жаңасын сұраңыз."},
+  "account.deleteCodeRateLimited": {"ru": "Слишком много запросов кода. Попробуйте позже.", "en": "Too many code requests. Try again later.", "kk": "Код сұраулары тым көп. Кейінірек қайталап көріңіз."},
   "banner.view": {"ru": "Просмотреть", "en": "View", "kk": "Қарау"},
   "contacts.search": {"ru": "Имя или номер телефона", "en": "Name or phone number", "kk": "Аты немесе телефон нөмірі"},
   "contacts.permission": {"ru": "Разрешите доступ к контактам в настройках, чтобы выбрать имя и номер клиента.", "en": "Allow contacts access in Settings to choose a client’s name and number.", "kk": "Клиенттің аты мен нөмірін таңдау үшін баптауларда контактілерге қол жеткізуге рұқсат беріңіз."},

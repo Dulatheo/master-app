@@ -75,6 +75,16 @@ enum Strings {
         static var doneSchedule: String { L("onboarding.doneSchedule") }
     }
 
+    enum Account {
+        static var deleteButton: String { L("account.deleteButton") }
+        static var deleteWarningTitle: String { L("account.deleteWarningTitle") }
+        static var deleteWarningMessage: String { L("account.deleteWarningMessage") }
+        static var deleteWarningConfirm: String { L("account.deleteWarningConfirm") }
+        static var deleteCodeTitle: String { L("account.deleteCodeTitle") }
+        static func deleteCodeSubtitle(phone: String) -> String { String(format: L("account.deleteCodeSubtitle"), phone) }
+        static var deleteConfirm: String { L("account.deleteConfirm") }
+    }
+
     enum Auth {
         static var appBadge: String { L("auth.appBadge") }
 

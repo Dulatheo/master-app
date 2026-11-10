@@ -9,19 +9,22 @@ enum CodeVerificationType {
 
     var title: String {
         switch self {
-        case .createAccount, .deleteAccount: return Strings.Auth.codeTitle
+        case .createAccount: return Strings.Auth.codeTitle
+        case .deleteAccount: return Strings.Account.deleteCodeTitle
         }
     }
 
     func subtitle(phone: String) -> String {
         switch self {
-        case .createAccount, .deleteAccount: return Strings.Auth.codeSubtitle(phone: phone)
+        case .createAccount: return Strings.Auth.codeSubtitle(phone: phone)
+        case .deleteAccount: return Strings.Account.deleteCodeSubtitle(phone: phone)
         }
     }
 
     var confirmTitle: String {
         switch self {
-        case .createAccount, .deleteAccount: return Strings.Auth.confirm
+        case .createAccount: return Strings.Auth.confirm
+        case .deleteAccount: return Strings.Account.deleteConfirm
         }
     }
 
