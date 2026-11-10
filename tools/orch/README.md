@@ -308,8 +308,11 @@ t3 and t4". If the work does not divide, the run stops and asks you to use `feat
 **Tasks run one at a time.** Each starts from the tip of the epic's branch, so it builds on what
 came before, and a parallel writer can never conflict with it. A task is `quick` or `refactor`,
 with no issue or PR of its own: `.orch/runs/<epic>-t1/` and the branch `orch/<epic>-t1`. A finished
-task fast-forwards `orch/<epic>`, which ends up with one commit per task. A `refactor` task's own
-plan is approved by the epic's approval unless it has a high finding.
+task fast-forwards `orch/<epic>`, which ends up with one commit per task. A `refactor` task in the
+list you first approved writes its own plan but skips its plan review and approval
+(`--plan-approved`): the epic's review and your approval already covered it. A refactoring task a
+replan brought in still gets its plan reviewed, approved without asking unless it has a high
+finding.
 
 **A task stays inside what you approved.** Before a finished task reaches the epic's branch, the
 script compares its changes with the task's "Touches" list, of files or folders. A change outside
@@ -326,7 +329,12 @@ task), or replans. New or changed tasks go back through the reviewer and your ap
 dropping or moving tasks applies at once. Tasks already done cannot change.
 
 **At the end**, the combined change gets the checks and a review with a clean context, and the
-orchestrator says whether the epic was delivered. Otherwise it may add one fix task, approved like
+orchestrator says whether the epic was delivered. Each task's code already had its own review, so
+this one (`prompts/epic-review.md`) looks only at what those could not see: contracts between the
+tasks, the decisions in `epic/decisions.md`, and iOS/Android parity. It gets `git diff --stat`,
+which commit changed which file, the decisions, and the diff of the files more than one task
+changed; a combined diff under `ORCH_EPIC_REVIEW_FULL_DIFF` characters (default 40000) goes in
+whole. Otherwise it may add one fix task, approved like
 any other. If that does not settle it, the run stops on the epic's branch: commit a fix there and
 resume. The PR carries the task table and the decisions, and only this PR gets Copilot's rounds.
 
@@ -421,6 +429,33 @@ Medium and low findings that are still open do not stop the run; they are listed
 When a check fails, the fix round gets the last lines of its output and, for Android, the failed
 tests from Gradle's JUnit reports (`build/test-results`): each test's name and the start of its
 failure. Gradle with `-q` prints only how many tests failed.
+
+## Reviewer token budget
+
+Codex runs on a subscription whose usage limit is counted in tokens, and a review call costs far
+more than its prompt: every command the reviewer runs resends the whole conversation so far. One
+epic (6 tasks) made 23 Codex calls of 110k to 560k input tokens each (about 4.6M in all, 75%
+cached) for prompts of 15k to 37k tokens; the rest came from 3 to 7 commands per call that read
+`AGENTS.md`, the docs (`docs/architecture.md` alone is about 40 KB) and the changed files. So:
+
+- **The rules come with the prompt.** `prompts/review-rules.md` is a digest of what a reviewer
+  checks: the `AGENTS.md` core rules, the invariants of `docs/security.md`, and the architecture
+  and style rules of `docs/architecture.md` and `docs/code-style.md`. Every reviewer prompt starts
+  with `prompts/reviewer-preface.md` and this digest, the same bytes in every call, so the
+  provider's prompt cache can serve that prefix. The reviewer is told not to read the docs (only one
+  section, for a detail the digest lacks) and to run at most 2 commands in a code review and 3
+  in a plan or security review. **Keep the digest in step with the documents it summarizes.**
+- **The changed files come with the prompt.** After the diff, a code or security review gets the
+  new version of each modified file, up to `ORCH_REVIEW_FILES_LIMIT` characters together (default
+  60000). A file that does not fit gets `ORCH_REVIEW_CONTEXT_LINES` lines of diff context (default
+  20). A new file is all in its diff and is not repeated.
+- **Re-reviews think less.** review-1 and later only check the fixes, so Codex runs them with
+  `-c model_reasoning_effort=$ORCH_REVIEW_ROUNDS_EFFORT` (default `low`; empty keeps your Codex
+  setting) and on `ORCH_REVIEW_ROUNDS_MODEL` when it is set. First reviews, plan reviews and
+  security reviews keep the full setting. Gemini and Cursor ignore both.
+- **An epic does not review twice.** A refactoring worker whose task you approved in the epic's
+  table skips its own plan review, and the epic's final review covers only cross-task concerns
+  (see [Epics](#epics)).
 
 ## Options and settings
 
