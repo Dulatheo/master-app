@@ -24,7 +24,7 @@ post: the agents read the code and answer, Claude edits the working tree, and th
 everything else (checks, scans, commits, the PR, GitHub comments). Four rules shape it:
 
 - **The author never reviews itself.** Claude plans and writes the code; Codex reviews the plan
-  and the code (Cursor takes over at Codex's usage limit); Copilot reviews the pull request.
+  and the code (Gemini, then Cursor, take over at the usage limits); Copilot reviews the pull request.
 - **A human approves the plan.** In `feature`, `bug` and `refactor` nothing is written before you
   answer the plan in the run's GitHub issue or in the terminal.
 - **Every step is resumable.** Each finished step is recorded in `.orch/runs/<id>/state.env`; a
@@ -169,12 +169,17 @@ editing session starts from the task and the approved plan, not from the plannin
 
 The reviewer is never the author: Claude writes, Codex and Copilot review.
 
-When Codex hits its usage limit, Cursor's CLI takes over every Codex step for the rest of the run
-(`ORCH_REVIEWERS`, default `codex cursor`; the switch is saved, so a resume keeps it). It runs
-`ORCH_CURSOR_MODEL` (default `gemini-4-argon-high`, from neither Claude's family nor Codex's) in
-ask mode, which does not edit; the schema and image paths go into its prompt, and the run stops
-if the working tree changes during its call. Any other Codex error stops the run as before. The
-issue, the terminal and the PR say who gave each review.
+When Codex hits its usage limit, Gemini's CLI takes over every Codex step for the rest of the run,
+and when Gemini hits its own, Cursor's CLI does (`ORCH_REVIEWERS`, default `codex gemini cursor`;
+the switch is saved, so a resume keeps it, and `ORCH_REVIEWERS=gemini` skips the others for one
+invocation). Gemini runs headless (`--output-format json`) with the default approval mode, where
+the tools that need a confirmation (shell commands, edits) are not offered; `ORCH_GEMINI_MODEL`
+picks its model (empty: the CLI's own). Cursor runs in ask mode, which does not edit, on
+`ORCH_CURSOR_MODEL` (default `auto`: Cursor picks the model, and auto is open to the free plan
+too; it may pick a Claude model, so set a model of another family when the plan allows one).
+Neither has a schema option, so the schema and image paths go into their prompt, and the run
+stops if the working tree changes during their call. Any other Codex error stops the run as
+before. The issue, the terminal and the PR say who gave each review.
 
 Copilot runs after the PR opens. Findings on a line become line comments; the rest, or all of
 them when GitHub rejects a line outside the diff, go into the review body. While it has findings,
@@ -453,8 +458,9 @@ files the planner had read (10 to 24 million cached tokens per implementation). 
 new session with the task and the approved plan; the fix rounds resume that one.
 
 Setup: the `claude`, `codex`, `copilot` and `gh` CLIs, each logged in once, and for the fallback
-reviewer Cursor's CLI (`curl https://cursor.com/install -fsS | bash`, then `agent login`; orch
-finds it in `PATH` or `~/.local/bin`, or at `ORCH_CURSOR`), and
+reviewers Cursor's CLI (`curl https://cursor.com/install -fsS | bash`, then `agent login`; orch
+finds it in `PATH` or `~/.local/bin`, or at `ORCH_CURSOR`), Gemini's CLI
+(`npm install -g @google/gemini-cli`, then run `gemini` once to sign in; or at `ORCH_GEMINI`), and
 `brew install gitleaks semgrep`. While it runs, orch keeps the Mac from idle sleep with
 `caffeinate -i` (built into macOS; `ORCH_CAFFEINATE=` turns it off): a Mac that slept mid-run cut
 Claude's answers short. The display may still turn off, and closing the lid still sleeps. `ORCH_SEMGREP_REGISTRY` sets the registry rulesets (empty: none). Copilot CLI is
@@ -475,7 +481,8 @@ The terminal (and `orch.log`) shows the run as it goes:
   or `run git diff` (Claude runs with `--output-format stream-json`; the raw stream is kept in
   `<step>.stream.jsonl`);
 - each command or file read of the reviewer, Codex (`--json`, events in `<step>.log`) or Cursor
-  (`--output-format stream-json`, events in `<step>.cursor.jsonl`);
+  (`--output-format stream-json`, events in `<step>.cursor.jsonl`); Gemini shows no tool calls,
+  its answer is kept in `<step>.gemini.json`;
 - the findings of every plan review, code review and Copilot review, with severity, title, file
   and line;
 - for failed checks, which check failed and the failed tests the JUnit reports name;
@@ -486,7 +493,7 @@ The terminal (and `orch.log`) shows the run as it goes:
 `tools/orch/test/smoke.sh` runs `quick`, `feature` (with and without a design, pauses and
 resume, an unsafe zip), `bug` (attachments, a regression test that fails first, one that never
 does), `refactor`, the security step (a secret, a semgrep fix round, offline semgrep, a
-sensitive path, `--strict`), Cursor taking over from Codex at its usage limit, plan approval in the run's issue (feedback, `/approve`, `/reject`,
+sensitive path, `--strict`), Gemini taking over from Codex at its usage limit and Cursor from Gemini, plan approval in the run's issue (feedback, `/approve`, `/reject`,
 a stranger's comment, the terminal), the PR with Copilot's fix rounds and replies, `orch security` `review-pr`, and `epic` (a task list that is invalid or does not divide, workers, what reaches them, a stopped worker, replans, limits, the final check, a fix task and the PR) in throwaway repositories with stub
 agents, scanners and `gh`: no network, no tokens. `ORCH_NO_TTY=1` makes a run behave as if no terminal were there.
 
