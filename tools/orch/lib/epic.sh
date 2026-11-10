@@ -436,6 +436,53 @@ epic_run_queue() {
 
 ORCH_EPIC_MAX_FIXES=${ORCH_EPIC_MAX_FIXES:-1}
 
+# The final review.
+#
+# Each task's change already had its own review, so the final one looks only at what those could
+# not see (prompts/epic-review.md): it gets the list of changed files, which task changed which,
+# the decisions, and the diff of the files more than one task changed. A combined diff of up to
+# ORCH_EPIC_REVIEW_FULL_DIFF characters goes in whole: then the narrowing would save little.
+ORCH_EPIC_REVIEW_FULL_DIFF=${ORCH_EPIC_REVIEW_FULL_DIFF:-40000}
+
+# epic_shared_files: the files more than one commit since the base changed. Each task is one
+# commit, and so is a fix a human committed on the epic's branch.
+epic_shared_files() {
+  git -c core.quotepath=off log --no-renames --format= --name-only "$BASE..HEAD" | sed '/^$/d' | sort | uniq -d
+}
+
+epic_review_prompt() { # <round>
+  local out="$RUN_DIR/review-$1.prompt.md" previous=$(($1 - 1)) diff file shared=()
+  prompt_file "review-$1" "$ORCH_DIR/prompts/epic-review.md" task
+  diff=$(git diff "$BASE")
+  {
+    printf '\n## Tasks\n\n'
+    jq -r '.tasks[] | "- \(.id) (\(.status)) \(.title): \(.brief | gsub("\\s+"; " "))"' "$(epic_tasks)"
+    printf '\n## Decisions\n\n'
+    if [ -s "$RUN_DIR/epic/decisions.md" ]; then cat "$RUN_DIR/epic/decisions.md"; else echo "None."; fi
+    printf '\n## Base\n\n%s\n\n## Checks\n\n' "$BASE"
+    cat "$CHECK_SUMMARY"
+    if [ -f "$RUN_DIR/review-$previous.json" ]; then
+      printf '\n## Previous findings\n\nA fix task ran for these; check each one and repeat it only if it is still open.\n\n'
+      jq -r '.findings[] | "- \(.severity): \(.file):\(.line // "-") \(.title)"' "$RUN_DIR/review-$previous.json"
+    fi
+    printf '\n## Changed files against %s\n\n```\n' "$BASE"
+    git diff --stat=150 "$BASE"
+    printf '```\n\n## Commits, with the files each changed\n\n```\n'
+    git -c core.quotepath=off log --reverse --no-renames --format='%h %s' --name-only "$BASE..HEAD"
+    printf '```\n'
+    if [ ${#diff} -le "$ORCH_EPIC_REVIEW_FULL_DIFF" ]; then
+      printf '\n## The whole diff (it is small)\n\n```diff\n%s\n```\n' "$diff"
+      return
+    fi
+    while IFS= read -r file; do shared+=("$file"); done < <(epic_shared_files)
+    printf '\n## Diff of the files more than one task changed\n\n'
+    if [ ${#shared[@]} = 0 ]; then echo "None: no file was changed by more than one task."; return; fi
+    printf '```diff\n'
+    cut_diff "$(git --literal-pathspecs diff "$BASE" -- "${shared[@]}")" "$BASE"
+    printf '```\n'
+  } >> "$out"
+}
+
 # epic_verify <round>: sets EPIC_NEEDS_FIX to 1 when the epic is not ready. It returns normally
 # either way: called as a condition, it would run with `set -e` turned off.
 epic_verify() {
@@ -443,7 +490,7 @@ epic_verify() {
   EPIC_NEEDS_FIX=0
   rm -f "$RUN_DIR/review-$round.json"
   if run_checks "$round"; then
-    review_prompt "$round"
+    epic_review_prompt "$round"
     codex_run "review-$round" "$RUN_DIR/review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
     REVIEW="$RUN_DIR/review-$round.json"
     log "epic check $round: checks passed, review $(jq -r '.verdict' "$REVIEW")"

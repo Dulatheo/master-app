@@ -162,6 +162,8 @@ case "$prompt" in
     if [ -f tests/regression.txt ]; then echo fixed > fixed.txt; fi
     if [ "${STUB_TOUCH_TESTS:-0}" = 1 ]; then mkdir -p Tests && echo changed >> Tests/fixture.json && echo changed >> GreetingTests.swift; fi
     if [ "${STUB_SECRET:-0}" = 1 ]; then echo "key = STUB-SECRET" >> greeting.txt; fi
+    # STUB_ONE_FILE=1 also writes once.txt, the first time only: in an epic, only t1 changes it.
+    if [ "${STUB_ONE_FILE:-0}" = 1 ] && [ ! -e once.txt ]; then echo once > once.txt; fi
     # STUB_COPILOT_SECRET=1 puts a secret into the fix of Copilot's findings only.
     case "${STUB_COPILOT_SECRET:-0} $prompt" in "1 Copilot reviewed the pull request"*) echo "key = STUB-SECRET" >> greeting.txt ;; esac
     # STUB_BIG=1 also writes a file larger than the diff limit in the prompts.
@@ -1155,7 +1157,9 @@ id=$(epic_id "$repo"); run="$repo/.orch/runs/$id"
 grep -q 'Build part two\|Add greetings everywhere' "$repo.stub/claude-verdict-prompt-1" && grep -q '✅ done' "$repo.stub/claude-verdict-prompt-1" \
   && grep -q 'PASS checks' "$repo.stub/claude-verdict-prompt-1" && grep -q 'greeting.txt' "$repo.stub/claude-verdict-prompt-1" \
   || fail "the verdict did not get the whole picture"
-[ -e "$run/review-0.json" ] && grep -q 'new file mode' "$run/review-0.prompt.md" || fail "the combined change was not reviewed as one diff"
+[ -e "$run/review-0.json" ] && grep -q '^You are the reviewer of a finished epic' "$run/review-0.prompt.md" \
+  && grep -q '## The whole diff (it is small)' "$run/review-0.prompt.md" && grep -q 'new file mode' "$run/review-0.prompt.md" \
+  || fail "the small epic's change was not reviewed as one diff"
 grep -q '## Tasks' "$repo.stub/pr-body.md" && grep -q '^| t2 | Part \\| two | ✅ done |' "$repo.stub/pr-body.md" && grep -q 'Closes #12' "$repo.stub/pr-body.md" \
   && grep -q '## Decisions' "$repo.stub/pr-body.md" || fail "the PR does not show the epic: $(cat "$repo.stub/pr-body.md")"
 grep -q 'Commit: ' "$run/finish.prompt.md" || fail "the PR text was not written from the task reports"
@@ -1165,6 +1169,16 @@ git -C "$work/epicpr-origin.git" rev-parse -q --verify "orch/$id" >/dev/null || 
 [ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$work/epicpr-origin.git" rev-parse "orch/$id")" ] || fail "the Copilot fix was not pushed"
 [ -z "$(git -C "$repo" status --porcelain)" ] || fail "the epic left uncommitted changes"
 grep -qE 'Claude at API prices: \$0\.[1-9]' "$repo.stub/pr-body.md" || fail "the PR cost leaves out the workers: $(grep 'API prices' "$repo.stub/pr-body.md")"
+
+# The final review of a larger epic gets the diff of the files more than one task changed only.
+repo=$(new_repo epicnarrow)
+STUB_ONE_FILE=1 ORCH_EPIC_SCOPE_CHECK=0 ORCH_EPIC_REVIEW_FULL_DIFF=0 orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicnarrow.log" \
+  || { cat "$work/epicnarrow.log"; fail "the epic with a narrow final review did not finish"; }
+prompt="$repo/.orch/runs/$(epic_id "$repo")/review-0.prompt.md"
+grep -q '## Diff of the files more than one task changed' "$prompt" && grep -q '^diff --git a/greeting.txt' "$prompt" \
+  && ! grep -q '^diff --git a/once.txt' "$prompt" && grep -q 'once.txt *| *1 +' "$prompt" \
+  && grep -q '(t1) The greeting is plain text' "$prompt" && grep -q '^- t2 (done) Part | two: Build part two.$' "$prompt" \
+  || fail "the final review is not narrowed to cross-task concerns: $(cat "$prompt")"
 
 # 49. A failed verdict adds one fix task, approved like any new task; the second check passes.
 repo=$(new_repo epicfix)
