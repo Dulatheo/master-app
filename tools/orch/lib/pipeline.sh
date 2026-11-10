@@ -135,6 +135,9 @@ prompt_file() {
   if [ "${3:-}" = task ]; then printf '\n## Task\n\n' >> "$out"; cat "$RUN_DIR/task.md" >> "$out"; fi
 }
 
+# plan_language <prompt-file>: the plan is written in Russian, for the human who approves it in the issue.
+plan_language() { cat "$ORCH_DIR/prompts/plan-language.md" >> "$1"; }
+
 # Appends the approved plan and the design file list when the run has them.
 plan_and_design() { # <prompt-file>
   if [ -f "$RUN_DIR/plan.md" ]; then printf '\n## Approved plan\n\n' >> "$1"; cat "$RUN_DIR/plan.md" >> "$1"; fi

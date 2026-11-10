@@ -88,6 +88,7 @@ epic_accept() {
     printf '%s\n' "$errors" | log_lines
     prompt_file "$step" "$ORCH_DIR/prompts/epic-plan-repair.md"
     printf '\n## Problems\n\n%s\n' "$errors" >> "$RUN_DIR/$step.prompt.md"
+    plan_language "$RUN_DIR/$step.prompt.md"
     claude_run "$step" "$RUN_DIR/$step.prompt.md" read
     cp "$RUN_DIR/$step.md" "$answer"
     errors=$(epic_errors "$answer" "$candidate")
@@ -116,11 +117,12 @@ epic_accept() {
 # The jq helper for a table cell: one line, with the pipes escaped.
 EPIC_CELL='def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");'
 
-# The task list as a human reads it: a table, then each task's brief.
+# The task list as a human reads it: a table, then each task's brief. It is part of the plan, so its
+# headings are in Russian like the plan itself (prompts/plan-language.md).
 epic_plan_view() {
-  printf '| # | Task | Type | Touches | Depends on | Done when |\n|---|---|---|---|---|---|\n'
+  printf '| # | Задача | Тип | Файлы | Зависит от | Готово, когда |\n|---|---|---|---|---|---|\n'
   jq -r "$EPIC_CELL"' .tasks[] | "| \(.id) | \(.title | cell) | \(.scenario) | \([.scope[] | cell | "`\(.)`"] | join(", ")) | \(if (.depends_on | length) == 0 then "—" else (.depends_on | join(", ")) end) | \(.done_when | cell) |"' "$(epic_tasks)"
-  printf '\n<details><summary>What each task is told</summary>\n\n'
+  printf '\n<details><summary>Что получает каждая задача</summary>\n\n'
   jq -r '.tasks[] | "**\(.id).** \(.brief)\n"' "$(epic_tasks)"
   printf '</details>\n'
 }
@@ -365,7 +367,7 @@ epic_rewrite_plan() {
     }
     /^<!-- \/epic-tasks -->$/ { inside = 0 }
     !inside { print }' "$RUN_DIR/plan.md" > "$out"
-  printf '\n## Change in plan v%s\n\n%s\n' "$version" "$1" >> "$out"
+  printf '\n## Что изменилось в плане v%s\n\n%s\n' "$version" "$1" >> "$out"
   cp "$out" "$RUN_DIR/plan.md"
   PLAN_VERSION=$version
 }

@@ -78,6 +78,12 @@ case " $* " in
               total_cost_usd: 0.05, structured_output: {goal_met: $m, summary: "Checked it.", missing: [], fix: $f}}'
       exit ;;
     esac
+    case "$prompt" in "Write an English title"*)
+      [ "${STUB_TITLE:-ok}" = ok ] || exit 1
+      jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-title", result: "",
+              total_cost_usd: 0.01, structured_output: {title: "Add a greeting in Russian"}}'
+      exit ;;
+    esac
     case "$prompt" in "Copilot reviewed a pull request"*)
       printf '%s' "$prompt" > "$STUB_DIR/claude-copilot-reply-prompt"
       jq -n '{type: "result", subtype: "success", is_error: false, session_id: "stub-reply", result: "",
@@ -736,6 +742,8 @@ set +e; STUB_ISSUE=1 orch_in "$repo" refactor "Move greetings into a module" --n
 grep -q '^## Task' "$repo.stub/issue-body.md" && grep -q '^## Plan v1' "$repo.stub/issue-body.md" \
   && grep -q 'Refactor plan v1' "$repo.stub/issue-body.md" || fail "the issue does not hold the task and the plan"
 grep -q 'Reply `/approve`' "$repo.stub/comments.jsonl" || fail "the issue does not ask for an answer"
+grep -q 'GitHub issue, in Russian' "$repo/.orch/runs/$(run_id "$repo")/plan-1.prompt.md" || fail "the plan is not asked for in Russian"
+! grep -q 'in Russian' "$repo/.orch/runs/$(run_id "$repo")/arch-review-1.prompt.md" || fail "the plan review is asked for in Russian"
 comment "$repo" stranger /approve
 comment "$repo" tester "Also move the farewells."
 id=$(run_id "$repo")
@@ -1169,5 +1177,33 @@ set +e; (cd "$repo" && env STUB_DIR="$repo.stub" ORCH_COPILOT="$work/copilot" OR
 [ $status = 1 ] && grep -q 'copilot asked for changes but listed none' "$work/noskillcopilot.log" \
   || { cat "$work/noskillcopilot.log"; fail "an empty Copilot review counted as a clean one"; }
 grep -q 'Do not load or follow any skill' "$repo.stub/copilot-prompt" || fail "Copilot was not told to skip local skills"
+
+# 56. A run started with --no-issue moves its plan approval to a new issue on resume --issue.
+repo=$(new_repo lateissue)
+set +e; orch_in "$repo" refactor "Move greetings into a module" --no-pr --no-issue 2> /dev/null; status=$?; set -e
+[ $status = 3 ] && [ ! -e "$repo.stub/issue-body.md" ] || fail "the run without an issue did not pause for its plan"
+id=$(run_id "$repo")
+set +e; orch_in "$repo" resume "$id" --issue 2> "$work/lateissue.log"; status=$?; set -e
+[ $status = 3 ] && grep -q 'waiting for plan approval: https://github.com/o/r/issues/12' "$work/lateissue.log" \
+  && grep -q '^## Plan v1' "$repo.stub/issue-body.md" && grep -q 'Reply `/approve`' "$repo.stub/comments.jsonl" \
+  || { cat "$work/lateissue.log"; fail "resume --issue did not put the plan into a new issue"; }
+comment "$repo" tester /approve
+orch_in "$repo" resume "$id" 2> "$work/lateissue2.log" || { cat "$work/lateissue2.log"; fail "/approve in the late issue did not continue the run"; }
+set +e; orch_in "$repo" quick "Add a greeting" --issue 2> "$work/lateissue3.log"; status=$?; set -e
+[ $status = 1 ] && grep -q -- '--issue is for resume' "$work/lateissue3.log" || fail "a new run accepted --issue"
+
+# 57. A task in Russian gets an English issue title; without one the task is the title.
+repo=$(new_repo rutitle)
+STUB_ISSUE=1 orch_in "$repo" quick "Добавить приветствие" --no-pr 2> "$work/rutitle.log" || { cat "$work/rutitle.log"; fail "the Russian task did not run"; }
+[ "$(cat "$repo.stub/issue-title")" = "Add a greeting in Russian" ] || fail "the issue title is not in English: $(cat "$repo.stub/issue-title")"
+grep -q 'Добавить приветствие' "$repo.stub/issue-body.md" || fail "the issue lost the task's own words"
+repo=$(new_repo rutitlefail)
+STUB_TITLE=fail STUB_ISSUE=1 orch_in "$repo" quick "Добавить приветствие" --no-pr 2> "$work/rutitlefail.log" || { cat "$work/rutitlefail.log"; fail "a failed title stopped the run"; }
+[ "$(cat "$repo.stub/issue-title")" = "Добавить приветствие" ] && grep -q 'no English title for the issue' "$work/rutitlefail.log" \
+  || fail "a failed title did not fall back to the task"
+repo=$(new_repo entitle)
+STUB_ISSUE=1 orch_in "$repo" quick "Add a greeting" --no-pr 2> /dev/null || fail "the English task did not run"
+[ "$(cat "$repo.stub/issue-title")" = "Add a greeting" ] && [ ! -e "$repo/.orch/runs/$(run_id "$repo")/issue-title.prompt.md" ] \
+  || fail "an English task did not keep its own title"
 
 echo "PASS orch smoke test"

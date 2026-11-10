@@ -14,6 +14,8 @@ Answer with:
 - fix: when something must change (goal_met is false, the checks fail, or the review has a high
   finding), one task that resolves it: title, brief (goals and boundaries for an engineer who has
   seen none of this), scope (the paths it may change) and done_when. Use null when nothing must
-  change, or when the problem needs a human's decision rather than more code.
+  change, or when the problem needs a human's decision rather than more code. The fix joins the
+  plan, which is in Russian, so write its title, brief and done_when in Russian; write summary
+  and missing in English.
 
 Do not ask for work the epic did not ask for.

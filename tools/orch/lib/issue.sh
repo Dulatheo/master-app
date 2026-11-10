@@ -13,15 +13,33 @@ open_issue() {
   [ "${USE_ISSUE:-0}" = 1 ] && [ -z "${ISSUE:-}" ] || return 0
   local task title body="$RUN_DIR/issue-body.md"
   task=$(head -n 1 "$RUN_DIR/task.md")
-  title=${task:0:100}
-  # Braces: bash 3.2 reads the bytes of "…" right after $title as part of the name.
-  if [ "$title" != "$task" ]; then title="${title}…"; fi
+  title=$(issue_title "$task")
   issue_body > "$body"
   ISSUE_URL=$("$ORCH_GH" issue create --title "$title" --body-file "$body" 2> "$RUN_DIR/issue.err") \
     || die "could not open the issue (see $RUN_DIR/issue.err); run with --no-issue to go without one"
   ISSUE=${ISSUE_URL##*/}
   save_state
   log "issue #$ISSUE: $ISSUE_URL"
+}
+
+# issue_title <task>: the issue's title is in English. A task with any other letters gets one from
+# ORCH_FINISH_MODEL; if that fails, the task itself is the title.
+issue_title() {
+  local title
+  if printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]'; then
+    printf '%s\n\n%s\n' "$(cat "$ORCH_DIR/prompts/issue-title.md")" "$1" > "$RUN_DIR/issue-title.prompt.md"
+    if (claude_answer issue-title "$RUN_DIR/issue-title.prompt.md" "$ORCH_DIR/schemas/issue-title.json") 2>/dev/null; then
+      title=$(jq -r '.title' "$RUN_DIR/issue-title.out.json")
+    else
+      log "warning: no English title for the issue (see $RUN_DIR/issue-title.err); it takes the task's words"
+    fi
+  fi
+  title=${title:-$1}
+  if [ ${#title} -gt 100 ]; then
+    # Braces: bash 3.2 reads the bytes of "…" right after $title as part of the name.
+    title="${title:0:100}…"
+  fi
+  printf '%s' "$title"
 }
 
 plan_title() { if [ "$SCENARIO" = bug ]; then echo Diagnosis; else echo Plan; fi; }
