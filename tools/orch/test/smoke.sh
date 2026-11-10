@@ -232,18 +232,36 @@ EOF
 
 # Stub Cursor CLI: keeps its arguments and prompts, streams a read, answers an approval with its JSON inside prose:
 # the first call in a code fence, later ones glued to a sentence on the same line, as Grok does.
-# STUB_CURSOR_EDIT=1 makes it edit a file, which it must not.
+# STUB_CURSOR_EDIT=1 makes it edit a file, which it must not; STUB_CURSOR_FAIL=limit fails every
+# call on its usage limit.
 cat > "$work/cursor" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_DIR/cursor-calls"
 n=$(wc -l < "$STUB_DIR/cursor-calls" | tr -d ' ')
 cat > "$STUB_DIR/cursor-prompt-$n"
+if [ "${STUB_CURSOR_FAIL:-}" = limit ]; then echo "You've hit your usage limit" >&2; exit 1; fi
 if [ "${STUB_CURSOR_EDIT:-0}" = 1 ]; then echo edited >> README.md; fi
 answer='{"verdict": "approve", "summary": "fine", "findings": []}'
 if [ "$n" = 1 ]; then text=$(printf 'Looks good.\n```json\n%s\n```' "$answer"); else text="I checked the diff.$answer"; fi
 # stream-json: a tool call, then the result.
 jq -cn --arg p "$PWD/greeting.txt" '{type: "tool_call", subtype: "started", tool_call: {readToolCall: {args: {path: $p}}}}'
 jq -cn --arg text "$text" '{type: "result", subtype: "success", is_error: false, result: $text}'
+EOF
+
+# Stub Gemini CLI: keeps its arguments and prompts (from stdin), answers an approval inside prose
+# in the "response" of its JSON output. STUB_GEMINI_EDIT=1 makes it edit a file, which it must not;
+# STUB_GEMINI_FAIL=limit fails every call on its quota as the real one does.
+cat > "$work/gemini" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$STUB_DIR/gemini-calls"
+n=$(wc -l < "$STUB_DIR/gemini-calls" | tr -d ' ')
+cat > "$STUB_DIR/gemini-prompt-$n"
+if [ "${STUB_GEMINI_FAIL:-}" = limit ]; then
+  jq -cn '{error: {type: "Error", message: "Quota exceeded for quota metric: 429 RESOURCE_EXHAUSTED", code: 429}}'
+  exit 1
+fi
+if [ "${STUB_GEMINI_EDIT:-0}" = 1 ]; then echo edited >> README.md; fi
+jq -cn '{response: "Here is my review:\n```json\n{\"verdict\": \"approve\", \"summary\": \"fine\", \"findings\": []}\n```", stats: {}}'
 EOF
 
 # Stub gitleaks: reports every input line with STUB-SECRET, by line number like the real one.
@@ -345,7 +363,7 @@ cat > "$work/caffeinate" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_DIR/caffeinate-calls"
 EOF
-chmod +x "$work/claude" "$work/codex" "$work/cursor" "$work/copilot" "$work/gh" "$work/gitleaks" "$work/semgrep" "$work/npm" "$work/caffeinate"
+chmod +x "$work/claude" "$work/codex" "$work/cursor" "$work/gemini" "$work/copilot" "$work/gh" "$work/gitleaks" "$work/semgrep" "$work/npm" "$work/caffeinate"
 
 new_repo() { # <name>: a repository with one commit on main
   local repo="$work/$1"
@@ -360,7 +378,7 @@ orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no termi
   mkdir -p "$repo.stub"
   (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=${STUB_NO_TTY:-1} \
     ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_GITLEAKS="$work/gitleaks" ORCH_SEMGREP="$work/semgrep" \
-    ORCH_NPM="$work/npm" ORCH_GH="$work/gh" ORCH_COPILOT="$work/copilot" ORCH_CURSOR="$work/cursor" ORCH_ISSUE=${STUB_ISSUE:-0} ORCH_POLL_SECONDS=1 \
+    ORCH_NPM="$work/npm" ORCH_GH="$work/gh" ORCH_COPILOT="$work/copilot" ORCH_CURSOR="$work/cursor" ORCH_GEMINI="$work/gemini" ORCH_ISSUE=${STUB_ISSUE:-0} ORCH_POLL_SECONDS=1 \
     ORCH_CAFFEINATE="$work/caffeinate" ORCH_JUNIT_DIRS="$repo.stub/reports" \
     ORCH_CHECKS_CMD=${STUB_CHECKS:-true} "$ORCH" "$@")
 }
@@ -853,33 +871,68 @@ stub=$(review_pr duplicate STUB_COPILOT=duplicate)
 [ "$(jq -c '[.[].comment]' "$work/duplicate/.orch/runs/"*/copilot-review.threads.json)" = "[600,601]" ] \
   || fail "identical findings share a comment: $(cat "$work/duplicate/.orch/runs/"*/copilot-review.threads.json)"
 
-# 25. Codex at its usage limit: Cursor reviews the plan and the code for the rest of the run, in ask
-# mode with the schema in its prompt, and the reviews say who gave them. Codex is tried only once.
+# 25. Codex and Gemini at their usage limits: Cursor reviews the plan and the code for the rest of
+# the run, in ask mode on the auto model with the schema in its prompt, and the reviews say who gave
+# them. Each one before it is tried only once.
 repo=$(new_repo fallback)
-STUB_CODEX_FAIL=limit orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr 2> "$work/fallback.log" \
+STUB_CODEX_FAIL=limit STUB_GEMINI_FAIL=limit orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr 2> "$work/fallback.log" \
   || { cat "$work/fallback.log"; fail "the run did not finish with Cursor reviewing"; }
 run="$repo/.orch/runs/$(run_id "$repo")"
 [ "$(wc -l < "$repo.stub/codex-failed" | tr -d ' ')" = 1 ] || fail "Codex was tried again after its usage limit"
+[ "$(wc -l < "$repo.stub/gemini-calls" | tr -d ' ')" = 1 ] || fail "Gemini was tried again after its usage limit"
 [ "$(wc -l < "$repo.stub/cursor-calls" | tr -d ' ')" = 2 ] || fail "expected Cursor to review the plan and the code"
-grep -q -- '-p --mode ask --trust --output-format stream-json --model gemini-4-argon-high' "$repo.stub/cursor-calls" || fail "Cursor did not run read-only on the default model"
+grep -q -- '-p --mode ask --trust --output-format stream-json --model auto' "$repo.stub/cursor-calls" || fail "Cursor did not run read-only on the default model"
 grep -q '\]   read greeting.txt$' "$work/fallback.log" || fail "the log does not show Cursor's tool calls"
 grep -q '"verdict"' "$repo.stub/cursor-prompt-1" && grep -q 'architecture reviewer of a refactoring plan' "$repo.stub/cursor-prompt-1" \
   || fail "the Cursor prompt lacks the review or the schema"
-[ "$(cat "$run/arch-review-1.reviewer")" = "Cursor (gemini-4-argon-high)" ] || fail "the plan review does not say Cursor gave it"
+[ "$(cat "$run/arch-review-1.reviewer")" = "Cursor (auto)" ] || fail "the plan review does not say Cursor gave it"
 grep -q '^REVIEWER=cursor$' "$run/state.env" || fail "the switch to Cursor is not saved for a resume"
 [ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the run with Cursor reviewing did not commit"
 
 # 26. A Cursor review that edits the working tree stops the run; another Codex failure stops it
 # without falling back.
 repo=$(new_repo cursoredit)
-set +e; STUB_CODEX_FAIL=limit STUB_CURSOR_EDIT=1 orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr \
+set +e; STUB_CODEX_FAIL=limit STUB_GEMINI_FAIL=limit STUB_CURSOR_EDIT=1 orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr \
   2> "$work/cursoredit.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'cursor changed the working tree' "$work/cursoredit.log" || { cat "$work/cursoredit.log"; fail "an edit by Cursor did not stop the run"; }
 repo=$(new_repo codexbroken)
 set +e; STUB_CODEX_FAIL=other orch_in "$repo" refactor "Move greetings into a module, keep the rate limit (429)" --approve-plan --no-pr \
   2> "$work/codexbroken.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'codex failed at arch-review-1' "$work/codexbroken.log" || { cat "$work/codexbroken.log"; fail "a Codex error did not stop the run"; }
-[ ! -e "$repo.stub/cursor-calls" ] || fail "Cursor took over after an error that is not a usage limit"
+[ ! -e "$repo.stub/cursor-calls" ] && [ ! -e "$repo.stub/gemini-calls" ] || fail "another reviewer took over after an error that is not a usage limit"
+
+# 58. Codex at its usage limit: Gemini, the next reviewer, reviews the plan and the code for the
+# rest of the run, headless with the default approval mode and the schema in its prompt; Cursor is
+# not called. An edit by Gemini stops the run, and with every reviewer at its limit the run stops
+# too. ORCH_GEMINI_MODEL picks the model.
+repo=$(new_repo geminireview)
+STUB_CODEX_FAIL=limit orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr \
+  2> "$work/geminireview.log" || { cat "$work/geminireview.log"; fail "the run did not finish with Gemini reviewing"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+[ "$(wc -l < "$repo.stub/codex-failed" | tr -d ' ')" = 1 ] || fail "Codex was tried again after its usage limit"
+[ ! -e "$repo.stub/cursor-calls" ] || fail "Cursor reviewed although Gemini comes before it"
+[ "$(wc -l < "$repo.stub/gemini-calls" | tr -d ' ')" = 2 ] || fail "expected Gemini to review the plan and the code"
+grep -q -- '^--output-format json --approval-mode default --prompt ' "$repo.stub/gemini-calls" || fail "Gemini did not run headless with the default approval mode"
+! grep -q -- '--model' "$repo.stub/gemini-calls" || fail "Gemini got a model although ORCH_GEMINI_MODEL is empty"
+grep -q '"verdict"' "$repo.stub/gemini-prompt-1" && grep -q 'architecture reviewer of a refactoring plan' "$repo.stub/gemini-prompt-1" \
+  || fail "the Gemini prompt lacks the review or the schema"
+[ "$(cat "$run/arch-review-1.reviewer")" = "Gemini (default model)" ] || fail "the plan review does not say Gemini gave it"
+grep -q '^REVIEWER=gemini$' "$run/state.env" || fail "the switch to Gemini is not saved for a resume"
+[ "$(git -C "$repo" log -1 --format=%s)" = "Add a greeting" ] || fail "the run with Gemini reviewing did not commit"
+repo=$(new_repo geminimodel)
+ORCH_REVIEWERS=gemini ORCH_GEMINI_MODEL=gemini-test-pro orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr \
+  2> "$work/geminimodel.log" || { cat "$work/geminimodel.log"; fail "the run with Gemini alone did not finish"; }
+grep -q -- '--model gemini-test-pro' "$repo.stub/gemini-calls" || fail "Gemini did not get ORCH_GEMINI_MODEL"
+[ ! -e "$repo.stub/codex-calls" ] && [ ! -e "$repo.stub/codex-failed" ] || fail "Codex ran although ORCH_REVIEWERS has only Gemini"
+repo=$(new_repo geminiedit)
+set +e; ORCH_REVIEWERS=gemini STUB_GEMINI_EDIT=1 orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr \
+  2> "$work/geminiedit.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'gemini changed the working tree' "$work/geminiedit.log" || { cat "$work/geminiedit.log"; fail "an edit by Gemini did not stop the run"; }
+repo=$(new_repo nobody)
+set +e; STUB_CODEX_FAIL=limit STUB_CURSOR_FAIL=limit STUB_GEMINI_FAIL=limit orch_in "$repo" refactor "Move greetings into a module" --approve-plan --no-pr \
+  2> "$work/nobody.log"; status=$?; set -e
+[ $status = 1 ] && grep -q 'no reviewer left at arch-review-1: every one in ORCH_REVIEWERS (codex gemini cursor) hit its limit' "$work/nobody.log" \
+  || { cat "$work/nobody.log"; fail "the run did not stop with every reviewer at its limit"; }
 
 # 27. With a terminal that stays quiet, the approval keeps waiting past the poll timeout and takes
 # the answer that arrives in the issue meanwhile. Bash 3.2 reports a timeout like the end of input.

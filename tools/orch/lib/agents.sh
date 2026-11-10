@@ -123,10 +123,13 @@ claude_check() {
 
 # The reviewer: Codex, and when it hits its usage limit the next one in ORCH_REVIEWERS, for the
 # rest of the run (REVIEWER is saved with the run, so a resume keeps it). Any other failure stops.
-# Cursor runs ORCH_CURSOR_MODEL, by default a model from neither the author's family nor Codex's.
-ORCH_REVIEWERS=${ORCH_REVIEWERS:-codex cursor}
+# Gemini's CLI runs ORCH_GEMINI_MODEL, or the CLI's own default when it is empty. Cursor runs
+# ORCH_CURSOR_MODEL, by default auto: Cursor picks the model, which any plan may use.
+ORCH_REVIEWERS=${ORCH_REVIEWERS:-codex gemini cursor}
 ORCH_CURSOR=${ORCH_CURSOR:-$(command -v agent 2>/dev/null || echo "$HOME/.local/bin/agent")}
-ORCH_CURSOR_MODEL=${ORCH_CURSOR_MODEL:-gemini-4-argon-high}
+ORCH_CURSOR_MODEL=${ORCH_CURSOR_MODEL:-auto}
+ORCH_GEMINI=${ORCH_GEMINI:-gemini}
+ORCH_GEMINI_MODEL=${ORCH_GEMINI_MODEL:-}
 
 # reviewer_prompt <step> <prompt-file>: the path of the prompt to give a reviewer. A reviewer's own
 # local skills can take a prompt about a review and ask a human which kind to run.
@@ -155,6 +158,7 @@ codex_run() {
     case "$reviewer" in
       codex) codex_call "$step" "$prompt" "$schema" "$@" || status=$? ;;
       cursor) cursor_call "$step" "$prompt" "$schema" "$@" || status=$? ;;
+      gemini) gemini_call "$step" "$prompt" "$schema" "$@" || status=$? ;;
       *) die "unknown reviewer in ORCH_REVIEWERS: $reviewer" ;;
     esac
     if [ $status = 0 ]; then
@@ -179,6 +183,7 @@ next_reviewer() { # <reviewer>
 reviewer_label() { # <reviewer>
   case "$1" in
     cursor) echo "Cursor ($ORCH_CURSOR_MODEL)" ;;
+    gemini) echo "Gemini (${ORCH_GEMINI_MODEL:-default model})" ;;
     *) echo Codex ;;
   esac
 }
@@ -211,24 +216,36 @@ codex_call() {
   jq -e . "$out" >/dev/null 2>&1 || die "codex returned no valid JSON at $step (see $RUN_DIR/$step.log)"
 }
 
+# prompt_with_schema <prompt-file> <schema-file> [image...]: the prompt for a reviewer with no
+# schema or image options, with the image paths and the schema written into it.
+prompt_with_schema() {
+  local prompt=$1 schema=$2 image
+  shift 2
+  cat "$prompt"
+  if [ $# -gt 0 ]; then
+    printf '\n## Images\n\nLook at these files:\n'
+    for image in "$@"; do printf -- '- %s\n' "$image"; done
+  fi
+  printf '\n## Answer format\n\nAnswer with one JSON object and nothing else, matching this JSON schema:\n\n```json\n'
+  cat "$schema"
+  printf '\n```\n'
+}
+
+# has_schema_keys <answer-json> <schema-file>: the answer is an object with every required key.
+has_schema_keys() {
+  jq -e --slurpfile schema "$2" '. as $answer | type == "object" and ($schema[0].required // [] | all(. as $key | $answer | has($key)))' \
+    "$1" >/dev/null 2>&1
+}
+
 # cursor_call: Cursor's CLI in ask mode, which does not edit. It has no schema or image options, so
 # the schema and the image paths go into the prompt and the JSON is cut out of the answer. A
 # working tree that changes during the call stops the run. Exit 2: a usage limit.
 cursor_call() {
   local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" raw="$RUN_DIR/$1.cursor.jsonl"
-  local full="$RUN_DIR/$1.cursor.prompt.md" image before
+  local full="$RUN_DIR/$1.cursor.prompt.md" before
   shift 3
   [ -x "$ORCH_CURSOR" ] || die "the Cursor CLI is not installed (ORCH_CURSOR=$ORCH_CURSOR); see tools/orch/README.md"
-  {
-    cat "$prompt"
-    if [ $# -gt 0 ]; then
-      printf '\n## Images\n\nLook at these files:\n'
-      for image in "$@"; do printf -- '- %s\n' "$image"; done
-    fi
-    printf '\n## Answer format\n\nAnswer with one JSON object and nothing else, matching this JSON schema:\n\n```json\n'
-    cat "$schema"
-    printf '\n```\n'
-  } > "$full"
+  prompt_with_schema "$prompt" "$schema" "$@" > "$full"
   before=$(tree_state)
   log "cursor ($ORCH_CURSOR_MODEL): $step"
   if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format stream-json --model "$ORCH_CURSOR_MODEL" < "$full" 2> "$RUN_DIR/$step.log" \
@@ -239,8 +256,33 @@ cursor_call() {
   fi
   [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"
   jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$raw" | tail -n 1 | jq -r '.result // ""' | json_object > "$out"
-  jq -e --slurpfile schema "$schema" '. as $answer | type == "object" and ($schema[0].required // [] | all(. as $key | $answer | has($key)))' \
-    "$out" >/dev/null 2>&1 || die "cursor answered without the expected JSON at $step (see $raw)"
+  has_schema_keys "$out" "$schema" || die "cursor answered without the expected JSON at $step (see $raw)"
+}
+
+# gemini_call: Gemini's CLI in headless mode with the default approval mode, where the tools that
+# would need a confirmation (shell commands, edits) are not offered; it can still read and search
+# files. Like Cursor it has no schema option, so the schema goes into the prompt (read from stdin)
+# and the JSON is cut out of its answer (the "response" of --output-format json). A working tree
+# that changes during the call stops the run. Exit 2: a usage limit.
+gemini_call() {
+  local step=$1 prompt=$2 schema=$3 out="$RUN_DIR/$1.json" raw="$RUN_DIR/$1.gemini.json"
+  local full="$RUN_DIR/$1.gemini.prompt.md" before
+  local args=(--output-format json --approval-mode default)
+  shift 3
+  command -v "$ORCH_GEMINI" >/dev/null 2>&1 || die "the Gemini CLI is not installed (ORCH_GEMINI=$ORCH_GEMINI); see tools/orch/README.md"
+  prompt_with_schema "$prompt" "$schema" "$@" > "$full"
+  if [ -n "$ORCH_GEMINI_MODEL" ]; then args+=(--model "$ORCH_GEMINI_MODEL"); fi
+  before=$(tree_state)
+  log "gemini (${ORCH_GEMINI_MODEL:-default model}): $step"
+  if ! with_own_node "$ORCH_GEMINI" "${args[@]}" --prompt "Do the review described above and answer with the JSON object only." \
+      < "$full" > "$raw" 2> "$RUN_DIR/$step.log"; then
+    cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
+    if hit_limit "$RUN_DIR/$step.log" "$full"; then REVIEWER=$(next_reviewer gemini); save_state; return 2; fi
+    die "gemini failed at $step (see $RUN_DIR/$step.log)"
+  fi
+  [ "$(tree_state)" = "$before" ] || die "gemini changed the working tree at $step; check it with git status before resuming"
+  jq -r '.response // ""' "$raw" 2>/dev/null | json_object > "$out"
+  has_schema_keys "$out" "$schema" || die "gemini answered without the expected JSON at $step (see $raw)"
 }
 
 # The working tree's state: the status and the diff of tracked and intent-to-add files.

@@ -75,9 +75,11 @@ Environment:
   ORCH_FINISH_MODEL                     commit and PR text (default: haiku)
   ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
   ORCH_REVIEWERS                        reviewers in order; the next takes over when one hits its
-                                        usage limit (default: codex cursor)
+                                        usage limit (default: codex gemini cursor)
+  ORCH_GEMINI, ORCH_GEMINI_MODEL        the Gemini CLI (default: gemini) and its model
+                                        (default: the CLI's own)
   ORCH_CURSOR, ORCH_CURSOR_MODEL        the Cursor CLI (default: agent) and its model
-                                        (default: gemini-4-argon-high)
+                                        (default: auto, Cursor's own choice)
   ORCH_BACKEND_TESTS=1                  also run backend tests (needs the local DB and auth)
   ORCH_SEMGREP_REGISTRY                 semgrep registry rulesets (default: p/typescript p/nodejs)
   ORCH_COPILOT_ROUNDS                   fix rounds after Copilot's PR review (default: 2)
