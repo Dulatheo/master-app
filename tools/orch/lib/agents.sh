@@ -248,11 +248,11 @@ cursor_call() {
   prompt_with_schema "$prompt" "$schema" "$@" > "$full"
   before=$(tree_state)
   log "cursor ($ORCH_CURSOR_MODEL): $step"
-  if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format stream-json --model "$ORCH_CURSOR_MODEL" < "$full" 2> "$RUN_DIR/$step.log" \
+  if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format stream-json --model "$ORCH_CURSOR_MODEL" < "$full" 2> "$RUN_DIR/$step.cursor.log" \
       | tee "$raw" | agent_progress; then
-    cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
-    if hit_limit "$RUN_DIR/$step.log" "$full"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
-    die "cursor failed at $step (see $RUN_DIR/$step.log)"
+    cat "$raw" >> "$RUN_DIR/$step.cursor.log" 2>/dev/null || true
+    if hit_limit "$RUN_DIR/$step.cursor.log" "$full"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
+    die "cursor failed at $step (see $RUN_DIR/$step.cursor.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"
   jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$raw" | tail -n 1 | jq -r '.result // ""' | json_object > "$out"
@@ -275,10 +275,10 @@ gemini_call() {
   before=$(tree_state)
   log "gemini (${ORCH_GEMINI_MODEL:-default model}): $step"
   if ! with_own_node "$ORCH_GEMINI" "${args[@]}" --prompt "Do the review described above and answer with the JSON object only." \
-      < "$full" > "$raw" 2> "$RUN_DIR/$step.log"; then
-    cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
-    if hit_limit "$RUN_DIR/$step.log" "$full"; then REVIEWER=$(next_reviewer gemini); save_state; return 2; fi
-    die "gemini failed at $step (see $RUN_DIR/$step.log)"
+      < "$full" > "$raw" 2> "$RUN_DIR/$step.gemini.log"; then
+    cat "$raw" >> "$RUN_DIR/$step.gemini.log" 2>/dev/null || true
+    if hit_limit "$RUN_DIR/$step.gemini.log" "$full"; then REVIEWER=$(next_reviewer gemini); save_state; return 2; fi
+    die "gemini failed at $step (see $RUN_DIR/$step.gemini.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "gemini changed the working tree at $step; check it with git status before resuming"
   jq -r '.response // ""' "$raw" 2>/dev/null | json_object > "$out"

@@ -933,6 +933,9 @@ set +e; STUB_CODEX_FAIL=limit STUB_CURSOR_FAIL=limit STUB_GEMINI_FAIL=limit orch
   2> "$work/nobody.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'no reviewer left at arch-review-1: every one in ORCH_REVIEWERS (codex gemini cursor) hit its limit' "$work/nobody.log" \
   || { cat "$work/nobody.log"; fail "the run did not stop with every reviewer at its limit"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+grep -q 'usage limit' "$run/arch-review-1.log" && grep -q 'RESOURCE_EXHAUSTED' "$run/arch-review-1.gemini.log" \
+  && grep -q 'usage limit' "$run/arch-review-1.cursor.log" || fail "a reviewer's log overwrote another's"
 
 # 27. With a terminal that stays quiet, the approval keeps waiting past the poll timeout and takes
 # the answer that arrives in the issue meanwhile. Bash 3.2 reports a timeout like the end of input.

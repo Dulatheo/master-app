@@ -482,7 +482,9 @@ The terminal (and `orch.log`) shows the run as it goes:
   `<step>.stream.jsonl`);
 - each command or file read of the reviewer, Codex (`--json`, events in `<step>.log`) or Cursor
   (`--output-format stream-json`, events in `<step>.cursor.jsonl`); Gemini shows no tool calls,
-  its answer is kept in `<step>.gemini.json`;
+  its answer is kept in `<step>.gemini.json`. Cursor's and Gemini's errors go to
+  `<step>.cursor.log` and `<step>.gemini.log`, so a fallback does not overwrite the error of the
+  reviewer before it;
 - the findings of every plan review, code review and Copilot review, with severity, title, file
   and line;
 - for failed checks, which check failed and the failed tests the JUnit reports name;
