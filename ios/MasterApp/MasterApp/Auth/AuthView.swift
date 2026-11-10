@@ -6,6 +6,7 @@ import SwiftUI
 /// is replaced, not covered.
 struct AuthView: View {
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var session: AuthSession
 
     var body: some View {
         NavigationStack {
@@ -14,8 +15,7 @@ struct AuthView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
                 .navigationDestination(isPresented: $router.isVerificationCodePresented) {
-                    VerificationCodeStepView()
-                        .navigationTitle(Strings.Auth.codeTitle)
+                    VerificationCodeStepView(type: .createAccount, source: session)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbarColorScheme(.light, for: .navigationBar)
                 }

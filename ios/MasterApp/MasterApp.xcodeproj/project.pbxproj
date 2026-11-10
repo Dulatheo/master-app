@@ -140,6 +140,8 @@
 		F1EBD1B644BEE6F964C97522 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */; };
 		FA1200000000000000000001 /* InstallationSessionReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1200000000000000000002 /* InstallationSessionReset.swift */; };
 		FA1300000000000000000001 /* ContactImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1300000000000000000002 /* ContactImport.swift */; };
+		AC0DE0000000000000000011 /* CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000001 /* CodeVerification.swift */; };
+		AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */; };
 		FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */; };
 		FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */; };
 		FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695BE665CE82410F4659C4D8 /* LocalizationManager.swift */; };
@@ -240,6 +242,8 @@
 		AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bundle+Language.swift"; sourceTree = "<group>"; };
 		ADB88E32B69F8CA4990EBCED /* RegistrationDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationDoneView.swift; sourceTree = "<group>"; };
 		B26E19CC69B0906F258D0055 /* FormFieldRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormFieldRow.swift; sourceTree = "<group>"; };
+		AC0DE0000000000000000001 /* CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeVerification.swift; sourceTree = "<group>"; };
+		AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AuthSession+CodeVerification.swift"; sourceTree = "<group>"; };
 		B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationCodeStepView.swift; sourceTree = "<group>"; };
 		6C2E8F1A5D3B4A7E9B0C4001 /* BookingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingsRepository.swift; sourceTree = "<group>"; };
 		6C2E8F1A5D3B4A7E9B0C4003 /* MockBookingsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockBookingsRepository.swift; sourceTree = "<group>"; };
@@ -568,7 +572,7 @@
 			children = (
 				F8FF605F9605777098AC6AD2 /* AuthView.swift */,
 				0BC4BA4A8D2571A3624B561B /* PhoneEntryStepView.swift */,
-				B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */,
+				AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */,
 			);
 			path = Auth;
 			sourceTree = "<group>";
@@ -613,7 +617,9 @@
 				BE0200000000000000000002 /* ProfilePhotoView.swift */,
 				38DFC349F679F70955296BBA /* PillChip.swift */,
 				D84D3095F524548CE11E2D6C /* PrimaryButton.swift */,
-				0043F8FB5158DBA97EC6063B /* ProgressDots.swift */,
+				AC0DE0000000000000000001 /* CodeVerification.swift */,
+				B33D82A6A336628B3C8E6AAD /* VerificationCodeStepView.swift */,
+	0043F8FB5158DBA97EC6063B /* ProgressDots.swift */,
 				0FA31C794E5037873D1267F4 /* SuccessBanner.swift */,
 				A325DF242141D060B8CDF9C4 /* AppointmentDetailSheet.swift */,
 				0D14AA26201766C8CF034FB9 /* SecondaryButton.swift */,
@@ -816,6 +822,8 @@
 				458F6020606E905C69E53DB7 /* AuthView.swift in Sources */,
 				64086E233744A8693919F3E9 /* PhoneEntryStepView.swift in Sources */,
 				FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */,
+				AC0DE0000000000000000011 /* CodeVerification.swift in Sources */,
+				AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */,
 				8EC19A4A060CB39F400A4BE0 /* AddClientView.swift in Sources */,
 				FA1300000000000000000001 /* ContactImport.swift in Sources */,
 				628A1CF79BDBB30640DF69D4 /* ClientDetailView.swift in Sources */,
