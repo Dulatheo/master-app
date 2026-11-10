@@ -3,10 +3,11 @@
 # with printf %q and sourced back.
 
 # --approve-plan is not saved: it approves for the invocation that passes it, so a resume after a
-# stop asks again (or takes it again).
+# stop asks again (or takes it again). --plan-approved is saved (PLAN_PREAPPROVED): the epic's
+# approval it stands for holds for the whole worker run.
 STATE_VARS="SCENARIO BASE BRANCH MAX_ROUNDS OPEN_PR SECURITY_STRICT DESIGN_MODE DESIGN_SRC PLAN_VERSION
   ARCH_REVIEW RED_TEST LAST_ROUND DONE_STEPS USE_ISSUE ISSUE ISSUE_URL ISSUE_PLAN ISSUE_SEEN REVIEWER
-  PR COPILOT_ROUND EPIC_APPROVING EPIC_REPLANS EPIC_FIXES EPIC_ROUND"
+  PR COPILOT_ROUND EPIC_APPROVING EPIC_REPLANS EPIC_FIXES EPIC_ROUND PLAN_PREAPPROVED"
 
 save_state() {
   local var

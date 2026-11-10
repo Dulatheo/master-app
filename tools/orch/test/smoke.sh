@@ -53,7 +53,7 @@ case " $* " in
       n=$(wc -l < "$STUB_DIR/decide-calls" | tr -d ' ')
       printf '%s' "$prompt" > "$STUB_DIR/claude-decide-prompt-$n"
       action=continue; tasks='[]'
-      t3='{"id": "t3", "title": "Part three", "brief": "Build part three.", "scenario": "quick", "scope": ["greeting.txt"], "depends_on": ["t1"], "done_when": "Part three works"}'
+      t3='{"id": "t3", "title": "Part three", "brief": "Build part three.", "scenario": "'"${STUB_T3_SCENARIO:-quick}"'", "scope": ["greeting.txt"], "depends_on": ["t1"], "done_when": "Part three works"}'
       if [ "$n" = 1 ]; then
         case "${STUB_DECIDE:-continue}" in
           replan) action=replan; tasks="[$t3]" ;;
@@ -112,6 +112,7 @@ epic_plan() { # <kind> <title of the first task>
     prefix) list=$(printf '%s' "$list" | jq -c '.tasks[0].scope = ["greet"]') ;;
     folder) list=$(printf '%s' "$list" | jq -c '.tasks[].scope = ["./Tests/", "greeting.txt", "GreetingTests.swift"]') ;;
     wildcard) list=$(printf '%s' "$list" | jq -c '.tasks[0].scope = ["*.txt"]') ;;
+    refactor) list=$(printf '%s' "$list" | jq -c '.tasks[].scenario = "refactor"') ;;
   esac
   printf '## Approach\n\nSplit it.\n\n## Tasks\n\n```json\n%s\n```\n\n## Risks\n\nNone.' "$list"
 }
@@ -1096,6 +1097,31 @@ comment "$repo" tester /approve
 set +e; STUB_ISSUE=1 STUB_DECIDE=replan orch_in "$repo" resume "$id" --no-pr 2> "$work/epicreplan2.log"; status=$?; set -e
 [ $status = 0 ] && [ -d "$repo/.orch/runs/$id-t3" ] && [ ! -d "$repo/.orch/runs/$id-t2" ] || { cat "$work/epicreplan2.log"; fail "the approved new task did not run"; }
 [ "$(jq -r '[.tasks[].id] | join(",")' "$repo/.orch/runs/$id/epic/tasks.json")" = "t1,t3" ] || fail "the list is not the replanned one"
+
+# A refactoring task the first approved plan holds skips its worker's own plan review; one a
+# replan brought in gets it.
+repo=$(new_repo epicrefactor)
+STUB_EPIC=refactor orch_in "$repo" epic "Move greetings into modules" --approve-plan --no-pr 2> "$work/epicrefactor.log" \
+  || { cat "$work/epicrefactor.log"; fail "the refactoring epic did not finish"; }
+id=$(epic_id "$repo")
+[ "$(grep -c '^arch-review$' "$repo.stub/codex-calls")" = 1 ] || fail "a refactoring worker reviewed a plan the epic approved: $(cat "$repo.stub/codex-calls")"
+grep -q 'plan review skipped' "$repo/.orch/runs/$id-t1/orch.log" && grep -q 'approved with the epic' "$repo/.orch/runs/$id-t2/orch.log" \
+  || fail "the workers do not say why their plan was not reviewed"
+grep -q '^PLAN_PREAPPROVED=1$' "$repo/.orch/runs/$id-t1/state.env" || fail "the worker did not keep the epic's approval for a resume"
+grep -q 'Refactor plan v1' "$repo/.orch/runs/$id-t1/implement-plan.prompt.md" || fail "the worker did not implement its own plan"
+repo=$(new_repo epicrefactorreplan)
+set +e; STUB_EPIC=refactor STUB_T3_SCENARIO=refactor STUB_DECIDE=replan STUB_ISSUE=1 orch_in "$repo" epic "Move greetings into modules" --no-pr 2> /dev/null; status=$?; set -e
+[ $status = 3 ] || fail "the refactoring epic did not pause for its first approval"
+comment "$repo" tester /approve
+id=$(epic_id "$repo")
+set +e; STUB_EPIC=refactor STUB_T3_SCENARIO=refactor STUB_DECIDE=replan STUB_ISSUE=1 orch_in "$repo" resume "$id" --no-pr 2> /dev/null; status=$?; set -e
+[ $status = 3 ] || fail "the replan did not wait for an approval"
+comment "$repo" tester /approve
+STUB_EPIC=refactor STUB_T3_SCENARIO=refactor STUB_DECIDE=replan STUB_ISSUE=1 orch_in "$repo" resume "$id" --no-pr 2> "$work/epicrefactorreplan.log" \
+  || { cat "$work/epicrefactorreplan.log"; fail "the replanned refactoring epic did not finish"; }
+[ -e "$repo/.orch/runs/$id-t3/arch-review-1.json" ] && [ ! -e "$repo/.orch/runs/$id-t1/arch-review-1.json" ] \
+  || fail "the replanned task skipped its plan review, or the approved one did not"
+! grep -q '^PLAN_PREAPPROVED=1$' "$repo/.orch/runs/$id-t3/state.env" || fail "the replanned task was taken as approved"
 
 # 47. Dropping tasks needs no approval; the limit, a bad list, the budget and an orchestrator's stop.
 repo=$(new_repo epicdrop)

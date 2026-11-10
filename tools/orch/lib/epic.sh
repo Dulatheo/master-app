@@ -198,6 +198,22 @@ epic_worker_task() {
   printf '\n## How to work on it\n\nDo only this task: other tasks of the epic handle the rest. Follow the decisions above. If a decision is wrong or blocks you, change nothing and explain why. End your summary with what you settled that later tasks must follow.\n'
 }
 
+# epic/approved.json: the task list as the human first approved it, kept when the workers start.
+epic_approved() { echo "$RUN_DIR/epic/approved.json"; }
+
+epic_keep_approved() {
+  if [ ! -f "$(epic_approved)" ]; then cp "$(epic_tasks)" "$(epic_approved)"; fi
+}
+
+# epic_task_approved <task>: the task is in the first approved list, unchanged. Runs from before
+# the list was kept have none, and their tasks keep their own plan review.
+epic_task_approved() {
+  [ -f "$(epic_approved)" ] || return 1
+  jq -e --arg id "$1" --slurpfile first "$(epic_approved)" "$EPIC_CORE"'
+    [.tasks[] | select(.id == $id) | core] as $now
+    | ($now | length) == 1 and ([$first[0].tasks[] | core] | index($now[0]) != null)' "$(epic_tasks)" >/dev/null
+}
+
 # epic_run_worker <task>: starts the task's worker, or continues it when it already has a run.
 epic_run_worker() {
   local task=$1 id dir scenario started status=0 args=()
@@ -217,8 +233,13 @@ epic_run_worker() {
     args=("$scenario" "$(cat "$RUN_DIR/epic/$task.task.md")" --base "$BRANCH" --no-pr --no-issue --rounds "$MAX_ROUNDS")
     if [ "$SECURITY_STRICT" = 1 ]; then args+=(--strict); fi
   fi
-  # The epic's approval covers the plan a refactoring worker writes, unless it has a high finding.
-  if [ "$scenario" = refactor ]; then args+=(--approve-plan); fi
+  # A refactoring task the epic's first approved plan holds unchanged was reviewed and approved
+  # there, so its worker skips its own plan review (--plan-approved, kept in the worker's state
+  # for a resume). A task a replan or a fix brought in still gets one, approved without asking
+  # unless it has a high finding.
+  if [ "$scenario" = refactor ]; then
+    if [ -z "$started" ] && epic_task_approved "$task"; then args+=(--plan-approved); else args+=(--approve-plan); fi
+  fi
   epic_set "$task" '.status = "running" | .run = $v' "$id"
   epic_refresh_issue
   ORCH_RUN_ID=$id ORCH_NO_TTY=1 "$ORCH_DIR/orch" "${args[@]}" || status=$?
