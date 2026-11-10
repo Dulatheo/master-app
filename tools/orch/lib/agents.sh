@@ -131,6 +131,14 @@ ORCH_CURSOR_MODEL=${ORCH_CURSOR_MODEL:-auto}
 ORCH_GEMINI=${ORCH_GEMINI:-gemini}
 ORCH_GEMINI_MODEL=${ORCH_GEMINI_MODEL:-}
 
+# A re-review (review-1 and later, after a fix round) only checks the fixes and the changes since
+# the previous review, so Codex runs it with less reasoning: ORCH_REVIEW_ROUNDS_EFFORT (default
+# low; empty keeps Codex's own setting) and, when set, ORCH_REVIEW_ROUNDS_MODEL in place of
+# ORCH_CODEX_MODEL. The caller marks such a call with REVIEW_LIGHT=1. First reviews, plan reviews
+# and security reviews keep the full setting.
+ORCH_REVIEW_ROUNDS_EFFORT=${ORCH_REVIEW_ROUNDS_EFFORT-low}
+ORCH_REVIEW_ROUNDS_MODEL=${ORCH_REVIEW_ROUNDS_MODEL:-}
+
 # reviewer_prompt <step> <prompt-file>: the path of the prompt to give a reviewer. A reviewer's own
 # local skills can take a prompt about a review and ask a human which kind to run, hence the
 # preface. The rules digest follows it, so the prompt carries the rules and the reviewer has no
@@ -212,7 +220,11 @@ codex_call() {
   for image in "$@"; do args+=(-i "$image"); done
   # --json streams Codex's events (its commands) to stdout; the answer still goes to -o.
   args+=(-s read-only --ephemeral --json --output-schema "$schema" -o "$out")
-  if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
+  if [ "${REVIEW_LIGHT:-0}" = 1 ] && [ -n "$ORCH_REVIEW_ROUNDS_MODEL" ]; then args+=(-m "$ORCH_REVIEW_ROUNDS_MODEL")
+  elif [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
+  if [ "${REVIEW_LIGHT:-0}" = 1 ] && [ -n "$ORCH_REVIEW_ROUNDS_EFFORT" ]; then
+    args+=(-c "model_reasoning_effort=$ORCH_REVIEW_ROUNDS_EFFORT")
+  fi
   log "codex: $step"
   if ! with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" 2>&1 | tee "$RUN_DIR/$step.log" | agent_progress; then
     if hit_limit "$RUN_DIR/$step.log" "$prompt"; then REVIEWER=$(next_reviewer codex); save_state; return 2; fi

@@ -7,7 +7,7 @@
 # check or a high finding after the last round stops the run with the changes left uncommitted for
 # a human, who can fix them by hand and resume: the next attempt starts again from round 0.
 step_review() {
-  local round=0 checks_ok verdict before
+  local round=0 checks_ok verdict before light
   git add -A -N
   [ -n "$(git status --porcelain)" ] || stop "Claude made no changes: $(tail -n 5 "$(last_summary 0)")"
 
@@ -18,7 +18,10 @@ step_review() {
       checks_ok=1
       review_prompt "$round"
       snapshot_tree > "$RUN_DIR/review-$round.tree"
-      codex_run "review-$round" "$RUN_DIR/review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
+      # A review that follows an earlier one only checks the fixes (see ORCH_REVIEW_ROUNDS_EFFORT).
+      light=0
+      if [ -n "$(last_review_before "$round")" ]; then light=1; fi
+      REVIEW_LIGHT=$light codex_run "review-$round" "$RUN_DIR/review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
       REVIEW="$RUN_DIR/review-$round.json"
       verdict=$(jq -r '.verdict' "$REVIEW")
       log "round $round: checks passed, review $verdict"

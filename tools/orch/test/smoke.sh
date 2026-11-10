@@ -197,6 +197,7 @@ while [ $# -gt 0 ]; do
 done
 case "$prompt" in *"You are the security reviewer"*) schema=security ;; esac
 echo "$schema" >> "$STUB_DIR/codex-calls"
+echo "$schema $ARGS" >> "$STUB_DIR/codex-args"
 # With --json, the real CLI streams its events: here, one command it runs.
 case " $ARGS " in *" --json "*) jq -cn '{type: "item.started", item: {type: "command_execution", command: "/bin/zsh -lc \u0027git diff\u0027"}}' ;; esac
 calls=$(grep -c "^$schema\$" "$STUB_DIR/codex-calls")
@@ -426,6 +427,9 @@ grep -A1 'codex: review-0$' "$work/happy.log" | grep -q '\]   run git diff$' || 
 grep -q '\]   \[medium\] Say it twice (greeting.txt:1)$' "$work/happy.log" || fail "the log does not show the review findings"
 grep -A1 'fix round 1 changed:$' "$work/happy.log" | grep -q 'greeting.txt | 1 +' || fail "the log does not show what the fix round changed"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
+# The re-review only checks the fixes, so it runs with less reasoning; the first one does not.
+! sed -n 1p "$repo.stub/codex-args" | grep -q 'model_reasoning_effort' \
+  && sed -n 2p "$repo.stub/codex-args" | grep -q -- '-c model_reasoning_effort=low' || fail "the re-review did not run with low effort: $(cat "$repo.stub/codex-args")"
 grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" && grep -q '^+hello' "$repo.stub/codex-prompt-1" \
   && ! grep -q 'new file mode' "$repo.stub/codex-prompt-1" || fail "the second review does not get only the changes since the first"
 grep -q 'greeting.txt *| *2 ++' "$repo.stub/codex-prompt-1" || fail "the second review does not list the changed files"
@@ -474,9 +478,12 @@ grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" || fail 
 
 # A modified file over ORCH_REVIEW_FILES_LIMIT gets a wider diff instead.
 repo=$(new_repo fullfiles)
-ORCH_REVIEW_FILES_LIMIT=3 ORCH_REVIEW_CONTEXT_LINES=7 run_orch "$repo" fix-once 2> "$work/fullfiles.log" || { cat "$work/fullfiles.log"; fail "the run with a small file limit did not finish"; }
+ORCH_CODEX_MODEL=full-model ORCH_REVIEW_ROUNDS_MODEL=light-model ORCH_REVIEW_ROUNDS_EFFORT= \
+  ORCH_REVIEW_FILES_LIMIT=3 ORCH_REVIEW_CONTEXT_LINES=7 run_orch "$repo" fix-once 2> "$work/fullfiles.log" || { cat "$work/fullfiles.log"; fail "the run with a small file limit did not finish"; }
 ! grep -q '^### greeting.txt$' "$repo.stub/codex-prompt-1" && grep -q 'diff above has 7 lines of context' "$repo.stub/codex-prompt-1" \
   && grep -q '^- greeting.txt$' "$repo.stub/codex-prompt-1" || fail "a file over the limit was not left to its wider diff"
+sed -n 1p "$repo.stub/codex-args" | grep -q -- '-m full-model' && sed -n 2p "$repo.stub/codex-args" | grep -q -- '-m light-model' \
+  && ! grep -q 'model_reasoning_effort' "$repo.stub/codex-args" || fail "ORCH_REVIEW_ROUNDS_MODEL or an empty effort was not applied: $(cat "$repo.stub/codex-args")"
 
 # 2. A high finding that survives every round stops the run without a commit.
 repo=$(new_repo blocked)
