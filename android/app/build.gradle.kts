@@ -30,7 +30,7 @@ android {
     namespace = "kz.masterapp.android"
     compileSdk = 36
     defaultConfig {
-        applicationId = "kz.masterapp.android"
+        applicationId = "me.jazu.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

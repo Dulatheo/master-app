@@ -77,9 +77,9 @@ Environments are chosen by build type, at build time; the address is not shown o
 
 | Build type | Server | Application ID | Use |
 |---|---|---|---|
-| `debug` | dev: `https://masterapp-staging.onrender.com/v1` (override with `MASTERAPP_DEBUG_API_URL`) | `kz.masterapp.android.debug` | everyday development, test data only |
-| `prod` | production: `https://api.jazu.me/v1`, booking links `https://jazu.me/book/<slug>` (`BOOKING_URL`) | `kz.masterapp.android.prod` | checking production from Android Studio; signed with the debug key, not debuggable |
-| `release` | production: `https://api.jazu.me/v1` (override with `-PMASTERAPP_API_URL`) | `kz.masterapp.android` | Google Play |
+| `debug` | dev: `https://masterapp-staging.onrender.com/v1` (override with `MASTERAPP_DEBUG_API_URL`) | `me.jazu.app.debug` | everyday development, test data only |
+| `prod` | production: `https://api.jazu.me/v1`, booking links `https://jazu.me/book/<slug>` (`BOOKING_URL`) | `me.jazu.app.prod` | checking production from Android Studio; signed with the debug key, not debuggable |
+| `release` | production: `https://api.jazu.me/v1` (override with `-PMASTERAPP_API_URL`) | `me.jazu.app` | Google Play |
 
 In Android Studio: Build → Select Build Variant → `prod` for the `app` module. From the command line:
 
