@@ -53,7 +53,7 @@ case " $* " in
       n=$(wc -l < "$STUB_DIR/decide-calls" | tr -d ' ')
       printf '%s' "$prompt" > "$STUB_DIR/claude-decide-prompt-$n"
       action=continue; tasks='[]'
-      t3='{"id": "t3", "title": "Part three", "brief": "Build part three.", "scenario": "quick", "scope": ["greeting.txt"], "depends_on": ["t1"], "done_when": "Part three works"}'
+      t3='{"id": "t3", "title": "Part three", "brief": "Build part three.", "scenario": "'"${STUB_T3_SCENARIO:-quick}"'", "scope": ["greeting.txt"], "depends_on": ["t1"], "done_when": "Part three works"}'
       if [ "$n" = 1 ]; then
         case "${STUB_DECIDE:-continue}" in
           replan) action=replan; tasks="[$t3]" ;;
@@ -112,6 +112,7 @@ epic_plan() { # <kind> <title of the first task>
     prefix) list=$(printf '%s' "$list" | jq -c '.tasks[0].scope = ["greet"]') ;;
     folder) list=$(printf '%s' "$list" | jq -c '.tasks[].scope = ["./Tests/", "greeting.txt", "GreetingTests.swift"]') ;;
     wildcard) list=$(printf '%s' "$list" | jq -c '.tasks[0].scope = ["*.txt"]') ;;
+    refactor) list=$(printf '%s' "$list" | jq -c '.tasks[].scenario = "refactor"') ;;
   esac
   printf '## Approach\n\nSplit it.\n\n## Tasks\n\n```json\n%s\n```\n\n## Risks\n\nNone.' "$list"
 }
@@ -161,6 +162,8 @@ case "$prompt" in
     if [ -f tests/regression.txt ]; then echo fixed > fixed.txt; fi
     if [ "${STUB_TOUCH_TESTS:-0}" = 1 ]; then mkdir -p Tests && echo changed >> Tests/fixture.json && echo changed >> GreetingTests.swift; fi
     if [ "${STUB_SECRET:-0}" = 1 ]; then echo "key = STUB-SECRET" >> greeting.txt; fi
+    # STUB_ONE_FILE=1 also writes once.txt, the first time only: in an epic, only t1 changes it.
+    if [ "${STUB_ONE_FILE:-0}" = 1 ] && [ ! -e once.txt ]; then echo once > once.txt; fi
     # STUB_COPILOT_SECRET=1 puts a secret into the fix of Copilot's findings only.
     case "${STUB_COPILOT_SECRET:-0} $prompt" in "1 Copilot reviewed the pull request"*) echo "key = STUB-SECRET" >> greeting.txt ;; esac
     # STUB_BIG=1 also writes a file larger than the diff limit in the prompts.
@@ -194,6 +197,7 @@ while [ $# -gt 0 ]; do
 done
 case "$prompt" in *"You are the security reviewer"*) schema=security ;; esac
 echo "$schema" >> "$STUB_DIR/codex-calls"
+echo "$schema $ARGS" >> "$STUB_DIR/codex-args"
 # With --json, the real CLI streams its events: here, one command it runs.
 case " $ARGS " in *" --json "*) jq -cn '{type: "item.started", item: {type: "command_execution", command: "/bin/zsh -lc \u0027git diff\u0027"}}' ;; esac
 calls=$(grep -c "^$schema\$" "$STUB_DIR/codex-calls")
@@ -412,12 +416,20 @@ grep -q 'greeting.txt *| *2 ++' "$repo/.orch/runs/"*/finish.prompt.md || fail "t
 grep -q 'Added a greeting' "$repo/.orch/runs/"*/finish.prompt.md || fail "the commit text prompt has no implementer summary"
 grep -q 'Claude at API prices: \$0.05;' "$work/happy.log" || fail "the cost is not implement + fix + finish: $(grep -o 'API prices: [^;]*' "$work/happy.log")"
 grep -q 'greeting.txt' "$repo.stub/codex-prompt-0" || fail "the review prompt has no diff of the new file"
+# A new file is all in its diff; a modified one also comes in full, so the reviewer need not open it.
+! grep -q '## Changed files in full' "$repo.stub/codex-prompt-0" || fail "a new file was repeated in full"
+sed -n '/^## Changed files in full$/,$p' "$repo.stub/codex-prompt-1" | grep -q '^### greeting.txt$' \
+  && grep -A 4 '^### greeting.txt$' "$repo.stub/codex-prompt-1" | grep -qx 'hello' \
+  || fail "the second review did not get the modified file in full"
 grep -q -- '--output-format stream-json --verbose' "$repo.stub/claude-calls" || fail "Claude does not stream its tool calls"
 grep -q '\]   edit greeting.txt$' "$work/happy.log" || fail "the log does not show Claude's edits"
 grep -A1 'codex: review-0$' "$work/happy.log" | grep -q '\]   run git diff$' || fail "the log does not show Codex's commands"
 grep -q '\]   \[medium\] Say it twice (greeting.txt:1)$' "$work/happy.log" || fail "the log does not show the review findings"
 grep -A1 'fix round 1 changed:$' "$work/happy.log" | grep -q 'greeting.txt | 1 +' || fail "the log does not show what the fix round changed"
 grep -q 'Say it twice' "$repo.stub/codex-prompt-1" || fail "the second review does not see the previous findings"
+# The re-review only checks the fixes, so it runs with less reasoning; the first one does not.
+! sed -n 1p "$repo.stub/codex-args" | grep -q 'model_reasoning_effort' \
+  && sed -n 2p "$repo.stub/codex-args" | grep -q -- '-c model_reasoning_effort=low' || fail "the re-review did not run with low effort: $(cat "$repo.stub/codex-args")"
 grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" && grep -q '^+hello' "$repo.stub/codex-prompt-1" \
   && ! grep -q 'new file mode' "$repo.stub/codex-prompt-1" || fail "the second review does not get only the changes since the first"
 grep -q 'greeting.txt *| *2 ++' "$repo.stub/codex-prompt-1" || fail "the second review does not list the changed files"
@@ -463,6 +475,15 @@ grep -q '\]   failed: checks$' "$work/redchecks.log" && grep -q '\]   test: kz.G
 grep -q 'new file mode' "$repo.stub/codex-prompt-0" && ! grep -q 'Previous findings' "$repo.stub/codex-prompt-0" \
   || fail "the first review after failing checks did not get the whole diff"
 grep -q 'Changes since the previous review' "$repo.stub/codex-prompt-1" || fail "the second review did not get only the new changes"
+
+# A modified file over ORCH_REVIEW_FILES_LIMIT gets a wider diff instead.
+repo=$(new_repo fullfiles)
+ORCH_CODEX_MODEL=full-model ORCH_REVIEW_ROUNDS_MODEL=light-model ORCH_REVIEW_ROUNDS_EFFORT= \
+  ORCH_REVIEW_FILES_LIMIT=3 ORCH_REVIEW_CONTEXT_LINES=7 run_orch "$repo" fix-once 2> "$work/fullfiles.log" || { cat "$work/fullfiles.log"; fail "the run with a small file limit did not finish"; }
+! grep -q '^### greeting.txt$' "$repo.stub/codex-prompt-1" && grep -q 'diff above has 7 lines of context' "$repo.stub/codex-prompt-1" \
+  && grep -q '^- greeting.txt$' "$repo.stub/codex-prompt-1" || fail "a file over the limit was not left to its wider diff"
+sed -n 1p "$repo.stub/codex-args" | grep -q -- '-m full-model' && sed -n 2p "$repo.stub/codex-args" | grep -q -- '-m light-model' \
+  && ! grep -q 'model_reasoning_effort' "$repo.stub/codex-args" || fail "ORCH_REVIEW_ROUNDS_MODEL or an empty effort was not applied: $(cat "$repo.stub/codex-args")"
 
 # 2. A high finding that survives every round stops the run without a commit.
 repo=$(new_repo blocked)
@@ -933,6 +954,9 @@ set +e; STUB_CODEX_FAIL=limit STUB_CURSOR_FAIL=limit STUB_GEMINI_FAIL=limit orch
   2> "$work/nobody.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'no reviewer left at arch-review-1: every one in ORCH_REVIEWERS (codex gemini cursor) hit its limit' "$work/nobody.log" \
   || { cat "$work/nobody.log"; fail "the run did not stop with every reviewer at its limit"; }
+run="$repo/.orch/runs/$(run_id "$repo")"
+grep -q 'usage limit' "$run/arch-review-1.log" && grep -q 'RESOURCE_EXHAUSTED' "$run/arch-review-1.gemini.log" \
+  && grep -q 'usage limit' "$run/arch-review-1.cursor.log" || fail "a reviewer's log overwrote another's"
 
 # 27. With a terminal that stays quiet, the approval keeps waiting past the poll timeout and takes
 # the answer that arrives in the issue meanwhile. Bash 3.2 reports a timeout like the end of input.
@@ -1083,6 +1107,31 @@ set +e; STUB_ISSUE=1 STUB_DECIDE=replan orch_in "$repo" resume "$id" --no-pr 2> 
 [ $status = 0 ] && [ -d "$repo/.orch/runs/$id-t3" ] && [ ! -d "$repo/.orch/runs/$id-t2" ] || { cat "$work/epicreplan2.log"; fail "the approved new task did not run"; }
 [ "$(jq -r '[.tasks[].id] | join(",")' "$repo/.orch/runs/$id/epic/tasks.json")" = "t1,t3" ] || fail "the list is not the replanned one"
 
+# A refactoring task the first approved plan holds skips its worker's own plan review; one a
+# replan brought in gets it.
+repo=$(new_repo epicrefactor)
+STUB_EPIC=refactor orch_in "$repo" epic "Move greetings into modules" --approve-plan --no-pr 2> "$work/epicrefactor.log" \
+  || { cat "$work/epicrefactor.log"; fail "the refactoring epic did not finish"; }
+id=$(epic_id "$repo")
+[ "$(grep -c '^arch-review$' "$repo.stub/codex-calls")" = 1 ] || fail "a refactoring worker reviewed a plan the epic approved: $(cat "$repo.stub/codex-calls")"
+grep -q 'plan review skipped' "$repo/.orch/runs/$id-t1/orch.log" && grep -q 'approved with the epic' "$repo/.orch/runs/$id-t2/orch.log" \
+  || fail "the workers do not say why their plan was not reviewed"
+grep -q '^PLAN_PREAPPROVED=1$' "$repo/.orch/runs/$id-t1/state.env" || fail "the worker did not keep the epic's approval for a resume"
+grep -q 'Refactor plan v1' "$repo/.orch/runs/$id-t1/implement-plan.prompt.md" || fail "the worker did not implement its own plan"
+repo=$(new_repo epicrefactorreplan)
+set +e; STUB_EPIC=refactor STUB_T3_SCENARIO=refactor STUB_DECIDE=replan STUB_ISSUE=1 orch_in "$repo" epic "Move greetings into modules" --no-pr 2> /dev/null; status=$?; set -e
+[ $status = 3 ] || fail "the refactoring epic did not pause for its first approval"
+comment "$repo" tester /approve
+id=$(epic_id "$repo")
+set +e; STUB_EPIC=refactor STUB_T3_SCENARIO=refactor STUB_DECIDE=replan STUB_ISSUE=1 orch_in "$repo" resume "$id" --no-pr 2> /dev/null; status=$?; set -e
+[ $status = 3 ] || fail "the replan did not wait for an approval"
+comment "$repo" tester /approve
+STUB_EPIC=refactor STUB_T3_SCENARIO=refactor STUB_DECIDE=replan STUB_ISSUE=1 orch_in "$repo" resume "$id" --no-pr 2> "$work/epicrefactorreplan.log" \
+  || { cat "$work/epicrefactorreplan.log"; fail "the replanned refactoring epic did not finish"; }
+[ -e "$repo/.orch/runs/$id-t3/arch-review-1.json" ] && [ ! -e "$repo/.orch/runs/$id-t1/arch-review-1.json" ] \
+  || fail "the replanned task skipped its plan review, or the approved one did not"
+! grep -q '^PLAN_PREAPPROVED=1$' "$repo/.orch/runs/$id-t3/state.env" || fail "the replanned task was taken as approved"
+
 # 47. Dropping tasks needs no approval; the limit, a bad list, the budget and an orchestrator's stop.
 repo=$(new_repo epicdrop)
 set +e; STUB_DECIDE=drop orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicdrop.log"; status=$?; set -e
@@ -1115,7 +1164,9 @@ id=$(epic_id "$repo"); run="$repo/.orch/runs/$id"
 grep -q 'Build part two\|Add greetings everywhere' "$repo.stub/claude-verdict-prompt-1" && grep -q '✅ done' "$repo.stub/claude-verdict-prompt-1" \
   && grep -q 'PASS checks' "$repo.stub/claude-verdict-prompt-1" && grep -q 'greeting.txt' "$repo.stub/claude-verdict-prompt-1" \
   || fail "the verdict did not get the whole picture"
-[ -e "$run/review-0.json" ] && grep -q 'new file mode' "$run/review-0.prompt.md" || fail "the combined change was not reviewed as one diff"
+[ -e "$run/review-0.json" ] && grep -q '^You are the reviewer of a finished epic' "$run/review-0.prompt.md" \
+  && grep -q '## The whole diff (it is small)' "$run/review-0.prompt.md" && grep -q 'new file mode' "$run/review-0.prompt.md" \
+  || fail "the small epic's change was not reviewed as one diff"
 grep -q '## Tasks' "$repo.stub/pr-body.md" && grep -q '^| t2 | Part \\| two | ✅ done |' "$repo.stub/pr-body.md" && grep -q 'Closes #12' "$repo.stub/pr-body.md" \
   && grep -q '## Decisions' "$repo.stub/pr-body.md" || fail "the PR does not show the epic: $(cat "$repo.stub/pr-body.md")"
 grep -q 'Commit: ' "$run/finish.prompt.md" || fail "the PR text was not written from the task reports"
@@ -1125,6 +1176,16 @@ git -C "$work/epicpr-origin.git" rev-parse -q --verify "orch/$id" >/dev/null || 
 [ "$(git -C "$repo" rev-parse HEAD)" = "$(git -C "$work/epicpr-origin.git" rev-parse "orch/$id")" ] || fail "the Copilot fix was not pushed"
 [ -z "$(git -C "$repo" status --porcelain)" ] || fail "the epic left uncommitted changes"
 grep -qE 'Claude at API prices: \$0\.[1-9]' "$repo.stub/pr-body.md" || fail "the PR cost leaves out the workers: $(grep 'API prices' "$repo.stub/pr-body.md")"
+
+# The final review of a larger epic gets the diff of the files more than one task changed only.
+repo=$(new_repo epicnarrow)
+STUB_ONE_FILE=1 ORCH_EPIC_SCOPE_CHECK=0 ORCH_EPIC_REVIEW_FULL_DIFF=0 orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicnarrow.log" \
+  || { cat "$work/epicnarrow.log"; fail "the epic with a narrow final review did not finish"; }
+prompt="$repo/.orch/runs/$(epic_id "$repo")/review-0.prompt.md"
+grep -q '## Diff of the files more than one task changed' "$prompt" && grep -q '^diff --git a/greeting.txt' "$prompt" \
+  && ! grep -q '^diff --git a/once.txt' "$prompt" && grep -q 'once.txt *| *1 +' "$prompt" \
+  && grep -q '(t1) The greeting is plain text' "$prompt" && grep -q '^- t2 (done) Part | two: Build part two.$' "$prompt" \
+  || fail "the final review is not narrowed to cross-task concerns: $(cat "$prompt")"
 
 # 49. A failed verdict adds one fix task, approved like any new task; the second check passes.
 repo=$(new_repo epicfix)
@@ -1218,6 +1279,12 @@ set +e; run_orch "$repo" no-findings 2> "$work/noskill.log"; status=$?; set -e
 [ $status = 1 ] && grep -q 'asked for changes but listed none' "$work/noskill.log" && grep -q 'Which review do you want' "$work/noskill.log" \
   || { cat "$work/noskill.log"; fail "a review with no findings did not stop the run"; }
 grep -q 'Do not load or follow any skill' "$repo.stub/codex-prompt-0" || fail "the reviewer was not told to skip local skills"
+# The preface and the rules digest come first and unchanged, so the provider's prompt cache can
+# hit across calls; the role prompt and the change come after them.
+prefix="$(dirname "$ORCH")/prompts"
+cat "$prefix/reviewer-preface.md" "$prefix/review-rules.md" > "$work/prefix.md"
+head -c "$(wc -c < "$work/prefix.md")" "$repo.stub/codex-prompt-0" | cmp -s - "$work/prefix.md" \
+  && grep -q '^You are the code reviewer' "$repo.stub/codex-prompt-0" || fail "the review prompt does not start with the preface and the rules digest"
 [ "$(grep -c '^review$' "$repo.stub/codex-calls")" = 1 ] || fail "the empty review started a fix round"
 repo=$(new_repo noskillclaude)
 set +e; STUB_CLAUDE_SECURITY=no-findings run_orch "$repo" fix-once --strict 2> "$work/noskillclaude.log"; status=$?; set -e

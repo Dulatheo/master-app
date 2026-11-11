@@ -131,10 +131,23 @@ ORCH_CURSOR_MODEL=${ORCH_CURSOR_MODEL:-auto}
 ORCH_GEMINI=${ORCH_GEMINI:-gemini}
 ORCH_GEMINI_MODEL=${ORCH_GEMINI_MODEL:-}
 
+# A re-review (review-1 and later, after a fix round) only checks the fixes and the changes since
+# the previous review, so Codex runs it with less reasoning: ORCH_REVIEW_ROUNDS_EFFORT (default
+# low; empty keeps Codex's own setting) and, when set, ORCH_REVIEW_ROUNDS_MODEL in place of
+# ORCH_CODEX_MODEL. The caller marks such a call with REVIEW_LIGHT=1. First reviews, plan reviews
+# and security reviews keep the full setting.
+ORCH_REVIEW_ROUNDS_EFFORT=${ORCH_REVIEW_ROUNDS_EFFORT-low}
+ORCH_REVIEW_ROUNDS_MODEL=${ORCH_REVIEW_ROUNDS_MODEL:-}
+
 # reviewer_prompt <step> <prompt-file>: the path of the prompt to give a reviewer. A reviewer's own
-# local skills can take a prompt about a review and ask a human which kind to run.
+# local skills can take a prompt about a review and ask a human which kind to run, hence the
+# preface. The rules digest follows it, so the prompt carries the rules and the reviewer has no
+# reason to read the docs; the preface and the digest are the same in every call, which lets the
+# provider's prompt cache hit across calls (it caches the longest stable prefix).
 reviewer_prompt() {
-  cat "$ORCH_DIR/prompts/reviewer-preface.md" "$2" > "$RUN_DIR/$1.reviewer-prompt.md"
+  cat "$ORCH_DIR/prompts/reviewer-preface.md" "$ORCH_DIR/prompts/review-rules.md" > "$RUN_DIR/$1.reviewer-prompt.md"
+  printf '\n---\n\n' >> "$RUN_DIR/$1.reviewer-prompt.md"
+  cat "$2" >> "$RUN_DIR/$1.reviewer-prompt.md"
   echo "$RUN_DIR/$1.reviewer-prompt.md"
 }
 
@@ -207,7 +220,11 @@ codex_call() {
   for image in "$@"; do args+=(-i "$image"); done
   # --json streams Codex's events (its commands) to stdout; the answer still goes to -o.
   args+=(-s read-only --ephemeral --json --output-schema "$schema" -o "$out")
-  if [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
+  if [ "${REVIEW_LIGHT:-0}" = 1 ] && [ -n "$ORCH_REVIEW_ROUNDS_MODEL" ]; then args+=(-m "$ORCH_REVIEW_ROUNDS_MODEL")
+  elif [ -n "${ORCH_CODEX_MODEL:-}" ]; then args+=(-m "$ORCH_CODEX_MODEL"); fi
+  if [ "${REVIEW_LIGHT:-0}" = 1 ] && [ -n "$ORCH_REVIEW_ROUNDS_EFFORT" ]; then
+    args+=(-c "model_reasoning_effort=$ORCH_REVIEW_ROUNDS_EFFORT")
+  fi
   log "codex: $step"
   if ! with_own_node "$ORCH_CODEX" "${args[@]}" - < "$prompt" 2>&1 | tee "$RUN_DIR/$step.log" | agent_progress; then
     if hit_limit "$RUN_DIR/$step.log" "$prompt"; then REVIEWER=$(next_reviewer codex); save_state; return 2; fi
@@ -248,11 +265,11 @@ cursor_call() {
   prompt_with_schema "$prompt" "$schema" "$@" > "$full"
   before=$(tree_state)
   log "cursor ($ORCH_CURSOR_MODEL): $step"
-  if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format stream-json --model "$ORCH_CURSOR_MODEL" < "$full" 2> "$RUN_DIR/$step.log" \
+  if ! "$ORCH_CURSOR" -p --mode ask --trust --output-format stream-json --model "$ORCH_CURSOR_MODEL" < "$full" 2> "$RUN_DIR/$step.cursor.log" \
       | tee "$raw" | agent_progress; then
-    cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
-    if hit_limit "$RUN_DIR/$step.log" "$full"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
-    die "cursor failed at $step (see $RUN_DIR/$step.log)"
+    cat "$raw" >> "$RUN_DIR/$step.cursor.log" 2>/dev/null || true
+    if hit_limit "$RUN_DIR/$step.cursor.log" "$full"; then REVIEWER=$(next_reviewer cursor); save_state; return 2; fi
+    die "cursor failed at $step (see $RUN_DIR/$step.cursor.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"
   jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$raw" | tail -n 1 | jq -r '.result // ""' | json_object > "$out"
@@ -275,10 +292,10 @@ gemini_call() {
   before=$(tree_state)
   log "gemini (${ORCH_GEMINI_MODEL:-default model}): $step"
   if ! with_own_node "$ORCH_GEMINI" "${args[@]}" --prompt "Do the review described above and answer with the JSON object only." \
-      < "$full" > "$raw" 2> "$RUN_DIR/$step.log"; then
-    cat "$raw" >> "$RUN_DIR/$step.log" 2>/dev/null || true
-    if hit_limit "$RUN_DIR/$step.log" "$full"; then REVIEWER=$(next_reviewer gemini); save_state; return 2; fi
-    die "gemini failed at $step (see $RUN_DIR/$step.log)"
+      < "$full" > "$raw" 2> "$RUN_DIR/$step.gemini.log"; then
+    cat "$raw" >> "$RUN_DIR/$step.gemini.log" 2>/dev/null || true
+    if hit_limit "$RUN_DIR/$step.gemini.log" "$full"; then REVIEWER=$(next_reviewer gemini); save_state; return 2; fi
+    die "gemini failed at $step (see $RUN_DIR/$step.gemini.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "gemini changed the working tree at $step; check it with git status before resuming"
   jq -r '.response // ""' "$raw" 2>/dev/null | json_object > "$out"

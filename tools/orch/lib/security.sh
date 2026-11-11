@@ -161,9 +161,7 @@ security_review_prompt() { # <round> <sensitive files>
     printf '\n## Previous blockers\n\n' >> "$out"; cat "$RUN_DIR/security-$(($1 - 1)).blockers.md" >> "$out"
     printf '\n## Implementer notes\n\n' >> "$out"; cat "$RUN_DIR/security-fix-$1.md" >> "$out"
   fi
-  printf '\n## Diff\n\n```diff\n' >> "$out"
-  diff_excerpt >> "$out"
-  printf '```\n' >> "$out"
+  review_change >> "$out"
 }
 
 security_fix_prompt() { # <round>

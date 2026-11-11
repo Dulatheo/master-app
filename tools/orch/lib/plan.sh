@@ -35,7 +35,13 @@ step_plan() {
 }
 
 # Codex checks the plan; on a medium or high finding Claude revises it once and Codex checks again.
+# A refactoring worker of an epic (--plan-approved) skips it: the epic's review and approval
+# already covered its task.
 step_arch_review() {
+  if [ "${PLAN_PREAPPROVED:-0}" = 1 ]; then
+    log "plan review skipped: the epic's approved plan covers this task"
+    return
+  fi
   arch_check
   if [ "$(jq -r '.verdict' "$ARCH_REVIEW")" = changes ]; then
     revise_plan "Review" "$(arch_findings)"
@@ -81,6 +87,10 @@ revise_plan() { # <source> <feedback>
 # another keyboard layout) asks again.
 step_approve_plan() {
   local feedback high show=1
+  if [ "${PLAN_PREAPPROVED:-0}" = 1 ]; then
+    log "$(plan_label) v$PLAN_VERSION approved with the epic's plan"
+    return
+  fi
   while :; do
     high=$(jq '[.findings[] | select(.severity == "high")] | length' "$ARCH_REVIEW")
     post_plan

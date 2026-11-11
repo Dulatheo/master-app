@@ -8,7 +8,7 @@ scenario_epic() {
   run_steps plan arch_review approve_plan epic_workers epic_verify epic_publish copilot
 }
 
-step_epic_workers() { epic_run_queue; }
+step_epic_workers() { epic_keep_approved; epic_run_queue; }
 
 # The combined change passes, or one fix task is added and the check runs again on its result.
 step_epic_verify() {

@@ -198,6 +198,22 @@ epic_worker_task() {
   printf '\n## How to work on it\n\nDo only this task: other tasks of the epic handle the rest. Follow the decisions above. If a decision is wrong or blocks you, change nothing and explain why. End your summary with what you settled that later tasks must follow.\n'
 }
 
+# epic/approved.json: the task list as the human first approved it, kept when the workers start.
+epic_approved() { echo "$RUN_DIR/epic/approved.json"; }
+
+epic_keep_approved() {
+  if [ ! -f "$(epic_approved)" ]; then cp "$(epic_tasks)" "$(epic_approved)"; fi
+}
+
+# epic_task_approved <task>: the task is in the first approved list, unchanged. Runs from before
+# the list was kept have none, and their tasks keep their own plan review.
+epic_task_approved() {
+  [ -f "$(epic_approved)" ] || return 1
+  jq -e --arg id "$1" --slurpfile first "$(epic_approved)" "$EPIC_CORE"'
+    [.tasks[] | select(.id == $id) | core] as $now
+    | ($now | length) == 1 and ([$first[0].tasks[] | core] | index($now[0]) != null)' "$(epic_tasks)" >/dev/null
+}
+
 # epic_run_worker <task>: starts the task's worker, or continues it when it already has a run.
 epic_run_worker() {
   local task=$1 id dir scenario started status=0 args=()
@@ -217,8 +233,13 @@ epic_run_worker() {
     args=("$scenario" "$(cat "$RUN_DIR/epic/$task.task.md")" --base "$BRANCH" --no-pr --no-issue --rounds "$MAX_ROUNDS")
     if [ "$SECURITY_STRICT" = 1 ]; then args+=(--strict); fi
   fi
-  # The epic's approval covers the plan a refactoring worker writes, unless it has a high finding.
-  if [ "$scenario" = refactor ]; then args+=(--approve-plan); fi
+  # A refactoring task the epic's first approved plan holds unchanged was reviewed and approved
+  # there, so its worker skips its own plan review (--plan-approved, kept in the worker's state
+  # for a resume). A task a replan or a fix brought in still gets one, approved without asking
+  # unless it has a high finding.
+  if [ "$scenario" = refactor ]; then
+    if [ -z "$started" ] && epic_task_approved "$task"; then args+=(--plan-approved); else args+=(--approve-plan); fi
+  fi
   epic_set "$task" '.status = "running" | .run = $v' "$id"
   epic_refresh_issue
   ORCH_RUN_ID=$id ORCH_NO_TTY=1 "$ORCH_DIR/orch" "${args[@]}" || status=$?
@@ -415,6 +436,53 @@ epic_run_queue() {
 
 ORCH_EPIC_MAX_FIXES=${ORCH_EPIC_MAX_FIXES:-1}
 
+# The final review.
+#
+# Each task's change already had its own review, so the final one looks only at what those could
+# not see (prompts/epic-review.md): it gets the list of changed files, which task changed which,
+# the decisions, and the diff of the files more than one task changed. A combined diff of up to
+# ORCH_EPIC_REVIEW_FULL_DIFF characters goes in whole: then the narrowing would save little.
+ORCH_EPIC_REVIEW_FULL_DIFF=${ORCH_EPIC_REVIEW_FULL_DIFF:-40000}
+
+# epic_shared_files: the files more than one commit since the base changed. Each task is one
+# commit, and so is a fix a human committed on the epic's branch.
+epic_shared_files() {
+  git -c core.quotepath=off log --no-renames --format= --name-only "$BASE..HEAD" | sed '/^$/d' | sort | uniq -d
+}
+
+epic_review_prompt() { # <round>
+  local out="$RUN_DIR/review-$1.prompt.md" previous=$(($1 - 1)) diff file shared=()
+  prompt_file "review-$1" "$ORCH_DIR/prompts/epic-review.md" task
+  diff=$(git diff "$BASE")
+  {
+    printf '\n## Tasks\n\n'
+    jq -r '.tasks[] | "- \(.id) (\(.status)) \(.title): \(.brief | gsub("\\s+"; " "))"' "$(epic_tasks)"
+    printf '\n## Decisions\n\n'
+    if [ -s "$RUN_DIR/epic/decisions.md" ]; then cat "$RUN_DIR/epic/decisions.md"; else echo "None."; fi
+    printf '\n## Base\n\n%s\n\n## Checks\n\n' "$BASE"
+    cat "$CHECK_SUMMARY"
+    if [ -f "$RUN_DIR/review-$previous.json" ]; then
+      printf '\n## Previous findings\n\nA fix task ran for these; check each one and repeat it only if it is still open.\n\n'
+      jq -r '.findings[] | "- \(.severity): \(.file):\(.line // "-") \(.title)"' "$RUN_DIR/review-$previous.json"
+    fi
+    printf '\n## Changed files against %s\n\n```\n' "$BASE"
+    git diff --stat=150 "$BASE"
+    printf '```\n\n## Commits, with the files each changed\n\n```\n'
+    git -c core.quotepath=off log --reverse --no-renames --format='%h %s' --name-only "$BASE..HEAD"
+    printf '```\n'
+    if [ ${#diff} -le "$ORCH_EPIC_REVIEW_FULL_DIFF" ]; then
+      printf '\n## The whole diff (it is small)\n\n```diff\n%s\n```\n' "$diff"
+      return
+    fi
+    while IFS= read -r file; do shared+=("$file"); done < <(epic_shared_files)
+    printf '\n## Diff of the files more than one task changed\n\n'
+    if [ ${#shared[@]} = 0 ]; then echo "None: no file was changed by more than one task."; return; fi
+    printf '```diff\n'
+    cut_diff "$(git --literal-pathspecs diff "$BASE" -- "${shared[@]}")" "$BASE"
+    printf '```\n'
+  } >> "$out"
+}
+
 # epic_verify <round>: sets EPIC_NEEDS_FIX to 1 when the epic is not ready. It returns normally
 # either way: called as a condition, it would run with `set -e` turned off.
 epic_verify() {
@@ -422,7 +490,7 @@ epic_verify() {
   EPIC_NEEDS_FIX=0
   rm -f "$RUN_DIR/review-$round.json"
   if run_checks "$round"; then
-    review_prompt "$round"
+    epic_review_prompt "$round"
     codex_run "review-$round" "$RUN_DIR/review-$round.prompt.md" "$ORCH_DIR/schemas/review.json"
     REVIEW="$RUN_DIR/review-$round.json"
     log "epic check $round: checks passed, review $(jq -r '.verdict' "$REVIEW")"

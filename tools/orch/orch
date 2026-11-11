@@ -63,6 +63,8 @@ Options:
   --no-design          feature: no design
   --approve-plan       feature, bug, refactor: approve the plan (a bug's diagnosis) without
                        asking, unless a high finding is open (it is still put into the issue)
+  --plan-approved      refactor, used by an epic for a task its approved plan covers: no plan
+                       review and no approval of the worker's own plan
   --attach <path>      bug: a screenshot, log, or a zip or folder of them (repeatable)
   --strict             always run the security review, by Codex and by a fresh Claude session
   -h, --help           show this help
@@ -74,6 +76,12 @@ Environment:
   ORCH_CLAUDE_MODEL                     implement and fix (default: sonnet)
   ORCH_FINISH_MODEL                     commit and PR text (default: haiku)
   ORCH_CODEX_MODEL, ORCH_COPILOT_MODEL  reviewers (default: each CLI's own)
+  ORCH_REVIEW_ROUNDS_EFFORT             Codex reasoning effort of re-reviews after a fix round
+                                        (default: low; empty: Codex's own setting)
+  ORCH_REVIEW_ROUNDS_MODEL              Codex model of re-reviews (default: ORCH_CODEX_MODEL)
+  ORCH_REVIEW_FILES_LIMIT               characters of modified files a review gets in full
+                                        (default: 60000)
+  ORCH_REVIEW_CONTEXT_LINES             diff context of a file over that limit (default: 20)
   ORCH_REVIEWERS                        reviewers in order; the next takes over when one hits its
                                         usage limit (default: codex gemini cursor)
   ORCH_GEMINI, ORCH_GEMINI_MODEL        the Gemini CLI (default: gemini) and its model
@@ -92,6 +100,9 @@ Environment:
                                         at API prices, its workers included (default: 30)
   ORCH_EPIC_SCOPE_CHECK=0               accept a worker's changes outside its approved scope
   ORCH_EPIC_MAX_FIXES                   fix tasks after an epic's final check fails (default: 1)
+  ORCH_EPIC_REVIEW_FULL_DIFF            an epic's final review gets the whole diff up to this many
+                                        characters, else only the files several tasks changed
+                                        (default: 40000)
   ORCH_RUN_ID                           the id of a new run instead of a generated one; names its
                                         folder and branch (orch/<id>); an id already used is refused
 USAGE
@@ -110,6 +121,7 @@ parse_options() {
         else DESIGN_MODE=force; shift; fi ;;
       --no-design) DESIGN_MODE=skip; shift ;;
       --approve-plan) APPROVE_PLAN=1; shift ;;
+      --plan-approved) PLAN_PREAPPROVED=1; shift ;;
       --attach) ATTACH+=("$(abs_path "${2:?--attach needs a path}")"); shift 2 ;;
       --strict) SECURITY_STRICT=1; shift ;;
       *) die "unknown option: $1" ;;
@@ -121,6 +133,7 @@ parse_options() {
     die "--design and --no-design are for the feature scenario"
   fi
   if [ "$SCENARIO" = quick ] && [ "$APPROVE_PLAN" = 1 ]; then die "--approve-plan is for feature, bug and refactor"; fi
+  if [ "$SCENARIO" != refactor ] && [ "${PLAN_PREAPPROVED:-0}" = 1 ]; then die "--plan-approved is for refactor"; fi
   if [ ${#ATTACH[@]} -gt 0 ] && { [ "$SCENARIO" != bug ] || [ -n "${RUN_ID:-}" ]; }; then
     die "--attach is for a new bug run"
   fi
@@ -145,7 +158,7 @@ main() {
   BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; SECURITY_STRICT=0
   DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; RED_TEST=; LAST_ROUND=0
   DONE_STEPS=; ATTACH=(); USE_ISSUE=${ORCH_ISSUE:-1}; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=
-  PR=; COPILOT_ROUND=0; EPIC_APPROVING=0; EPIC_REPLANS=0; EPIC_FIXES=0; EPIC_ROUND=0
+  PR=; COPILOT_ROUND=0; EPIC_APPROVING=0; EPIC_REPLANS=0; EPIC_FIXES=0; EPIC_ROUND=0; PLAN_PREAPPROVED=0
   parse_options "$@"
 
   preflight
@@ -167,7 +180,7 @@ resume_run() { # <run-id> [options]
   APPROVE_PLAN=0; ATTACH=()
   # Runs saved before issues (or Copilot rounds) existed have none.
   USE_ISSUE=0; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=; PR=; COPILOT_ROUND=0
-  EPIC_APPROVING=0; EPIC_REPLANS=0; EPIC_FIXES=0; EPIC_ROUND=0
+  EPIC_APPROVING=0; EPIC_REPLANS=0; EPIC_FIXES=0; EPIC_ROUND=0; PLAN_PREAPPROVED=0
   . "$RUN_DIR/state.env"
   parse_options "$@"
   # An unfinished epic worker sits on its own branch, perhaps with changes: its own resume handles it.
