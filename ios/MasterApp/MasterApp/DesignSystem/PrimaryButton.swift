@@ -8,6 +8,7 @@ struct PrimaryButton: View {
     enum Style: Equatable {
         case brand
         case dark
+        case destructive
         case disabled
     }
 
@@ -15,9 +16,17 @@ struct PrimaryButton: View {
     var style: Style = .brand
     let action: () -> Void
 
+    private var variant: AppButtonStyle.Variant {
+        switch style {
+        case .dark: return .dark
+        case .destructive: return .destructiveFilled
+        case .brand, .disabled: return .brand
+        }
+    }
+
     var body: some View {
         Button(title, action: action)
-            .buttonStyle(AppButtonStyle(variant: style == .dark ? .dark : .brand))
+            .buttonStyle(AppButtonStyle(variant: variant))
             .disabled(style == .disabled)
     }
 }

@@ -48,7 +48,8 @@ final class AuthSession: ObservableObject {
     @Published private(set) var resendAvailableAt = Date.distantPast
     private var challenge: CodeChallenge?
     private var didBootstrap = false
-    private var sessionEpoch = 0
+    /// Bumped whenever the session ends; a screen that captured it can tell its data is stale.
+    private(set) var sessionEpoch = 0
     private var readGenerations: [String: Int] = [:]
     private var homeExtrasTask: Task<Void, Never>?
     private var refreshTask: Task<Bool, Never>?
@@ -202,14 +203,26 @@ final class AuthSession: ObservableObject {
                 catch let error as BackendError where error.isUnauthorized { /* Already revoked. */ }
             }
             try backend.clearSession()
-            self.logOut()
-            self.authPhone = ""
-            self.challenge = nil
-            self.syncWarning = nil
-            self.resendAvailableAt = .distantPast
-            self.isRestoringSession = false
-            self.startupError = nil
+            self.clearLocalState()
         }
+    }
+
+    /// After the server deleted the account: the same local sign-out as `signOut`, without the
+    /// `DELETE auth/session` call, since the server session is already gone. Runs inside a save.
+    func endAfterAccountDeletion() {
+        // The data is already gone from the server, so a Keychain failure must not keep the master in.
+        do { try backend?.clearSession() } catch { lastError = error.localizedDescription }
+        clearLocalState()
+    }
+
+    private func clearLocalState() {
+        logOut()
+        authPhone = ""
+        challenge = nil
+        syncWarning = nil
+        resendAvailableAt = .distantPast
+        isRestoringSession = false
+        startupError = nil
     }
 
     private func perform(_ work: () async throws -> Void) async -> Bool {

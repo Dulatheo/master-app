@@ -28,6 +28,7 @@ backend/src/
   config.ts           configuration from env
   database.ts         pg pool
   auth.ts             master sign-in: codes, sessions, SessionGuard
+  account-deletion.ts Master account deletion: confirmation code (stub), request limits shared with sign-in, data removal (AccountDeletionService)
   customer-auth.ts    booking-site client sign-in: cookie session, CSRF, Origin check
   session-vault.ts    server-side encryption of GoTrue tokens
   workspace.ts        master data: clients, bookings, schedule, history, promotions
@@ -88,6 +89,7 @@ MasterApp/
     Schedule/                        ScheduleView, ScheduleViewModel (timeline quick-create draft), TimelineFormat
     NewAppointment/                  NewAppointmentView, NewAppointmentViewModel, Models/ (booking models)
     Registration/                    RegistrationFlow (intro, steps, "All set"), ProfileRepository + BackendProfileRepository, MockProfileRepository
+    Account/                         AccountDeletionViewModel (the code step of "Delete account" in Profile; the `CodeVerificationSource` of `VerificationCodeStepView` with `.deleteAccount`), AccountDeletionRepository + BackendAccountDeletionRepository, MockAccountDeletionRepository; no store; a confirmed deletion ends the session through `AuthSession.endAfterAccountDeletion` (no `DELETE auth/session`); 400 and 429 keep the master signed in. Android: the same flow in `features/account/`
     Notifications/                   also NotificationPreferences (the notification toggles)
     Expenses/                        ExpensesView, ExpenseEditor, ExpensesViewModel (one per open screen), ExpensesRepository; no store: only this screen reads expenses
     Reports/                         ReportsView, ReportsViewModel (one per open screen), ReportsRepository, MockReportsRepository, ReportModels; no store: only this screen reads the report; opens a month's Expenses through a view the caller provides
@@ -195,6 +197,9 @@ app/src/main/java/kz/masterapp/android/
       ReportsRepository.kt, ReportsViewModel.kt, ReportsScreen.kt
     registration/            module 8b: the profile draft, registration steps and the catalog save
       ProfileRepository.kt, ProfileViewModel.kt, RegistrationFlow.kt (the intro and the step; iOS: Features/Registration/RegistrationFlow)
+    account/                 "Delete account" in Profile: no store; the ViewModel keeps the warning and the code step and feeds VerificationCodeStep with DeleteAccount; a confirmed delete ends the session through AuthSession.endAfterAccountDeletion (no DELETE auth/session); 400 and 429 keep the master signed in
+      AccountDeletionRepository.kt, AccountDeletionViewModel.kt, AccountDeletionScreen.kt (iOS: Features/Account)
+  VerificationCodeStep.kt    the shared code entry screen with CodeVerificationType (CreateAccount for sign-in, DeleteAccount); data and actions come from the caller, it shows no errors (iOS: DesignSystem/VerificationCodeStepView)
   AppDependencies.kt         creates the session, the router, the stores and the host once and wires them; start() runs the first refresh (iOS: App/AppDependencies)
   AppViewModel.kt            the Activity's ViewModel that owns AppDependencies and its coroutine scope
   AppSessionHost.kt          SessionHost over the router, the registration flow and the profile store (iOS: App/AppSessionHost)
@@ -216,6 +221,7 @@ app/src/test/java/kz/masterapp/android/
   features/clients/ClientsViewModelTest.kt
   features/promotions/PromotionsViewModelTest.kt
   features/history/HistoryViewModelTest.kt
+  features/account/AccountDeletionViewModelTest.kt
   features/bookingsettings/BookingSettingsViewModelTest.kt
   features/notifications/NotificationsViewModelTest.kt
   features/bookings/BookingsViewModelTest.kt

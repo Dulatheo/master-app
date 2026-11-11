@@ -112,6 +112,33 @@ class CoreTest {
         server.enqueue(MockResponse().setBody("""{"ok":true}""")); api.deleteExpense("a")
         assertEquals("DELETE" to "/v1/expenses/a", server.takeRequest().let { it.method to it.path })
     }
+    @Test fun accountDeletionRequestsACodeAndConfirmsItWithoutLoggingOut() = withApi { api, server, store ->
+        server.enqueue(MockResponse().setBody("""{"challengeId":"c1","expiresAt":"2026-11-10T12:05:00Z","retryAfterSeconds":60}"""))
+        val challenge = api.accountDeletionCode()
+        val codeRequest = server.takeRequest()
+        assertEquals("POST" to "/v1/account/deletion-code", codeRequest.method to codeRequest.path)
+        assertEquals("Bearer token", codeRequest.getHeader("Authorization"))
+        assertEquals(60, challenge.retryAfterSeconds)
+        assertNotNull(api.session)
+        server.enqueue(MockResponse().setBody("""{"ok":true}"""))
+        api.deleteAccount(challenge.challengeId, "123456")
+        val deleteRequest = server.takeRequest()
+        assertEquals("POST" to "/v1/account/delete", deleteRequest.method to deleteRequest.path)
+        val body = wireJson.parseToJsonElement(deleteRequest.body.readUtf8()).jsonObject
+        assertEquals("c1", body["challengeId"]!!.jsonPrimitive.content)
+        assertEquals("123456", body["code"]!!.jsonPrimitive.content)
+        assertNull(api.session); assertNull(store.read(api.baseUrl))
+        assertEquals(2, server.requestCount)
+    }
+    @Test fun accountDeletionErrorsKeepTheSession() = withApi { api, server, store ->
+        server.enqueue(MockResponse().setResponseCode(429).setBody("""{"statusCode":429,"message":"Too many","key":"account.deleteCodeRateLimited"}"""))
+        val limited = assertFailsWith<ApiFailure> { api.accountDeletionCode() }
+        assertEquals(429 to "account.deleteCodeRateLimited", limited.status to limited.key)
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"statusCode":400,"message":"Bad code","key":"account.deleteCodeInvalid"}"""))
+        val invalid = assertFailsWith<ApiFailure> { api.deleteAccount("c1", "123456") }
+        assertEquals(400 to "account.deleteCodeInvalid", invalid.status to invalid.key)
+        assertNotNull(api.session); assertNotNull(store.read(api.baseUrl))
+    }
     @Test fun mutationsReuseIdAfterAmbiguousFailureAndResetAfterSuccess() = withApi { api, server, _ ->
         val client = Client(name="Test",phone="+77000000002")
         server.enqueue(MockResponse().setResponseCode(503).setBody("{}"))

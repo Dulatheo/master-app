@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 import { CustomerBookingService } from './customer-booking';
 import { CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
 import { digest } from './auth';
+import { AccountDeletionService } from './account-deletion';
 import { AuthGateway, SupabaseAuth } from './supabase-auth';
 import { configuration, isLocalPeer } from './config';
 
@@ -103,7 +104,7 @@ class PublicController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService) {}
   @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
     const bytes = await this.photos.get(req.masterId, id);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
@@ -156,6 +157,8 @@ class PrivateController {
   @Put('closed-days/:day') closed(@Req() req: AuthenticatedRequest, @Param('day') day: string, @Body() body: unknown) { return this.workspace.closeDay(req.masterId, day, body); }
   @Get('availability') availability(@Req() req: AuthenticatedRequest, @Query('day') day: string, @Query('minutes') minutes: string, @Query('buffer') buffer?: string) { return this.workspace.availability(req.masterId, day, minutes, buffer); }
   @Delete('auth/session') logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.sessionHash); }
+  @Post('account/deletion-code') @HttpCode(200) deletionCode(@Req() req: AuthenticatedRequest) { return this.accountDeletion.requestCode(req.masterId, req.ip ?? 'unknown'); }
+  @Post('account/delete') @HttpCode(200) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.accountDeletion.confirm(req.masterId, req.sessionHash, body); }
 }
 
 export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean } = {}) {
@@ -163,7 +166,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
-    AuthService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });

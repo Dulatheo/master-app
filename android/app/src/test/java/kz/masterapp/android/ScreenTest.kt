@@ -548,6 +548,15 @@ class ScreenTest {
         compose.onNodeWithText("Используется для входа в приложение").assertExists()
         capture("24-profile-phone")
     }
+    @Test fun profileFromMoreOffersAccountDeletionBehindAWarning() {
+        launch(true)
+        compose.runOnUiThread { dependencies.openProfile() }
+        compose.onNodeWithTag("delete-account").performScrollTo().assertExists()
+        compose.onNodeWithTag("delete-account").performClick()
+        compose.onNodeWithText("Удалить аккаунт?").assertExists()
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onNodeWithText("Удалить аккаунт?").assertDoesNotExist()
+    }
     @Test fun moreShowsLinkCardAndCopyBanner() {
         launch(true)
         compose.runOnUiThread { router.tab = 4 }

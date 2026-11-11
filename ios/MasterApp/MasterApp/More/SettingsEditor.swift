@@ -9,9 +9,11 @@ final class SettingsEditor: ObservableObject {
     let source: AppDependencies
     let copy: AppDependencies
     private var changes: [AnyCancellable] = []
+    private let sessionEpoch: Int
 
     init(source: AppDependencies) {
         self.source = source
+        sessionEpoch = source.session.sessionEpoch
         let copy = AppDependencies(backend: source.session.backend)
         copy.profile.draft = source.profile.draft
         copy.notificationPreferences.notifyBookingRequests = source.notificationPreferences.notifyBookingRequests
@@ -30,7 +32,10 @@ final class SettingsEditor: ObservableObject {
 
     /// Settings edit an isolated copy of the state; custom services are saved
     /// immediately, so the copy hands its list back when it closes.
+    /// Nothing is handed back after the session ended (sign-out, account deletion): the copy belongs
+    /// to the old master and must not refill the cleared stores.
     func adoptBack() {
+        guard source.session.sessionEpoch == sessionEpoch else { return }
         source.bookingSettingsStore.adoptCustomServices(from: copy.bookingSettingsStore)
         source.profile.adoptPhone(from: copy.profile) // Read-only phone row in the profile editor.
     }

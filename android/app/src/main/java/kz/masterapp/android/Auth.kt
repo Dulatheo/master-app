@@ -1,6 +1,5 @@
 package kz.masterapp.android
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,7 +10,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,20 +17,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-import java.time.Duration
-import java.time.Instant
 
 /** Keeps only national digits in state; formatting never becomes part of the API payload. */
 class KazakhstanPhoneMask : VisualTransformation {
@@ -63,50 +54,31 @@ fun nationalPhone(value: String): String {
 @Composable fun AuthScreen(dependencies: AppDependencies) {
     val session = dependencies.session
     var number by rememberSaveable { mutableStateOf(nationalPhone(session.phone)) }
-    var code by rememberSaveable(session.challenge?.challengeId) { mutableStateOf("") }
-    val verification = session.challenge != null
-    var remaining by remember { mutableLongStateOf(0) }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(session.challenge?.challengeId, session.retryAt) {
-        if (verification) { focus.requestFocus(); keyboard?.show() }
-        while (verification) {
-            remaining = Duration.between(Instant.now(), session.retryAt).seconds.coerceAtLeast(0)
-            delay(1000)
-        }
-    }
-    BackHandler(verification) { if (!session.busy) session.resetChallenge() }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(s(if (verification) "auth.codeTitle" else "auth.appBadge"), leading = {
-            if (verification) ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("auth.back"), !session.busy) { session.resetChallenge() }
-        })
+        ScreenHeader(s("auth.appBadge"))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (!verification) {
-                Title(s("auth.phoneTitle"))
-                Hint(s(if (BuildConfig.DEBUG) "android.testAuthSubtitle" else "auth.phoneSubtitle"))
-                AuthPhoneField(number, { number = nationalPhone(it) })
-                if (BuildConfig.DEBUG) Hint(s("backend.testCodeHint"))
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    listOf("auth.feature1Title" to "auth.feature1Subtitle", "auth.feature2Title" to "auth.feature2Subtitle", "android.clientMemoryTitle" to "android.clientMemoryBody").forEach { (title, subtitle) ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                            Icon(Icons.Rounded.Check, null, Modifier.size(22.dp).background(Mint, RoundedCornerShape(7.dp)).padding(4.dp), tint = Green)
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Text(s(title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Hint(s(subtitle)) }
-                        }
+            Title(s("auth.phoneTitle"))
+            Hint(s(if (BuildConfig.DEBUG) "android.testAuthSubtitle" else "auth.phoneSubtitle"))
+            AuthPhoneField(number, { number = nationalPhone(it) })
+            if (BuildConfig.DEBUG) Hint(s("backend.testCodeHint"))
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                listOf("auth.feature1Title" to "auth.feature1Subtitle", "auth.feature2Title" to "auth.feature2Subtitle", "android.clientMemoryTitle" to "android.clientMemoryBody").forEach { (title, subtitle) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Icon(Icons.Rounded.Check, null, Modifier.size(22.dp).background(Mint, RoundedCornerShape(7.dp)).padding(4.dp), tint = Green)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Text(s(title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Hint(s(subtitle)) }
                     }
-                }
-            } else {
-                Hint(s("auth.codeSubtitle", session.phone))
-                VerificationCodeField(code, { code = it }, Modifier.focusRequester(focus).testTag("sms-code"))
-                TextButton({ session.requestCode(session.phone) }, enabled = remaining == 0L && !session.busy, contentPadding = PaddingValues(0.dp)) {
-                    Text(if (remaining > 0) s("auth.resendIn", "${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}") else s("auth.resendNow"), fontSize = 13.sp)
                 }
             }
         }
         Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = .8f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!verification) Text(s("auth.termsNotice"), color = Muted, fontSize = 11.sp)
-            Action(s(if (verification) "auth.confirm" else "auth.getCode"), !session.busy && (if (verification) code.length == 6 else number.length == 10)) {
-                if (verification) session.verify(code) else session.requestCode("+7$number")
-            }
+            Text(s("auth.termsNotice"), color = Muted, fontSize = 11.sp)
+            Action(s("auth.getCode"), !session.busy && number.length == 10) { session.requestCode("+7$number") }
         }
     }
+}
+/** Sign-in adapter: feeds the session into the shared code screen. */
+@Composable fun SignInCodeScreen(dependencies: AppDependencies) {
+    val session = dependencies.session
+    VerificationCodeStep(CodeVerificationType.CreateAccount, session.phone, session.challenge?.challengeId, session.retryAt, session.busy,
+        onConfirm = { session.verify(it) }, onResend = { session.requestCode(session.phone) }, onBack = { session.resetChallenge() })
 }

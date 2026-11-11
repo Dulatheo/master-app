@@ -25,6 +25,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kz.masterapp.android.features.account.AccountDeletionCodeScreen
+import kz.masterapp.android.features.account.DeleteAccountButton
+import kz.masterapp.android.features.account.accountDeletionViewModel
 import kz.masterapp.android.features.registration.profileViewModel
 import kz.masterapp.core.*
 import java.io.ByteArrayOutputStream
@@ -33,6 +36,9 @@ import java.time.LocalDate
 @Composable fun ProfileScreen(dependencies: AppDependencies) {
     val vm = profileViewModel(dependencies)
     val session = dependencies.session
+    val deletion = accountDeletionViewModel(dependencies)
+    // The deletion's code step replaces the page; its own Back returns here.
+    if (deletion.codeStep) { AccountDeletionCodeScreen(deletion); return }
     val p = vm.draft
     val scroll = rememberScrollState()
     LaunchedEffect(vm.step) { scroll.scrollTo(0) }
@@ -53,7 +59,7 @@ import java.time.LocalDate
         else PageTop(s(if (!onboarding && vm.step == 0) "more.profile" else names[vm.step]), back)
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (vm.step) {
-                0 -> RegistrationAbout(dependencies)
+                0 -> { RegistrationAbout(dependencies); if (!onboarding) DeleteAccountButton(deletion) }
                 1 -> {
                     Hint(s("registration.myServicesSubtitle"))
                     ServicesEditor(p.services, { if (servicesSettings) vm.saveServices(it) else vm.set(p.copy(services = it)) }, bookingSettings = dependencies.bookingSettings, busy = vm.busy,

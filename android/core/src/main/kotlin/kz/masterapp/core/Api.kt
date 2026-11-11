@@ -93,6 +93,13 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         return result
     }
     suspend fun logout() { read<OkResult>("DELETE", "auth/session"); clearSession() }
+    /** Asks for the code that confirms deleting the account; a bad answer is a 429 or 400, never a 401. */
+    suspend fun accountDeletionCode(): Challenge = read("POST", "account/deletion-code")
+    /** Deletes the account. The server ends every session of the master, so there is no `DELETE auth/session`: the local session is only cleared. */
+    suspend fun deleteAccount(challengeId: String, code: String) {
+        read<OkResult>("POST", "account/delete", buildJsonObject { put("challengeId", challengeId); put("code", code) }.toString())
+        clearSession()
+    }
     suspend fun workspace(): Workspace = read("GET", "workspace")
     suspend fun home(): HomePage = read("GET", "home")
     suspend fun markedDays(): List<String> = read<MarkedDays>("GET", "marked-days").days

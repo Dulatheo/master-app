@@ -64,7 +64,11 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     when {
-                        !session.signedIn -> if (dependencies.registration.introSeen) AuthScreen(dependencies) else OnboardingScreen(dependencies)
+                        !session.signedIn -> when {
+                            !dependencies.registration.introSeen -> OnboardingScreen(dependencies)
+                            session.challenge != null -> SignInCodeScreen(dependencies)
+                            else -> AuthScreen(dependencies)
+                        }
                         session.workspace == null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             Title("Tolyq"); Text(s(if (session.busy) "backend.loading" else "android.retryLoad"))
                             Action(s("backend.retry"), !session.busy) { session.refresh() }

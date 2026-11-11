@@ -1,25 +1,24 @@
 import SwiftUI
 
-/// Authorization step 2 content: 6-digit code entry, pushed from
-/// phone entry. The native Back button pops the auth stack;
-/// Confirm switches `RootView` to Registration via
-/// `RegistrationFlow.beginRegistration()`.
-struct VerificationCodeStepView: View {
-    @EnvironmentObject private var session: AuthSession
+/// 6-digit code entry. The copy and the confirm button style come from
+/// `type`; data and actions come from `source`.
+struct VerificationCodeStepView<Source: CodeVerificationSource>: View {
+    let type: CodeVerificationType
+    @ObservedObject var source: Source
     @State private var code: String = ""
     @State private var now = Date()
     @State private var showError = false
     @FocusState private var isFieldFocused: Bool
 
     private let codeLength = 6
-    private var secondsRemaining: Int { max(0, Int(ceil(session.resendAvailableAt.timeIntervalSince(now)))) }
+    private var secondsRemaining: Int { max(0, Int(ceil(source.resendAvailableAt.timeIntervalSince(now)))) }
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Strings.Auth.codeSubtitle(phone: session.authPhone))
+                Text(type.subtitle(phone: source.phone))
                     .font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary)
                     .padding(.top, 22)
@@ -39,22 +38,28 @@ struct VerificationCodeStepView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(AppColor.screenBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton(title: session.isBusy ? L("backend.wait") : Strings.Auth.confirm,
-                          style: code.count == codeLength && !session.isBusy ? .brand : .disabled) {
+            PrimaryButton(title: source.isBusy ? L("backend.wait") : type.confirmTitle,
+                          style: confirmStyle) {
                 isFieldFocused = false
-                Task { showError = !(await session.verifyCode(code)) }
+                Task { showError = !(await source.confirm(code)) }
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.base)
             .background(.bar)
         }
+        .navigationTitle(type.title)
         .onReceive(timer) { _ in
             now = Date()
         }
         .onAppear { isFieldFocused = true }
         .alert(L("backend.errorTitle"), isPresented: $showError) {
             Button(Strings.Registration.done, role: .cancel) { isFieldFocused = true }
-        } message: { Text(session.lastError ?? L("backend.requestFailed")) }
+        } message: { Text(source.lastError ?? L("backend.requestFailed")) }
+    }
+
+    private var confirmStyle: PrimaryButton.Style {
+        guard code.count == codeLength && !source.isBusy else { return .disabled }
+        return type.isDestructive ? .destructive : .brand
     }
 
     private var hiddenCodeField: some View {
@@ -103,11 +108,11 @@ struct VerificationCodeStepView: View {
             } else {
                 Button(Strings.Auth.resendNow) {
                     Task {
-                        if await session.requestCode(phone: session.authPhone) { code = ""; now = Date() }
+                        if await source.resend() { code = ""; now = Date() }
                         else { showError = true }
                     }
                 }
-                .disabled(session.isBusy)
+                .disabled(source.isBusy)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(AppColor.brand)
             }
@@ -116,5 +121,6 @@ struct VerificationCodeStepView: View {
 }
 
 #Preview {
-    VerificationCodeStepView().appEnvironment(AppDependencies())
+    let deps = AppDependencies()
+    return VerificationCodeStepView(type: .createAccount, source: deps.session).appEnvironment(deps)
 }

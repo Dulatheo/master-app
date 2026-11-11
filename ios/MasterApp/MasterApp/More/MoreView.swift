@@ -429,6 +429,10 @@ private struct SettingsDetailSheet: View {
     @State private var addWorkplaceRequest = 0
     @State private var savingWorkplace = false
     @State private var showAddressClients = false
+    @State private var confirmDeleteAccount = false
+    @State private var deletion: AccountDeletionViewModel?
+    @State private var showDeletionCode = false
+    @State private var deletionRequestError: String?
     let destination: SettingsDestination
 
     init(destination: SettingsDestination, source: AppDependencies) {
@@ -473,6 +477,13 @@ private struct SettingsDetailSheet: View {
         NavigationStack {
             content
                 .disabled(savingWorkplace)
+                .navigationDestination(isPresented: $showDeletionCode) {
+                    if let deletion {
+                        VerificationCodeStepView(type: .deleteAccount, source: deletion)
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbarColorScheme(.light, for: .navigationBar)
+                    }
+                }
                 // The edited copy of what the content reads; the saves and their errors belong to `source`.
                 .environmentObject(editor.copy)
                 .environmentObject(editor.copy.session)
@@ -507,6 +518,12 @@ private struct SettingsDetailSheet: View {
                             if destination == .hours && (editedDraft.workIntervals ?? []).isEmpty {
                                 Text(Strings.More.hoursValidationHint)
                                     .font(.caption).foregroundColor(AppColor.textSecondary)
+                            }
+                            if destination == .profile {
+                                Button(Strings.Account.deleteButton, role: .destructive) { confirmDeleteAccount = true }
+                                    .font(AppFont.body)
+                                    .foregroundColor(AppColor.destructive)
+                                    .padding(.bottom, 4)
                             }
                             PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && (editedDraft.workIntervals ?? []).isEmpty ? .disabled : .brand) {
                                 Task {
@@ -583,6 +600,25 @@ private struct SettingsDetailSheet: View {
                 }
             }
         }
+        .alert(Strings.Account.deleteWarningTitle, isPresented: $confirmDeleteAccount) {
+            Button(Strings.Account.deleteWarningConfirm, role: .destructive) {
+                let viewModel = AccountDeletionViewModel.make(source)
+                Task {
+                    if await viewModel.requestCode() {
+                        deletion = viewModel
+                        showDeletionCode = true
+                    } else {
+                        deletionRequestError = viewModel.lastError
+                    }
+                }
+            }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        } message: {
+            Text(Strings.Account.deleteWarningMessage)
+        }
+        .alert(L("backend.errorTitle"), isPresented: Binding(get: { deletionRequestError != nil }, set: { if !$0 { deletionRequestError = nil } })) {
+            Button(Strings.Registration.done, role: .cancel) {}
+        } message: { Text(deletionRequestError ?? L("backend.requestFailed")) }
         .alert(L("common.discardTitle"), isPresented: $confirmDiscard) {
             Button(L("common.discard"), role: .destructive) { dismiss() }
             Button(L("common.keepEditing"), role: .cancel) {}

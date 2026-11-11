@@ -151,6 +151,17 @@ class AuthSessionTest {
         Assert.assertNull(session.api?.session)
     }
 
+    @Test fun endingAfterAnAccountDeletionEndsLocallyAsALogoutWithoutCallingTheServer() {
+        refreshAndWait()
+        until { calls.contains("GET /v1/booking-requests") }
+        calls.clear()
+        session.endAfterAccountDeletion()
+        Assert.assertFalse(session.signedIn)
+        Assert.assertNull(session.workspace)
+        Assert.assertEquals(listOf(true), host.ended)
+        Assert.assertTrue(calls.isEmpty())
+    }
+
     @Test fun theStoresReadThroughTheSessionsApi() {
         refreshAndWait()
         val job = dependencies.clients.load()!!
