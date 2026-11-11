@@ -165,7 +165,7 @@ test('account deletion: code request limits, isolation, confirmation and data re
     await t.test('deleting with any 6-digit code removes only that master; sign-in again starts empty', async () => {
       const suffix = randomUUID();
       for (const m of [a, b]) {
-        assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Client ' + suffix, phone: m === a ? '+77010009001' : '+77010009002' } }, m.token)).status, 201);
+        assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Client ' + suffix, phone: m === a ? '+77010009001' : '+77010009002', note: '' } }, m.token)).status, 201);
         assert.equal((await call('/closed-days/2030-01-01', 'PUT', { closed: true }, m.token)).status, 200);
       }
       await db.pool.query("UPDATE masters SET profile_complete=true, profile='{\"firstName\":\"Gone\"}' WHERE id=$1", [a.id]);
