@@ -35,13 +35,25 @@ claude_run() {
   with_own_node "$ORCH_CLAUDE" "${args[@]}" < "$prompt" 2> "$RUN_DIR/$step.err" \
     | tee "$RUN_DIR/$step.stream.jsonl" | agent_progress \
     || die "claude failed at $step (see $RUN_DIR/$step.err)"
-  jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$RUN_DIR/$step.stream.jsonl" | tail -n 1 > "$out"
+  stream_result "$RUN_DIR/$step.stream.jsonl" > "$out"
   jq -e '.is_error == false' "$out" >/dev/null 2>&1 \
     || die "claude reported an error at $step: $(jq -r '.result // .subtype // "no output"' "$out" 2>/dev/null)"
   jq -r '.session_id' "$out" > "$RUN_DIR/claude-session"
   echo "$kind" > "$RUN_DIR/claude-session-kind"
   session_cost "$out"
   jq -r '.result // ""' "$out" > "$RUN_DIR/$step.md"
+}
+
+# stream_result <stream-file>: the last {"type": "result"} object of an agent's JSON event stream,
+# on one line. It does not use `jq -R` with fromjson: jq reads raw input in 4 KB chunks and writes
+# U+FFFD where a chunk ends inside a multi-byte character, so a long answer in Russian came back
+# with damaged words. Lines that are not JSON are skipped. (agent_progress does use -R, but it
+# only prints tool names and paths to the log, and needs the line-by-line stream.)
+stream_result() {
+  local line
+  { grep -aE '"type"[[:space:]]*:[[:space:]]*"result"' "$1" || true; } | while IFS= read -r line; do
+    printf '%s\n' "$line" | jq -c 'select(type == "object" and .type == "result")' 2>/dev/null || true
+  done | tail -n 1
 }
 
 # agent_progress: one log line per tool call in an agent's JSON event stream on stdin, such as
@@ -272,7 +284,7 @@ cursor_call() {
     die "cursor failed at $step (see $RUN_DIR/$step.cursor.log)"
   fi
   [ "$(tree_state)" = "$before" ] || die "cursor changed the working tree at $step; check it with git status before resuming"
-  jq -Rc 'fromjson? | select(type == "object" and .type == "result")' "$raw" | tail -n 1 | jq -r '.result // ""' | json_object > "$out"
+  stream_result "$raw" | jq -r '.result // ""' | json_object > "$out"
   has_schema_keys "$out" "$schema" || die "cursor answered without the expected JSON at $step (see $raw)"
 }
 
