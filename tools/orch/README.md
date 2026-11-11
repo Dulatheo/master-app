@@ -305,6 +305,13 @@ tasks, what each is told, what it touches and when it is done, in the issue and 
 you approve is what runs. Answer as for any plan: `/approve`, `/reject`, or feedback such as "merge
 t3 and t4". If the work does not divide, the run stops and asks you to use `feature`.
 
+**Feedback only touches what is not done.** Once tasks are done, Claude's revision holds only the
+remaining tasks and the script joins them to the saved done ones, so a finished task cannot change.
+If the revised list stays invalid after its one repair, the run does not stop: the plan stays as it
+was, a comment in the issue says why, and orch asks again, so you can reword the feedback, `/approve`
+this version or `/reject`. If Claude itself fails during a revision, the run stops and `orch resume`
+applies the same comment again.
+
 **Tasks run one at a time.** Each starts from the tip of the epic's branch, so it builds on what
 came before, and a parallel writer can never conflict with it. A task is `quick` or `refactor`,
 with no issue or PR of its own: `.orch/runs/<epic>-t1/` and the branch `orch/<epic>-t1`. A finished

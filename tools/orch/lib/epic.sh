@@ -38,24 +38,34 @@ epic_errors() {
   if [ "$blocks" != 1 ]; then echo "the plan must hold exactly one fenced json block, it holds $blocks"; return; fi
   awk '/^```json[[:space:]]*$/ { inside = 1; next } inside && /^```[[:space:]]*$/ { exit } inside { print }' "$1" > "$2"
   if ! jq -e 'type == "object"' "$2" >/dev/null 2>&1; then echo "the json block is not a valid JSON object"; return; fi
+  epic_join_done "$2"
   epic_list_errors "$2"
+}
+
+# epic_join_done <candidate-json>: puts the saved done tasks in front of the candidate's list. A
+# revision answers with only the tasks not done yet; a model that retypes the done tasks anyway has
+# that copy dropped, whatever its text says, as long as it holds all their ids first and in order.
+# Anything else in the list keeps its place, so a repeated id is reported and not silently lost.
+epic_join_done() {
+  [ -f "$(epic_tasks)" ] || return 0
+  jq --slurpfile old "$(epic_tasks)" '
+    [$old[0].tasks[] | select(.status == "done")] as $done
+    | ($done | length) as $n
+    | if (.tasks | type) != "array" then .
+      elif ([.tasks[:$n][] | .id?]) == [$done[].id] then .tasks = $done + .tasks[$n:]
+      else .tasks = $done + .tasks end' "$1" > "$1.new"
+  mv "$1.new" "$1"
 }
 
 # The fields that define a task, without its progress.
 EPIC_CORE='def core: {id, title, brief, scenario, scope, depends_on, done_when};'
 
-# epic_list_errors <candidate-json>: the list's own problems, then, once a list is running, whether
-# the tasks already done are still its first tasks, unchanged.
+# epic_list_errors <candidate-json>: the list's own problems. The done tasks at its head are the
+# saved ones, put there by whoever built the candidate, so they cannot have changed.
 epic_list_errors() {
   local errors
   # A fix task the final check added does not count against the limit, now or in a later revision.
   errors=$(jq -r --argjson max "$((ORCH_EPIC_MAX_TASKS + ${EPIC_FIXES:-0}))" "$EPIC_CHECK" "$1")
-  if [ -z "$errors" ] && [ -f "$(epic_tasks)" ]; then
-    errors=$(jq -r --slurpfile old "$(epic_tasks)" "$EPIC_CORE"'
-      [$old[0].tasks[] | select(.status == "done") | core] as $done
-      | if ([.tasks[:($done | length)][] | core]) == $done then empty
-        else "the tasks already done (\([$done[].id] | join(", "))) must stay first and unchanged" end' "$1")
-  fi
   if [ -n "$errors" ]; then printf '%s\n' "$errors"; fi
 }
 
@@ -76,8 +86,9 @@ epic_done_count() {
 }
 
 # epic_accept <answer-file>: checks the plan's task list, with one chance for Claude to repair it.
-# A valid list becomes epic/tasks.json and a table in place of the JSON block. An invalid one stops
-# the run before anything changes, so the last valid version stays the current one.
+# A valid list becomes epic/tasks.json and a table in place of the JSON block. An invalid one
+# changes nothing, so the last valid version stays the current one: it stops the run, or, when the
+# caller set PLAN_MAY_REFUSE=1 (a human's feedback), it is left in PLAN_REFUSED for the caller.
 epic_accept() {
   local answer=$1 candidate="$RUN_DIR/epic/candidate.json" errors step
   mkdir -p "$RUN_DIR/epic"
@@ -92,6 +103,7 @@ epic_accept() {
     claude_run "$step" "$RUN_DIR/$step.prompt.md" read
     cp "$RUN_DIR/$step.md" "$answer"
     errors=$(epic_errors "$answer" "$candidate")
+    if [ -n "$errors" ] && [ "${PLAN_MAY_REFUSE:-0}" = 1 ]; then PLAN_REFUSED=$(printf '%s' "$errors" | tr '\n' ';'); return 0; fi
     [ -z "$errors" ] || stop "the task list is still invalid after a repair: $(printf '%s' "$errors" | tr '\n' ';'). See $answer"
   fi
   if [ "$(jq '.tasks | length' "$candidate")" = 1 ] && [ "$(epic_done_count)" = 0 ]; then
@@ -127,11 +139,19 @@ epic_plan_view() {
   printf '</details>\n'
 }
 
-# What a revision of the plan must keep: the list as it stands, with the tasks already done.
+# What a revision of the plan starts from: the tasks not done yet in full, and the done ones by
+# name only. The done tasks are never retyped: the script joins the answer to the saved ones.
 epic_revise_context() {
   [ -f "$(epic_tasks)" ] || return 0
-  printf '\n## The task list as it stands\n\nTasks with the status "done" must stay first and unchanged. Answer with the whole list, in the same JSON shape, without the status fields.\n\n'
-  cat "$(epic_tasks)"
+  printf '\n## The task list as it stands\n\n'
+  if [ "$(epic_done_count)" != 0 ]; then
+    printf 'These tasks are done and the pipeline keeps them as they are. Leave them out of your JSON block. Later tasks may name them in depends_on. Their reports are in .orch/runs/%s/epic/<id>.report.md.\n\n' "$RUN_ID"
+    jq -r '.tasks[] | select(.status == "done") | "- \(.id): \(.title)"' "$(epic_tasks)"
+    printf '\nAnswer with only the tasks that are not done yet, in the same JSON shape, without status fields. A task you keep keeps its id; a new task takes the next free number.\n\n'
+  else
+    printf 'Answer with the whole list, in the same JSON shape, without status fields.\n\n'
+  fi
+  jq "$EPIC_CORE"' {tasks: [.tasks[] | select(.status != "done") | core]}' "$(epic_tasks)"
 }
 
 # ---- Workers ----

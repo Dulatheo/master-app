@@ -116,6 +116,10 @@ epic_plan() { # <kind> <title of the first task>
   esac
   printf '## Approach\n\nSplit it.\n\n## Tasks\n\n```json\n%s\n```\n\n## Risks\n\nNone.' "$list"
 }
+# A revision whose only task depends on a task that does not exist.
+bad_pending_task() {
+  printf '## Approach\n\nRevised.\n\n## Tasks\n\n```json\n{"tasks": [{"id": "t3", "title": "Later", "brief": "b", "scenario": "quick", "scope": ["a"], "depends_on": ["t9"], "done_when": "d"}]}\n```'
+}
 case "$prompt" in
   "Write the task breakdown"*)
     touch "$STUB_DIR/epic"
@@ -123,11 +127,20 @@ case "$prompt" in
     case "${STUB_EPIC:-valid}" in invalid*) answer "$(epic_plan invalid "Part one")" ;; *) answer "$(epic_plan "${STUB_EPIC:-valid}" "Part one")" ;; esac ;;
   "The task list in your plan is invalid"*)
     printf '%s' "$prompt" > "$STUB_DIR/claude-epic-repair-prompt"
+    if [ "${STUB_REVISE_LIST:-}" = invalid ]; then answer "$(bad_pending_task)"; exit; fi
     if [ "${STUB_EPIC:-valid}" = invalid ]; then answer "$(epic_plan invalid "Part one")"; else answer "$(epic_plan valid "Part repaired")"; fi ;;
   "Revise the plan"*)
-    # Once tasks are done, the revision is the list it was given with its last title changed.
-    case "$prompt" in *'"status": "done"'*)
-      list=$(printf '%s\n' "$prompt" | sed -n '/^{/,$p' | jq -c '{tasks: (.tasks | map(del(.status, .run, .open, .decided)) | .[-1].title = "Fix revised")}')
+    echo call >> "$STUB_DIR/revise-calls"
+    printf '%s' "$prompt" > "$STUB_DIR/claude-revise-prompt"
+    # STUB_REVISE_LIST=invalid: the revision of a running epic is invalid, and so is its repair.
+    if [ "${STUB_REVISE_LIST:-}" = invalid ]; then answer "$(bad_pending_task)"; exit; fi
+    # Once tasks are done, the revision is the tasks it was given with the last title changed.
+    # STUB_RETYPE=1 also retypes the done tasks in front of them, with damaged text.
+    case "$prompt" in *'these tasks are done'*|*'These tasks are done'*)
+      list=$(printf '%s\n' "$prompt" | sed -n '/^{/,/^}/p' | jq -c '.tasks[-1].title = "Fix revised"')
+      if [ "${STUB_RETYPE:-0}" = 1 ]; then
+        list=$(jq -c --argjson new "$list" '{tasks: ([.tasks[] | select(.status == "done") | del(.status, .run, .open, .decided) | .brief += " retyped \ufffd"] + $new.tasks)}' .orch/runs/*/epic/tasks.json)
+      fi
       answer "$(printf '## Approach\n\nRevised.\n\n## Tasks\n\n```json\n%s\n```' "$list")"
       exit ;;
     esac
@@ -142,6 +155,9 @@ case "$prompt" in
   "Write a prompt for Claude Design"*) answer "BRIEF for Claude Design" ;;
   "Write the implementation plan"*)
     printf '%s' "$prompt" > "$STUB_DIR/claude-plan-prompt"
+    # STUB_LONG_CYRILLIC=1: a line of JSON over many of jq's 4095-byte read chunks. The text repeats
+    # every 11 bytes, which does not divide 4095, so some chunk ends inside a two-byte letter.
+    if [ "${STUB_LONG_CYRILLIC:-0}" = 1 ]; then answer "$(printf 'яяяяяa%.0s' {1..3000})"; exit; fi
     answer "$(printf '## Approach\n\nPlan v1')" ;;
   "Diagnose the bug"*)
     printf '%s' "$prompt" > "$STUB_DIR/claude-diagnose-prompt"
@@ -1243,6 +1259,47 @@ comment "$repo" tester /approve
 ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicfull3.log" || { cat "$work/epicfull3.log"; fail "the epic did not finish after the revised fix"; }
 [ "$(git -C "$repo" rev-list --count main..HEAD)" = 3 ] || fail "the revised fix task was not committed"
 
+# 52b. A revision of a running epic: only the tasks not done yet are asked for; done tasks stay
+# byte-identical even when the model retypes them with other text.
+repo=$(new_repo epicretype)
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" epic "Add greetings everywhere" --no-pr 2> /dev/null; status=$?; set -e
+[ $status = 3 ] || fail "the epic did not pause for its first approval"
+comment "$repo" tester /approve
+id=$(epic_id "$repo"); list="$repo/.orch/runs/$id/epic/tasks.json"
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicretype.log"; status=$?; set -e
+[ $status = 3 ] && [ "$(jq '[.tasks[] | select(.status == "done")] | length' "$list")" = 2 ] || { cat "$work/epicretype.log"; fail "the fix task did not wait with two tasks done"; }
+done_before=$(jq -c '[.tasks[] | select(.status == "done")]' "$list")
+comment "$repo" tester "Name it better"
+set +e; STUB_RETYPE=1 ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicretype2.log"; status=$?; set -e
+[ $status = 3 ] || { cat "$work/epicretype2.log"; fail "a revision that retyped the done tasks did not go through"; }
+[ "$(jq -c '[.tasks[] | select(.status == "done")]' "$list")" = "$done_before" ] || fail "the done tasks changed: $(cat "$list")"
+jq -e '.tasks[2] | .title == "Fix revised" and .status == "pending"' "$list" >/dev/null || fail "the pending task was not revised: $(cat "$list")"
+! grep -q 'Build part one' "$repo.stub/claude-revise-prompt" && grep -q 'leave them out\|Leave them out' "$repo.stub/claude-revise-prompt" \
+  || fail "the revision was asked to retype the done tasks"
+# A second revision, without the retyped copy: the answer holds only the pending task.
+comment "$repo" tester "Name it even better"
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicretype3.log"; status=$?; set -e
+[ $status = 3 ] && [ "$(jq -c '[.tasks[] | select(.status == "done")]' "$list")" = "$done_before" ] && [ "$(jq '.tasks | length' "$list")" = 3 ] \
+  || { cat "$work/epicretype3.log"; fail "a revision with only the pending task did not go through"; }
+
+# 52c. A revision that stays invalid does not stop the run or repeat: the plan stays, the issue says
+# why, and a newer comment is what gets read next.
+version=$(sed -n 's/^PLAN_VERSION=//p' "$repo/.orch/runs/$id/state.env")
+calls=$(wc -l < "$repo.stub/revise-calls" | tr -d ' ')
+before=$(cat "$list")
+comment "$repo" tester "Split it in a way that cannot work"
+set +e; STUB_REVISE_LIST=invalid ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicrefused.log"; status=$?; set -e
+[ $status = 3 ] && grep -q 'could not be applied' "$work/epicrefused.log" || { cat "$work/epicrefused.log"; fail "an invalid revision did not go back to waiting, got $status"; }
+[ "$(cat "$list")" = "$before" ] && [ "$(sed -n 's/^PLAN_VERSION=//p' "$repo/.orch/runs/$id/state.env")" = "$version" ] || fail "an invalid revision changed the plan"
+tail -n 1 "$repo.stub/comments.jsonl" | jq -e '.body | contains("could not be applied") and contains("may name only earlier tasks")' >/dev/null || fail "the issue was not told why"
+[ "$(wc -l < "$repo.stub/revise-calls" | tr -d ' ')" = $((calls + 1)) ] || fail "the invalid revision ran more than once"
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicrefused2.log"; status=$?; set -e
+[ $status = 3 ] && [ "$(wc -l < "$repo.stub/revise-calls" | tr -d ' ')" = $((calls + 1)) ] || { cat "$work/epicrefused2.log"; fail "the resume repeated the refused revision"; }
+comment "$repo" tester "Name it plainly"
+set +e; ORCH_EPIC_MAX_TASKS=2 STUB_ISSUE=1 STUB_VERDICT=fix-once orch_in "$repo" resume "$id" --no-pr 2> "$work/epicrefused3.log"; status=$?; set -e
+[ $status = 3 ] && [ "$(sed -n 's/^PLAN_VERSION=//p' "$repo/.orch/runs/$id/state.env")" = $((version + 1)) ] && grep -q 'Name it plainly' "$repo/.orch/runs/$id/plan-$((version + 1)).prompt.md" \
+  || { cat "$work/epicrefused3.log"; fail "a newer comment did not get past the refused one"; }
+
 # 53. A worker that leaves its approved scope stops the epic with nothing merged.
 repo=$(new_repo epicscope)
 set +e; STUB_EPIC=narrow orch_in "$repo" epic "Add greetings everywhere" --approve-plan --no-pr 2> "$work/epicscope.log"; status=$?; set -e
@@ -1325,5 +1382,11 @@ repo=$(new_repo entitle)
 STUB_ISSUE=1 orch_in "$repo" quick "Add a greeting" --no-pr 2> /dev/null || fail "the English task did not run"
 [ "$(cat "$repo.stub/issue-title")" = "Add a greeting" ] && [ ! -e "$repo/.orch/runs/$(run_id "$repo")/issue-title.prompt.md" ] \
   || fail "an English task did not keep its own title"
+
+# 58. A long answer in Russian comes through a stream without replacement characters.
+repo=$(new_repo longcyrillic)
+set +e; STUB_LONG_CYRILLIC=1 orch_in "$repo" feature "Add a greeting" --no-pr --no-issue 2> /dev/null; set -e
+answer_file="$repo/.orch/runs/$(run_id "$repo")/plan-1.md"
+[ "$(wc -c < "$answer_file" | tr -d ' ')" -gt 20000 ] && ! LC_ALL=C grep -q $'\xef\xbf\xbd' "$answer_file" || fail "the long answer was damaged"
 
 echo "PASS orch smoke test"

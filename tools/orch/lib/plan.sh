@@ -21,6 +21,7 @@ scenario_prompt() {
 plan_label() { if [ "$SCENARIO" = bug ]; then echo diagnosis; else echo plan; fi; }
 
 # plan_accept <answer-file>: an epic's plan holds its task list, which must be valid (lib/epic.sh).
+# With PLAN_MAY_REFUSE=1 an invalid one sets PLAN_REFUSED instead of stopping the run.
 plan_accept() { if [ "$SCENARIO" = epic ]; then epic_accept "$1"; fi; }
 
 step_plan() {
@@ -75,8 +76,31 @@ revise_plan() { # <source> <feedback>
   plan_language "$out"
   claude_run "$step" "$out" read
   plan_accept "$RUN_DIR/$step.md"
+  if [ -n "${PLAN_REFUSED:-}" ]; then return 0; fi
   PLAN_VERSION=$((PLAN_VERSION + 1))
   cp "$RUN_DIR/$step.md" "$RUN_DIR/plan.md"
+  save_state
+}
+
+# plan_feedback <feedback>: the human's feedback becomes the next version, which the reviewer
+# checks. A failure of Claude or the network dies before the comment is marked handled, so a resume
+# tries it again. A task list that stays invalid after its repair is different: the same revision
+# would most likely fail the same way, and issue_answer reads the oldest comment first, so a newer
+# one could never get past it. The plan stays as it was, the human is told why in the issue and the
+# run asks again; the comment is still there to reword.
+plan_feedback() {
+  PLAN_REFUSED=; PLAN_MAY_REFUSE=1
+  revise_plan "Feedback from the human reviewer" "$1"
+  PLAN_MAY_REFUSE=0
+  issue_handled
+  if [ -n "$PLAN_REFUSED" ]; then
+    log "the feedback could not be applied, $(plan_label) v$PLAN_VERSION stays: $PLAN_REFUSED"
+    issue_note "$(printf 'The last comment could not be applied: the revised task list stayed invalid after a repair.\n\n%s\n\n**%s v%s** stays as it was. Reply with what to change again, `/approve` this version or `/reject`.' \
+      "$PLAN_REFUSED" "$(plan_title)" "$PLAN_VERSION")"
+    PLAN_REFUSED=
+    return 0
+  fi
+  arch_check
   save_state
 }
 
@@ -115,17 +139,12 @@ step_approve_plan() {
         stop "$(plan_label) rejected; it stays in $RUN_DIR/plan.md" ;;
       feedback)
         log "feedback on the $(plan_label) from issue #$ISSUE"
-        revise_plan "Feedback from the human reviewer" "$ISSUE_FEEDBACK"
-        issue_handled
-        arch_check
-        save_state
+        plan_feedback "$ISSUE_FEEDBACK"
         show=1 ;;
       e|E|edit)
         feedback=$(ask "Your feedback (one line):") || feedback=
         [ -n "$feedback" ] || continue
-        revise_plan "Feedback from the human reviewer" "$feedback"
-        arch_check
-        save_state
+        plan_feedback "$feedback"
         show=1 ;;
       *)
         if printf '%s' "$PLAN_ANSWER" | LC_ALL=C grep -q '[^ -~]'; then
