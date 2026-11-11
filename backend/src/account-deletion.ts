@@ -50,7 +50,7 @@ export class AccountDeletionService {
     });
     try { await this.sendCode(result.phone, id); }
     catch (error) {
-      await this.db.pool.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE id=$1', [id]);
+      await this.db.pool.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE id=$1 AND master_id=$2', [id, masterId]);
       throw error;
     }
     return result.response;
@@ -63,9 +63,12 @@ export class AccountDeletionService {
         WHERE id=$1 AND master_id=$2 FOR UPDATE`, [challengeId, masterId])).rows[0];
       if (!challenge || challenge.consumed_at || !challenge.valid_time || challenge.attempts >= 5) return { invalid: true } as const;
       // Return, rather than throw, so failed attempts persist.
-      await client.query('UPDATE account_deletion_challenges SET attempts=attempts+1 WHERE id=$1', [challengeId]);
+      await client.query('UPDATE account_deletion_challenges SET attempts=attempts+1 WHERE id=$1 AND master_id=$2', [challengeId, masterId]);
       if (!await this.codeMatches(challenge.phone, code)) return { invalid: true } as const;
-      await client.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE id=$1', [challengeId]);
+      await client.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE id=$1 AND master_id=$2', [challengeId, masterId]);
+      // Same row lock as bookings and workspace writes: concurrent inserts finish first or wait and then fail.
+      const locked = await client.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [masterId]);
+      if (!locked.rows[0]) return { invalid: true } as const;
       for (const table of masterTables) await client.query(`DELETE FROM ${table} WHERE master_id=$1`, [masterId]);
       const sessions = (await client.query('DELETE FROM sessions WHERE master_id=$1 RETURNING token_hash, provider_session', [masterId])).rows;
       await client.query('DELETE FROM masters WHERE id=$1', [masterId]);

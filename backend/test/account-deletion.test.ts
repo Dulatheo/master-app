@@ -194,6 +194,50 @@ test('account deletion: code request limits, isolation, confirmation and data re
       const workspace = await call('/workspace', 'GET', undefined, again.token);
       assert.equal(workspace.status, 200);
     });
+    await t.test('deletion waits for an in-flight writer holding the master row lock and removes its rows', async () => {
+      await db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 hours'"); // free the IP window
+      await db.pool.query("UPDATE account_deletion_challenges SET created_at=created_at-interval '2 hours'");
+      const m = await login('+77010000010');
+      const challengeId = (await requestDeletion(m.token)).body.challengeId as string;
+      const writer = await db.pool.connect();
+      try {
+        // A writer takes the same lock as bookings and workspace writes, then inserts a child row.
+        await writer.query('BEGIN');
+        await writer.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [m.id]);
+        await writer.query("INSERT INTO closed_days(master_id, day) VALUES($1, '2031-02-03')", [m.id]);
+        let settled = false;
+        const deletion = call('/account/delete', 'POST', { challengeId, code: '123456' }, m.token).then(r => { settled = true; return r; });
+        // Deterministic: wait until the deletion is blocked on a lock, not a fixed sleep.
+        let blocked = false;
+        for (let i = 0; i < 200 && !blocked; i++) {
+          blocked = +(await db.pool.query(
+            "SELECT count(*) AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ILIKE '%FROM masters%'")).rows[0].n > 0;
+          if (!blocked) await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        assert.ok(blocked, 'deletion must wait for the master row lock');
+        assert.equal(settled, false);
+        await writer.query('COMMIT');
+        const result = await deletion;
+        assert.equal(result.status, 200, JSON.stringify(result.body));
+      } finally { await writer.query('ROLLBACK').catch(() => undefined); writer.release(); }
+      assert.equal(+(await db.pool.query('SELECT count(*) AS n FROM closed_days WHERE master_id=$1', [m.id])).rows[0].n, 0);
+      assert.equal(+(await db.pool.query('SELECT count(*) AS n FROM masters WHERE id=$1', [m.id])).rows[0].n, 0);
+    });
+    await t.test('confirm with a valid challenge after the master row is gone is 400 account.deleteCodeInvalid', async () => {
+      await db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 hours'");
+      await db.pool.query("UPDATE account_deletion_challenges SET created_at=created_at-interval '2 hours'");
+      const n = await login('+77010000011');
+      const challengeId = (await requestDeletion(n.token)).body.challengeId as string;
+      await db.pool.query('DELETE FROM sessions WHERE master_id=$1', [n.id]);
+      await db.pool.query('DELETE FROM booking_pages WHERE master_id=$1', [n.id]); // created at sign-in
+      await db.pool.query('DELETE FROM masters WHERE id=$1', [n.id]);
+      const service = app!.get(AccountDeletionService);
+      await assert.rejects(service.confirm(n.id, 'unused-hash', { challengeId, code: '123456' }), (error: any) => {
+        assert.equal(error.getStatus(), 400);
+        assert.equal(error.getResponse().key, 'account.deleteCodeInvalid');
+        return true;
+      });
+    });
   } finally {
     if (app) await app.close(); else await db.pool.end();
     await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end();
