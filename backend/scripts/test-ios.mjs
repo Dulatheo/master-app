@@ -32,7 +32,7 @@ try {
   await mkdir(resolve(bundle, 'Resources/en.lproj'), { recursive: true });
   const translations = JSON.parse(await readFile(resolve(root, 'localization/strings.json'), 'utf8'));
   await writeFile(resolve(bundle, 'Resources/en.lproj/Localizable.strings'), Object.entries(translations).map(([key, value]) => `${JSON.stringify(key)} = ${JSON.stringify(value.en)};`).join('\n'));
-  await writeFile(resolve(bundle, 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.dulatheo.masterapp.integration-tests</string><key>CFBundleExecutable</key><string>MasterAppTests</string><key>CFBundleDevelopmentRegion</key><string>en</string></dict></plist>');
+  await writeFile(resolve(bundle, 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>me.jazu.app.integration-tests</string><key>CFBundleExecutable</key><string>MasterAppTests</string><key>CFBundleDevelopmentRegion</key><string>en</string></dict></plist>');
   const binary = resolve(bundle, 'MacOS/MasterAppTests');
   const photoPath = resolve(work, 'photo.jpg');
   await sharp({ create: { width: 40, height: 30, channels: 3, background: '#5da282' } }).jpeg().toFile(photoPath);

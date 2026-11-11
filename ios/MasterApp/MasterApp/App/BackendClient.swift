@@ -32,7 +32,7 @@ protocol SessionStore {
 
 @MainActor
 final class KeychainSessionStore: SessionStore {
-    private static let servicePrefix = "com.dulatheo.masterapp.session."
+    private static let servicePrefix = "me.jazu.app.session."
     private let service: String
     init(server: String) { service = Self.servicePrefix + server }
     private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "master"] }
