@@ -239,14 +239,17 @@ class ClientsBehaviorTest {
     @Test fun blockingBannersThenReloadsAndReadsTheCardLast() {
         loadRoster()
         vm.setBlocked(vm.client(person.id)!!, true)
-        until { !session.busy && calls.lastOrNull() == "GET /v1/clients/${person.id}" }
+        // The card read runs after the save, outside it: wait until its answer is applied, not only sent.
+        // A read still in flight when the next save starts reads again after that save, a third card read.
+        until { !session.busy && vm.card(person.id)?.client?.blocked == true }
         Assert.assertEquals(listOf("PUT /v1/clients/${person.id}/block") + reloadCalls() + "GET /v1/clients/${person.id}", calls.toList())
         Assert.assertTrue(bodies["PUT /v1/clients/${person.id}/block"]!!.contains("\"blocked\":true"))
         Assert.assertEquals("banner.clientBlocked", session.banner?.key)
         Assert.assertTrue(vm.client(person.id)!!.blocked)
         session.banner = null
         vm.setBlocked(vm.client(person.id)!!, false)
-        until { !session.busy && calls.count { it == "GET /v1/clients/${person.id}" } == 2 }
+        until { !session.busy && vm.card(person.id)?.client?.blocked == false }
+        Assert.assertEquals(2, calls.count { it == "GET /v1/clients/${person.id}" })
         Assert.assertEquals("banner.clientUnblocked", session.banner?.key)
     }
 
