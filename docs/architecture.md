@@ -28,7 +28,7 @@ backend/src/
   config.ts           configuration from env
   database.ts         pg pool
   auth.ts             master sign-in: codes, sessions, SessionGuard
-  account-deletion.ts Master account deletion: confirmation code (stub), request limits shared with sign-in, data removal (AccountDeletionService)
+  account-deletion.ts Master account deletion: confirmation code (the sign-in OTP: GoTrue, WhatsApp in production), request limits and open codes shared with sign-in, data removal (AccountDeletionService)
   customer-auth.ts    booking-site client sign-in: cookie session, CSRF, Origin check
   session-vault.ts    server-side encryption of GoTrue tokens
   workspace.ts        master data: clients, bookings, schedule, history, promotions
