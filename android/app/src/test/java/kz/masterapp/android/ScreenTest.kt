@@ -1795,8 +1795,14 @@ class ScreenTest {
         compose.onNodeWithText("КЛИЕНТЫ").assertDoesNotExist()
         capture("02-home-empty")
         val previousRequests = requestLoads.get()
+        val previousFeedReads = notificationGets.get()
         compose.runOnUiThread { router.tab = 3 }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("notifications-empty").fetchSemanticsNodes().isNotEmpty() }
+        // The feed is read on opening and again when the booking page arrives. Wait for the second read too:
+        // if it reached the mock after the events change below, it would mark the new row read.
+        idleUntil {
+            dependencies.bookingSettings.pageLoaded && notificationGets.get() - previousFeedReads >= 2 && !dependencies.bookingRequests.loading &&
+                compose.onAllNodesWithTag("notifications-empty").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("notifications-empty").assertExists()
         compose.onNodeWithText("Здесь пока пусто").assertExists()
         workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
