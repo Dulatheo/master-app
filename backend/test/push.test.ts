@@ -199,6 +199,16 @@ test('Push devices, settings and delivery against an isolated PostgreSQL schema'
       assert.equal((await call(`/bookings/${randomUUID()}`, 'GET', undefined, master)).status, 404);
       assert.equal((await call('/bookings/not-a-uuid', 'GET', undefined, master)).status, 400);
       assert.equal((await call(`/bookings/${id}`, 'GET')).status, 401);
+      // The tap also marks that notification read; the answer is the badge count left.
+      const notificationId = ios.sent[0]!.message.apns.notificationId as string;
+      const unread = Number((await db.pool.query('SELECT count(*) FROM notifications WHERE read_at IS NULL')).rows[0].count);
+      assert.equal((await call(`/notifications/${notificationId}/read`, 'PUT', undefined, otherMaster)).status, 404);
+      assert.deepEqual((await call(`/notifications/${notificationId}/read`, 'PUT', undefined, master)).body, { unreadCount: unread - 1 });
+      assert.deepEqual((await call(`/notifications/${notificationId}/read`, 'PUT', undefined, master)).body, { unreadCount: unread - 1 });
+      assert.equal((await call(`/notifications/${randomUUID()}/read`, 'PUT', undefined, master)).status, 404);
+      assert.equal((await call('/notifications/nope/read', 'PUT', undefined, master)).status, 400);
+      const feed = (await call('/notifications', 'GET', undefined, master)).body;
+      assert.ok(feed.items.find((item: any) => item.id === notificationId).readAt);
       assert.equal((await call('/push-settings', 'PUT', { bookingRequests: false, cancellations: true }, master)).status, 200);
       ios.sent.length = 0;
       await book(16);

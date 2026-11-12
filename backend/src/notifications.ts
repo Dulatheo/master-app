@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -58,6 +58,19 @@ export class NotificationsService {
       await this.db.pool.query('UPDATE notifications SET read_at=now() WHERE master_id=$1 AND id = ANY($2::uuid[]) AND read_at IS NULL', [masterId, delivered]);
     }
     return { items, nextCursor: hasMore && last ? encodeCursor(last.cursorStart, last.notificationId) : null, unreadCount, pendingCount };
+  }
+
+  /**
+   * Marks one notification read (the master tapped its push). Repeating it is harmless. Returns
+   * the unread count left, for the app icon badge.
+   */
+  async markRead(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    const found = (await this.db.pool.query(
+      'UPDATE notifications SET read_at=coalesce(read_at, now()) WHERE master_id=$1 AND id=$2 RETURNING id', [masterId, id.toLowerCase()])).rowCount;
+    if (!found) throw new NotFoundException('Уведомление не найдено.');
+    const unreadCount = Number((await this.db.pool.query('SELECT count(*) FROM notifications WHERE master_id=$1 AND read_at IS NULL', [masterId])).rows[0].count);
+    return { unreadCount };
   }
 }
 

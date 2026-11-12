@@ -130,6 +130,7 @@ class PrivateController {
   @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
     return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
   }
+  @Put('notifications/:id/read') markNotificationRead(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.notificationFeed.markRead(req.masterId, id); }
   @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
   @Get('promotions') promotions(@Req() req: AuthenticatedRequest) { return this.workspace.promotions(req.masterId); }
