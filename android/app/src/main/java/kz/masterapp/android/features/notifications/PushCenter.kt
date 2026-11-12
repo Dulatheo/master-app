@@ -77,7 +77,8 @@ class PushCenter(
 
     private var pendingTap: PushTap? = null
     private var ready = false
-    private var refreshing = false
+    /** A [sessionReady] pass is running; another one meanwhile is skipped. */
+    internal var refreshing = false; private set
     private var reportedEpoch: Int? = null
 
     private val signedIn: Boolean get() = session.signedIn && session.api?.session != null

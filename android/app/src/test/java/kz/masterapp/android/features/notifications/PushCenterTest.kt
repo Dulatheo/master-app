@@ -107,7 +107,7 @@ class PushCenterTest {
 
     @Test fun aReadySessionReportsThePhoneReadsTheTogglesAndRegistersTheToken() {
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         assertTrue(calls.any { it.startsWith("PUT /v1/auth/session/device") && it.contains("\"deviceModel\":\"Pixel 8\"") })
         assertTrue(calls.any { it.contains("\"platform\":\"android\"") && it.contains("\"token\":\"fcm-token\"") })
         assertEquals(PushSettings(bookingRequests = false, cancellations = true), push.settings)
@@ -116,17 +116,17 @@ class PushCenterTest {
         // The next return to the app reports nothing again; only the token is sent.
         calls.clear()
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         assertFalse(calls.any { it.contains("auth/session/device") || it.contains("push-settings") })
     }
 
     @Test fun aRevokedPermissionRemovesTheDeviceOnceAndShowsTheBanner() {
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         platform.enabled = false
         calls.clear()
         push.sessionReady()
-        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } && !push.refreshing }
         assertTrue(push.permissionOff && push.showsBanner())
         calls.clear()
         push.sessionReady()
@@ -151,7 +151,7 @@ class PushCenterTest {
 
     @Test fun aCancellationTapMarksItReadAndReadsOnlyAVisitThatIsNotLoaded() {
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         calls.clear()
         push.didTap(PushTap.of("booking_cancelled", notification, missing)!!)
         until { push.openedVisit != null }
@@ -170,7 +170,7 @@ class PushCenterTest {
     @Test fun aNewBookingTapOpensHome() {
         dependencies.router.selectTab(3)
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         push.didTap(PushTap.of("booking_request", notification, missing)!!)
         until { dependencies.router.tab == 0 }
         assertNull(push.openedVisit)
@@ -204,28 +204,28 @@ class PushCenterTest {
     @Test fun aFailedDeviceReportIsSentAgainOnTheNextReturn() {
         deviceFailures = 1
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         calls.clear()
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/auth/session/device") } }
+        until { calls.any { it.startsWith("PUT /v1/auth/session/device") } && !push.refreshing }
         calls.clear()
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         assertFalse("Reported once it succeeded", calls.any { it.contains("auth/session/device") })
     }
 
     @Test fun aRegistrationWhoseAnswerWasLostIsStillRemovedOnRevoke() {
         registerFailures = 1
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         platform.enabled = false
         push.sessionReady()
-        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } && !push.refreshing }
     }
 
     @Test fun aRegistrationThatFinishesAfterARevokeIsRemovedToo() {
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         // The permission goes off while a new token is being registered.
         server.dispatcher.let { inner ->
             server.dispatcher = object : Dispatcher() {
@@ -237,12 +237,12 @@ class PushCenterTest {
         }
         calls.clear()
         push.tokenChanged("next-token")
-        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } && !push.refreshing }
     }
 
     @Test fun aVisitThatAnswersAfterSignOutIsDropped() {
         push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
         bookingDelayMs = 700
         push.didTap(PushTap.of("booking_cancelled", null, missing)!!)
         until { calls.any { it.startsWith("GET /v1/bookings/$missing") } }
