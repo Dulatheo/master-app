@@ -129,6 +129,9 @@ class MainActivity : ComponentActivity() {
                 }
                 // Above the tab bar: the timeline's quick-create sheet and its dim.
                 TimelineCreateOverlay(dependencies)
+                // A tapped push about a cancellation opens that visit over whatever is showing, the booking form too.
+                val push = dependencies.push
+                if (session.signedIn && session.workspace != null) push.openedVisit?.let { event -> AppointmentSheet(dependencies, event) { push.openedVisit = null } }
                 if (router.showBookingQr) BookingQr(dependencies)
                 AddressChangeReview(dependencies)
                 if (session.error != null) {
@@ -176,9 +179,6 @@ class MainActivity : ComponentActivity() {
             if (router.route == "client") ClientDetail(dependencies) else when (router.tab) { 0 -> HomeScreen(dependencies); 1 -> ScheduleScreen(dependencies); 2 -> ClientsScreen(dependencies); 3 -> NotificationsScreen(dependencies); else -> MoreScreen(dependencies) }
         }
     }
-    val push = dependencies.push
     // The master has seen the notifications: the shown ones (and the launcher dot) go.
-    LaunchedEffect(router.tab) { if (router.tab == 3) push.inboxOpened() }
-    // A tapped push about a cancellation opens that visit over whichever tab is showing.
-    push.openedVisit?.let { event -> AppointmentSheet(dependencies, event) { push.openedVisit = null } }
+    LaunchedEffect(router.tab) { if (router.tab == 3) dependencies.push.inboxOpened() }
 }

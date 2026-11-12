@@ -40,8 +40,12 @@ private struct UnreadCount: Decodable { var unreadCount: Int }
 
 final class BackendPushRepository: PushRepository {
     private let backend: BackendClient
+    private unowned let requests: RequestCoordinator
 
-    init(backend: BackendClient) { self.backend = backend }
+    init(backend: BackendClient, requests: RequestCoordinator) {
+        self.backend = backend
+        self.requests = requests
+    }
 
     func registerDevice(token: String, apnsEnvironment: String) async throws {
         let _: EmptyResponse = try await backend.send("push-devices/current", method: "PUT",
@@ -50,7 +54,8 @@ final class BackendPushRepository: PushRepository {
 
     func unregisterDevice() async throws { try await backend.delete("push-devices/current") }
 
-    func settings() async throws -> PushSettings { try await backend.get("push-settings") }
+    /// A read through the coordinator: an answer from before a save or from another session is never applied.
+    func settings() async throws -> PushSettings { try await requests.read("push-settings") }
 
     func saveSettings(_ settings: PushSettings) async throws -> PushSettings {
         try await backend.send("push-settings", method: "PUT", body: settings)
@@ -62,7 +67,8 @@ final class BackendPushRepository: PushRepository {
         return result.unreadCount
     }
 
-    func booking(_ id: UUID) async throws -> BackendEvent { try await backend.get("bookings/\(id.uuidString.lowercased())") }
+    /// Through the coordinator too, so a visit of the master who signed out never reaches the next one.
+    func booking(_ id: UUID) async throws -> BackendEvent { try await requests.read("bookings/\(id.uuidString.lowercased())") }
 
     func reportDevice(_ info: DeviceInfo) async throws {
         let _: EmptyResponse = try await backend.send("auth/session/device", method: "PUT", body: info)

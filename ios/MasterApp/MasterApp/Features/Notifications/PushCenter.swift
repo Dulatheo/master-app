@@ -51,6 +51,8 @@ final class PushCenter: ObservableObject {
     private var isReady = false
     private var isRefreshing = false
     private var reportedEpoch: Int?
+    /// Bumped when the badge is cleared, so an older "read" answer does not bring a count back.
+    private var badgeGeneration = 0
 
     private static let hiddenUntilKey = "pushBannerHiddenUntil"
     private static let registeredKey = "pushDeviceRegistered"
@@ -67,6 +69,11 @@ final class PushCenter: ObservableObject {
     }
 
     private var signedIn: Bool { session.backend?.credential != nil }
+
+    /// Which session a piece of work started in; anything that answers after it changed is dropped.
+    private struct SessionMark: Equatable { let epoch: Int; let master: UUID? }
+    private var mark: SessionMark { SessionMark(epoch: session.sessionEpoch, master: session.backend?.credential?.masterID) }
+    private func isCurrent(_ start: SessionMark) -> Bool { signedIn && mark == start }
 
     // MARK: - Banner
 
@@ -101,13 +108,14 @@ final class PushCenter: ObservableObject {
         isRefreshing = true
         defer { isRefreshing = false }
         isReady = true
-        let epoch = session.sessionEpoch
-        if reportedEpoch != epoch {
-            reportedEpoch = epoch
-            try? await repository.reportDevice(Self.deviceInfo())
-            if !preferences.isLoaded { await preferences.load() }
+        let start = mark
+        // Counted only once the server took it, so a failed report is sent again on the next return.
+        if reportedEpoch != start.epoch, (try? await repository.reportDevice(Self.deviceInfo())) != nil, isCurrent(start) {
+            reportedEpoch = start.epoch
         }
+        if !preferences.isLoaded { await preferences.load() }
         await refreshPermission()
+        guard isCurrent(start) else { return }
         if let tap = pendingTap { pendingTap = nil; await handle(tap) }
     }
 
@@ -118,6 +126,7 @@ final class PushCenter: ObservableObject {
         pendingTap = nil
         openedVisit = nil
         defaults.set(false, forKey: Self.registeredKey)
+        badgeGeneration += 1
         setBadge(0)
     }
 
@@ -155,10 +164,10 @@ final class PushCenter: ObservableObject {
         #else
         let environment = "production"
         #endif
-        do {
-            try await repository.registerDevice(token: hex, apnsEnvironment: environment)
-            defaults.set(true, forKey: Self.registeredKey)
-        } catch {}
+        // Set before the request: if the server stored the token but the answer was lost, a later
+        // revoke still removes it (the DELETE is harmless when there is nothing to remove).
+        defaults.set(true, forKey: Self.registeredKey)
+        try? await repository.registerDevice(token: hex, apnsEnvironment: environment)
     }
 
     private func unregister() async {
@@ -184,10 +193,19 @@ final class PushCenter: ObservableObject {
     }
 
     /// The notifications tab is open: the master has seen them.
-    func inboxOpened() { setBadge(0) }
+    func inboxOpened() {
+        badgeGeneration += 1
+        setBadge(0)
+    }
 
     private func handle(_ tap: PushTap) async {
-        if let id = tap.notificationID, let unread = try? await repository.markRead(id) { setBadge(unread) }
+        let start = mark
+        let generation = badgeGeneration
+        if let id = tap.notificationID, let unread = try? await repository.markRead(id),
+           isCurrent(start), generation == badgeGeneration {
+            setBadge(unread)
+        }
+        guard isCurrent(start) else { return }
         guard tap.opensVisit, let eventID = tap.eventID else {
             router.go(to: .home)
             await session.refreshWorkspace()
@@ -195,7 +213,7 @@ final class PushCenter: ObservableObject {
         }
         // The visit is usually loaded already; only one that is not is read from the server.
         if bookings.booking(id: eventID) == nil {
-            guard let event = try? await repository.booking(eventID) else { return }
+            guard let event = try? await repository.booking(eventID), isCurrent(start) else { return }
             bookings.upsert(event)
         }
         openedVisit = PushVisit(id: eventID)

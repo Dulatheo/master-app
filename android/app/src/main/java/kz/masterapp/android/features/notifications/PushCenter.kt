@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.android.shared.AuthSession
@@ -80,6 +82,11 @@ class PushCenter(
 
     private val signedIn: Boolean get() = session.signedIn && session.api?.session != null
 
+    /** Which session a piece of work started in; anything that answers after it changed is dropped. */
+    private data class SessionMark(val epoch: Int, val master: String?)
+    private val mark: SessionMark get() = SessionMark(session.epoch, session.api?.session?.masterId)
+    private fun isCurrent(start: SessionMark) = signedIn && mark == start
+
     // Banner
 
     /** Shown while the permission is off, unless the master closed it less than a month ago. */
@@ -108,15 +115,16 @@ class PushCenter(
         if (!signedIn || refreshing) return
         ready = true
         refreshing = true
-        val epoch = session.epoch
+        val start = mark
         session.scope.launch {
             try {
-                if (reportedEpoch != epoch) {
-                    reportedEpoch = epoch
-                    quietly { repo.reportDevice(platform.deviceInfo()) }
-                    if (!settingsLoaded) quietly { applySettings(repo.settings()) }
+                // Counted only once the server took it, so a failed report is sent again on the next return.
+                if (reportedEpoch != start.epoch && quietly { repo.reportDevice(platform.deviceInfo()) } != null && isCurrent(start)) {
+                    reportedEpoch = start.epoch
                 }
+                if (!settingsLoaded) readSettings(repo)
                 refreshPermission(repo)
+                if (!isCurrent(start)) return@launch
                 pendingTap?.let { pendingTap = null; handle(repo, it) }
             } finally { refreshing = false }
         }
@@ -148,7 +156,10 @@ class PushCenter(
 
     private suspend fun register(repo: PushRepository, token: String) {
         if (!signedIn) return
-        quietly { repo.registerDevice(token); prefs.edit().putBoolean(REGISTERED, true).apply() }
+        // Set before the request: if the server stored the token but the answer was lost, a later revoke still
+        // removes it (the DELETE is harmless when there is nothing to remove).
+        prefs.edit().putBoolean(REGISTERED, true).apply()
+        quietly { repo.registerDevice(token) }
     }
 
     // Toggles
@@ -163,7 +174,15 @@ class PushCenter(
     fun loadSettings() {
         val repo = repository ?: return
         if (settingsLoaded || !signedIn) return
-        session.scope.launch { quietly { applySettings(repo.settings()) } }
+        session.scope.launch { readSettings(repo) }
+    }
+
+    /**
+     * Through the session's read rules: an answer from before a save is read again, and one from another session
+     * is dropped, so it can neither undo a save nor show the previous master's toggles.
+     */
+    private suspend fun readSettings(repo: PushRepository) {
+        quietRead { session.read("push-settings") { repo.settings() } }?.let(::applySettings)
     }
 
     private fun applySettings(value: PushSettings) { settings = value; settingsLoaded = true }
@@ -184,7 +203,9 @@ class PushCenter(
     fun inboxOpened() = platform.clearShown()
 
     private suspend fun handle(repo: PushRepository, tap: PushTap) {
+        val start = mark
         tap.notificationId?.let { id -> quietly { repo.markRead(id) } }
+        if (!isCurrent(start)) return
         val eventId = tap.eventId
         if (!tap.opensVisit || eventId == null) {
             router.selectTab(0)
@@ -193,13 +214,20 @@ class PushCenter(
         }
         // The visit is usually loaded already; only one that is not is read from the server.
         val known = bookings.events.firstOrNull { it.id == eventId } ?: history.items.firstOrNull { it.id == eventId }
-        val event = known ?: quietly { repo.booking(eventId) }?.also { bookings.upsert(it) } ?: return
+        // Read through the session's rules: a visit of the master who signed out never reaches the next one.
+        val event = known ?: quietRead { session.read("push-booking:$eventId") { repo.booking(eventId) } }
+            ?.takeIf { isCurrent(start) }?.also { bookings.upsert(it) } ?: return
         openedVisit = event
     }
 
     /** Push work is in the background: a failure never shows an error, the next return to the app retries. */
     private suspend fun <T> quietly(block: suspend () -> T): T? =
         try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+
+    /** A session read that was superseded (a save, another session) gives null instead of ending the caller. */
+    private suspend fun <T> quietRead(block: suspend () -> T): T? =
+        try { block() } catch (e: CancellationException) { if (!currentCoroutineContext().isActive) throw e; null }
+        catch (e: Exception) { null }
 
     private companion object {
         const val HIDDEN_UNTIL = "pushBannerHiddenUntil"

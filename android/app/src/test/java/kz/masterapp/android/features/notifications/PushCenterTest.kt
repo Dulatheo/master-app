@@ -51,6 +51,9 @@ class PushCenterTest {
     private val missing = "11111111-1111-4111-8111-111111111111"
     private val notification = "22222222-2222-4222-8222-222222222222"
     private lateinit var dependencies: AppDependencies
+    @Volatile private var deviceFailures = 0
+    @Volatile private var registerFailures = 0
+    @Volatile private var bookingDelayMs = 0L
     private val push get() = dependencies.push
 
     @Before fun setup() {
@@ -58,6 +61,10 @@ class PushCenterTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path!!
                 calls.add("${request.method} $path " + request.body.readUtf8())
+                if (path == "/v1/auth/session/device" && deviceFailures > 0) { deviceFailures--; return MockResponse().setResponseCode(500) }
+                if (path == "/v1/push-devices/current" && request.method == "PUT" && registerFailures > 0) { registerFailures--; return MockResponse().setResponseCode(500) }
+                if (path == "/v1/bookings/$missing" && bookingDelayMs > 0) return MockResponse().setBody(wireJson.encodeToString(requestEvent(missing, status = "cancelled")))
+                    .setBodyDelay(bookingDelayMs, TimeUnit.MILLISECONDS)
                 val body = when {
                     path == "/v1/home" -> wireJson.encodeToString(HomePage(master, day = today().toString()))
                     path == "/v1/marked-days" -> "{\"days\":[]}"
@@ -67,7 +74,7 @@ class PushCenterTest {
                     path == "/v1/notifications/$notification/read" -> "{\"unreadCount\":3}"
                     path == "/v1/bookings/$missing" -> wireJson.encodeToString(requestEvent(missing, status = "cancelled"))
                     path.startsWith("/v1/days/") -> wireJson.encodeToString(DayPage(path.substringAfterLast('/')))
-                    path == "/v1/push-devices/current" || path == "/v1/auth/session/device" -> "{\"ok\":true}"
+                    path == "/v1/push-devices/current" || path == "/v1/auth/session/device" || path == "/v1/auth/session" -> "{\"ok\":true}"
                     else -> error("Unexpected request $path")
                 }
                 return MockResponse().setBody(body)
@@ -192,6 +199,42 @@ class PushCenterTest {
         assertEquals(until, push.bannerHiddenUntil)
         assertEquals(PushSettings(), push.settings)
         assertEquals(1, platform.cleared)
+    }
+
+    @Test fun aFailedDeviceReportIsSentAgainOnTheNextReturn() {
+        deviceFailures = 1
+        push.sessionReady()
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        calls.clear()
+        push.sessionReady()
+        until { calls.any { it.startsWith("PUT /v1/auth/session/device") } }
+        calls.clear()
+        push.sessionReady()
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        assertFalse("Reported once it succeeded", calls.any { it.contains("auth/session/device") })
+    }
+
+    @Test fun aRegistrationWhoseAnswerWasLostIsStillRemovedOnRevoke() {
+        registerFailures = 1
+        push.sessionReady()
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        platform.enabled = false
+        push.sessionReady()
+        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } }
+    }
+
+    @Test fun aVisitThatAnswersAfterSignOutIsDropped() {
+        push.sessionReady()
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        bookingDelayMs = 700
+        push.didTap(PushTap.of("booking_cancelled", null, missing)!!)
+        until { calls.any { it.startsWith("GET /v1/bookings/$missing") } }
+        dependencies.session.logout()
+        until { !dependencies.session.signedIn }
+        Thread.sleep(900)
+        idle()
+        assertNull(push.openedVisit)
+        assertTrue(dependencies.bookings.events.none { it.id == missing })
     }
 
     @Test fun tapsAcceptOnlyKnownTypesAndUuidIds() {

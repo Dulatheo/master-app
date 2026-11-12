@@ -49,15 +49,24 @@ struct MainTabShell: View {
             }
         }) {
             NewAppointmentView(client: newAppointment.client, date: newAppointment.date, start: newAppointment.start, services: newAppointment.services)
+                // Over the booking form, since a second sheet cannot come from the tabs while it is up.
+                .sheet(item: pushVisit(active: true)) { visit in
+                    AppointmentDetailSheet(bookingID: visit.id).appEnvironment(dependencies)
+                }
         }
         // A tapped push about a cancellation opens that visit over whichever tab is showing.
-        .sheet(item: $push.openedVisit) { visit in
+        .sheet(item: pushVisit(active: !newAppointment.isPresented)) { visit in
             AppointmentDetailSheet(bookingID: visit.id).appEnvironment(dependencies)
         }
         // The master has seen the notifications: the icon badge goes.
         .onChange(of: router.screen) { screen in
             if screen == .notifications { push.inboxOpened() }
         }
+    }
+
+    /// The push-opened visit, offered to one presenter at a time: the booking form while it is up, else the tabs.
+    private func pushVisit(active: Bool) -> Binding<PushVisit?> {
+        Binding(get: { active ? push.openedVisit : nil }, set: { push.openedVisit = $0 })
     }
 
     private var tabSelection: Binding<AppTab> {

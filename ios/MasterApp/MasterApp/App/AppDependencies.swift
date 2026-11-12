@@ -35,7 +35,7 @@ final class AppDependencies: ObservableObject {
 
         let router = AppRouter()
         let registration = RegistrationFlow(router: router)
-        let pushRepository: PushRepository = backend.map { BackendPushRepository(backend: $0) } ?? MockPushRepository()
+        let pushRepository: PushRepository = backend.map { BackendPushRepository(backend: $0, requests: session) } ?? MockPushRepository()
         let notificationPreferences = NotificationPreferences(repository: pushRepository, requests: session)
         let profile = backend.map { ProfileStore(repository: BackendProfileRepository(backend: $0), requests: session, isRemote: true) }
             ?? ProfileStore(repository: MockProfileRepository(), requests: session, isRemote: false)
