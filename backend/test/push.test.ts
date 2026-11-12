@@ -34,14 +34,15 @@ test('push configuration: optional, complete pairs only, base64 only', () => {
 });
 
 test('push message: localization keys, tap target and both platform payloads', () => {
-  const base = { id: randomUUID(), eventId: randomUUID(), clientName: 'Айгерим', timezone: 'Asia/Almaty', startsAt: new Date('2026-11-14T10:00:00Z') };
+  const base = { id: randomUUID(), eventId: randomUUID(), clientName: 'Айгерим', serviceName: 'Женская стрижка', timezone: 'Asia/Almaty', startsAt: new Date('2026-11-14T10:00:00Z') };
   const request = pushMessage({ ...base, kind: 'booking_request', status: 'pending' }, 3);
   const aps = request.apns.aps as Record<string, any>;
-  assert.deepEqual(aps.alert, { 'title-loc-key': 'push.bookingRequest.title', 'loc-key': 'push.body', 'loc-args': ['Айгерим', '14.11 15:00'] });
+  assert.deepEqual(aps.alert, { 'title-loc-key': 'push.bookingRequest.title', 'loc-key': 'push.body', 'loc-args': ['Женская стрижка', 'Айгерим', '14.11 15:00'] });
+  assert.equal(request.apns.serviceName, 'Женская стрижка'); assert.equal(request.apns.clientName, 'Айгерим'); assert.equal(request.apns.eventDateTime, '14.11 15:00');
   assert.equal(aps.badge, 3);
   assert.equal(request.apns.type, 'booking_request'); assert.equal(request.apns.eventId, base.eventId);
   assert.deepEqual(request.data, { type: 'booking_request', notificationId: base.id, eventId: base.eventId, start: '2026-11-14T15:00:00.000+05:00', timezone: 'Asia/Almaty',
-    titleKey: 'push.bookingRequest.title', bodyKey: 'push.body', clientName: 'Айгерим', startText: '14.11 15:00', unreadCount: '3' });
+    serviceName: 'Женская стрижка', clientName: 'Айгерим', eventDateTime: '14.11 15:00', titleKey: 'push.bookingRequest.title', bodyKey: 'push.body', unreadCount: '3' });
   assert.ok(Object.values(request.data).every(value => typeof value === 'string'));
   assert.equal(request.collapseId, base.id);
   assert.equal(pushMessage({ ...base, kind: 'booking_request', status: 'scheduled' }, 0).data.titleKey, 'push.newBooking.title');
@@ -174,6 +175,7 @@ test('Push devices, settings and delivery against an isolated PostgreSQL schema'
       assert.equal(ios.sent[0]!.message.apns.type, 'booking_request'); assert.equal(ios.sent[0]!.message.apns.eventId, id);
       assert.equal(android.sent[0]!.message.data.titleKey, 'push.bookingRequest.title');
       assert.equal(android.sent[0]!.message.data.clientName, 'Айгерим');
+      assert.equal(android.sent[0]!.message.data.serviceName, 'Маникюр');
       assert.deepEqual((await db.pool.query("SELECT token FROM push_devices")).rows.map(r => r.token), [iosToken.toLowerCase()]);
       // A replayed request creates nothing and pushes nothing.
       const replay = await call(`/customer/masters/${slug}/bookings`, 'POST', { requestId, serviceIds: [service.id], start: day.plus({ hours: 10 }).toISO(),

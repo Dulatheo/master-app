@@ -13,10 +13,17 @@ HTTP v1. Setup of the keys: `docs/deploy-production.md`, 1.10.
 | `request_cancelled` | The client cancelled a request that was still pending | `push.requestCancelled.title` | The visit `eventId` (the visit sheet) |
 | `booking_cancelled` | The client cancelled a confirmed visit | `push.bookingCancelled.title` | The visit `eventId` (the visit sheet) |
 
-The body key is always `push.body`: `"%@, %@"` with the client's name and the visit's start as
-`dd.MM HH:mm` in the master's time zone (`loc-args` on iOS, `clientName` and `startText` on
-Android). The keys live in `localization/strings.json`, so each app shows the push in the
-master's language.
+The body key is always `push.body` with three arguments, always in this order:
+
+1. `serviceName`: the visit's services, several joined by ` + `;
+2. `clientName`;
+3. `eventDateTime`: the visit's start as `dd.MM HH:mm` in the master's time zone.
+
+For example "Женская стрижка, Айгерим, 14.11 15:00" with `push.body` = `"%1$@, %2$@, %3$@"`. iOS
+gets them as `loc-args` (APNs passes arguments by position only) and also by name next to `aps`;
+Android gets them by name. The keys live in `localization/strings.json`, so each app shows the
+push in the master's language, and a language may reorder the arguments with `%2$@`-style
+positions.
 
 A push is sent once per inbox row, only right after it was recorded (a row older than 10 minutes
 is never pushed), and only for the kinds the master has turned on (`push-settings`).
@@ -28,7 +35,7 @@ iOS (APNs, `apns-push-type: alert`, `apns-collapse-id` = `notificationId`):
 ```json
 {
   "aps": {
-    "alert": { "title-loc-key": "push.bookingRequest.title", "loc-key": "push.body", "loc-args": ["Айгерим", "14.11 15:00"] },
+    "alert": { "title-loc-key": "push.bookingRequest.title", "loc-key": "push.body", "loc-args": ["Женская стрижка", "Айгерим", "14.11 15:00"] },
     "badge": 3,
     "sound": "default",
     "thread-id": "requests"
@@ -37,7 +44,10 @@ iOS (APNs, `apns-push-type: alert`, `apns-collapse-id` = `notificationId`):
   "notificationId": "8c0e…",
   "eventId": "4f2a…",
   "start": "2026-11-14T15:00:00.000+05:00",
-  "timezone": "Asia/Almaty"
+  "timezone": "Asia/Almaty",
+  "serviceName": "Женская стрижка",
+  "clientName": "Айгерим",
+  "eventDateTime": "14.11 15:00"
 }
 ```
 
@@ -54,10 +64,11 @@ background. Every value is a string:
   "eventId": "4f2a…",
   "start": "2026-11-14T15:00:00.000+05:00",
   "timezone": "Asia/Almaty",
+  "serviceName": "Женская стрижка",
+  "clientName": "Айгерим",
+  "eventDateTime": "14.11 15:00",
   "titleKey": "push.bookingRequest.title",
   "bodyKey": "push.body",
-  "clientName": "Айгерим",
-  "startText": "14.11 15:00",
   "unreadCount": "3"
 }
 ```

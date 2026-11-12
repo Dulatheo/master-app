@@ -34,13 +34,15 @@ export type PushSettings = z.infer<typeof pushSettingsSchema>;
  */
 export type PushNotification = {
   id: string; kind: NotificationKind; eventId: string; status: string;
-  startsAt: Date; clientName: string | null; timezone: string | null;
+  startsAt: Date; clientName: string | null; serviceName: string | null; timezone: string | null;
 };
 
 /**
  * The message for both platforms. The text is not built here: the apps show it in the master's
  * language from `localization/strings.json` by the keys below (iOS through `loc-key`, Android
- * from `titleKey`/`bodyKey` in the data). The body is "<client>, <day.month hours:minutes>".
+ * from `titleKey`/`bodyKey` in the data). The body has three arguments, always in this order:
+ * `serviceName` (several services joined by " + "), `clientName`, `eventDateTime` ("dd.MM HH:mm"
+ * in the master's time zone). iOS gets them as `loc-args` and also by name, Android by name.
  */
 export function pushMessage(notification: PushNotification, unreadCount: number): PushMessage {
   const zone = notification.timezone || 'Asia/Almaty';
@@ -50,21 +52,20 @@ export function pushMessage(notification: PushNotification, unreadCount: number)
     // A page with auto-confirm books straight away: that is a new visit, not a request to confirm.
     : notification.status === 'pending' ? 'push.bookingRequest.title' : 'push.newBooking.title';
   const bodyKey = 'push.body';
-  const clientName = notification.clientName ?? '';
-  const startText = start.toFormat('dd.MM HH:mm');
-  const custom = { type: notification.kind, notificationId: notification.id, eventId: notification.eventId, start: start.toISO()!, timezone: zone };
+  const args = { serviceName: notification.serviceName ?? '', clientName: notification.clientName ?? '', eventDateTime: start.toFormat('dd.MM HH:mm') };
+  const custom = { type: notification.kind, notificationId: notification.id, eventId: notification.eventId, start: start.toISO()!, timezone: zone, ...args };
   return {
     collapseId: notification.id,
     apns: {
       aps: {
-        alert: { 'title-loc-key': titleKey, 'loc-key': bodyKey, 'loc-args': [clientName, startText] },
+        alert: { 'title-loc-key': titleKey, 'loc-key': bodyKey, 'loc-args': [args.serviceName, args.clientName, args.eventDateTime] },
         badge: unreadCount,
         sound: 'default',
         'thread-id': notification.kind === 'booking_request' ? 'requests' : 'cancellations',
       },
       ...custom,
     },
-    data: { ...custom, titleKey, bodyKey, clientName, startText, unreadCount: String(unreadCount) },
+    data: { ...custom, titleKey, bodyKey, unreadCount: String(unreadCount) },
   };
 }
 
@@ -127,6 +128,7 @@ export class PushService implements OnModuleDestroy {
     const claimed = (await this.db.pool.query(`WITH claimed AS (
         UPDATE notifications SET push_claimed_at=now() WHERE master_id=$1 AND push_claimed_at IS NULL RETURNING id, event_id, kind, created_at)
       SELECT c.id, c.kind, c.event_id AS "eventId", e.status, e.starts_at AS "startsAt", cl.name AS "clientName",
+        (SELECT string_agg(s.value->>'name', ' + ' ORDER BY s.ordinality) FROM jsonb_array_elements(e.services) WITH ORDINALITY s) AS "serviceName",
         m.profile->>'timezone' AS timezone, c.created_at > now() - make_interval(mins => $2) AS fresh
       FROM claimed c
       JOIN calendar_events e ON e.master_id=$1 AND e.id=c.event_id
