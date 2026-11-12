@@ -77,9 +77,15 @@ class PushCenter(
 
     private var pendingTap: PushTap? = null
     private var ready = false
-    /** A [sessionReady] pass is running; another one meanwhile is skipped. */
+    /** A [sessionReady] pass is running; a call meanwhile makes it run once more. */
     internal var refreshing = false; private set
+    private var refreshAgain = false
     private var reportedEpoch: Int? = null
+    /** The latest FCM token. */
+    private var deviceToken: String? = null
+    /** One device request at a time; a change meanwhile makes the running pass look again. */
+    private var syncing = false
+    private var syncAgain = false
 
     private val signedIn: Boolean get() = session.signedIn && session.api?.session != null
 
@@ -113,22 +119,31 @@ class PushCenter(
      */
     fun sessionReady() {
         val repo = repository ?: return
-        if (!signedIn || refreshing) return
-        ready = true
+        if (!signedIn) return
+        // A return to the app while a pass runs is not lost: the pass runs once more with what changed.
+        if (refreshing) { refreshAgain = true; return }
         refreshing = true
-        val start = mark
         session.scope.launch {
             try {
-                // Counted only once the server took it, so a failed report is sent again on the next return.
-                if (reportedEpoch != start.epoch && quietly { repo.reportDevice(platform.deviceInfo()) } != null && isCurrent(start)) {
-                    reportedEpoch = start.epoch
-                }
-                if (!settingsLoaded) readSettings(repo)
-                refreshPermission(repo)
-                if (!isCurrent(start)) return@launch
-                pendingTap?.let { pendingTap = null; handle(repo, it) }
+                do {
+                    refreshAgain = false
+                    readyPass(repo)
+                } while (refreshAgain && signedIn)
             } finally { refreshing = false }
         }
+    }
+
+    private suspend fun readyPass(repo: PushRepository) {
+        ready = true
+        val start = mark
+        // Counted only once the server took it, so a failed report is sent again on the next return.
+        if (reportedEpoch != start.epoch && quietly { repo.reportDevice(platform.deviceInfo()) } != null && isCurrent(start)) {
+            reportedEpoch = start.epoch
+        }
+        if (!settingsLoaded) readSettings(repo)
+        refreshPermission(repo)
+        if (!isCurrent(start)) return
+        pendingTap?.let { pendingTap = null; handle(repo, it) }
     }
 
     /** Sign-out or a 401: the server already dropped this session's device. */
@@ -144,27 +159,43 @@ class PushCenter(
     private suspend fun refreshPermission(repo: PushRepository) {
         val enabled = platform.notificationsEnabled()
         permissionOff = !enabled && (!platform.asksPermission || prefs.getBoolean(ASKED, false))
-        if (enabled) platform.token()?.let { register(repo, it) }
-        else if (prefs.getBoolean(REGISTERED, false)) quietly { repo.removeDevice(); prefs.edit().putBoolean(REGISTERED, false).apply() }
+        if (enabled) platform.token()?.let { deviceToken = it }
+        syncDevice(repo)
     }
 
     /** FCM issued a new token while the app runs. */
     fun tokenChanged(token: String) {
         val repo = repository ?: return
-        if (!signedIn || !platform.notificationsEnabled()) return
-        session.scope.launch { register(repo, token) }
+        deviceToken = token
+        if (!signedIn) return
+        session.scope.launch { syncDevice(repo) }
     }
 
-    private suspend fun register(repo: PushRepository, token: String) {
-        if (!signedIn) return
-        // Set before the request: if the server stored the token but the answer was lost, a later revoke still
-        // removes it (the DELETE is harmless when there is nothing to remove).
-        prefs.edit().putBoolean(REGISTERED, true).apply()
-        quietly { repo.registerDevice(token) }
-        // A revoke that finished while this request ran removed nothing it stored: mark it again and look once more.
-        if (!signedIn) return
-        prefs.edit().putBoolean(REGISTERED, true).apply()
-        if (!platform.notificationsEnabled()) quietly { repo.removeDevice(); prefs.edit().putBoolean(REGISTERED, false).apply() }
+    /**
+     * Brings the server in line with the permission: the token is stored while it is on, and removed once it is
+     * off. Requests never overlap, so a late registration cannot outlive a removal (or the other way round): a
+     * token or permission change during a request makes the pass run again with the latest state.
+     */
+    private suspend fun syncDevice(repo: PushRepository) {
+        if (syncing) { syncAgain = true; return }
+        syncing = true
+        try {
+            do {
+                syncAgain = false
+                if (!signedIn) return
+                val start = mark
+                val token = deviceToken
+                if (platform.notificationsEnabled()) {
+                    if (token == null) continue
+                    // Set before the request: if the server stored the token but the answer was lost, a later
+                    // revoke still removes it (the DELETE is harmless when there is nothing to remove).
+                    prefs.edit().putBoolean(REGISTERED, true).apply()
+                    quietly { repo.registerDevice(token) }
+                } else if (prefs.getBoolean(REGISTERED, false)) {
+                    if (quietly { repo.removeDevice() } != null && isCurrent(start)) prefs.edit().putBoolean(REGISTERED, false).apply()
+                }
+            } while (syncAgain)
+        } finally { syncing = false }
     }
 
     // Toggles

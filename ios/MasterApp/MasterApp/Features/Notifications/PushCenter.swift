@@ -50,21 +50,31 @@ final class PushCenter: ObservableObject {
     private var pendingTap: PushTap?
     private var isReady = false
     private var isRefreshing = false
+    private var refreshAgain = false
     private var reportedEpoch: Int?
     /// Bumped when the badge is cleared, so an older "read" answer does not bring a count back.
     private var badgeGeneration = 0
+    /// The latest APNs token (hex) and its environment.
+    private var deviceToken: (hex: String, environment: String)?
+    /// One device request at a time; a change meanwhile makes the running pass look again.
+    private var isSyncing = false
+    private var syncAgain = false
+    /// Whether the system permission is denied; tests pass their own.
+    private let permissionDenied: () async -> Bool
 
     private static let hiddenUntilKey = "pushBannerHiddenUntil"
     private static let registeredKey = "pushDeviceRegistered"
 
     init(repository: PushRepository, session: AuthSession, router: AppRouter, bookings: BookingsStore,
-         preferences: NotificationPreferences, defaults: UserDefaults = .standard) {
+         preferences: NotificationPreferences, defaults: UserDefaults = .standard,
+         permissionDenied: @escaping () async -> Bool = PushCenter.systemPermissionDenied) {
         self.repository = repository
         self.session = session
         self.router = router
         self.bookings = bookings
         self.preferences = preferences
         self.defaults = defaults
+        self.permissionDenied = permissionDenied
         bannerHiddenUntil = defaults.object(forKey: Self.hiddenUntilKey) as? Date
     }
 
@@ -104,9 +114,18 @@ final class PushCenter: ObservableObject {
     /// foreground): checks the permission, keeps the token current, reports the phone once per
     /// session, reads the push settings, and handles a tap that arrived before the app was ready.
     func sessionReady() async {
-        guard signedIn, !isRefreshing else { return }
+        guard signedIn else { return }
+        // A return to the app while a pass runs is not lost: the pass runs once more with what changed.
+        if isRefreshing { refreshAgain = true; return }
         isRefreshing = true
         defer { isRefreshing = false }
+        repeat {
+            refreshAgain = false
+            await readyPass()
+        } while refreshAgain && signedIn
+    }
+
+    private func readyPass() async {
         isReady = true
         let start = mark
         // Counted only once the server took it, so a failed report is sent again on the next return.
@@ -148,7 +167,7 @@ final class PushCenter: ObservableObject {
             if signedIn { UIApplication.shared.registerForRemoteNotifications() }
         case .denied:
             permissionOff = true
-            await unregister()
+            await syncDevice()
         default:
             permissionOff = false
         }
@@ -157,31 +176,47 @@ final class PushCenter: ObservableObject {
 
     /// The APNs token arrived (on every launch while the permission is on).
     func didRegister(token: Data) async {
-        guard signedIn else { return }
-        let hex = token.map { String(format: "%02x", $0) }.joined()
         #if DEBUG
         let environment = "sandbox"
         #else
         let environment = "production"
         #endif
-        // Set before the request: if the server stored the token but the answer was lost, a later
-        // revoke still removes it (the DELETE is harmless when there is nothing to remove).
-        defaults.set(true, forKey: Self.registeredKey)
-        try? await repository.registerDevice(token: hex, apnsEnvironment: environment)
-        // A revoke that finished while this request ran removed nothing it stored: mark it again and look once more.
-        guard signedIn else { return }
-        defaults.set(true, forKey: Self.registeredKey)
-        #if os(iOS)
-        if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied { await unregister() }
-        #endif
+        deviceToken = (token.map { String(format: "%02x", $0) }.joined(), environment)
+        await syncDevice()
     }
 
-    private func unregister() async {
-        guard signedIn, defaults.bool(forKey: Self.registeredKey) else { return }
-        do {
-            try await repository.unregisterDevice()
-            defaults.set(false, forKey: Self.registeredKey)
-        } catch {}
+    /// Brings the server in line with the permission: the token is stored while it is on, and removed once
+    /// it is off. Requests never overlap, so a late registration cannot outlive a removal (or the other way
+    /// round): a token or permission change during a request makes the pass run again with the latest state.
+    func syncDevice() async {
+        if isSyncing { syncAgain = true; return }
+        isSyncing = true
+        defer { isSyncing = false }
+        repeat {
+            syncAgain = false
+            guard signedIn else { return }
+            let start = mark
+            let denied = await permissionDenied()
+            guard isCurrent(start) else { continue }
+            if !denied, let token = deviceToken {
+                // Set before the request: if the server stored the token but the answer was lost, a later
+                // revoke still removes it (the DELETE is harmless when there is nothing to remove).
+                defaults.set(true, forKey: Self.registeredKey)
+                try? await repository.registerDevice(token: token.hex, apnsEnvironment: token.environment)
+            } else if denied, defaults.bool(forKey: Self.registeredKey) {
+                if (try? await repository.unregisterDevice()) != nil, isCurrent(start) {
+                    defaults.set(false, forKey: Self.registeredKey)
+                }
+            }
+        } while syncAgain
+    }
+
+    nonisolated static func systemPermissionDenied() async -> Bool {
+        #if os(iOS)
+        return await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+        #else
+        return false
+        #endif
     }
 
     // MARK: - Taps and the badge

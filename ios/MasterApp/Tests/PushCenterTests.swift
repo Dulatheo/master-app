@@ -7,6 +7,37 @@ import Foundation
 struct PushCenterTests {
     private static func check(_ condition: Bool, _ message: String) { if !condition { fatalError(message) } }
 
+    private final class MemorySession: SessionStore {
+        var value: StoredSession?
+        func read() throws -> StoredSession? { value }
+        func write(_ session: StoredSession) throws { value = session }
+        func clear() throws { value = nil }
+    }
+
+    /// A server whose device requests wait until the test lets them answer.
+    @MainActor
+    private final class HeldDevices: PushRepository {
+        var calls: [String] = []
+        private var held: [CheckedContinuation<Void, Never>] = []
+        var waiting: Int { held.count }
+        func release() { if !held.isEmpty { held.removeFirst().resume() } }
+        private func hold(_ call: String) async { calls.append(call); await withCheckedContinuation { held.append($0) } }
+        func registerDevice(token: String, apnsEnvironment: String) async throws { await hold("PUT \(token)") }
+        func unregisterDevice() async throws { await hold("DELETE") }
+        func settings() async throws -> PushSettings { PushSettings(bookingRequests: true, cancellations: true) }
+        func saveSettings(_ settings: PushSettings) async throws -> PushSettings { settings }
+        func markRead(_ notificationID: UUID) async throws -> Int { 0 }
+        func booking(_ id: UUID) async throws -> BackendEvent { throw CancellationError() }
+        func reportDevice(_ info: DeviceInfo) async throws {}
+    }
+
+    /// Lets the tasks the test started run until `condition` holds.
+    @MainActor
+    private static func until(_ message: String, _ condition: () -> Bool) async {
+        for _ in 0..<1_000 where !condition() { await Task.yield() }
+        check(condition(), message)
+    }
+
     @MainActor
     static func main() async throws {
         // Tap payloads (docs/push-notifications.md).
@@ -53,6 +84,35 @@ struct PushCenterTests {
         check(!copy.notificationPreferences.notifyBookingRequests && copy.notificationPreferences.isLoaded, "The settings sheet's copy takes the values")
         state.session.logOut()
         check(!preferences.isLoaded && preferences.notifyBookingRequests && preferences.notifyCancellations, "Sign-out resets the toggles")
+
+        // Device requests never overlap: a revoke while the token is being stored waits for it, then removes it;
+        // permission back on while that removal runs stores the token again.
+        let memory = MemorySession()
+        memory.value = StoredSession(token: String(repeating: "a", count: 43), expiresAt: Date().addingTimeInterval(3600), masterID: UUID())
+        let backend = BackendClient(baseURL: URL(string: "http://127.0.0.1:1/v1"), store: memory)
+        try backend.restoreSession()
+        let signedIn = AppDependencies(backend: backend)
+        let devices = HeldDevices()
+        var denied = false
+        let device = PushCenter(repository: devices, session: signedIn.session, router: signedIn.router, bookings: signedIn.bookingsStore,
+                                preferences: signedIn.notificationPreferences, defaults: defaults, permissionDenied: { denied })
+        let token = Data([0xab, 0xcd])
+        let first = Task { await device.didRegister(token: token) }
+        await until("The token is sent") { devices.waiting == 1 }
+        denied = true
+        await device.syncDevice()
+        check(devices.calls == ["PUT abcd"], "A revoke waits for the registration in flight")
+        devices.release()
+        await until("The late registration is removed") { devices.waiting == 1 }
+        check(devices.calls == ["PUT abcd", "DELETE"], "The removal follows the registration")
+        denied = false
+        await device.syncDevice()
+        devices.release()
+        await until("The token is stored again") { devices.waiting == 1 }
+        check(devices.calls == ["PUT abcd", "DELETE", "PUT abcd"], "Permission back on during the removal stores the token again")
+        devices.release()
+        await first.value
+        check(devices.waiting == 0 && devices.calls.count == 3, "Nothing else is sent")
         print("PushCenterTests passed")
     }
 }

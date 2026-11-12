@@ -223,21 +223,46 @@ class PushCenterTest {
         until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } && !push.refreshing }
     }
 
-    @Test fun aRegistrationThatFinishesAfterARevokeIsRemovedToo() {
-        push.sessionReady()
-        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } && !push.refreshing }
-        // The permission goes off while a new token is being registered.
+    @Test fun deviceRequestsNeverOverlap() {
+        // Device requests wait at this gate until the test lets them answer.
+        val gate = java.util.concurrent.Semaphore(0)
+        val device = CopyOnWriteArrayList<String>()
         server.dispatcher.let { inner ->
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
-                    if (request.method == "PUT" && request.path == "/v1/push-devices/current") platform.enabled = false
+                    if (request.path == "/v1/push-devices/current") {
+                        device.add("${request.method} ${request.body.clone().readUtf8()}")
+                        gate.acquire()
+                    }
                     return inner.dispatch(request)
                 }
             }
         }
-        calls.clear()
-        push.tokenChanged("next-token")
-        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } && !push.refreshing }
+        try {
+            push.sessionReady()
+            until { device.size == 1 }
+            // The permission goes off and the master returns while the token is being stored: the removal waits
+            // for it, then follows.
+            platform.enabled = false
+            push.sessionReady()
+            idle()
+            assertEquals(1, device.size)
+            gate.release()
+            until { device.size == 2 }
+            assertTrue(device[1].startsWith("DELETE"))
+            // The permission comes back while the removal runs: the token is stored again after it.
+            platform.enabled = true
+            push.sessionReady()
+            idle()
+            assertEquals(2, device.size)
+            gate.release()
+            until { device.size == 3 }
+            assertTrue(device[2].startsWith("PUT") && device[2].contains("fcm-token"))
+            gate.release()
+            until { !push.refreshing }
+            idle()
+            assertEquals(3, device.size)
+        } finally { gate.release(10) }
     }
 
     @Test fun aVisitThatAnswersAfterSignOutIsDropped() {
