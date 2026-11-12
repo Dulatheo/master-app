@@ -164,6 +164,7 @@ class PrivateController {
   @Delete('push-devices/current') removePushDevice(@Req() req: AuthenticatedRequest) { return this.push.removeDevice(req.masterId, req.sessionHash); }
   @Get('push-settings') pushSettings(@Req() req: AuthenticatedRequest) { return this.push.settings(req.masterId); }
   @Put('push-settings') savePushSettings(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.push.saveSettings(req.masterId, body); }
+  @Put('auth/session/device') reportDevice(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.auth.reportDevice(req.masterId, req.sessionHash, body); }
   @Delete('auth/session') logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.sessionHash); }
   @Post('account/deletion-code') @HttpCode(200) deletionCode(@Req() req: AuthenticatedRequest) { return this.accountDeletion.requestCode(req.masterId, req.ip ?? 'unknown'); }
   @Post('account/delete') @HttpCode(200) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.accountDeletion.confirm(req.masterId, req.sessionHash, body); }

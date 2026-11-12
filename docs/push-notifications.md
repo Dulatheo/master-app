@@ -81,6 +81,7 @@ background. Every value is a string:
 | `DELETE` | `/v1/push-devices/current` | — | This install stops getting pushes (notifications turned off in the system settings) |
 | `GET` | `/v1/bookings/:id` | — | One visit in any status (cancelled too), in the same shape as `GET /v1/days/:day` events. The tap on a cancellation push loads it, puts it into the bookings store and opens the visit sheet. 404 when it is not this master's visit |
 | `PUT` | `/v1/notifications/:id/read` | — | Marks the push's `notificationId` read when the master taps it; repeating is harmless. Returns `{"unreadCount":n}` for the app icon badge. 404 when it is not this master's |
+| `PUT` | `/v1/auth/session/device` | `{"deviceModel":"iPhone15,2","osVersion":"iOS 18.1","appVersion":"1.4.0 (52)"}` | Not push-specific: every signed-in app reports its phone, OS and app version after sign-in and on every launch, whether or not pushes are allowed. Stored on the session (`sessions.device_model`, `os_version`, `app_version`) for support |
 | `GET` | `/v1/push-settings` | — | `{"bookingRequests":true,"cancellations":true}`; both default to `true` |
 | `PUT` | `/v1/push-settings` | `{"bookingRequests":bool,"cancellations":bool}` | Per master, for all their devices |
 

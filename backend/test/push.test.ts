@@ -229,6 +229,19 @@ test('Push devices, settings and delivery against an isolated PostgreSQL schema'
       assert.equal((await db.pool.query('SELECT apns_environment FROM push_devices')).rows[0].apns_environment, 'sandbox');
     });
 
+    await t.test('the app reports its phone, OS and version on its own session', async () => {
+      const device = { deviceModel: 'iPhone15,2', osVersion: 'iOS 18.1', appVersion: '1.4.0 (52)' };
+      assert.equal((await call('/auth/session/device', 'PUT', device)).status, 401);
+      assert.equal((await call('/auth/session/device', 'PUT', { ...device, deviceModel: '' }, master)).status, 400);
+      assert.equal((await call('/auth/session/device', 'PUT', { ...device, osVersion: '<script>' }, master)).status, 400);
+      assert.equal((await call('/auth/session/device', 'PUT', { ...device, extra: 1 }, master)).status, 400);
+      assert.equal((await call('/auth/session/device', 'PUT', device, master)).status, 200);
+      assert.equal((await call('/auth/session/device', 'PUT', { deviceModel: 'Xiaomi 23021RAA2Y', osVersion: 'Android 14', appVersion: '1.4.0 (52)' }, otherMaster)).status, 200);
+      const rows = (await db.pool.query('SELECT device_model, os_version, app_version, device_reported_at FROM sessions WHERE device_model IS NOT NULL ORDER BY device_model')).rows;
+      assert.deepEqual(rows.map(r => [r.device_model, r.os_version, r.app_version]), [['Xiaomi 23021RAA2Y', 'Android 14', '1.4.0 (52)'], ['iPhone15,2', 'iOS 18.1', '1.4.0 (52)']]);
+      assert.ok(rows.every(r => r.device_reported_at));
+    });
+
     await t.test('signing out removes the device', async () => {
       assert.equal((await call('/auth/session', 'DELETE', undefined, master)).status, 200);
       assert.equal(Number((await db.pool.query('SELECT count(*) FROM push_devices')).rows[0].count), 0);
