@@ -8,6 +8,7 @@ import { Database } from './database';
 import { WorkspaceService } from './workspace';
 import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
+import { PushService } from './push';
 import { daySchema, Profile, profileSchema } from './schemas';
 import { phoneSchema } from './auth';
 import { bestDiscount, Discount, DiscountOption } from './discounts';
@@ -31,7 +32,7 @@ const bookingInput = z.object({
 
 @Injectable()
 export class CustomerBookingService {
-  constructor(private readonly db: Database, private readonly workspace: WorkspaceService, private readonly photos: PhotoService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly db: Database, private readonly workspace: WorkspaceService, private readonly photos: PhotoService, private readonly notifications: NotificationsService, private readonly push: PushService) {}
   private async assertAllowed(masterId: string, phone?: string, query: Pool | PoolClient = this.db.pool) {
     if (phone && (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND blocked=true', [masterId, phone])).rowCount)
       throw new ForbiddenException('Доступ к странице мастера ограничен.');
@@ -146,7 +147,7 @@ export class CustomerBookingService {
     const masterId = page.master_id as string;
     await this.assertAllowed(masterId, phone);
     await this.assertClientBase(masterId, phone);
-    return this.workspace.idempotent(masterId, `customer-bookings:${customerId}`, input.requestId, input, async (client, profile) => {
+    const booking = await this.workspace.idempotent(masterId, `customer-bookings:${customerId}`, input.requestId, input, async (client, profile) => {
       const page = (await client.query('SELECT auto_confirm FROM booking_pages WHERE master_id=$1 AND enabled=true', [masterId])).rows[0];
       if (!page) throw new NotFoundException('Мастер временно закрыл онлайн-запись.');
       const status = page.auto_confirm ? 'scheduled' : 'pending';
@@ -173,6 +174,8 @@ export class CustomerBookingService {
       await this.notifications.record(client, masterId, id, 'booking_request');
       return { id, start: start.toISO(), end, services, totalMinor, discountMinor: off, status, workplace: workplaceAt(profile, start, minutes) };
     }, async client => { await this.assertAllowed(masterId, phone, client); await this.assertClientBase(masterId, phone, client); });
+    this.push.dispatch(masterId); // After the commit; a replayed request finds nothing new to push.
+    return booking;
   }
   async bookings(customerId: string) {
     return { bookings: (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.discount_minor::int AS "discountMinor",e.discount_source AS "discountSource",e.discount_label AS "discountLabel",e.status,e.customer_note AS note,
@@ -201,18 +204,20 @@ export class CustomerBookingService {
   }
   async cancel(customerId: string, id: string) {
     z.string().uuid().parse(id);
-    await this.db.transaction(async client => {
+    const masterId = await this.db.transaction(async client => {
       const event = (await client.query('SELECT master_id FROM calendar_events WHERE id=$1 AND booked_by_customer_id=$2', [id, customerId])).rows[0];
       if (!event) throw new NotFoundException('Запись не найдена.');
       await client.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [event.master_id]);
       const row = (await client.query('SELECT status,starts_at FROM calendar_events WHERE master_id=$1 AND id=$2 AND booked_by_customer_id=$3', [event.master_id, id, customerId])).rows[0];
-      if (row.status === 'cancelled') return;
+      if (row.status === 'cancelled') return event.master_id as string;
       if (new Date(row.starts_at).getTime() <= Date.now()) throw new ConflictException('Для отмены начавшегося визита свяжитесь с мастером.');
       const kind = row.status === 'pending' ? 'request_cancelled' : row.status === 'scheduled' ? 'booking_cancelled' : null;
       await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [event.master_id, id]);
       await client.query('DELETE FROM calendar_events WHERE master_id=$1 AND parent_id=$2', [event.master_id, id]); // The master's break after it too.
       if (kind) await this.notifications.record(client, event.master_id, id, kind);
+      return event.master_id as string;
     });
+    this.push.dispatch(masterId);
     return { ok: true };
   }
 }

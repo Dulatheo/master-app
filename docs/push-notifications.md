@@ -1,0 +1,85 @@
+# Push notifications
+
+The master's apps get a push when a client acts on the booking page: the same events as the
+inbox (`GET /v1/notifications`). The backend sends them itself (`backend/src/push.ts`,
+`backend/src/push-delivery.ts`): to Apple over HTTP/2 with an APNs key, to Android through FCM
+HTTP v1. Setup of the keys: `docs/deploy-production.md`, 1.10.
+
+## Events
+
+| `type` | When | Title key | Tap opens |
+|---|---|---|---|
+| `booking_request` | A client booked online. The visit is `pending` (a request to confirm) or, with auto-confirm, `scheduled` | `push.bookingRequest.title` (pending) or `push.newBooking.title` (scheduled) | The home screen |
+| `request_cancelled` | The client cancelled a request that was still pending | `push.requestCancelled.title` | The visit `eventId` (the visit sheet) |
+| `booking_cancelled` | The client cancelled a confirmed visit | `push.bookingCancelled.title` | The visit `eventId` (the visit sheet) |
+
+The body key is always `push.body`: `"%@, %@"` with the client's name and the visit's start as
+`dd.MM HH:mm` in the master's time zone (`loc-args` on iOS, `clientName` and `startText` on
+Android). The keys live in `localization/strings.json`, so each app shows the push in the
+master's language.
+
+A push is sent once per inbox row, only right after it was recorded (a row older than 10 minutes
+is never pushed), and only for the kinds the master has turned on (`push-settings`).
+
+## Payload
+
+iOS (APNs, `apns-push-type: alert`, `apns-collapse-id` = `notificationId`):
+
+```json
+{
+  "aps": {
+    "alert": { "title-loc-key": "push.bookingRequest.title", "loc-key": "push.body", "loc-args": ["Айгерим", "14.11 15:00"] },
+    "badge": 3,
+    "sound": "default",
+    "thread-id": "requests"
+  },
+  "type": "booking_request",
+  "notificationId": "8c0e…",
+  "eventId": "4f2a…",
+  "start": "2026-11-14T15:00:00.000+05:00",
+  "timezone": "Asia/Almaty"
+}
+```
+
+`badge` is the master's unread inbox count. `thread-id` is `requests` or `cancellations`.
+
+Android (FCM data message, high priority, `collapse_key` = `notificationId`). There is no
+`notification` block: the app builds the notification itself from `strings.json`, also in the
+background. Every value is a string:
+
+```json
+{
+  "type": "booking_request",
+  "notificationId": "8c0e…",
+  "eventId": "4f2a…",
+  "start": "2026-11-14T15:00:00.000+05:00",
+  "timezone": "Asia/Almaty",
+  "titleKey": "push.bookingRequest.title",
+  "bodyKey": "push.body",
+  "clientName": "Айгерим",
+  "startText": "14.11 15:00",
+  "unreadCount": "3"
+}
+```
+
+## API (master session)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `PUT` | `/v1/push-devices/current` | `{"platform":"ios","token":"<hex>","apnsEnvironment":"sandbox"\|"production"}` or `{"platform":"android","token":"<FCM token>"}` | Registers this install for the current session. Call it after sign-in, on every launch and when the token changes. A session has one device: a new token replaces the old one. A token signed in elsewhere moves to this master |
+| `DELETE` | `/v1/push-devices/current` | — | This install stops getting pushes (notifications turned off in the system settings) |
+| `GET` | `/v1/push-settings` | — | `{"bookingRequests":true,"cancellations":true}`; both default to `true` |
+| `PUT` | `/v1/push-settings` | `{"bookingRequests":bool,"cancellations":bool}` | Per master, for all their devices |
+
+Signing out (`DELETE /v1/auth/session`) and account deletion remove the session's devices on
+the server; the apps need no extra call. An install whose session expired gets no pushes.
+
+iOS sends `apnsEnvironment` from its build: Debug is `sandbox`, Release (TestFlight, App Store)
+is `production`. If Apple rejects the token as belonging to the other host, the backend retries
+there once and remembers it.
+
+## Not done here
+
+- The apps: permission prompt, token registration, the settings toggles on both platforms, the
+  tap routing above, and the `push.*` copy in `localization/strings.json`.
+- Retries: a delivery that fails (provider outage) is not retried. An invalid token is deleted.
