@@ -1,0 +1,37 @@
+name: iOS
+
+# macOS minutes are expensive, so this runs only when the iOS app or its copy changes.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'localization/**'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'localization/**'
+      - '.github/workflows/ios.yml'
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - name: Simulator build
+        working-directory: ios/MasterApp
+        run: xcodebuild -project MasterApp.xcodeproj -scheme MasterApp -destination 'generic/platform=iOS Simulator' build -quiet CODE_SIGNING_ALLOWED=NO
+      - name: Host tests
+        run: zsh ios/MasterApp/Tests/run-host-tests.sh
