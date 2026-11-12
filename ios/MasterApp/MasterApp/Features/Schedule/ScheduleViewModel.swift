@@ -121,7 +121,7 @@ final class ScheduleViewModel: ObservableObject {
               let service = newAppointment.catalog.first(where: { $0.id == draft.serviceID }) else { timelineDraft?.isSaving = false; return false }
         let booking = BookingService(id: service.id, name: service.name, minutes: draft.minutes,
                                      price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor)
-        guard await newAppointment.saveBookings(client: client, services: [booking], starts: [startDate], note: "", remindClient: true) else {
+        guard await newAppointment.saveBookings(client: client, services: [booking], starts: [startDate], note: "", remindClient: false) else {
             timelineDraft?.isSaving = false
             return false
         }

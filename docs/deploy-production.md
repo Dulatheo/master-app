@@ -242,6 +242,46 @@ Environment settings; the sandbox key and FCM are enough there.
 Delete the downloaded `.p8` and JSON after saving them in the password manager. Never paste them
 into chats.
 
+### 1.11 WhatsApp reminders to clients
+
+The API reminds clients on WhatsApp two hours before a confirmed visit
+(`backend/src/client-reminders.ts`): always for visits booked on the web page, and for visits the
+master booked when the master turned the switch on. It uses the same `WHATSAPP_PHONE_NUMBER_ID` and
+`WHATSAPP_ACCESS_TOKEN` as the sign-in codes and its own template. Without
+`WHATSAPP_REMINDER_TEMPLATE` reminders are off; the API log says which at start.
+
+Template (WhatsApp Manager → Message templates → Create): category **Utility**, name for example
+`jazu_visit_reminder`, language Russian (`ru`), no header, no buttons. Body with five variables in
+this order (the API fills them; Meta asks for a sample of each):
+
+```
+Здравствуйте, {{1}}! Напоминаем о записи к мастеру {{2}} {{3}} в {{4}}. Адрес: {{5}}.
+Если планы изменились, пожалуйста, сообщите мастеру.
+```
+
+| Variable | Value | Sample |
+|---|---|---|
+| `{{1}}` | client name as the master saved it | Айгерим |
+| `{{2}}` | master's first and last name | Дана Ахметова |
+| `{{3}}` | visit date in Kazakhstan time | 14 ноября |
+| `{{4}}` | visit time | 15:00 |
+| `{{5}}` | city and address of the visit's workplace (or the profile's), "—" if none | Алматы, Абая 10 |
+
+Keep promotional words out of the text, or Meta files it as Marketing (dearer, and clients can
+mute it). After approval, in `/opt/jazu/app/deploy/.env`:
+
+```
+WHATSAPP_REMINDER_TEMPLATE=jazu_visit_reminder
+WHATSAPP_REMINDER_TEMPLATE_LANGUAGE=ru
+```
+
+and run `docker compose up -d`. Check `docker compose logs api | grep -i reminder`: it prints
+`WhatsApp reminders to clients: on.` and later `client reminders: sent N, failed M.` A failure
+shows only Meta's error code (for example 131026: the number is not on WhatsApp). Each reminder is
+recorded in the `client_reminders` table and goes out at most once.
+
+Until Meta verifies the business, the test number reaches only the recipients listed in API Setup.
+
 ## 2. Updating
 
 **Mac**, after the change is merged into `main` and checked out:

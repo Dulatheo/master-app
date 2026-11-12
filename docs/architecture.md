@@ -37,6 +37,7 @@ backend/src/
   expenses.ts         Expenses: the master's expenses by month, monthly repeats (ExpensesService)
   reports.ts          Monthly report: money, visits, workload, clients, top services; derived, nothing stored (ReportsService)
   push.ts             Push notifications: devices per session, the master's push settings, sending the inbox events after commit (PushService); see docs/push-notifications.md
+  client-reminders.ts WhatsApp reminders to clients two hours before a visit: a minute job started in main.ts, each reminder claimed once in client_reminders (ClientRemindersService)
   push-delivery.ts    APNs (HTTP/2, .p8 token auth) and FCM HTTP v1 delivery with node:http2, node:crypto and fetch; push settings from env
 backend/migrations/NNN_*.sql   DB schema, applied in order
 ```

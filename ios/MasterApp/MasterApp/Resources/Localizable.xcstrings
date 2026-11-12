@@ -13461,42 +13461,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remind client 2 hours before"
+            "value" : "Remind the client on WhatsApp 2 hours before"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиентке 2 сағат бұрын еске салу"
+            "value" : "Клиентке WhatsApp арқылы 2 сағат бұрын еске салу"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Напомнить клиенту за 2 часа"
-          }
-        }
-      }
-    },
-    "newAppointment.reminderPreviewNote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reminder preference only; messages are not sent in this preview."
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бұл тек еске салу баптауы; бұл нұсқада хабарламалар жіберілмейді."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это только настройка напоминания; в этой версии сообщения не отправляются."
+            "value" : "Напомнить клиенту в WhatsApp за 2 часа"
           }
         }
       }
