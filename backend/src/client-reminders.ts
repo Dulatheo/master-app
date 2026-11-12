@@ -22,6 +22,12 @@ export const reminderLead = { hours: 2 } as const;
 /** A visit closer than this when the job gets to it is not reminded any more (the API was down). */
 const latestBeforeStart = { minutes: 30 } as const;
 const batchSize = 50;
+/**
+ * Reminders for visits the master booked, per master in any 24 hours. The master types the
+ * client's number and name, so without a cap a master could send the company's template to
+ * strangers. Visits booked on the web page do not count: their number was confirmed by a code.
+ */
+export const dailyMasterLimit = 40;
 const intervalMs = 60_000;
 
 /** Body parameters of the approved template, in order: {{1}} … {{5}}. */
@@ -57,12 +63,16 @@ export function reminderConfiguration(env: NodeJS.ProcessEnv = process.env): Wha
   };
 }
 
+// Links and bare domains ("https://…", "www.…", "t.me/…", "pay.kz"). The texts come from the
+// master, and the message goes out from the company's number: it must not carry the master's links.
+const links = /(?:https?:\/\/|www\.)\S*|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b(?:\/\S*)?/gi;
+
 /**
  * Meta refuses template parameters with new lines, tabs or more than four spaces in a row, and
- * empty ones. Text is cut by characters, never inside an emoji.
+ * empty ones. Links are removed. Text is cut by characters, never inside an emoji.
  */
 export function templateText(value: string, fallback = '—', max = 200) {
-  const flat = value.replace(/\s+/g, ' ').trim();
+  const flat = value.replace(links, ' ').replace(/\s+/g, ' ').trim();
   if (!flat) return fallback;
   const chars = [...flat];
   return chars.length <= max ? flat : chars.slice(0, max - 1).join('') + '…';
@@ -127,6 +137,8 @@ export function reminderParams(row: Pick<DueReminder, 'starts_at' | 'client_name
 export class ClientRemindersService implements OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<unknown> | null = null;
+  /** See `dailyMasterLimit`; tests lower it. */
+  dailyLimitPerMaster = dailyMasterLimit;
 
   constructor(private readonly db: Database, @Inject(REMINDER_SENDER) private readonly sender: ReminderSender | null) {}
 
@@ -158,10 +170,21 @@ export class ClientRemindersService implements OnModuleDestroy {
   /** One pass: claims the due reminders and sends them. Returns how many went out and failed. */
   async runOnce(now = new Date()) {
     if (!this.sender) return { sent: 0, failed: 0 };
-    let sent = 0, failed = 0;
+    // Sending a batch takes time: the clock moves on with it. Tests pass their own `now`.
+    const started = Date.now();
+    const clock = () => new Date(now.getTime() + Date.now() - started);
+    let sent = 0, failed = 0, skipped = 0;
     for (;;) {
-      const claimed = await this.claim(now);
+      const claimed = await this.claim(clock());
       for (const row of claimed) {
+        // The visit may have been cancelled, moved or switched off while earlier ones were sent.
+        // The claim stays (marked skipped): a reminder is never sent later than planned.
+        if (!await this.stillDue(row, clock())) {
+          skipped++;
+          await this.db.pool.query(`UPDATE client_reminders SET status='skipped', finished_at=now() WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`,
+            [row.master_id, row.event_id, row.starts_at]);
+          continue;
+        }
         const result = await this.sender.send(row.phone, reminderParams(row, this.sender.language));
         if (result.outcome === 'sent') sent++; else failed++;
         await this.db.pool.query(`UPDATE client_reminders SET status=$4, provider_message_id=$5, error_code=$6, finished_at=now()
@@ -171,26 +194,45 @@ export class ClientRemindersService implements OnModuleDestroy {
       }
       if (claimed.length < batchSize) break;
     }
-    if (sent || failed) console.log(`client reminders: sent ${sent}, failed ${failed}.`);
+    if (sent || failed || skipped) console.log(`client reminders: sent ${sent}, failed ${failed}, skipped ${skipped}.`);
     return { sent, failed };
+  }
+
+  /** The claimed visit is still confirmed, still wants the reminder, starts when it did, and not too soon. */
+  private async stillDue(row: DueReminder, now: Date) {
+    const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
+    const { rowCount } = await this.db.pool.query(`SELECT 1 FROM calendar_events
+      WHERE master_id=$1 AND id=$2 AND kind='booking' AND status='scheduled' AND remind_client AND starts_at=$3 AND starts_at > $4`,
+      [row.master_id, row.event_id, row.starts_at, from]);
+    return rowCount === 1;
   }
 
   /**
    * Takes up to one batch of due reminders: confirmed visits with the switch on that start within
    * the next two hours (and not in the next half hour), were booked before the reminder time, and
-   * have no reminder for this start yet. Concurrent claims of the same visit insert one row only.
+   * have no reminder for this start yet. Visits the master booked count against the master's limit
+   * for the last 24 hours (several instances at once may overshoot it by a batch). Concurrent claims
+   * of the same visit insert one row only.
    */
   private async claim(now: Date): Promise<DueReminder[]> {
     const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
     const until = DateTime.fromJSDate(now).plus(reminderLead).toJSDate();
     const { rows } = await this.db.pool.query<DueReminder>(`
-      WITH due AS (
-        SELECT e.master_id, e.id, e.starts_at FROM calendar_events e
+      WITH candidates AS (
+        SELECT e.master_id, e.id, e.starts_at, e.booked_by_customer_id IS NULL AS by_master,
+          row_number() OVER (PARTITION BY e.master_id, e.booked_by_customer_id IS NULL ORDER BY e.starts_at) AS n
+        FROM calendar_events e
         WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
           AND e.starts_at > $1 AND e.starts_at <= $2
           AND e.created_at <= e.starts_at - make_interval(hours => $3)
           AND NOT EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at)
-        ORDER BY e.starts_at LIMIT $4
+      ), due AS (
+        SELECT c.master_id, c.id, c.starts_at FROM candidates c
+        WHERE NOT c.by_master OR c.n + (
+          SELECT count(*) FROM client_reminders r JOIN calendar_events re ON re.master_id=r.master_id AND re.id=r.event_id
+          WHERE r.master_id=c.master_id AND re.booked_by_customer_id IS NULL AND r.status<>'skipped' AND r.claimed_at > now() - interval '24 hours'
+        ) <= $5
+        ORDER BY c.starts_at LIMIT $4
       ), claimed AS (
         INSERT INTO client_reminders(master_id, event_id, starts_at)
         SELECT master_id, id, starts_at FROM due
@@ -203,7 +245,7 @@ export class ClientRemindersService implements OnModuleDestroy {
       FROM claimed c
       JOIN calendar_events e ON e.master_id=c.master_id AND e.id=c.event_id
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
-      JOIN masters m ON m.id=c.master_id`, [from, until, reminderLead.hours, batchSize]);
+      JOIN masters m ON m.id=c.master_id`, [from, until, reminderLead.hours, batchSize, this.dailyLimitPerMaster]);
     return rows;
   }
 }

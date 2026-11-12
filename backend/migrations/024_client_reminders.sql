@@ -4,11 +4,12 @@
 -- another time gets a reminder for the new time, while the same start is never reminded twice:
 -- a row is inserted (and committed) before the message goes out, and a second instance or a
 -- restart finds it taken. A row left in 'sending' after a crash is not retried (at most once).
+-- 'skipped': the visit changed between the claim and the send, so nothing was sent.
 CREATE TABLE client_reminders (
   master_id uuid NOT NULL,
   event_id uuid NOT NULL,
   starts_at timestamptz NOT NULL,
-  status text NOT NULL DEFAULT 'sending' CHECK (status IN ('sending', 'sent', 'failed')),
+  status text NOT NULL DEFAULT 'sending' CHECK (status IN ('sending', 'sent', 'failed', 'skipped')),
   -- WhatsApp message id (wamid) on success, Meta's numeric error code on failure. Never the phone.
   provider_message_id text,
   error_code text,

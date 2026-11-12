@@ -37,6 +37,11 @@ test('reminder message: five body parameters in order, Kazakhstan time, flat tex
   assert.deepEqual([empty.clientName, empty.masterName, empty.address], ['—', '—', '—']);
   assert.equal(templateText('a\t\tb     c'), 'a b c');
   assert.equal(templateText('💅'.repeat(300)), '💅'.repeat(199) + '…');
+  // The master's links never reach the client; ordinary addresses stay as they are.
+  assert.equal(templateText('Айгерим https://evil.example/pay?x=1 скидка'), 'Айгерим скидка');
+  assert.equal(templateText('Перейдите на pay.kz/abc или t.me/promo, www.x.com'), 'Перейдите на или');
+  assert.equal(templateText('HTTP://EVIL.KZ'), '—');
+  assert.equal(templateText('Алматы, ул. Абая 10, кв. 5, мкр.Самал-2, д.5'), 'Алматы, ул. Абая 10, кв. 5, мкр.Самал-2, д.5');
   const message = reminderMessage({ template: 'jazu_visit_reminder', language: 'ru' }, '+77000000002', params);
   assert.equal(message.to, '77000000002');
   assert.deepEqual(message.template, { name: 'jazu_visit_reminder', language: { code: 'ru' }, components: [{ type: 'body',
@@ -48,8 +53,10 @@ class FakeSender implements ReminderSender {
   readonly sent: Array<{ phone: string; params: ReminderParams }> = [];
   result: SendResult = { outcome: 'sent', messageId: 'wamid.TEST' };
   delayMs = 0;
+  onSend: (() => Promise<void>) | null = null;
   async send(phone: string, params: ReminderParams) {
     this.sent.push({ phone, params });
+    await this.onSend?.();
     if (this.delayMs) await new Promise(resolve => setTimeout(resolve, this.delayMs));
     return this.result;
   }
@@ -176,6 +183,30 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
       sender.delayMs = 0;
       assert.equal(results.reduce((sum, r) => sum + r.sent, 0), 2);
       assert.deepEqual(sender.sent.map(s => [s.phone, s.params.masterName]).sort(), [['+77000000007', 'Дана Тест'], ['+77000000008', 'Алия Тест']]);
+    });
+
+    await t.test('a visit cancelled while the batch is sending is skipped, not sent', async () => {
+      const first = await book(master, 11, true);
+      const second = await book(otherMaster, 12, true, '+77000000009'); // Sent after the first: later start.
+      sender.sent.length = 0;
+      // The first send takes long enough for the other master to cancel their visit.
+      sender.onSend = async () => { sender.onSend = null; assert.equal((await call(`/bookings/${second}/cancel`, 'PUT', undefined, otherMaster)).status, 200); };
+      assert.deepEqual(await reminders.runOnce(at(12).minus({ minutes: 105 }).toJSDate()), { sent: 1, failed: 0 });
+      assert.equal(sender.sent.length, 1);
+      const rows = (await db.pool.query('SELECT event_id, status FROM client_reminders WHERE event_id = ANY($1)', [[first, second]])).rows;
+      assert.deepEqual(Object.fromEntries(rows.map(r => [r.event_id, r.status])), { [first]: 'sent', [second]: 'skipped' });
+    });
+
+    await t.test('the master\'s own bookings are capped per day; web bookings are not', async () => {
+      const masterId = (await db.pool.query("SELECT id FROM masters WHERE profile->>'firstName'='Алия'")).rows[0].id;
+      const used = Number((await db.pool.query(`SELECT count(*) FROM client_reminders r JOIN calendar_events e ON e.master_id=r.master_id AND e.id=r.event_id
+        WHERE r.master_id=$1 AND e.booked_by_customer_id IS NULL AND r.status<>'skipped'`, [masterId])).rows[0].count);
+      reminders.dailyLimitPerMaster = used + 1;
+      for (const hour of [13, 15, 17]) await book(otherMaster, hour, true);
+      sender.sent.length = 0;
+      for (const hour of [13, 15, 17]) await runBefore(hour);
+      reminders.dailyLimitPerMaster = 40;
+      assert.deepEqual(sender.sent.filter(s => s.params.masterName === 'Алия Тест').map(s => s.params.time), ['13:00']);
     });
 
     await t.test('without a sender the job does nothing', async () => {
