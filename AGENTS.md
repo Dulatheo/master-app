@@ -26,7 +26,7 @@ Read `docs/architecture.md` before changing code structure or adding a dependenc
 - **Copy:** edit `localization/strings.json`, then run `python3 tools/gen_localizable_xcstrings.py`. Android reads the JSON at build time.
 - **Agent pipeline:** `tools/orch/orch quick|feature|bug|refactor|epic "<task>"` (see `tools/orch/README.md`); `tools/orch/orch security` scans a branch; `tools/orch/test/smoke.sh` tests it.
 
-**CI** (GitHub Actions, on pull requests to `main` and pushes to `main`): `.github/workflows/ci.yml` runs Backend (build + `npm test` against a PostgreSQL service and the linux GoTrue release) and Android (unit tests + `assembleDebug`); `.github/workflows/ios.yml` runs the simulator build and `run-host-tests.sh` on macOS, only when `ios/`, `localization/` or that workflow changed. When the GoTrue version in `backend/scripts/auth-local.mjs` changes, update it and its checksum in `ci.yml` too.
+**CI** (GitHub Actions, on pull requests to `main` and pushes to `main`): `.github/workflows/ci.yml` runs Backend (build + `npm test` against a PostgreSQL service and the linux GoTrue release) on every one; `.github/workflows/android.yml` runs the Android unit tests + `assembleDebug` only when `android/`, `localization/` or that workflow changed; `.github/workflows/ios.yml` runs the simulator build and `run-host-tests.sh` on macOS, only when `ios/`, `localization/` or that workflow changed. A path-filtered check does not run on other PRs, so do not make it a required status check. When the GoTrue version in `backend/scripts/auth-local.mjs` changes, update it and its checksum in `ci.yml` too.
 
 Run the checks for the part you changed. If a check cannot run (no DB, no simulator), say so in your report instead of claiming tests passed.
 
