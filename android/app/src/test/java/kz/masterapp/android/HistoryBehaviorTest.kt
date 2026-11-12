@@ -112,7 +112,7 @@ class HistoryBehaviorTest {
         vm = HistoryViewModel(dependencies.history, session)
         if (holdHome) until { heldHome.count == 0L }
         else {
-            until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+            startupLoaded()
             calls.clear()
         }
     }
@@ -120,6 +120,16 @@ class HistoryBehaviorTest {
     @After fun teardown() {
         releaseHistory.countDown(); releaseHome.countDown()
         store.clear(); server.shutdown()
+    }
+
+    /**
+     * Waits until the first load is over: Home is applied and the booking-requests read has returned, not
+     * only reached the server. A read still in flight when the test starts a write would read again.
+     */
+    private fun startupLoaded() {
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+        val requests = dependencies.bookingRequests.load()
+        until { requests?.isCompleted != false }
     }
 
     private fun until(check: () -> Boolean) {
@@ -309,7 +319,7 @@ class HistoryBehaviorTest {
         Assert.assertNull(session.workspace)
         Assert.assertFalse(dependencies.history.loaded)
         releaseHome.countDown()
-        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+        startupLoaded()
         Assert.assertTrue(dependencies.bookings.events.none { it.id.startsWith("m") })
         calls.clear()
         saveAndWait()

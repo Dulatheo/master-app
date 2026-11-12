@@ -102,13 +102,23 @@ class BookingsBehaviorTest {
         app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
         store.put("app", app)
         vm = BookingsViewModel(dependencies.bookings, dependencies.history, dependencies.clients, session)
-        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+        startupLoaded()
         calls.clear()
     }
 
     @After fun teardown() {
         releasePut.countDown(); releaseGet.countDown()
         store.clear(); server.shutdown()
+    }
+
+    /**
+     * Waits until the first load is over: Home is applied and the booking-requests read has returned, not
+     * only reached the server. A read still in flight when the test starts a write would read again.
+     */
+    private fun startupLoaded() {
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+        val requests = dependencies.bookingRequests.load()
+        until { requests?.isCompleted != false }
     }
 
     private fun until(check: () -> Boolean) {
