@@ -97,11 +97,13 @@ export class AccountDeletionService {
       let matches: boolean;
       try { matches = await this.codeMatches(challenge.phone, code); }
       catch (error) {
-        // Any other provider rejection (400/403/422/429) keeps the attempt, so guesses cannot dodge the 5-attempt budget.
-        if (error instanceof HttpException && error.getStatus() < 500) return { error: error.getStatus() === 429 ? rateLimited() : invalidCode() } as const;
-        // Only an outage (network error, 5xx) gives the attempt back.
+        const status = error instanceof HttpException ? error.getStatus() : 500;
+        // Any other provider rejection (400/403/422) answers the code: it keeps the attempt, so guesses cannot dodge the 5-attempt budget.
+        if (status < 500 && status !== 429) return { error: invalidCode() } as const;
+        // An outage (network error, 5xx) or provider throttling (429, rejected before the code is checked)
+        // tests no guess, so it gives the attempt back.
         await client.query('UPDATE account_deletion_challenges SET attempts=attempts-1 WHERE id=$1 AND master_id=$2', [challengeId, masterId]);
-        return { error } as const;
+        return { error: status === 429 ? rateLimited() : error } as const;
       }
       if (!matches) return { invalid: true } as const;
       await client.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE id=$1 AND master_id=$2', [challengeId, masterId]);

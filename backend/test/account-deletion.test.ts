@@ -270,7 +270,7 @@ test('account deletion: code request limits, isolation, confirmation and data re
       assert.equal((await call('/account/delete', 'POST', { challengeId, code: '000000' }, q.token)).status, 400);
       assert.equal((await call('/workspace', 'GET', undefined, q.token)).status, 200);
     });
-    await t.test('a provider rejection costs the attempt; only an outage gives it back', async () => {
+    await t.test('a provider rejection costs the attempt; an outage or throttling gives it back', async () => {
       await db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 hours'");
       await db.pool.query("UPDATE account_deletion_challenges SET created_at=created_at-interval '2 hours'");
       const r = await login('+77010000014');
@@ -280,23 +280,21 @@ test('account deletion: code request limits, isolation, confirmation and data re
       const original = service.codeMatches;
       const confirm = () => call('/account/delete', 'POST', { challengeId, code: '123456' }, r.token);
       try {
-        // Outages: a 5xx or a network error does not count.
+        // Outages (a 5xx or a network error) and provider throttling check no code, so they do not count.
         service.codeMatches = async () => { throw new ServiceUnavailableException('Unavailable'); };
         assert.equal((await confirm()).status, 503);
         service.codeMatches = async () => { throw new TypeError('fetch failed'); };
         assert.equal((await confirm()).status, 500);
+        service.codeMatches = async () => { throw new HttpException('Too many', 429); };
+        const limited = await confirm();
+        assert.equal(limited.status, 429); assert.equal(limited.body.key, 'account.deleteCodeRateLimited');
         assert.equal(await attempts(), 0);
-        // Rejections other than 401: each one counts, and the app sees a localized 400 or 429.
-        for (const status of [400, 403, 422]) {
+        // Other rejections besides 401 answer the code: each one counts, and the app sees the localized 400.
+        for (const status of [400, 403, 422, 400, 403]) {
           service.codeMatches = async () => { throw new HttpException('Rejected', status); };
           const rejected = await confirm();
           assert.equal(rejected.status, 400); assert.equal(rejected.body.key, 'account.deleteCodeInvalid');
         }
-        service.codeMatches = async () => { throw new HttpException('Too many', 429); };
-        const limited = await confirm();
-        assert.equal(limited.status, 429); assert.equal(limited.body.key, 'account.deleteCodeRateLimited');
-        assert.equal(await attempts(), 4);
-        await confirm();
         assert.equal(await attempts(), 5);
         // The budget is spent: even the right code no longer works.
         service.codeMatches = original;
