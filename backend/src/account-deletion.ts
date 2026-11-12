@@ -1,9 +1,10 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AuthService } from './auth';
 import { configuration } from './config';
 import { Database } from './database';
+import { AuthGateway, SupabaseAuth } from './supabase-auth';
 
 // Tables holding a master's data, children first. Foreign keys fix this order.
 const masterTables = ['push_devices', 'push_settings', 'notifications', 'calendar_events', 'request_results', 'clients', 'closed_days', 'profile_photos',
@@ -13,15 +14,36 @@ const masterTables = ['push_devices', 'push_settings', 'notifications', 'calenda
 const localized = (message: string, key: string) => ({ message, key });
 // 400, never 401: the apps sign the user out on 401, and here they must stay on the code screen.
 const invalidCode = () => new HttpException(localized('The code is wrong, expired or already used.', 'account.deleteCodeInvalid'), 400);
+const rateLimited = () => new HttpException(localized('Too many requests. Wait before requesting another code.', 'account.deleteCodeRateLimited'), 429);
 
 @Injectable()
 export class AccountDeletionService {
   private readonly config = configuration();
-  constructor(private readonly db: Database, private readonly auth: AuthService) {}
+  constructor(private readonly db: Database, private readonly auth: AuthService, @Inject(SupabaseAuth) private readonly provider: AuthGateway) {}
 
-  // Stub: nothing is sent and any code matches. A real SMS/OTP provider plugs into these two methods.
-  private async sendCode(_phone: string, _challengeId: string) {}
-  private async codeMatches(_phone: string, _code: string) { return true; }
+  // The same delivery as sign-in: a GoTrue phone OTP, which the production send-SMS hook delivers as a
+  // WhatsApp authentication template. Staging's fixed-code mode sends nothing and accepts 000000.
+  private async sendCode(phone: string) {
+    if (this.config.fixedTestAuth) return;
+    try { await this.provider.requestCode(phone); }
+    catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 429) throw rateLimited();
+      throw error;
+    }
+  }
+  // False for a wrong or expired code; throws when the provider is unavailable.
+  private async codeMatches(phone: string, code: string) {
+    if (this.config.fixedTestAuth) return code === '000000';
+    let session;
+    try { session = await this.provider.verify(phone, code); }
+    catch (error) {
+      if (error instanceof UnauthorizedException) return false;
+      throw error;
+    }
+    // Verifying opens a provider session that nothing uses: close it. Best effort, the code is spent anyway.
+    await this.provider.logout(session.accessToken).catch(() => undefined);
+    return session.user.phone === phone;
+  }
 
   async requestCode(masterId: string, ip: string) {
     const ipHash = createHmac('sha256', this.config.secret).update(ip).digest('hex');
@@ -42,14 +64,22 @@ export class AccountDeletionService {
           UNION ALL
           SELECT 'login', phone, ip_hash, created_at FROM auth_challenges
         ) requests WHERE created_at > now()-interval '1 hour' AND (phone=$1 OR ip_hash=$2)`, [phone, ipHash])).rows[0];
-      if (+limits.recent > 0 || +limits.phone_hour >= 10 || +limits.ip_hour >= 50) throw new HttpException(localized('Too many requests. Wait before requesting another code.', 'account.deleteCodeRateLimited'), 429);
-      await client.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE master_id=$1 AND consumed_at IS NULL', [masterId]);
+      if (+limits.recent > 0 || +limits.phone_hour >= 10 || +limits.ip_hour >= 50) throw rateLimited();
+      // The provider keeps one code per phone, and a new one replaces it. So a new code ends every open
+      // challenge on this phone, sign-in and deletion alike, and guesses never get more than one
+      // challenge's 5 attempts. These rows are keyed by phone, not master_id: the phone is unique
+      // among masters, and other rows with it belong to deleted accounts or to the same person's
+      // client sign-in. AuthService.requestCode does the same under the same lock.
+      await client.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL', [phone]);
+      await client.query('UPDATE auth_challenges SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL', [phone]);
       const row = await client.query(`INSERT INTO account_deletion_challenges(id,master_id,phone,ip_hash,expires_at)
         VALUES($1,$2,$3,$4,now()+interval '5 minutes') RETURNING expires_at`, [id, masterId, phone, ipHash]);
       return { phone, response: { challengeId: id, expiresAt: row.rows[0].expires_at, retryAfterSeconds: 60 } };
     });
-    try { await this.sendCode(result.phone, id); }
-    catch (error) {
+    try {
+      await this.sendCode(result.phone);
+      await this.db.pool.query('UPDATE account_deletion_challenges SET ready=true WHERE id=$1 AND master_id=$2', [id, masterId]);
+    } catch (error) {
       await this.db.pool.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE id=$1 AND master_id=$2', [id, masterId]);
       throw error;
     }
@@ -60,11 +90,18 @@ export class AccountDeletionService {
     const { challengeId, code } = z.object({ challengeId: z.string().uuid(), code: z.string().regex(/^\d{6}$/) }).strict().parse(body);
     const result = await this.db.transaction(async client => {
       const challenge = (await client.query(`SELECT *, expires_at>now() AS valid_time FROM account_deletion_challenges
-        WHERE id=$1 AND master_id=$2 FOR UPDATE`, [challengeId, masterId])).rows[0];
+        WHERE id=$1 AND master_id=$2 AND ready FOR UPDATE`, [challengeId, masterId])).rows[0];
       if (!challenge || challenge.consumed_at || !challenge.valid_time || challenge.attempts >= 5) return { invalid: true } as const;
       // Return, rather than throw, so failed attempts persist.
       await client.query('UPDATE account_deletion_challenges SET attempts=attempts+1 WHERE id=$1 AND master_id=$2', [challengeId, masterId]);
-      if (!await this.codeMatches(challenge.phone, code)) return { invalid: true } as const;
+      let matches: boolean;
+      try { matches = await this.codeMatches(challenge.phone, code); }
+      catch (error) {
+        // A provider outage does not consume the attempt.
+        await client.query('UPDATE account_deletion_challenges SET attempts=attempts-1 WHERE id=$1 AND master_id=$2', [challengeId, masterId]);
+        return { error } as const;
+      }
+      if (!matches) return { invalid: true } as const;
       await client.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE id=$1 AND master_id=$2', [challengeId, masterId]);
       // Same row lock as bookings and workspace writes: concurrent inserts finish first or wait and then fail.
       const locked = await client.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [masterId]);
@@ -74,6 +111,7 @@ export class AccountDeletionService {
       await client.query('DELETE FROM masters WHERE id=$1', [masterId]);
       return { sessions } as const;
     });
+    if ('error' in result) throw result.error;
     if ('invalid' in result) throw invalidCode();
     // After commit: a GoTrue failure must not undo the deletion.
     for (const session of result.sessions) await this.auth.revokeProviderSession(session.token_hash, session.provider_session);
