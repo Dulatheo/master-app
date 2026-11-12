@@ -25,7 +25,8 @@ const webDirectory = resolve(__dirname, '../../../web');
 
 @Controller()
 class BookingWebController {
-  @Get('book/:slug') page(@Res() res: Response) { res.set('Cache-Control', 'no-store').sendFile(resolve(webDirectory, 'index.html')); }
+  // Relative to `root`: send() refuses an absolute path through a dot-folder (a checkout under `.claude/`).
+  @Get('book/:slug') page(@Res() res: Response) { res.set('Cache-Control', 'no-store').sendFile('index.html', { root: webDirectory }); }
 }
 
 @Controller('v1/public/masters')
