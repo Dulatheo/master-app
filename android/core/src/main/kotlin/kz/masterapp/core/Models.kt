@@ -182,6 +182,11 @@ data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?,
 @Serializable data class IdResult(val id: String)
 @Serializable data class ProfileResult(val profile: Profile, val profileComplete: Boolean)
 @Serializable data class OkResult(val ok: Boolean = true)
+/** Which events push to the master's phones; the server keeps them, both on until turned off. */
+@Serializable data class PushSettings(val bookingRequests: Boolean = true, val cancellations: Boolean = true)
+/** The phone a session runs on, kept on the server's session row. */
+@Serializable data class DeviceInfo(val deviceModel: String, val osVersion: String, val appVersion: String)
+@Serializable data class UnreadCount(val unreadCount: Int = 0)
 @Serializable data class RequestCode(val phone: String)
 @Serializable data class VerifyCode(val challengeId: String, val code: String)
 @Serializable data class NewClient(val requestId: String, val client: Client)

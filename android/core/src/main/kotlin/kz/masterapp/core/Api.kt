@@ -193,4 +193,16 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
     suspend fun createCustomService(name: String): CustomService = create("custom-services", buildJsonObject { put("name", name) })
     suspend fun deleteCustomService(id: String): OkResult = read("DELETE", "custom-services/$id")
+    /** Registers this session's FCM token; a new token replaces the old one. */
+    suspend fun registerPushDevice(token: String): OkResult =
+        read("PUT", "push-devices/current", buildJsonObject { put("platform", "android"); put("token", token) }.toString())
+    /** Stops pushes to this session's phone. */
+    suspend fun removePushDevice(): OkResult = read("DELETE", "push-devices/current")
+    suspend fun pushSettings(): PushSettings = read("GET", "push-settings")
+    suspend fun savePushSettings(settings: PushSettings): PushSettings = read("PUT", "push-settings", wireJson.encodeToString(settings))
+    /** Marks one notification read; the answer is how many stay unread. */
+    suspend fun markNotificationRead(id: String): Int = read<UnreadCount>("PUT", "notifications/$id/read").unreadCount
+    /** One visit in any status, for a push about a visit the app has not loaded. */
+    suspend fun booking(id: String): Event = read("GET", "bookings/$id")
+    suspend fun reportDevice(info: DeviceInfo): OkResult = read("PUT", "auth/session/device", wireJson.encodeToString(info))
 }

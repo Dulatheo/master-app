@@ -12,6 +12,7 @@ struct HomeView: View {
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var schedule: ScheduleStore
     @EnvironmentObject private var newAppointment: NewAppointmentStore
+    @EnvironmentObject private var push: PushCenter
     @State private var date = BookingCalendar.calendar.startOfDay(for: Date())
 
     /// Days with an appointment, for the calendar's dots.
@@ -24,6 +25,13 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if push.showsBanner() {
+                PushDisabledBanner(push: push)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 10)
+                    .transition(.opacity)
+            }
             HomeCalendar(selectedDate: $date, markedDays: markedDays)
                 .padding(.horizontal, 16)
                 .padding(.top, 4)

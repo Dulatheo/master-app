@@ -684,11 +684,6 @@
     "ru": "Уведомления",
     "kk": "Хабарландырулар"
   },
-  "more.notificationsPreviewNote": {
-    "en": "Preview preferences only. Saved for this session; push notifications and client messages are not sent.",
-    "ru": "Это только настройки для превью. Сохраняются на время сессии; push-уведомления и сообщения клиентам не отправляются.",
-    "kk": "Бұл тек алдын ала қарау баптаулары. Сеанс уақытына сақталады; push-хабарландырулар мен клиенттерге хабарламалар жіберілмейді."
-  },
   "more.notifyBookingRequestsToggle": {
     "en": "New booking requests",
     "ru": "Новые заявки на запись",
@@ -2360,5 +2355,16 @@
   "banner.expenseStopped": {"ru": "Повтор остановлен · прошлые месяцы сохранены", "en": "Repeat stopped · past months kept", "kk": "Қайталау тоқтатылды · өткен айлар сақталды"},
   "expenses.errorNotFound": {"ru": "Расход не найден — возможно, его уже удалили.", "en": "Expense not found. It may have been deleted already.", "kk": "Шығын табылмады — мүмкін, ол жойылған."},
   "expenses.errorFutureDate": {"ru": "Дата расхода не может быть в будущем.", "en": "The expense date can't be in the future.", "kk": "Шығын күні болашақта болмауы керек."},
-  "expenses.errorStopNew": {"ru": "Новый расход нельзя сразу остановить.", "en": "A new expense can't be stopped right away.", "kk": "Жаңа шығынды бірден тоқтату мүмкін емес."}
+  "expenses.errorStopNew": {"ru": "Новый расход нельзя сразу остановить.", "en": "A new expense can't be stopped right away.", "kk": "Жаңа шығынды бірден тоқтату мүмкін емес."},
+  "push.bookingRequest.title": {"ru": "Новая заявка на запись", "en": "New booking request", "kk": "Жазылуға жаңа өтінім"},
+  "push.newBooking.title": {"ru": "Новая запись", "en": "New booking", "kk": "Жаңа жазба"},
+  "push.requestCancelled.title": {"ru": "Заявка отменена", "en": "Request cancelled", "kk": "Өтінім болдырылмады"},
+  "push.bookingCancelled.title": {"ru": "Запись отменена", "en": "Booking cancelled", "kk": "Жазба болдырылмады"},
+  "push.body": {"ru": "%1$@, %2$@, %3$@", "en": "%1$@, %2$@, %3$@", "kk": "%1$@, %2$@, %3$@"},
+  "push.channelName": {"ru": "Записи и отмены", "en": "Bookings and cancellations", "kk": "Жазбалар мен бас тартулар"},
+  "push.banner.title": {"ru": "У вас отключены пуш‑уведомления", "en": "Push notifications are off", "kk": "Пуш‑хабарландырулар өшірулі"},
+  "push.banner.text": {"ru": "Включите их в Настройках телефона, чтобы не пропускать новые записи.", "en": "Turn them on in your phone's Settings so you don't miss new bookings.", "kk": "Жаңа жазбаларды өткізіп алмау үшін оларды телефон Баптауларында қосыңыз."},
+  "push.banner.openSettings": {"ru": "Открыть Настройки", "en": "Open Settings", "kk": "Баптауларды ашу"},
+  "push.banner.close": {"ru": "Закрыть", "en": "Close", "kk": "Жабу"},
+  "more.notificationsHint": {"ru": "Пуш‑уведомления приходят на телефоны, где вы вошли в приложение.", "en": "Push notifications go to the phones you are signed in on.", "kk": "Пуш‑хабарландырулар қолданбаға кірген телефондарға келеді."}
 }

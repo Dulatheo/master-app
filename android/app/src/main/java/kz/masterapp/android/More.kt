@@ -7,6 +7,7 @@ import kz.masterapp.android.features.bookingsettings.BookingSettingsViewModel
 import kz.masterapp.android.features.bookingsettings.bookingSettingsViewModel
 import kz.masterapp.android.features.clients.ClientGroupsScreen
 import kz.masterapp.android.features.history.HistoryScreen
+import kz.masterapp.android.features.notifications.NotificationSettingsScreen
 import kz.masterapp.android.features.expenses.ExpensesScreen
 import kz.masterapp.android.features.reports.ReportsScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
@@ -73,6 +74,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     if (router.promotionsScreen) { PromotionsScreen(dependencies); return }
     if (router.expensesScreen) { ExpensesScreen(dependencies); return }
     if (router.reportScreen) { ReportsScreen(dependencies); return }
+    if (router.notificationSettingsScreen) { NotificationSettingsScreen(dependencies); return }
     val context = LocalContext.current
     val settings = bookingSettingsViewModel(dependencies)
     val promotions = promotionsViewModel(dependencies)
@@ -127,7 +129,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
                 MoreRow(s("expenses.title")) { router.expensesScreen = true }; MoreDivider()
                 MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!session.busy) profile.openProfile(2) }; MoreDivider()
                 MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!session.busy) profile.openProfile(3) }; MoreDivider()
-                MoreRow(s("more.notifications")) { router.tab = 3 }; MoreDivider()
+                MoreRow(s("more.notifications")) { router.notificationSettingsScreen = true }; MoreDivider()
                 MoreRow(s("more.bookingSettings")) { router.bookingSettingsScreen = true }; MoreDivider()
                 MoreRow(s("more.bookingPage")) {
                     if (pageEnabled && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true

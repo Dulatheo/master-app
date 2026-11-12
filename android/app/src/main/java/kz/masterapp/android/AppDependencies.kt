@@ -10,6 +10,10 @@ import kz.masterapp.android.features.clients.ApiClientsRepository
 import kz.masterapp.android.features.history.ApiHistoryRepository
 import kz.masterapp.android.features.newappointment.ApiNewAppointmentRepository
 import kz.masterapp.android.features.notifications.ApiNotificationsRepository
+import kz.masterapp.android.features.notifications.ApiPushRepository
+import kz.masterapp.android.features.notifications.PushCenter
+import kz.masterapp.android.features.notifications.PushPlatform
+import kz.masterapp.android.push.AndroidPushPlatform
 import kz.masterapp.android.features.expenses.ApiExpensesRepository
 import kz.masterapp.android.features.reports.ApiReportsRepository
 import kz.masterapp.android.features.promotions.ApiPromotionsRepository
@@ -44,6 +48,7 @@ class AppDependencies(
     endpoint: String,
     scope: CoroutineScope,
     host: SessionHost? = null,
+    pushPlatform: PushPlatform = AndroidPushPlatform(app),
 ) {
     private val preferences = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     val session = AuthSession(storage, endpoint, scope, BuildConfig.DEBUG) { successHaptic(app) }
@@ -70,6 +75,8 @@ class AppDependencies(
     val accountDeletionRepository = api?.let(::ApiAccountDeletionRepository)
 
     val router = AppRouter()
+    /** Push on this phone: the token, the toggles, taps and Home's "notifications are off" banner. */
+    val push = PushCenter(session, api?.let(::ApiPushRepository), router, bookings, history, preferences, pushPlatform)
     val registration = RegistrationFlow(preferences)
     val language = AppLanguage(preferences)
     /** The profile draft and its saves; named so it does not collide with the [profile] lambda. */
@@ -77,7 +84,7 @@ class AppDependencies(
 
     init {
         session.attach(SessionStores(clients, promotions, bookings, history, bookingSettings, bookingRequests, schedule, newAppointment),
-            host ?: AppSessionHost(router, registration, profileStore))
+            host ?: AppSessionHost(router, registration, profileStore, push))
     }
 
     /**

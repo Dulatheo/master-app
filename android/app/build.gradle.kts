@@ -20,6 +20,18 @@ val productionApiUrl = "https://api.jazu.me/v1"
 // Booking links (/book/<slug>) for production go to the public site; debug derives them from its API host.
 val productionBookingUrl = "https://jazu.me"
 val publicApiUrl = providers.gradleProperty("MASTERAPP_API_URL").orElse(productionApiUrl).get()
+// Firebase Cloud Messaging without google-services.json: the values of the Firebase project and of each
+// Android app in it (me.jazu.app, .debug, .prod) come from Gradle properties or local.properties.
+// Without them the build has no push; everything else works.
+fun firebaseValue(name: String): String = providers.gradleProperty(name).orElse(localConfig.getProperty(name, "")).get().also {
+    require(it.matches(Regex("^[A-Za-z0-9:._-]*$"))) { "$name has unexpected characters." }
+}
+val firebaseProjectId = firebaseValue("MASTERAPP_FIREBASE_PROJECT_ID")
+val firebaseSenderId = firebaseValue("MASTERAPP_FIREBASE_SENDER_ID")
+val firebaseApiKey = firebaseValue("MASTERAPP_FIREBASE_API_KEY")
+val firebaseAppId = firebaseValue("MASTERAPP_FIREBASE_APP_ID")
+val firebaseDebugAppId = firebaseValue("MASTERAPP_FIREBASE_APP_ID_DEBUG")
+val firebaseProdAppId = firebaseValue("MASTERAPP_FIREBASE_APP_ID_PROD")
 val parsedApiUrl = runCatching { URI(publicApiUrl) }.getOrNull()
 require((parsedApiUrl != null && parsedApiUrl.scheme == "https" &&
     !parsedApiUrl.host.isNullOrBlank() && parsedApiUrl.userInfo == null && parsedApiUrl.query == null &&
@@ -37,9 +49,14 @@ android {
         versionName = "0.1.0"
         buildConfigField("String", "API_URL", "\"$publicApiUrl\"")
         buildConfigField("String", "BOOKING_URL", "\"$productionBookingUrl\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"$firebaseSenderId\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
     }
     buildTypes {
-        debug { buildConfigField("String", "API_URL", "\"$debugApiUrl\""); buildConfigField("String", "BOOKING_URL", "\"\""); applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        debug { buildConfigField("String", "API_URL", "\"$debugApiUrl\""); buildConfigField("String", "BOOKING_URL", "\"\""); applicationIdSuffix = ".debug"; versionNameSuffix = "-debug"
+            buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseDebugAppId\"") }
         release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
         // A release build against production, signed with the debug key so it installs from
         // Android Studio next to the debug app. Not debuggable: no traffic log, no test hints.
@@ -48,6 +65,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".prod"
             versionNameSuffix = "-prod"
+            buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseProdAppId\"")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -76,6 +94,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core-ktx:1.6.1")

@@ -8,12 +8,14 @@ final class AppSessionHost: SessionHost {
     private let registration: RegistrationFlow
     private let profile: ProfileStore
     private let notifications: NotificationPreferences
+    private let push: PushCenter
 
-    init(router: AppRouter, registration: RegistrationFlow, profile: ProfileStore, notifications: NotificationPreferences) {
+    init(router: AppRouter, registration: RegistrationFlow, profile: ProfileStore, notifications: NotificationPreferences, push: PushCenter) {
         self.router = router
         self.registration = registration
         self.profile = profile
         self.notifications = notifications
+        self.push = push
     }
 
     func sessionDidRequestCode() { router.advanceAuthStep() }
@@ -43,5 +45,6 @@ final class AppSessionHost: SessionHost {
         router.reset()
         registration.reset()
         notifications.reset()
+        push.sessionDidEnd()
     }
 }

@@ -1,5 +1,6 @@
 package kz.masterapp.android
 
+import kz.masterapp.android.features.notifications.PushCenter
 import kz.masterapp.android.features.registration.RegistrationFlow
 import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.android.shared.ProfileStore
@@ -11,6 +12,7 @@ class AppSessionHost(
     private val router: AppRouter,
     private val registration: RegistrationFlow,
     private val profile: ProfileStore,
+    private val push: PushCenter? = null,
 ) : SessionHost {
     override val tab: Int get() = router.tab
     override val route: String get() = router.route
@@ -29,5 +31,6 @@ class AppSessionHost(
     override fun sessionDidEnd(loggedOut: Boolean) {
         profile.reset()
         router.reset(loggedOut)
+        push?.sessionDidEnd()
     }
 }

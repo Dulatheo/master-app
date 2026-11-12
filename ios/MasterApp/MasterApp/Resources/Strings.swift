@@ -20,6 +20,13 @@ func L(_ key: String) -> String {
 }
 
 enum Strings {
+    enum Push {
+        static var bannerTitle: String { L("push.banner.title") }
+        static var bannerText: String { L("push.banner.text") }
+        static var openSettings: String { L("push.banner.openSettings") }
+        static var close: String { L("push.banner.close") }
+    }
+
     enum AppointmentCancellation {
         static var action: String { L("appointmentCancellation.action") }
         static var title: String { L("appointmentCancellation.title") }
@@ -489,7 +496,7 @@ enum Strings {
         static var saveChanges: String { L("more.saveChanges") }
         static var profileSectionLabel: String { L("more.profileSectionLabel") }
         static var notifyBookingRequestsToggle: String { L("more.notifyBookingRequestsToggle") }
-        static var notificationsPreviewNote: String { L("more.notificationsPreviewNote") }
+        static var notificationsHint: String { L("more.notificationsHint") }
         static var bookingPagePreviewTitle: String { L("more.bookingPagePreviewTitle") }
         static var bookingPagePreviewNote: String { L("more.bookingPagePreviewNote") }
         static var supportInfoTitle: String { L("more.supportInfoTitle") }

@@ -16,14 +16,14 @@ final class SettingsEditor: ObservableObject {
         sessionEpoch = source.session.sessionEpoch
         let copy = AppDependencies(backend: source.session.backend)
         copy.profile.draft = source.profile.draft
-        copy.notificationPreferences.notifyBookingRequests = source.notificationPreferences.notifyBookingRequests
-        copy.notificationPreferences.notifyCancellations = source.notificationPreferences.notifyCancellations
+        copy.notificationPreferences.adopt(from: source.notificationPreferences)
         copy.bookingSettingsStore.adoptCustomServices(from: source.bookingSettingsStore)
         copy.profile.adoptPhone(from: source.profile)
         self.copy = copy
         // The sheet reads both sides, so a change on either redraws it.
         let publishers: [ObservableObjectPublisher] = [
             source.profile.objectWillChange, source.session.objectWillChange, source.notificationPreferences.objectWillChange,
+            source.push.objectWillChange, // The notifications-off card follows the system permission.
             source.bookingSettingsStore.objectWillChange, source.newAppointmentStore.objectWillChange,
             source.clientsStore.objectWillChange, copy.profile.objectWillChange, copy.notificationPreferences.objectWillChange,
         ]
