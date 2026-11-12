@@ -89,6 +89,7 @@ private val RowGap = 4.dp
     val marked = remember(vm.markedDays) { vm.markedDays.mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }.toSet() }
     LaunchedEffect(day) { vm.selectHomeDay(day) }
     Column(Modifier.fillMaxSize().background(Soft).statusBarsPadding()) {
+        if (dependencies.push.showsBanner()) PushDisabledBanner(dependencies.push, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp))
         HomeCalendar(LocalDate.parse(day), marked) { day = it.toString() }
         if (pending.isNotEmpty()) Box(Modifier.padding(bottom = 6.dp)) { PendingRequestsSection(requests, dependencies.session, pending) }
         HomeDay(dependencies, vm, requests, day, Modifier.weight(1f))

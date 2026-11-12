@@ -1,6 +1,16 @@
 package kz.masterapp.android
 
+import android.Manifest
+import android.content.Intent
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import kz.masterapp.android.features.notifications.PushTap
+import kz.masterapp.android.push.PushEvents
+import kz.masterapp.android.push.PushSetup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kz.masterapp.android.features.clients.ClientDetail
 import kz.masterapp.android.features.clients.ClientsScreen
@@ -39,10 +48,48 @@ import java.time.Duration
 import java.time.Instant
 
 class MainActivity : ComponentActivity() {
+    private val app: AppViewModel by viewModels()
+    /** Android 13+: the answer to the notification permission, asked once when the tabs first show. */
+    private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { app.dependencies.push.permissionAsked() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { val app: AppViewModel = viewModel(); App(app.dependencies) }
+        setContent { App(app.dependencies) }
+        val dependencies = app.dependencies
+        val push = dependencies.push
+        PushSetup.createChannel(this, dependencies.language.current)
+        PushEvents.onToken = { push.tokenChanged(it) }
+        PushEvents.onMessage = { push.didReceiveInForeground() }
+        // A recreated Activity keeps its intent; the tap was handled the first time.
+        if (savedInstanceState == null) openPush(intent)
+        // Each return to the app with the tabs up: the permission, the token, a tap that waited.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                snapshotFlow { dependencies.session.signedIn && dependencies.session.workspace?.master?.profileComplete == true }
+                    .collect { ready ->
+                        if (!ready) return@collect
+                        if (push.shouldAskPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else push.sessionReady()
+                    }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openPush(intent)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) { PushEvents.onToken = null; PushEvents.onMessage = null }
+        super.onDestroy()
+    }
+
+    private fun openPush(intent: Intent?) {
+        val tap = PushTap.from(intent?.extras) ?: return
+        intent?.removeExtra(PushTap.TYPE)
+        app.dependencies.push.didTap(tap)
     }
 }
 /** [splash] shows the static launch icon during the initial load (off in screen tests). */
@@ -129,4 +176,9 @@ class MainActivity : ComponentActivity() {
             if (router.route == "client") ClientDetail(dependencies) else when (router.tab) { 0 -> HomeScreen(dependencies); 1 -> ScheduleScreen(dependencies); 2 -> ClientsScreen(dependencies); 3 -> NotificationsScreen(dependencies); else -> MoreScreen(dependencies) }
         }
     }
+    val push = dependencies.push
+    // The master has seen the notifications: the shown ones (and the launcher dot) go.
+    LaunchedEffect(router.tab) { if (router.tab == 3) push.inboxOpened() }
+    // A tapped push about a cancellation opens that visit over whichever tab is showing.
+    push.openedVisit?.let { event -> AppointmentSheet(dependencies, event) { push.openedVisit = null } }
 }

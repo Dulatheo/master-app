@@ -83,6 +83,12 @@ class BookingsStore(
         events = events.filter { it.clientId != id || it.kind != "booking" } + items
     }
 
+    /** One visit read on its own (a tapped push about a visit that was not loaded) joins the list. */
+    fun upsert(event: Event) {
+        if (!loaded) return
+        events = events.filter { it.id != event.id } + event
+    }
+
     /** Merges a history page; false while the first Home answer is not in. */
     fun applyHistory(page: HistoryPage): Boolean {
         if (!loaded) return false

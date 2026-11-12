@@ -31,11 +31,13 @@ class AppRouter {
     var historyScreen by mutableStateOf(false)
     /** Opens More → Appointment settings, including from share/QR when booking is off. */
     var bookingSettingsScreen by mutableStateOf(false)
+    /** Opens More → Notifications: which events push to the phone. */
+    var notificationSettingsScreen by mutableStateOf(false)
     var showBookingQr by mutableStateOf(false)
 
     /** A tab-bar tap: any tab but More closes the More sub-screens, and every tap returns to the main route. */
     fun selectTab(index: Int) {
-        if (index != 4) { bookingSettingsScreen = false; historyScreen = false; groupsScreen = false; promotionsScreen = false; expensesScreen = false; reportScreen = false; expensesMonth = null }
+        if (index != 4) { bookingSettingsScreen = false; notificationSettingsScreen = false; historyScreen = false; groupsScreen = false; promotionsScreen = false; expensesScreen = false; reportScreen = false; expensesMonth = null }
         route = "main"
         tab = index
     }
@@ -63,6 +65,7 @@ class AppRouter {
      */
     fun reset(loggedOut: Boolean) {
         groupsScreen = false; promotionsScreen = false; expensesScreen = false; reportScreen = false; expensesMonth = null; clientsFilter = null
+        notificationSettingsScreen = false
         route = "main"
         if (loggedOut) { showBookingQr = false; bookingSettingsScreen = false; historyScreen = false; tab = 0; selectedClient = null }
     }

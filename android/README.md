@@ -88,4 +88,23 @@ In Android Studio: Build → Select Build Variant → `prod` for the `app` modul
 ./gradlew :app:bundleRelease
 ```
 
+### Push notifications (Firebase)
+
+Pushes come through Firebase Cloud Messaging, without `google-services.json` and the google-services plugin: the
+Firebase values are Gradle properties, set in `local.properties` (not in git) or with `-P`. Take them from the
+Firebase console → Project settings: the project ID, the sender ID (Cloud Messaging → Sender ID), the Web API key,
+and the App ID of each of the three Android apps.
+
+```properties
+MASTERAPP_FIREBASE_PROJECT_ID=...
+MASTERAPP_FIREBASE_SENDER_ID=...
+MASTERAPP_FIREBASE_API_KEY=...
+MASTERAPP_FIREBASE_APP_ID=1:...:android:...        # me.jazu.app (release)
+MASTERAPP_FIREBASE_APP_ID_DEBUG=1:...:android:...  # me.jazu.app.debug
+MASTERAPP_FIREBASE_APP_ID_PROD=1:...:android:...   # me.jazu.app.prod
+```
+
+A build without them works as before, only without pushes. The payload, the tap targets and the API are in
+`docs/push-notifications.md`.
+
 The three apps install side by side. Each keeps its own sign-in (the session is bound to the API address). Release signing/Play Console, the production API, an SMS provider, legal documents and account deletion are separate tasks before publishing. The debug APK can be tested now; it is not a finished Google Play release.
