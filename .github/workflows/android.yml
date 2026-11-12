@@ -1,19 +1,9 @@
 name: Android
 
-# Runs only when the Android app or the copy it reads at build time (localization/) changes.
+# Manual only: the Actions minutes ran out, so checks run locally with tools/check.sh.
+# To run one here anyway: Actions → this workflow → Run workflow.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'android/**'
-      - 'localization/**'
-      - '.github/workflows/android.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'android/**'
-      - 'localization/**'
-      - '.github/workflows/android.yml'
+  workflow_dispatch:
 
 concurrency:
   group: android-${{ github.ref }}
