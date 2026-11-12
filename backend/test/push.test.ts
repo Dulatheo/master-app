@@ -51,6 +51,13 @@ test('push message: localization keys, tap target and both platform payloads', (
   assert.equal([...long.data.serviceName!].length, 100); assert.ok(long.data.serviceName!.endsWith('…'));
   assert.equal([...long.data.clientName!].length, 100);
   assert.ok(Buffer.byteLength(JSON.stringify(long.apns)) < 4096); assert.ok(Buffer.byteLength(JSON.stringify(long.data)) < 4096);
+  // The cut counts characters, not UTF-16 units: an emoji is never split. 100 characters stay as they are.
+  const named = (clientName: string) => pushMessage({ ...base, kind: 'booking_request', status: 'pending', clientName }, 0).data.clientName!;
+  assert.equal(named('я'.repeat(99)), 'я'.repeat(99));
+  assert.equal(named('я'.repeat(100)), 'я'.repeat(100));
+  assert.equal(named('я'.repeat(101)), 'я'.repeat(99) + '…');
+  assert.equal(named('💅'.repeat(150)), '💅'.repeat(99) + '…');
+  assert.equal(named('Имя "в кавычках" \\ '), 'Имя "в кавычках" \\');
   assert.equal(pushMessage({ ...base, kind: 'booking_cancelled', status: 'cancelled' }, 0).data.titleKey, 'push.bookingCancelled.title');
   assert.equal(pushMessage({ ...base, kind: 'request_cancelled', status: 'cancelled' }, 0).data.titleKey, 'push.requestCancelled.title');
 });

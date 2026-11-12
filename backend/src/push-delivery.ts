@@ -175,7 +175,8 @@ export class ApnsTransport implements PushTransport {
       request.on('end', () => {
         if (status === 200) { resolve('sent'); return; }
         let reason = '';
-        try { reason = String(JSON.parse(text).reason ?? ''); } catch { /* no body */ }
+        // Apple's reason names (BadDeviceToken, TooManyRequests, ...); anything else in the body is never logged.
+        try { const value = JSON.parse(text).reason; if (typeof value === 'string' && /^[A-Za-z]{1,40}$/.test(value)) reason = value; } catch { /* no body */ }
         if (status === 410 || reason === 'Unregistered' || reason === 'DeviceTokenNotForTopic') { resolve('invalid'); return; }
         if (reason === 'BadDeviceToken') { resolve('bad-token'); return; }
         if (reason === 'ExpiredProviderToken' || reason === 'InvalidProviderToken') this.tokens.delete(environment);
@@ -212,10 +213,12 @@ export class FcmTransport implements PushTransport {
     } catch { return { outcome: 'failed' }; }
     if (response.ok) return { outcome: 'sent' };
     const body = await response.json().catch(() => ({})) as { error?: { status?: string; details?: Array<{ errorCode?: string }> } };
-    const codes = [body.error?.status, ...(body.error?.details ?? []).map(detail => detail.errorCode)];
-    if (response.status === 404 || codes.includes('UNREGISTERED') || codes.includes('SENDER_ID_MISMATCH')) return { outcome: 'invalid' };
+    // Google's error enums (UNREGISTERED, QUOTA_EXCEEDED, ...); anything else in the body is never logged.
+    const reasons = [body.error?.status, ...(body.error?.details ?? []).map(detail => detail.errorCode)]
+      .filter((reason): reason is string => typeof reason === 'string' && /^[A-Z_]{1,40}$/.test(reason));
+    if (response.status === 404 || reasons.includes('UNREGISTERED') || reasons.includes('SENDER_ID_MISMATCH')) return { outcome: 'invalid' };
     if (response.status === 401) this.accessToken = null;
-    console.warn(`FCM push failed: ${response.status} ${codes.filter(Boolean).join(',') || 'no code'}`);
+    console.warn(`FCM push failed: ${response.status} ${reasons.join(',') || 'no reason'}`);
     return { outcome: 'failed' };
   }
 
