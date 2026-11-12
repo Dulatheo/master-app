@@ -31,7 +31,7 @@ export class AccountDeletionService {
       throw error;
     }
   }
-  // False for a wrong or expired code; throws when the provider is unavailable.
+  // False for a wrong or expired code; otherwise throws what the provider threw.
   private async codeMatches(phone: string, code: string) {
     if (this.config.fixedTestAuth) return code === '000000';
     let session;
@@ -97,7 +97,9 @@ export class AccountDeletionService {
       let matches: boolean;
       try { matches = await this.codeMatches(challenge.phone, code); }
       catch (error) {
-        // A provider outage does not consume the attempt.
+        // Any other provider rejection (400/403/422/429) keeps the attempt, so guesses cannot dodge the 5-attempt budget.
+        if (error instanceof HttpException && error.getStatus() < 500) return { error: error.getStatus() === 429 ? rateLimited() : invalidCode() } as const;
+        // Only an outage (network error, 5xx) gives the attempt back.
         await client.query('UPDATE account_deletion_challenges SET attempts=attempts-1 WHERE id=$1 AND master_id=$2', [challengeId, masterId]);
         return { error } as const;
       }
