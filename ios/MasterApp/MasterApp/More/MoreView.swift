@@ -638,6 +638,11 @@ private struct SettingsDetailSheet: View {
         case .hours: WorkingHoursStepView()
         case .notifications:
             ScrollView {
+                // The toggles do nothing while the phone blocks the app's notifications; this card stays until they are on.
+                if source.push.permissionOff {
+                    PushDisabledBanner(push: source.push, dismissible: false)
+                        .padding([.horizontal, .top], Spacing.lg)
+                }
                 Card {
                     VStack(alignment: .leading, spacing: 18) {
                         Toggle(Strings.More.notifyBookingRequestsToggle, isOn: Binding(

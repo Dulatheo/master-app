@@ -26,7 +26,7 @@ struct HomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             if push.showsBanner() {
-                PushDisabledBanner()
+                PushDisabledBanner(push: push)
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
                     .padding(.bottom, 10)

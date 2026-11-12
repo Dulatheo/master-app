@@ -1,10 +1,13 @@
 import SwiftUI
 
-/// Home's "push notifications are off" card (design "PushDisabledBanner"): shown while the system
-/// permission is off; the button opens the app's notification settings, ✕ hides it for a month.
+/// The "push notifications are off" card (design "PushDisabledBanner"): shown while the system
+/// permission is off; the button opens the app's notification settings. On Home ✕ hides it for a
+/// month; More → Notifications shows it without ✕, for as long as the permission is off.
 /// The app is light-only, so only the light variant of the design is used.
 struct PushDisabledBanner: View {
-    @EnvironmentObject private var push: PushCenter
+    /// Passed in: the settings sheet's environment holds an edited copy of the dependencies.
+    @ObservedObject var push: PushCenter
+    var dismissible = true
 
     private static let background = Color(red: 1, green: 0xF1 / 255, blue: 0xE6 / 255)
     private static let title = Color(red: 0x14 / 255, green: 0x18 / 255, blue: 0x1C / 255)
@@ -31,7 +34,7 @@ struct PushDisabledBanner: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 24)
+                .padding(.trailing, dismissible ? 24 : 0)
             }
             Button(action: push.openSystemSettings) {
                 Text(Strings.Push.openSettings)
@@ -45,21 +48,25 @@ struct PushDisabledBanner: View {
         .padding(14)
         .background(Self.background, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(alignment: .topTrailing) {
-            Button { withAnimation(.easeInOut(duration: 0.2)) { push.dismissBanner() } } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Self.accent)
-                    .frame(width: 28, height: 28)
-                    .background(Self.accent.opacity(0.1), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Strings.Push.close)
-            .padding(10)
+            if dismissible { closeButton }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var closeButton: some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { push.dismissBanner() } } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(Self.accent)
+                .frame(width: 28, height: 28)
+                .background(Self.accent.opacity(0.1), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Strings.Push.close)
+        .padding(10)
     }
 }
 
 #Preview {
-    PushDisabledBanner().padding(16).appEnvironment(AppDependencies())
+    PushDisabledBanner(push: AppDependencies().push).padding(16)
 }

@@ -23,6 +23,7 @@ final class SettingsEditor: ObservableObject {
         // The sheet reads both sides, so a change on either redraws it.
         let publishers: [ObservableObjectPublisher] = [
             source.profile.objectWillChange, source.session.objectWillChange, source.notificationPreferences.objectWillChange,
+            source.push.objectWillChange, // The notifications-off card follows the system permission.
             source.bookingSettingsStore.objectWillChange, source.newAppointmentStore.objectWillChange,
             source.clientsStore.objectWillChange, copy.profile.objectWillChange, copy.notificationPreferences.objectWillChange,
         ]

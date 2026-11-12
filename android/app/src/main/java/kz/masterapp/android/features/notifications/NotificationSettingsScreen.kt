@@ -23,6 +23,7 @@ import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.Ink
 import kz.masterapp.android.Muted
 import kz.masterapp.android.PageTop
+import kz.masterapp.android.PushDisabledBanner
 import kz.masterapp.android.Soft
 import kz.masterapp.android.s
 
@@ -39,6 +40,8 @@ import kz.masterapp.android.s
     Column(Modifier.fillMaxSize().background(Soft).testTag("notification-settings")) {
         PageTop(s("more.notifications"), { router.notificationSettingsScreen = false })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // The toggles do nothing while the phone blocks the app's notifications; this card stays until they are on.
+            if (push.permissionOff) PushDisabledBanner(push, dismissible = false)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 18.dp, vertical = 2.dp)) {
                 ToggleRow(s("more.notifyBookingRequestsToggle"), shown.bookingRequests, "push-requests") { draft = shown.copy(bookingRequests = it) }
                 HorizontalDivider(color = Color(0xFFF1F5F3))
