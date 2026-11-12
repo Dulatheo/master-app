@@ -223,6 +223,23 @@ class PushCenterTest {
         until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } }
     }
 
+    @Test fun aRegistrationThatFinishesAfterARevokeIsRemovedToo() {
+        push.sessionReady()
+        until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }
+        // The permission goes off while a new token is being registered.
+        server.dispatcher.let { inner ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.method == "PUT" && request.path == "/v1/push-devices/current") platform.enabled = false
+                    return inner.dispatch(request)
+                }
+            }
+        }
+        calls.clear()
+        push.tokenChanged("next-token")
+        until { calls.any { it.startsWith("DELETE /v1/push-devices/current") } }
+    }
+
     @Test fun aVisitThatAnswersAfterSignOutIsDropped() {
         push.sessionReady()
         until { calls.any { it.startsWith("PUT /v1/push-devices/current") } }

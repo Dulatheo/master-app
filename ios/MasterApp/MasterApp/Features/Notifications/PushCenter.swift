@@ -168,6 +168,12 @@ final class PushCenter: ObservableObject {
         // revoke still removes it (the DELETE is harmless when there is nothing to remove).
         defaults.set(true, forKey: Self.registeredKey)
         try? await repository.registerDevice(token: hex, apnsEnvironment: environment)
+        // A revoke that finished while this request ran removed nothing it stored: mark it again and look once more.
+        guard signedIn else { return }
+        defaults.set(true, forKey: Self.registeredKey)
+        #if os(iOS)
+        if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied { await unregister() }
+        #endif
     }
 
     private func unregister() async {

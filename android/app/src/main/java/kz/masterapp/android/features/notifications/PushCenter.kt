@@ -160,6 +160,10 @@ class PushCenter(
         // removes it (the DELETE is harmless when there is nothing to remove).
         prefs.edit().putBoolean(REGISTERED, true).apply()
         quietly { repo.registerDevice(token) }
+        // A revoke that finished while this request ran removed nothing it stored: mark it again and look once more.
+        if (!signedIn) return
+        prefs.edit().putBoolean(REGISTERED, true).apply()
+        if (!platform.notificationsEnabled()) quietly { repo.removeDevice(); prefs.edit().putBoolean(REGISTERED, false).apply() }
     }
 
     // Toggles
