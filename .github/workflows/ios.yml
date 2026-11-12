@@ -1,19 +1,9 @@
 name: iOS
 
-# macOS minutes are expensive, so this runs only when the iOS app or its copy changes.
+# Manual only: the Actions minutes ran out, so checks run locally with tools/check.sh.
+# To run one here anyway: Actions → this workflow → Run workflow.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'ios/**'
-      - 'localization/**'
-      - '.github/workflows/ios.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'ios/**'
-      - 'localization/**'
-      - '.github/workflows/ios.yml'
+  workflow_dispatch:
 
 concurrency:
   group: ios-${{ github.ref }}

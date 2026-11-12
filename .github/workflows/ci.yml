@@ -1,10 +1,9 @@
 name: CI
 
+# Manual only: the Actions minutes ran out, so checks run locally with tools/check.sh.
+# To run one here anyway: Actions → this workflow → Run workflow.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
