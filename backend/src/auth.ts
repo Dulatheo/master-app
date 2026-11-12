@@ -53,6 +53,8 @@ export class AuthService {
         ) requests WHERE created_at > now()-interval '1 hour' AND (phone=$1 OR ip_hash=$2)`, [phone, ipHash])).rows[0];
       if (+limits.recent > 0 || +limits.phone_hour >= 10 || +limits.ip_hour >= 50) throw new HttpException('Слишком много запросов. Подождите перед повторной отправкой.', 429);
       await client.query('UPDATE auth_challenges SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL', [phone]);
+      // An account-deletion code on this phone is the same provider OTP, so it ends too (see AccountDeletionService.requestCode).
+      await client.query('UPDATE account_deletion_challenges SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL', [phone]);
       const row = await client.query(`INSERT INTO auth_challenges(id,phone,ip_hash,expires_at,audience,provider)
         VALUES($1,$2,$3,now()+interval '5 minutes',$4,$5) RETURNING expires_at`, [id, phone, ipHash, audience, this.challengeProvider]);
       return { challengeId: id, expiresAt: row.rows[0].expires_at, retryAfterSeconds: 60 };
