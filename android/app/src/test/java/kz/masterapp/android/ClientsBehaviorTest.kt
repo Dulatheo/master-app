@@ -107,13 +107,23 @@ class ClientsBehaviorTest {
         app = AppViewModel(ApplicationProvider.getApplicationContext<Application>(), sessions, endpoint)
         store.put("app", app)
         vm = ClientsViewModel(dependencies.clients, dependencies.bookings, dependencies.newAppointment, session)
-        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+        startupLoaded()
         calls.clear()
     }
 
     @After fun teardown() {
         releaseRoster.countDown(); releaseGroupsSave.countDown()
         store.clear(); server.shutdown()
+    }
+
+    /**
+     * Waits until the first load is over: Home is applied and the booking-requests read has returned, not
+     * only reached the server. A read still in flight when the test starts a write would read again.
+     */
+    private fun startupLoaded() {
+        until { session.workspace != null && !session.refreshing && calls.contains("GET /v1/booking-requests") }
+        val requests = dependencies.bookingRequests.load()
+        until { requests?.isCompleted != false }
     }
 
     private fun until(check: () -> Boolean) {
@@ -229,14 +239,17 @@ class ClientsBehaviorTest {
     @Test fun blockingBannersThenReloadsAndReadsTheCardLast() {
         loadRoster()
         vm.setBlocked(vm.client(person.id)!!, true)
-        until { !session.busy && calls.lastOrNull() == "GET /v1/clients/${person.id}" }
+        // The card read runs after the save, outside it: wait until its answer is applied, not only sent.
+        // A read still in flight when the next save starts reads again after that save, a third card read.
+        until { !session.busy && vm.card(person.id)?.client?.blocked == true }
         Assert.assertEquals(listOf("PUT /v1/clients/${person.id}/block") + reloadCalls() + "GET /v1/clients/${person.id}", calls.toList())
         Assert.assertTrue(bodies["PUT /v1/clients/${person.id}/block"]!!.contains("\"blocked\":true"))
         Assert.assertEquals("banner.clientBlocked", session.banner?.key)
         Assert.assertTrue(vm.client(person.id)!!.blocked)
         session.banner = null
         vm.setBlocked(vm.client(person.id)!!, false)
-        until { !session.busy && calls.count { it == "GET /v1/clients/${person.id}" } == 2 }
+        until { !session.busy && vm.card(person.id)?.client?.blocked == false }
+        Assert.assertEquals(2, calls.count { it == "GET /v1/clients/${person.id}" })
         Assert.assertEquals("banner.clientUnblocked", session.banner?.key)
     }
 

@@ -1775,6 +1775,9 @@ class ScreenTest {
         compose.onNodeWithText("Создать запись").performClick()
         compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }
         Assert.assertEquals(15, bookingBody!!["bufferMinutes"]!!.jsonPrimitive.int)
+        // The server has the booking, but the save may still be running: its success closes the form, so
+        // reopening before that would be closed again.
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !session.busy && router.route == "main" }
         compose.runOnUiThread { dependencies.openBooking(client) }
         compose.runOnUiThread { dependencies.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) } }
         compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
@@ -1792,8 +1795,14 @@ class ScreenTest {
         compose.onNodeWithText("КЛИЕНТЫ").assertDoesNotExist()
         capture("02-home-empty")
         val previousRequests = requestLoads.get()
+        val previousFeedReads = notificationGets.get()
         compose.runOnUiThread { router.tab = 3 }
-        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("notifications-empty").fetchSemanticsNodes().isNotEmpty() }
+        // The feed is read on opening and again when the booking page arrives. Wait for the second read too:
+        // if it reached the mock after the events change below, it would mark the new row read.
+        idleUntil {
+            dependencies.bookingSettings.pageLoaded && notificationGets.get() - previousFeedReads >= 2 && !dependencies.bookingRequests.loading &&
+                compose.onAllNodesWithTag("notifications-empty").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("notifications-empty").assertExists()
         compose.onNodeWithText("Здесь пока пусто").assertExists()
         workspace = workspace.copy(events = listOf(event.copy(status = "pending", start = startAt(today().plusDays(1),600), end = startAt(today().plusDays(1),660))))
