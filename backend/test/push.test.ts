@@ -191,6 +191,14 @@ test('Push devices, settings and delivery against an isolated PostgreSQL schema'
       await push.settled();
       assert.equal(ios.sent.length, 1);
       assert.equal(ios.sent[0]!.message.apns.type, 'request_cancelled'); assert.equal(ios.sent[0]!.message.apns.eventId, id);
+      // The tap opens the visit sheet: the cancelled visit is readable by id, only by its master.
+      const visit = await call(`/bookings/${id}`, 'GET', undefined, master);
+      assert.equal(visit.status, 200); assert.equal(visit.body.id, id); assert.equal(visit.body.status, 'cancelled');
+      assert.equal(visit.body.clientName, 'Айгерим'); assert.equal(visit.body.services[0].name, 'Маникюр');
+      assert.equal((await call(`/bookings/${id}`, 'GET', undefined, otherMaster)).status, 404);
+      assert.equal((await call(`/bookings/${randomUUID()}`, 'GET', undefined, master)).status, 404);
+      assert.equal((await call('/bookings/not-a-uuid', 'GET', undefined, master)).status, 400);
+      assert.equal((await call(`/bookings/${id}`, 'GET')).status, 401);
       assert.equal((await call('/push-settings', 'PUT', { bookingRequests: false, cancellations: true }, master)).status, 200);
       ios.sent.length = 0;
       await book(16);

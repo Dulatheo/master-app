@@ -150,6 +150,7 @@ class PrivateController {
   @Post('custom-services') customService(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addCustomService(req.masterId, body); }
   @Delete('custom-services/:id') deleteCustomService(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.deleteCustomService(req.masterId, id); }
   @Post('bookings') bookings(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.createBookings(req.masterId, body); }
+  @Get('bookings/:id') bookingDetail(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.booking(req.masterId, id); }
   @Put('bookings/:id/confirm') confirm(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.confirm(req.masterId, id); }
   @Put('bookings/:id/cancel') cancel(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.cancel(req.masterId, id); }
   @Put('bookings/:id/restore') restore(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.restore(req.masterId, id); }

@@ -79,6 +79,7 @@ background. Every value is a string:
 |---|---|---|---|
 | `PUT` | `/v1/push-devices/current` | `{"platform":"ios","token":"<hex>","apnsEnvironment":"sandbox"\|"production"}` or `{"platform":"android","token":"<FCM token>"}` | Registers this install for the current session. Call it after sign-in, on every launch and when the token changes. A session has one device: a new token replaces the old one. A token signed in elsewhere moves to this master |
 | `DELETE` | `/v1/push-devices/current` | — | This install stops getting pushes (notifications turned off in the system settings) |
+| `GET` | `/v1/bookings/:id` | — | One visit in any status (cancelled too), in the same shape as `GET /v1/days/:day` events. The tap on a cancellation push loads it, puts it into the bookings store and opens the visit sheet. 404 when it is not this master's visit |
 | `GET` | `/v1/push-settings` | — | `{"bookingRequests":true,"cancellations":true}`; both default to `true` |
 | `PUT` | `/v1/push-settings` | `{"bookingRequests":bool,"cancellations":bool}` | Per master, for all their devices |
 
