@@ -75,6 +75,18 @@ export class WorkspaceService {
     return { day, events, closed: await this.isClosed(masterId, day) };
   }
   /**
+   * One visit by id, in any status (a cancelled one too), in the same shape as the day's events.
+   * The apps open the visit sheet with it from a push, whatever day the visit is on.
+   */
+  async booking(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    const row = (await this.db.pool.query(
+      `SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+       WHERE e.master_id=$1 AND e.id=$2 AND e.kind='booking'`, [masterId, id.toLowerCase()])).rows[0];
+    if (!row) throw new NotFoundException('Запись не найдена.');
+    return row;
+  }
+  /**
    * Client list with each client's group ("new" / "regular" / "lapsed" / null)
    * from the master's thresholds, plus the chip counts. Blocked clients keep
    * their group but are listed and counted only under "blocked".

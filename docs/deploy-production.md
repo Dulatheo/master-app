@@ -212,6 +212,36 @@ Studio (see `ios/README.md` and `android/README.md`). Production builds share bo
 `https://jazu.me/book/<slug>` (iOS `MasterAppBookingURL` in `Info-Release.plist`, Android
 `BOOKING_URL`); debug builds derive the link from the staging API address as before.
 
+### 1.10 Push notifications
+
+The API sends pushes itself: to Apple over HTTP/2 with an APNs key (.p8), to Android through
+Firebase Cloud Messaging (HTTP v1) with a service account. Every value is optional: without the
+APNs values iOS pushes are off, without `FCM_SERVICE_ACCOUNT_BASE64` Android pushes are off. A
+half-filled pair (a key ID without its key) or a value that is not base64 stops the API at start.
+
+On the Mac, put each file into one base64 line (it goes to the clipboard, not the screen):
+
+```bash
+base64 -i ~/Downloads/AuthKey_XXXXXXXXXX.p8 | tr -d '\n' | pbcopy
+```
+
+Then on the server, in `/opt/jazu/app/deploy/.env`:
+
+- `APNS_TEAM_ID=J99F52W3Q9`, `APNS_BUNDLE_ID=me.jazu.app`.
+- `APNS_KEY_ID_PROD`, `APNS_PRIVATE_KEY_BASE64_PROD`: the key for the production APNs host
+  (TestFlight and App Store builds).
+- `APNS_KEY_ID_SANDBOX`, `APNS_PRIVATE_KEY_BASE64_SANDBOX`: the key for the sandbox host. Set it in
+  production too: a Release build run from Xcode registers a sandbox token against `api.jazu.me`.
+  A key allowed for both hosts can be used for both pairs.
+- `FCM_SERVICE_ACCOUNT_BASE64`: the Firebase service account JSON (Project settings → Service
+  accounts → Generate new private key), base64 like the key above.
+
+Apply with `docker compose up -d`. Staging (Render) takes the same variables in the service's
+Environment settings; the sandbox key and FCM are enough there.
+
+Delete the downloaded `.p8` and JSON after saving them in the password manager. Never paste them
+into chats.
+
 ## 2. Updating
 
 **Mac**, after the change is merged into `main` and checked out:

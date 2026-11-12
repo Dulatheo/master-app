@@ -18,6 +18,10 @@ const tables = (audience: Audience) => audience === 'master'
   ? { accounts: 'masters', sessions: 'sessions', foreignKey: 'master_id' }
   : { accounts: 'customers', sessions: 'customer_sessions', foreignKey: 'customer_id' };
 
+// Short printable text only: these are shown to support staff, never interpreted.
+const deviceText = (max: number) => z.string().trim().min(1).max(max).regex(/^[\p{L}\p{N} ._,()+\/-]+$/u);
+export const deviceInfoSchema = z.object({ deviceModel: deviceText(100), osVersion: deviceText(50), appVersion: deviceText(50) }).strict();
+
 @Injectable()
 export class AuthService {
   private readonly config = configuration();
@@ -168,6 +172,17 @@ export class AuthService {
     if (!result) throw new UnauthorizedException('Сессия закончилась. Войдите снова.');
     if ('error' in result) throw result.error;
     return result;
+  }
+
+  /**
+   * The master's app reports the phone it runs on: model (`iPhone15,2`, `Xiaomi 23021RAA2Y`),
+   * OS (`iOS 18.1`, `Android 14`) and app version (`1.4.0 (52)`). Stored on this session only.
+   */
+  async reportDevice(masterId: string, hash: string, body: unknown) {
+    const input = deviceInfoSchema.parse(body);
+    await this.db.pool.query(`UPDATE sessions SET device_model=$3, os_version=$4, app_version=$5, device_reported_at=now()
+      WHERE master_id=$1 AND token_hash=$2`, [masterId, hash, input.deviceModel, input.osVersion, input.appVersion]);
+    return { ok: true };
   }
 
   async logout(hash: string, audience: Audience = 'master') {

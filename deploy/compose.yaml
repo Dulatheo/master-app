@@ -17,6 +17,14 @@ x-api-env: &api-env
   # The API refuses to start with an empty allowlist unless PRODUCTION_OPEN_SIGN_IN=true.
   PRODUCTION_PHONE_ALLOWLIST: ${PRODUCTION_PHONE_ALLOWLIST:-}
   PRODUCTION_OPEN_SIGN_IN: ${PRODUCTION_OPEN_SIGN_IN:-false}
+  # Push notifications (docs/deploy-production.md, 1.10). Empty values turn that platform's pushes off.
+  APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+  APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-}
+  APNS_KEY_ID_PROD: ${APNS_KEY_ID_PROD:-}
+  APNS_PRIVATE_KEY_BASE64_PROD: ${APNS_PRIVATE_KEY_BASE64_PROD:-}
+  APNS_KEY_ID_SANDBOX: ${APNS_KEY_ID_SANDBOX:-}
+  APNS_PRIVATE_KEY_BASE64_SANDBOX: ${APNS_PRIVATE_KEY_BASE64_SANDBOX:-}
+  FCM_SERVICE_ACCOUNT_BASE64: ${FCM_SERVICE_ACCOUNT_BASE64:-}
 
 services:
   db:

@@ -11,6 +11,8 @@ import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { ExpensesService } from './expenses';
 import { ReportsService } from './reports';
+import { PushService, PUSH_TRANSPORTS } from './push';
+import { PushTransport, transportsFromEnv } from './push-delivery';
 import { resolve } from 'node:path';
 import { CustomerBookingService } from './customer-booking';
 import { CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
@@ -104,7 +106,7 @@ class PublicController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService, private readonly push: PushService) {}
   @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
     const bytes = await this.photos.get(req.masterId, id);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
@@ -128,6 +130,7 @@ class PrivateController {
   @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
     return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
   }
+  @Put('notifications/:id/read') markNotificationRead(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.notificationFeed.markRead(req.masterId, id); }
   @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
   @Get('promotions') promotions(@Req() req: AuthenticatedRequest) { return this.workspace.promotions(req.masterId); }
@@ -148,6 +151,7 @@ class PrivateController {
   @Post('custom-services') customService(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addCustomService(req.masterId, body); }
   @Delete('custom-services/:id') deleteCustomService(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.deleteCustomService(req.masterId, id); }
   @Post('bookings') bookings(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.createBookings(req.masterId, body); }
+  @Get('bookings/:id') bookingDetail(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.booking(req.masterId, id); }
   @Put('bookings/:id/confirm') confirm(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.confirm(req.masterId, id); }
   @Put('bookings/:id/cancel') cancel(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.cancel(req.masterId, id); }
   @Put('bookings/:id/restore') restore(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.restore(req.masterId, id); }
@@ -156,17 +160,24 @@ class PrivateController {
   @Post('breaks') breaks(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addBreak(req.masterId, body); }
   @Put('closed-days/:day') closed(@Req() req: AuthenticatedRequest, @Param('day') day: string, @Body() body: unknown) { return this.workspace.closeDay(req.masterId, day, body); }
   @Get('availability') availability(@Req() req: AuthenticatedRequest, @Query('day') day: string, @Query('minutes') minutes: string, @Query('buffer') buffer?: string) { return this.workspace.availability(req.masterId, day, minutes, buffer); }
+  @Put('push-devices/current') registerPushDevice(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.push.registerDevice(req.masterId, req.sessionHash, body); }
+  @Delete('push-devices/current') removePushDevice(@Req() req: AuthenticatedRequest) { return this.push.removeDevice(req.masterId, req.sessionHash); }
+  @Get('push-settings') pushSettings(@Req() req: AuthenticatedRequest) { return this.push.settings(req.masterId); }
+  @Put('push-settings') savePushSettings(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.push.saveSettings(req.masterId, body); }
+  @Put('auth/session/device') reportDevice(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.auth.reportDevice(req.masterId, req.sessionHash, body); }
   @Delete('auth/session') logout(@Req() req: AuthenticatedRequest) { return this.auth.logout(req.sessionHash); }
   @Post('account/deletion-code') @HttpCode(200) deletionCode(@Req() req: AuthenticatedRequest) { return this.accountDeletion.requestCode(req.masterId, req.ip ?? 'unknown'); }
   @Post('account/delete') @HttpCode(200) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.accountDeletion.confirm(req.masterId, req.sessionHash, body); }
 }
 
-export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean } = {}) {
+export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[] } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
-    AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    // Tests pass fake transports; otherwise the env decides (none when push is not configured).
+    { provide: PUSH_TRANSPORTS, useFactory: () => options.pushTransports ?? transportsFromEnv() },
+    AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });
