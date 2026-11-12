@@ -254,7 +254,7 @@ test('Push devices, settings and delivery against an isolated PostgreSQL schema'
       assert.equal((await call('/auth/session/device', 'PUT', { ...device, extra: 1 }, master)).status, 400);
       assert.equal((await call('/auth/session/device', 'PUT', device, master)).status, 200);
       assert.equal((await call('/auth/session/device', 'PUT', { deviceModel: 'Xiaomi 23021RAA2Y', osVersion: 'Android 14', appVersion: '1.4.0 (52)' }, otherMaster)).status, 200);
-      const rows = (await db.pool.query('SELECT device_model, os_version, app_version, device_reported_at FROM sessions WHERE device_model IS NOT NULL ORDER BY device_model')).rows;
+      const rows = (await db.pool.query('SELECT device_model, os_version, app_version, device_reported_at FROM sessions WHERE device_model IS NOT NULL ORDER BY device_model COLLATE "C"')).rows;
       assert.deepEqual(rows.map(r => [r.device_model, r.os_version, r.app_version]), [['Xiaomi 23021RAA2Y', 'Android 14', '1.4.0 (52)'], ['iPhone15,2', 'iOS 18.1', '1.4.0 (52)']]);
       assert.ok(rows.every(r => r.device_reported_at));
     });
