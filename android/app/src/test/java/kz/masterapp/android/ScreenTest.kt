@@ -1775,6 +1775,9 @@ class ScreenTest {
         compose.onNodeWithText("Создать запись").performClick()
         compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); bookingBody != null }
         Assert.assertEquals(15, bookingBody!!["bufferMinutes"]!!.jsonPrimitive.int)
+        // The server has the booking, but the save may still be running: its success closes the form, so
+        // reopening before that would be closed again.
+        compose.waitUntil(15000) { shadowOf(Looper.getMainLooper()).idle(); !session.busy && router.route == "main" }
         compose.runOnUiThread { dependencies.openBooking(client) }
         compose.runOnUiThread { dependencies.newAppointment.update { it.copy(services = listOf(service), day = today().plusDays(1).toString()) } }
         compose.waitUntil(10000) { compose.onAllNodesWithText("10:00").fetchSemanticsNodes().isNotEmpty() }
