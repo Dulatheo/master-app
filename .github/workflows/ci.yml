@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: masterapp
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: masterapp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U masterapp -d masterapp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      GOTRUE_VERSION: v2.197.0
+      # sha256 of the official auth-v2.197.0-x86.tar.gz (linux amd64) release asset.
+      GOTRUE_SHA256: 9daff5d1939c3142a1586e435e6e2a7a2f71534ec40ff1b196b59b83ad5678f3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Create backend/.env
+        # Test-only values for the throwaway service container. No push credentials (APNS_*, FCM_*).
+        run: |
+          cat > .env <<ENV
+          NODE_ENV=development
+          HOST=127.0.0.1
+          PORT=3000
+          SUPABASE_AUTH_URL=http://127.0.0.1:9999
+          ENABLE_TEST_AUTH=true
+          DEV_PHONE_ALLOWLIST=+77000000001,+77000000002
+          AUTH_SECRET=$(openssl rand -hex 32)
+          DATABASE_URL=postgresql://masterapp:ci-only-password@127.0.0.1:5432/masterapp
+          ENV
+      - name: Install Supabase Auth (GoTrue)
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL -o auth.tar.gz "https://github.com/supabase/auth/releases/download/${GOTRUE_VERSION}/auth-${GOTRUE_VERSION}-x86.tar.gz"
+          echo "${GOTRUE_SHA256}  auth.tar.gz" | sha256sum -c -
+          mkdir gotrue && tar -xzf auth.tar.gz -C gotrue
+          test -x gotrue/auth
+          echo "GOTRUE_BINARY=$PWD/gotrue/auth" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      # The app targets JVM 17; core/ compiles with a JDK 21 toolchain.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests and debug build
+        run: ./gradlew :core:test :app:testDebugUnitTest assembleDebug -PMASTERAPP_DEBUG_API_URL=https://masterapp-staging.onrender.com/v1
