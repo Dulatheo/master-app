@@ -16,7 +16,10 @@ export type PushMessage = {
   apns: Record<string, unknown>;
   /** FCM `data`: string values only. */
   data: Record<string, string>;
-  /** The notification id: collapses duplicates on the device. */
+  /**
+   * The notification id, as APNs `apns-collapse-id`. FCM gets no `collapse_key`: it keeps at
+   * most four different keys for an offline phone and drops the rest, and these are distinct events.
+   */
   collapseId: string;
 };
 
@@ -203,7 +206,7 @@ export class FcmTransport implements PushTransport {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: { token: device.token, data: message.data,
-          android: { priority: 'HIGH', ttl: '86400s', collapse_key: message.collapseId } } }),
+          android: { priority: 'HIGH', ttl: '86400s' } } }),
         signal: AbortSignal.timeout(requestTimeoutMs),
       });
     } catch { return { outcome: 'failed' }; }

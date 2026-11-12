@@ -53,7 +53,8 @@ iOS (APNs, `apns-push-type: alert`, `apns-collapse-id` = `notificationId`):
 
 `badge` is the master's unread inbox count. `thread-id` is `requests` or `cancellations`.
 
-Android (FCM data message, high priority, `collapse_key` = `notificationId`). There is no
+Android (FCM data message, high priority, no `collapse_key`: FCM keeps at most four different
+keys for an offline phone, and every push is a distinct event). There is no
 `notification` block: the app builds the notification itself from `strings.json`, also in the
 background. Every value is a string:
 

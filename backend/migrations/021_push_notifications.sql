@@ -15,7 +15,8 @@ CREATE TABLE push_devices (
   CHECK ((platform = 'ios') = (apns_environment IS NOT NULL))
 );
 CREATE INDEX push_devices_master ON push_devices (master_id);
-CREATE INDEX push_devices_session ON push_devices (session_hash);
+-- One device per session, also under concurrent registrations (see PushService.registerDevice).
+CREATE UNIQUE INDEX push_devices_session ON push_devices (session_hash);
 
 -- The master's choice of which events push. No row means everything is on.
 CREATE TABLE push_settings (

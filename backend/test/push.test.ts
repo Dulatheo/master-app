@@ -46,6 +46,11 @@ test('push message: localization keys, tap target and both platform payloads', (
   assert.ok(Object.values(request.data).every(value => typeof value === 'string'));
   assert.equal(request.collapseId, base.id);
   assert.equal(pushMessage({ ...base, kind: 'booking_request', status: 'scheduled' }, 0).data.titleKey, 'push.newBooking.title');
+  // 20 services of 200 Cyrillic characters: the texts are cut so both payloads stay under 4 KB.
+  const long = pushMessage({ ...base, kind: 'booking_request', status: 'pending', serviceName: Array(20).fill('Ж'.repeat(200)).join(' + '), clientName: 'Я'.repeat(200) }, 999);
+  assert.equal([...long.data.serviceName!].length, 100); assert.ok(long.data.serviceName!.endsWith('…'));
+  assert.equal([...long.data.clientName!].length, 100);
+  assert.ok(Buffer.byteLength(JSON.stringify(long.apns)) < 4096); assert.ok(Buffer.byteLength(JSON.stringify(long.data)) < 4096);
   assert.equal(pushMessage({ ...base, kind: 'booking_cancelled', status: 'cancelled' }, 0).data.titleKey, 'push.bookingCancelled.title');
   assert.equal(pushMessage({ ...base, kind: 'request_cancelled', status: 'cancelled' }, 0).data.titleKey, 'push.requestCancelled.title');
 });
@@ -66,7 +71,7 @@ test('FCM transport: OAuth token once, then send; UNREGISTERED means invalid', a
   assert.match(calls[0]!.body, /grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=/);
   assert.equal(calls[1]!.url, 'https://fcm.googleapis.com/v1/projects/jazu-test/messages:send');
   assert.equal(calls[1]!.auth, 'Bearer access');
-  assert.deepEqual(JSON.parse(calls[1]!.body), { message: { token: device.token, data: message.data, android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'id-1' } } });
+  assert.deepEqual(JSON.parse(calls[1]!.body), { message: { token: device.token, data: message.data, android: { priority: 'HIGH', ttl: '86400s' } } });
   answer = { status: 404, body: { error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } } };
   assert.deepEqual(await transport.send(device, message), { outcome: 'invalid' });
   answer = { status: 503, body: { error: { status: 'UNAVAILABLE' } } };
@@ -144,6 +149,11 @@ test('Push devices, settings and delivery against an isolated PostgreSQL schema'
       assert.equal((await call('/push-devices/current', 'PUT', { platform: 'android', token: 'old-' + 'a'.repeat(40) }, phone)).status, 200);
       assert.equal((await call('/push-devices/current', 'PUT', { platform: 'android', token: 'dead-' + 'b'.repeat(40) }, phone)).status, 200);
       assert.deepEqual((await db.pool.query('SELECT token FROM push_devices ORDER BY platform')).rows.map(r => r.token), ['dead-' + 'b'.repeat(40), iosToken.toLowerCase()]);
+      // A launch and a token refresh at the same time still leave one device for the session.
+      const racing = await Promise.all(['race-a-', 'race-b-'].map(prefix => call('/push-devices/current', 'PUT', { platform: 'android', token: prefix + 'c'.repeat(40) }, phone)));
+      assert.deepEqual(racing.map(r => r.status), [200, 200]);
+      assert.equal((await db.pool.query("SELECT count(*) FROM push_devices WHERE token LIKE 'race-%'")).rows[0].count, '1');
+      assert.equal((await call('/push-devices/current', 'PUT', { platform: 'android', token: 'dead-' + 'b'.repeat(40) }, phone)).status, 200);
       // The other master removes only their own (now empty) device.
       assert.equal((await call('/push-devices/current', 'DELETE', undefined, otherMaster)).status, 200);
       assert.equal(Number((await db.pool.query('SELECT count(*) FROM push_devices')).rows[0].count), 2);

@@ -19,6 +19,17 @@ export const PUSH_TRANSPORTS = 'PUSH_TRANSPORTS';
 /** A notification older than this when it is claimed is not pushed: it would arrive out of context. */
 const staleAfterMinutes = 10;
 
+/**
+ * APNs and FCM refuse a payload over 4 KB, and iOS carries the text twice (loc-args and the named
+ * keys). A visit may have 20 services of 200 characters, so the texts are cut; the app reads the
+ * full visit with `GET /v1/bookings/:id`.
+ */
+const maxTextLength = 100;
+const shorten = (text: string) => {
+  const characters = [...text.trim()];
+  return characters.length > maxTextLength ? characters.slice(0, maxTextLength - 1).join('').trimEnd() + '…' : characters.join('');
+};
+
 const deviceSchema = z.discriminatedUnion('platform', [
   // An APNs device token is hex (32 bytes today; Apple says the length may grow).
   z.object({ platform: z.literal('ios'), token: z.string().regex(/^[0-9a-fA-F]{64,200}$/), apnsEnvironment: z.enum(['sandbox', 'production']) }).strict(),
@@ -52,7 +63,7 @@ export function pushMessage(notification: PushNotification, unreadCount: number)
     // A page with auto-confirm books straight away: that is a new visit, not a request to confirm.
     : notification.status === 'pending' ? 'push.bookingRequest.title' : 'push.newBooking.title';
   const bodyKey = 'push.body';
-  const args = { serviceName: notification.serviceName ?? '', clientName: notification.clientName ?? '', eventDateTime: start.toFormat('dd.MM HH:mm') };
+  const args = { serviceName: shorten(notification.serviceName ?? ''), clientName: shorten(notification.clientName ?? ''), eventDateTime: start.toFormat('dd.MM HH:mm') };
   const custom = { type: notification.kind, notificationId: notification.id, eventId: notification.eventId, start: start.toISO()!, timezone: zone, ...args };
   return {
     collapseId: notification.id,
@@ -81,6 +92,9 @@ export class PushService implements OnModuleDestroy {
     const token = input.platform === 'ios' ? input.token.toLowerCase() : input.token;
     const environment = input.platform === 'ios' ? input.apnsEnvironment : null;
     await this.db.transaction(async client => {
+      // Registrations of one session run one at a time (a launch and a token refresh may race),
+      // so the delete below sees the other's row. The unique index on session_hash backs this up.
+      await client.query('SELECT 1 FROM sessions WHERE master_id=$1 AND token_hash=$2 FOR UPDATE', [masterId, sessionHash]);
       // One device per session: a refreshed token replaces the old one.
       await client.query('DELETE FROM push_devices WHERE master_id=$1 AND session_hash=$2 AND NOT (platform=$3 AND token=$4)', [masterId, sessionHash, input.platform, token]);
       await client.query(`INSERT INTO push_devices(platform,token,master_id,session_hash,apns_environment) VALUES($1,$2,$3,$4,$5)
