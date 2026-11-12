@@ -395,7 +395,6 @@ enum Strings {
         static var additionalInfoLabel: String { L("newAppointment.additionalInfoLabel") }
         static var notePlaceholder: String { L("newAppointment.notePlaceholder") }
         static var moreOptions: String { L("newAppointment.moreOptions") }
-        static var reminderPreviewNote: String { L("newAppointment.reminderPreviewNote") }
 
         static var newClientDisclosure: String { L("newAppointment.newClientDisclosure") }
         static var newClientNamePlaceholder: String { L("newAppointment.newClientNamePlaceholder") }

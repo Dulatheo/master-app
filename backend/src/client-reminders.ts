@@ -1,0 +1,251 @@
+import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { DateTime } from 'luxon';
+import { Database } from './database';
+
+/**
+ * WhatsApp reminders to a master's clients, two hours before a confirmed visit.
+ *
+ * A visit is reminded when `remind_client` is on: always for visits the client booked on the web
+ * page, and when the master turned the switch on for visits the master booked. The job runs every
+ * minute inside the API. Each reminder is first claimed by inserting a `client_reminders` row
+ * (committed), then sent, then marked sent or failed. The row's key (master, visit, start) makes
+ * a second claim a no-op, so restarts and several API instances never send twice; a crash between
+ * the claim and the send loses that one reminder rather than risking a duplicate.
+ *
+ * Phone numbers, names and Meta response bodies are never logged.
+ */
+
+export const REMINDER_SENDER = Symbol('REMINDER_SENDER');
+
+/** How long before the visit the reminder goes out. Matches the switch's copy in the apps. */
+export const reminderLead = { hours: 2 } as const;
+/** A visit closer than this when the job gets to it is not reminded any more (the API was down). */
+const latestBeforeStart = { minutes: 30 } as const;
+const batchSize = 50;
+/**
+ * Reminders for visits the master booked, per master in any 24 hours. The master types the
+ * client's number and name, so without a cap a master could send the company's template to
+ * strangers. Visits booked on the web page do not count: their number was confirmed by a code.
+ */
+export const dailyMasterLimit = 40;
+const intervalMs = 60_000;
+
+/** Body parameters of the approved template, in order: {{1}} … {{5}}. */
+export type ReminderParams = { clientName: string; masterName: string; date: string; time: string; address: string };
+export type SendResult = { outcome: 'sent'; messageId: string | null } | { outcome: 'failed'; errorCode: string };
+
+export interface ReminderSender {
+  readonly language: string;
+  send(phone: string, params: ReminderParams): Promise<SendResult>;
+}
+
+export type WhatsAppReminderConfig = { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string };
+
+/**
+ * Reads the reminder settings from env. Reminders are optional: without WHATSAPP_REMINDER_TEMPLATE
+ * they are off. A template without the WhatsApp number and token stops startup.
+ */
+export function reminderConfiguration(env: NodeJS.ProcessEnv = process.env): WhatsAppReminderConfig | null {
+  const value = (name: string) => env[name]?.trim() ?? '';
+  const template = value('WHATSAPP_REMINDER_TEMPLATE');
+  if (!template) return null;
+  const required = (name: string, pattern: RegExp, hint: string) => {
+    if (!pattern.test(value(name))) throw new Error(`${name} ${hint}`);
+    return value(name);
+  };
+  required('WHATSAPP_REMINDER_TEMPLATE', /^[a-z0-9_]{1,512}$/, 'must be the template name: lowercase letters, digits and _.');
+  return {
+    template,
+    phoneNumberId: required('WHATSAPP_PHONE_NUMBER_ID', /^\d{5,32}$/, 'must be set for WhatsApp reminders (Meta → WhatsApp → API Setup).'),
+    accessToken: required('WHATSAPP_ACCESS_TOKEN', /^[A-Za-z0-9_-]{20,1024}$/, 'must be set for WhatsApp reminders.'),
+    language: value('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE') ? required('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE', /^[a-z]{2,3}(_[A-Z]{2})?$/, 'must be a template language code such as ru.') : 'ru',
+    graphVersion: value('WHATSAPP_GRAPH_VERSION') ? required('WHATSAPP_GRAPH_VERSION', /^v\d{1,3}\.\d$/, 'must look like v23.0.') : 'v23.0',
+  };
+}
+
+// Links and bare domains ("https://…", "www.…", "t.me/…", "pay.kz"). The texts come from the
+// master, and the message goes out from the company's number: it must not carry the master's links.
+const links = /(?:https?:\/\/|www\.)\S*|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b(?:\/\S*)?/gi;
+
+/**
+ * Meta refuses template parameters with new lines, tabs or more than four spaces in a row, and
+ * empty ones. Links are removed. Text is cut by characters, never inside an emoji.
+ */
+export function templateText(value: string, fallback = '—', max = 200) {
+  const flat = value.replace(links, ' ').replace(/\s+/g, ' ').trim();
+  if (!flat) return fallback;
+  const chars = [...flat];
+  return chars.length <= max ? flat : chars.slice(0, max - 1).join('') + '…';
+}
+
+export function reminderMessage(config: Pick<WhatsAppReminderConfig, 'template' | 'language'>, phone: string, params: ReminderParams) {
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to: phone.replace(/^\+/, ''), type: 'template',
+    template: { name: config.template, language: { code: config.language }, components: [
+      { type: 'body', parameters: [params.clientName, params.masterName, params.date, params.time, params.address].map(text => ({ type: 'text', text })) },
+    ] },
+  };
+}
+
+export class WhatsAppReminderSender implements ReminderSender {
+  constructor(private readonly config: WhatsAppReminderConfig) {}
+  get language() { return this.config.language; }
+
+  async send(phone: string, params: ReminderParams): Promise<SendResult> {
+    let response: Response;
+    try {
+      response = await fetch(`https://graph.facebook.com/${this.config.graphVersion}/${this.config.phoneNumberId}/messages`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
+        headers: { Authorization: `Bearer ${this.config.accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(reminderMessage(this.config, phone, params)),
+      });
+    } catch { return { outcome: 'failed', errorCode: 'network' }; }
+    // Keep only Meta's numeric error code and the message id: the body may echo the recipient.
+    const body = await response.json().catch(() => ({})) as { messages?: { id?: unknown }[]; error?: { code?: unknown } };
+    if (!response.ok) return { outcome: 'failed', errorCode: typeof body.error?.code === 'number' ? String(body.error.code) : `http_${response.status}` };
+    const id = body.messages?.[0]?.id;
+    return { outcome: 'sent', messageId: typeof id === 'string' && id.length <= 256 ? id : null };
+  }
+}
+
+export function reminderSenderFromEnv(): ReminderSender | null {
+  const config = reminderConfiguration();
+  return config ? new WhatsAppReminderSender(config) : null;
+}
+
+type Workplace = { city?: string; address?: string } | null;
+type DueReminder = {
+  master_id: string; event_id: string; starts_at: Date; phone: string; client_name: string;
+  first_name: string | null; last_name: string | null; timezone: string | null;
+  workplace: Workplace; city: string | null; address: string | null;
+};
+
+export function reminderParams(row: Pick<DueReminder, 'starts_at' | 'client_name' | 'first_name' | 'last_name' | 'timezone' | 'workplace' | 'city' | 'address'>, language: string): ReminderParams {
+  const start = DateTime.fromJSDate(row.starts_at).setZone(row.timezone || 'Asia/Almaty').setLocale(language.split('_')[0]!);
+  // The visit's own address (the workplace stored with it), else the profile's.
+  const place = row.workplace?.address ? row.workplace : { city: row.city ?? '', address: row.address ?? '' };
+  return {
+    clientName: templateText(row.client_name),
+    masterName: templateText([row.first_name, row.last_name].filter(Boolean).join(' ')),
+    date: start.toFormat('d MMMM'),
+    time: start.toFormat('HH:mm'),
+    address: templateText([place.city, place.address].filter(Boolean).join(', ')),
+  };
+}
+
+@Injectable()
+export class ClientRemindersService implements OnModuleDestroy {
+  private timer: NodeJS.Timeout | null = null;
+  private running: Promise<unknown> | null = null;
+  /** See `dailyMasterLimit`; tests lower it. */
+  dailyLimitPerMaster = dailyMasterLimit;
+
+  constructor(private readonly db: Database, @Inject(REMINDER_SENDER) private readonly sender: ReminderSender | null) {}
+
+  get enabled() { return this.sender !== null; }
+
+  /** Starts the minute timer (main.ts). Does nothing when reminders are not configured. */
+  start() {
+    if (!this.sender || this.timer) return;
+    const tick = () => { void this.tick(); };
+    this.timer = setInterval(tick, intervalMs);
+    this.timer.unref();
+    tick();
+  }
+
+  async onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    await this.running?.catch(() => undefined);
+  }
+
+  private async tick() {
+    if (this.running) return; // The previous run is still sending.
+    this.running = this.runOnce().catch(error => {
+      console.error(`client reminders: run failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }).finally(() => { this.running = null; });
+    await this.running;
+  }
+
+  /** One pass: claims the due reminders and sends them. Returns how many went out and failed. */
+  async runOnce(now = new Date()) {
+    if (!this.sender) return { sent: 0, failed: 0 };
+    // Sending a batch takes time: the clock moves on with it. Tests pass their own `now`.
+    const started = Date.now();
+    const clock = () => new Date(now.getTime() + Date.now() - started);
+    let sent = 0, failed = 0, skipped = 0;
+    for (;;) {
+      const claimed = await this.claim(clock());
+      for (const row of claimed) {
+        // The visit may have been cancelled, moved or switched off while earlier ones were sent.
+        // The claim stays (marked skipped): a reminder is never sent later than planned.
+        if (!await this.stillDue(row, clock())) {
+          skipped++;
+          await this.db.pool.query(`UPDATE client_reminders SET status='skipped', finished_at=now() WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`,
+            [row.master_id, row.event_id, row.starts_at]);
+          continue;
+        }
+        const result = await this.sender.send(row.phone, reminderParams(row, this.sender.language));
+        if (result.outcome === 'sent') sent++; else failed++;
+        await this.db.pool.query(`UPDATE client_reminders SET status=$4, provider_message_id=$5, error_code=$6, finished_at=now()
+          WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [row.master_id, row.event_id, row.starts_at, result.outcome,
+          result.outcome === 'sent' ? result.messageId : null, result.outcome === 'failed' ? result.errorCode : null]);
+        if (result.outcome === 'failed') console.warn(`client reminders: WhatsApp did not accept a reminder (error ${result.errorCode}).`);
+      }
+      if (claimed.length < batchSize) break;
+    }
+    if (sent || failed || skipped) console.log(`client reminders: sent ${sent}, failed ${failed}, skipped ${skipped}.`);
+    return { sent, failed };
+  }
+
+  /** The claimed visit is still confirmed, still wants the reminder, starts when it did, and not too soon. */
+  private async stillDue(row: DueReminder, now: Date) {
+    const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
+    const { rowCount } = await this.db.pool.query(`SELECT 1 FROM calendar_events
+      WHERE master_id=$1 AND id=$2 AND kind='booking' AND status='scheduled' AND remind_client AND starts_at=$3 AND starts_at > $4`,
+      [row.master_id, row.event_id, row.starts_at, from]);
+    return rowCount === 1;
+  }
+
+  /**
+   * Takes up to one batch of due reminders: confirmed visits with the switch on that start within
+   * the next two hours (and not in the next half hour), were booked before the reminder time, and
+   * have no reminder for this start yet. Visits the master booked count against the master's limit
+   * for the last 24 hours (several instances at once may overshoot it by a batch). Concurrent claims
+   * of the same visit insert one row only.
+   */
+  private async claim(now: Date): Promise<DueReminder[]> {
+    const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
+    const until = DateTime.fromJSDate(now).plus(reminderLead).toJSDate();
+    const { rows } = await this.db.pool.query<DueReminder>(`
+      WITH candidates AS (
+        SELECT e.master_id, e.id, e.starts_at, e.booked_by_customer_id IS NULL AS by_master,
+          row_number() OVER (PARTITION BY e.master_id, e.booked_by_customer_id IS NULL ORDER BY e.starts_at) AS n
+        FROM calendar_events e
+        WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
+          AND e.starts_at > $1 AND e.starts_at <= $2
+          AND e.created_at <= e.starts_at - make_interval(hours => $3)
+          AND NOT EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at)
+      ), due AS (
+        SELECT c.master_id, c.id, c.starts_at FROM candidates c
+        WHERE NOT c.by_master OR c.n + (
+          SELECT count(*) FROM client_reminders r JOIN calendar_events re ON re.master_id=r.master_id AND re.id=r.event_id
+          WHERE r.master_id=c.master_id AND re.booked_by_customer_id IS NULL AND r.status<>'skipped' AND r.claimed_at > now() - interval '24 hours'
+        ) <= $5
+        ORDER BY c.starts_at LIMIT $4
+      ), claimed AS (
+        INSERT INTO client_reminders(master_id, event_id, starts_at)
+        SELECT master_id, id, starts_at FROM due
+        ON CONFLICT DO NOTHING
+        RETURNING master_id, event_id, starts_at
+      )
+      SELECT c.master_id, c.event_id, c.starts_at, cl.phone, cl.name AS client_name,
+        m.profile->>'firstName' AS first_name, m.profile->>'lastName' AS last_name, m.profile->>'timezone' AS timezone,
+        e.workplace, m.profile->>'city' AS city, m.profile->>'address' AS address
+      FROM claimed c
+      JOIN calendar_events e ON e.master_id=c.master_id AND e.id=c.event_id
+      JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
+      JOIN masters m ON m.id=c.master_id`, [from, until, reminderLead.hours, batchSize, this.dailyLimitPerMaster]);
+    return rows;
+  }
+}
