@@ -7,6 +7,7 @@ extension View {
         environmentObject(dependencies).environmentObject(dependencies.session)
             .environmentObject(dependencies.router).environmentObject(dependencies.registration)
             .environmentObject(dependencies.profile).environmentObject(dependencies.notificationPreferences)
+            .environmentObject(dependencies.push)
             .environmentObject(dependencies.clientsStore).environmentObject(dependencies.promotionsStore)
             .environmentObject(dependencies.bookingsStore).environmentObject(dependencies.breaksStore)
             .environmentObject(dependencies.scheduleStore).environmentObject(dependencies.newAppointmentStore)

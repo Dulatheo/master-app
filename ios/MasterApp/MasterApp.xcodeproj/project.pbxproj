@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7C0200000000000000000008 /* PushDisabledBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0200000000000000000007 /* PushDisabledBanner.swift */; };
+		7C0200000000000000000006 /* PushCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0200000000000000000005 /* PushCenter.swift */; };
+		7C0200000000000000000004 /* PushRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0200000000000000000003 /* PushRepository.swift */; };
+		7C0200000000000000000002 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0200000000000000000001 /* AppDelegate.swift */; };
 		00310512AFF02F21F36F770D /* MyServicesStepView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777274AAF6BAC8B64575A273 /* MyServicesStepView.swift */; };
 		036CF7C075EB07031BA66A46 /* Spacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08E06649002653E1DE18F60 /* Spacing.swift */; };
 		0A002FBB870DB1843E8B1A1A /* AppointmentAdditionalInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7222C815AEAD2AEB09A01D62 /* AppointmentAdditionalInfoView.swift */; };
@@ -157,6 +161,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		7C0200000000000000000007 /* PushDisabledBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushDisabledBanner.swift; sourceTree = "<group>"; };
+		7C0200000000000000000005 /* PushCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushCenter.swift; sourceTree = "<group>"; };
+		7C0200000000000000000003 /* PushRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRepository.swift; sourceTree = "<group>"; };
+		7C0200000000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		0043F8FB5158DBA97EC6063B /* ProgressDots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressDots.swift; sourceTree = "<group>"; };
 		034B18DE9D8470EED82D3B4A /* HomeMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMocks.swift; sourceTree = "<group>"; };
 		057EAD146B18CCB644A85162 /* Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
@@ -328,6 +336,7 @@
 				D19A98B948D74CAB98F51002 /* HTTPDebugLog.swift */,
 				BE0100000000000000000004 /* BackendModels.swift */,
 				7C010000000000000000000D /* AppSessionHost.swift */,
+				7C0200000000000000000001 /* AppDelegate.swift */,
 				AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */,
 				695BE665CE82410F4659C4D8 /* LocalizationManager.swift */,
 				E2EFAF580F375B8A72F7AD4A /* MainTabShell.swift */,
@@ -403,6 +412,8 @@
 				6C2E8F1A5D3B4A7E9B0C3007 /* MockNotificationsRepository.swift */,
 				6C2E8F1A5D3B4A7E9B0C3003 /* NotificationFilter.swift */,
 				7C010000000000000000000B /* NotificationPreferences.swift */,
+				7C0200000000000000000005 /* PushCenter.swift */,
+				7C0200000000000000000003 /* PushRepository.swift */,
 			);
 			path = Notifications;
 			sourceTree = "<group>";
@@ -664,6 +675,7 @@
 			isa = PBXGroup;
 			children = (
 				3B8C0895F5645252A5E3A29A /* HomeView.swift */,
+				7C0200000000000000000007 /* PushDisabledBanner.swift */,
 				BD91794533DF4B3F9F628D56 /* HomeCalendar.swift */,
 				CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */,
 			);
@@ -830,7 +842,10 @@
 				7C0100000000000000000008 /* MockProfileRepository.swift in Sources */,
 				7C010000000000000000000A /* ProfileStore.swift in Sources */,
 				7C010000000000000000000C /* NotificationPreferences.swift in Sources */,
+				7C0200000000000000000006 /* PushCenter.swift in Sources */,
+				7C0200000000000000000004 /* PushRepository.swift in Sources */,
 				7C010000000000000000000E /* AppSessionHost.swift in Sources */,
+				7C0200000000000000000002 /* AppDelegate.swift in Sources */,
 				7C0100000000000000000010 /* SettingsEditor.swift in Sources */,
 				BDB60D4DCF561D5AEFF315E4 /* Bundle+Language.swift in Sources */,
 				FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */,
@@ -903,6 +918,7 @@
 				11F20D5C2F61081E4A7FD27D /* TabBarView.swift in Sources */,
 				D565EA2D228282589BE14018 /* TimeRangeSheet.swift in Sources */,
 				EC082E8CED472111DF7000BD /* HomeView.swift in Sources */,
+				7C0200000000000000000008 /* PushDisabledBanner.swift in Sources */,
 				2DFD859731AF4F8E9CDAB2FD /* HomeCalendar.swift in Sources */,
 				FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */,
 				153FD15901AFDA3560C2F2DF /* ClientMocks.swift in Sources */,

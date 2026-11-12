@@ -16,8 +16,7 @@ final class SettingsEditor: ObservableObject {
         sessionEpoch = source.session.sessionEpoch
         let copy = AppDependencies(backend: source.session.backend)
         copy.profile.draft = source.profile.draft
-        copy.notificationPreferences.notifyBookingRequests = source.notificationPreferences.notifyBookingRequests
-        copy.notificationPreferences.notifyCancellations = source.notificationPreferences.notifyCancellations
+        copy.notificationPreferences.adopt(from: source.notificationPreferences)
         copy.bookingSettingsStore.adoptCustomServices(from: source.bookingSettingsStore)
         copy.profile.adoptPhone(from: source.profile)
         self.copy = copy

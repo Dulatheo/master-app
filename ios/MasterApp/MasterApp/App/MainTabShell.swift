@@ -18,6 +18,8 @@ struct MainTabShell: View {
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var schedule: ScheduleStore
     @EnvironmentObject private var newAppointment: NewAppointmentStore
+    @EnvironmentObject private var push: PushCenter
+    @EnvironmentObject private var dependencies: AppDependencies
 
     var body: some View {
         TabBarView(selection: tabSelection) { tab in
@@ -47,6 +49,14 @@ struct MainTabShell: View {
             }
         }) {
             NewAppointmentView(client: newAppointment.client, date: newAppointment.date, start: newAppointment.start, services: newAppointment.services)
+        }
+        // A tapped push about a cancellation opens that visit over whichever tab is showing.
+        .sheet(item: $push.openedVisit) { visit in
+            AppointmentDetailSheet(bookingID: visit.id).appEnvironment(dependencies)
+        }
+        // The master has seen the notifications: the icon badge goes.
+        .onChange(of: router.screen) { screen in
+            if screen == .notifications { push.inboxOpened() }
         }
     }
 

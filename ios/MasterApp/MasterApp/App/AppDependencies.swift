@@ -10,6 +10,7 @@ final class AppDependencies: ObservableObject {
     let registration: RegistrationFlow
     let profile: ProfileStore
     let notificationPreferences: NotificationPreferences
+    let push: PushCenter
     /// The session holds its host weakly, so it is kept here.
     private let sessionHost: AppSessionHost
     let clientsStore: ClientsStore
@@ -34,7 +35,8 @@ final class AppDependencies: ObservableObject {
 
         let router = AppRouter()
         let registration = RegistrationFlow(router: router)
-        let notificationPreferences = NotificationPreferences()
+        let pushRepository: PushRepository = backend.map { BackendPushRepository(backend: $0) } ?? MockPushRepository()
+        let notificationPreferences = NotificationPreferences(repository: pushRepository, requests: session)
         let profile = backend.map { ProfileStore(repository: BackendProfileRepository(backend: $0), requests: session, isRemote: true) }
             ?? ProfileStore(repository: MockProfileRepository(), requests: session, isRemote: false)
 
@@ -86,7 +88,9 @@ final class AppDependencies: ObservableObject {
         self.registration = registration
         self.profile = profile
         self.notificationPreferences = notificationPreferences
-        let host = AppSessionHost(router: router, registration: registration, profile: profile, notifications: notificationPreferences)
+        let push = PushCenter(repository: pushRepository, session: session, router: router, bookings: bookings, preferences: notificationPreferences)
+        self.push = push
+        let host = AppSessionHost(router: router, registration: registration, profile: profile, notifications: notificationPreferences, push: push)
         sessionHost = host
         session.host = host
         clientsStore = clients

@@ -528,9 +528,7 @@ private struct SettingsDetailSheet: View {
                             PrimaryButton(title: Strings.More.saveChanges, style: destination == .hours && (editedDraft.workIntervals ?? []).isEmpty ? .disabled : .brand) {
                                 Task {
                                     if destination == .notifications {
-                                        source.notificationPreferences.notifyBookingRequests = editedNotifications.notifyBookingRequests
-                                        source.notificationPreferences.notifyCancellations = editedNotifications.notifyCancellations
-                                        dismiss()
+                                        if await source.notificationPreferences.save(editedNotifications.settings) { dismiss() } else { saveFailed = true }
                                     } else if await source.profile.save(editedDraft) {
                                         if destination == .hours { SuccessBanner.show(L("banner.hoursUpdated")) }
                                         dismiss()
@@ -646,10 +644,17 @@ private struct SettingsDetailSheet: View {
                             get: { editedNotifications.notifyBookingRequests }, set: { editedNotifications.notifyBookingRequests = $0 }))
                         Toggle(Strings.Notifications.filterCancellations, isOn: Binding(
                             get: { editedNotifications.notifyCancellations }, set: { editedNotifications.notifyCancellations = $0 }))
-                        Text(Strings.More.notificationsPreviewNote)
+                        Text(Strings.More.notificationsHint)
                             .font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     }
                 }.padding(Spacing.lg)
+            }
+            // The toggles live on the server; a sheet opened before they arrived shows them once read.
+            .task {
+                guard !source.notificationPreferences.isLoaded else { return }
+                let before = source.notificationPreferences.settings
+                await source.notificationPreferences.load()
+                if editedNotifications.settings == before { editedNotifications.adopt(from: source.notificationPreferences) }
             }
         case .bookingSettings:
             ScrollView {

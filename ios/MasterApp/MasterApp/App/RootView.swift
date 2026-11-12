@@ -9,7 +9,9 @@ struct RootView: View {
     }
 
     var body: some View {
-        RootContent().appEnvironment(dependencies)
+        RootContent()
+            .appEnvironment(dependencies)
+            .onAppear { AppDelegate.shared?.attach(dependencies.push) }
     }
 }
 
@@ -32,6 +34,7 @@ private struct RootContent: View {
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var registration: RegistrationFlow
+    @EnvironmentObject private var push: PushCenter
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var localization = LocalizationManager.shared
     /// Static launch icon covering the initial session restore.
@@ -112,9 +115,22 @@ private struct RootContent: View {
             await session.restoreSession()
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { Task { await session.refreshWorkspace() } }
+            guard phase == .active else { return }
+            Task { await session.refreshWorkspace() }
+            // The master may have turned notifications on or off in Settings meanwhile.
+            if isMainReady { Task { await push.sessionReady() } }
+        }
+        // Signed in with a finished profile: the permission, the token and a tap waiting from a cold start.
+        .onChange(of: isMainReady) { ready in
+            if ready { Task { await push.sessionReady() } }
+        }
+        .onAppear {
+            if isMainReady { Task { await push.sessionReady() } }
         }
     }
+
+    /// The tabs are up with the workspace loaded.
+    private var isMainReady: Bool { destination == .main && !session.isRestoringSession }
 
     /// Coarser than `Screen`: the three mutually exclusive roots. Using
     /// this as the animation key avoids fading MainTabShell on every tab tap.
