@@ -280,9 +280,12 @@ and run `docker compose up -d`. Check `docker compose logs api | grep -i reminde
 shows only Meta's error code (for example 131026: the number is not on WhatsApp). Each reminder is
 recorded in the `client_reminders` table and goes out at most once.
 Right before sending, the visit is checked again: one cancelled, moved or switched off in the
-meantime is marked `skipped`. Visits the master booked are limited to 40 reminders per master in
-any 24 hours (web bookings, whose numbers are confirmed by a code, are not limited), and links are
-removed from the names and the address, so a master cannot use the company's number for spam.
+meantime is marked `skipped`. Every reminder, web bookings included, counts toward three limits:
+40 per master in any 24 hours, 5 per client in any 24 hours, and 150 per master in a calendar
+month (Kazakhstan time). One over a limit is not sent, then or later. A visit booked on
+the web page is reminded at the number the client confirmed with a code, not at the client card's
+number, which the master can edit. Links are removed from the names and the address, so a master
+cannot use the company's number for spam.
 
 Until Meta verifies the business, the test number reaches only the recipients listed in API Setup.
 
