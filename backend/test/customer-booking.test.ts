@@ -8,6 +8,7 @@ import { DateTime } from 'luxon';
 import { Pool } from 'pg';
 import sharp from 'sharp';
 import { createApp } from '../src/app';
+import { digest } from '../src/auth';
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
 import { testGoTrue } from './gotrue';
@@ -88,8 +89,17 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
     await t.test('customer cookie, CSRF, origin and master isolation', async () => {
       assert.match(customer.cookie!, /HttpOnly/); assert.match(customer.cookie!, /SameSite=Lax/); assert.match(customer.cookie!, /Path=\/v1;/);
       assert.equal(customer.body.token, undefined);
-      assert.ok(new Date(customer.body.expiresAt).getTime() > Date.now() + 29 * 86400000);
+      const day = 86400000;
+      assert.ok(new Date(customer.body.expiresAt).getTime() > Date.now() + 399 * day, 'A client stays signed in for 400 days');
+      assert.ok(new Date(master.body.expiresAt).getTime() < Date.now() + 31 * day, 'A master keeps 30 days');
       assert.equal((await call('/customer/session', 'GET', undefined, customer.identity)).body.phone, '+77000000002');
+      // Coming back moves the end forward again, and the cookie follows it.
+      await db.pool.query("UPDATE customer_sessions SET expires_at=now()+interval '10 days' WHERE customer_id=(SELECT id FROM customers WHERE phone=$1)", ['+77000000002']);
+      const renewed = await call('/customer/session', 'GET', undefined, customer.identity);
+      assert.ok(new Date(renewed.body.expiresAt).getTime() > Date.now() + 399 * day, 'A visit renews the session');
+      assert.ok(new Date(renewed.cookie!.match(/Expires=([^;]+)/)![1]!).getTime() > Date.now() + 398 * day, 'The cookie is renewed too');
+      const masterSession = await db.pool.query('SELECT expires_at FROM sessions WHERE token_hash=$1', [digest(master.body.token)]);
+      assert.ok(masterSession.rows[0].expires_at.getTime() < Date.now() + 31 * day);
       assert.equal((await call('/workspace', 'GET', undefined, customer.identity)).status, 401);
       assert.equal((await call('/customer/session', 'GET', undefined, master.identity)).status, 401);
       assert.equal((await call('/workspace', 'GET', undefined, { token: customer.identity.cookie!.split('=')[1] })).status, 401);

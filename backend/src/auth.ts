@@ -17,6 +17,13 @@ type LoginIdentity = { phone: string; provider: ProviderSession | null };
 const tables = (audience: Audience) => audience === 'master'
   ? { accounts: 'masters', sessions: 'sessions', foreignKey: 'master_id' }
   : { accounts: 'customers', sessions: 'customer_sessions', foreignKey: 'customer_id' };
+/**
+ * A client stays signed in on the booking page for as long as they keep coming back: every visit moves the end
+ * another 400 days ahead, the longest a browser keeps a cookie. Each WhatsApp code costs money, and most clients
+ * book every few weeks. Masters keep a fixed 30 days.
+ */
+const sessionDays = (audience: Audience) => audience === 'customer' ? 400 : 30;
+const customerRenewAfterDays = 1;
 
 // Short printable text only: these are shown to support staff, never interpreted.
 const deviceText = (max: number) => z.string().trim().min(1).max(max).regex(/^[\p{L}\p{N} ._,()+\/-]+$/u);
@@ -119,8 +126,8 @@ export class AuthService {
     const token = randomBytes(32).toString('base64url');
     const hash = digest(token);
     const row = (await client.query(`INSERT INTO ${sessions}(token_hash,${foreignKey},expires_at,provider_session)
-      VALUES($1,$2,now()+interval '30 days',$3) RETURNING expires_at`,
-      [hash, accountId, provider ? this.vault.seal(provider, `${audience}:${hash}`) : fixedTestSession])).rows[0];
+      VALUES($1,$2,now()+make_interval(days => $4::int),$3) RETURNING expires_at`,
+      [hash, accountId, provider ? this.vault.seal(provider, `${audience}:${hash}`) : fixedTestSession, sessionDays(audience)])).rows[0];
     return { token, expiresAt: row.expires_at };
   }
   async verify(body: unknown) {
@@ -150,7 +157,7 @@ export class AuthService {
       if (logoutOnly) return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: row.expires_at as Date };
       if (row.provider_session === fixedTestSession) {
         if (!this.config.fixedTestAuth) return null;
-        return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: row.expires_at as Date };
+        return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: await this.renew(client, audience, hash, row.expires_at) };
       }
       let provider: ProviderSession;
       try { provider = this.vault.open(row.provider_session, `${audience}:${hash}`); }
@@ -167,11 +174,20 @@ export class AuthService {
         // Preserve rotated tokens if a subsequent /user request has a temporary failure.
         return { error } as const;
       }
-      return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: row.expires_at as Date };
+      return { accountId: row.account_id as string, phone: row.phone as string, expiresAt: await this.renew(client, audience, hash, row.expires_at) };
     });
     if (!result) throw new UnauthorizedException('Сессия закончилась. Войдите снова.');
     if ('error' in result) throw result.error;
     return result;
+  }
+
+  /** Moves a client's session end forward on use, at most once a day so reads don't write on every request. */
+  private async renew(client: PoolClient, audience: Audience, hash: string, expiresAt: Date): Promise<Date> {
+    if (audience !== 'customer') return expiresAt;
+    const renewed = (await client.query(`UPDATE customer_sessions SET expires_at=now()+make_interval(days => $2::int)
+      WHERE token_hash=$1 AND expires_at<now()+make_interval(days => $2::int - $3::int) RETURNING expires_at`,
+      [hash, sessionDays(audience), customerRenewAfterDays])).rows[0];
+    return renewed?.expires_at ?? expiresAt;
   }
 
   /**
