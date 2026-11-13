@@ -39,9 +39,10 @@ export class CustomerSessionGuard implements CanActivate {
       if (typeof supplied !== 'string' || !/^[a-f0-9]{64}$/.test(supplied)
           || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) throw new ForbiddenException('Обновите страницу и повторите действие.');
     }
+    const logout = req.method === 'DELETE' && req.path === '/v1/customer/session';
     let session;
     try {
-      session = await this.auth.authenticate(hash, 'customer', req.method === 'DELETE' && req.path === '/v1/customer/session');
+      session = await this.auth.authenticate(hash, 'customer', logout);
     } catch (error) {
       if (error instanceof UnauthorizedException && req.method === 'GET' && req.path === '/v1/customer/session') {
         const res = context.switchToHttp().getResponse<Response>();
@@ -51,6 +52,7 @@ export class CustomerSessionGuard implements CanActivate {
     }
     req.customerId = session.accountId; req.customerPhone = session.phone;
     req.customerSessionHash = hash; req.customerExpiresAt = session.expiresAt;
+    if (!logout) setCustomerCookie(context.switchToHttp().getResponse<Response>(), token, session.expiresAt);
     return true;
   }
 }
@@ -66,6 +68,8 @@ export class OptionalCustomerSessionGuard implements CanActivate {
     if (!token) return true;
     const session = await this.auth.authenticate(digest(token), 'customer');
     req.customerPhone = session.phone;
+    // Using the session renewed it; the cookie follows, whichever request came first.
+    setCustomerCookie(context.switchToHttp().getResponse<Response>(), token, session.expiresAt);
     return true;
   }
 }

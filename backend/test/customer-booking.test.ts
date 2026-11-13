@@ -91,15 +91,25 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal(customer.body.token, undefined);
       const day = 86400000;
       assert.ok(new Date(customer.body.expiresAt).getTime() > Date.now() + 399 * day, 'A client stays signed in for 400 days');
-      assert.ok(new Date(master.body.expiresAt).getTime() < Date.now() + 31 * day, 'A master keeps 30 days');
+      assert.ok(new Date(master.body.expiresAt).getTime() < Date.now() + 15 * day, 'A master is signed out after 14 days away');
       assert.equal((await call('/customer/session', 'GET', undefined, customer.identity)).body.phone, '+77000000002');
-      // Coming back moves the end forward again, and the cookie follows it.
-      await db.pool.query("UPDATE customer_sessions SET expires_at=now()+interval '10 days' WHERE customer_id=(SELECT id FROM customers WHERE phone=$1)", ['+77000000002']);
+      const cookieEnd = (response: { cookie: string | null }) => new Date(response.cookie!.match(/Expires=([^;]+)/)![1]!).getTime();
+      const customerEnd = async () => (await db.pool.query("SELECT expires_at FROM customer_sessions WHERE customer_id=(SELECT id FROM customers WHERE phone='+77000000002')")).rows[0].expires_at.getTime();
+      // Coming back moves the end forward again, and the cookie follows it on whichever request renewed it.
+      await db.pool.query("UPDATE customer_sessions SET expires_at=now()+interval '10 days' WHERE customer_id=(SELECT id FROM customers WHERE phone='+77000000002')");
+      const publicRead = await call(url, 'GET', undefined, customer.identity);
+      assert.equal(publicRead.status, 200);
+      assert.ok(await customerEnd() > Date.now() + 399 * day, 'A public page read renews the session');
+      assert.ok(cookieEnd(publicRead) > Date.now() + 398 * day, 'and sends the renewed cookie');
+      await db.pool.query("UPDATE customer_sessions SET expires_at=now()+interval '10 days' WHERE customer_id=(SELECT id FROM customers WHERE phone='+77000000002')");
       const renewed = await call('/customer/session', 'GET', undefined, customer.identity);
       assert.ok(new Date(renewed.body.expiresAt).getTime() > Date.now() + 399 * day, 'A visit renews the session');
-      assert.ok(new Date(renewed.cookie!.match(/Expires=([^;]+)/)![1]!).getTime() > Date.now() + 398 * day, 'The cookie is renewed too');
-      const masterSession = await db.pool.query('SELECT expires_at FROM sessions WHERE token_hash=$1', [digest(master.body.token)]);
-      assert.ok(masterSession.rows[0].expires_at.getTime() < Date.now() + 31 * day);
+      assert.ok(cookieEnd(renewed) > Date.now() + 398 * day, 'The cookie is renewed too');
+      // A master's session moves forward the same way, two weeks from the last request.
+      const masterEnd = async () => (await db.pool.query('SELECT expires_at FROM sessions WHERE token_hash=$1', [digest(master.body.token)])).rows[0].expires_at.getTime();
+      await db.pool.query("UPDATE sessions SET expires_at=now()+interval '3 days' WHERE token_hash=$1", [digest(master.body.token)]);
+      assert.equal((await call('/workspace', 'GET', undefined, master.identity)).status, 200);
+      assert.ok(await masterEnd() > Date.now() + 13 * day && await masterEnd() < Date.now() + 15 * day, 'Using the app renews a master for 14 days');
       assert.equal((await call('/workspace', 'GET', undefined, customer.identity)).status, 401);
       assert.equal((await call('/customer/session', 'GET', undefined, master.identity)).status, 401);
       assert.equal((await call('/workspace', 'GET', undefined, { token: customer.identity.cookie!.split('=')[1] })).status, 401);

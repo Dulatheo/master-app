@@ -18,12 +18,14 @@ const tables = (audience: Audience) => audience === 'master'
   ? { accounts: 'masters', sessions: 'sessions', foreignKey: 'master_id' }
   : { accounts: 'customers', sessions: 'customer_sessions', foreignKey: 'customer_id' };
 /**
- * A client stays signed in on the booking page for as long as they keep coming back: every visit moves the end
- * another 400 days ahead, the longest a browser keeps a cookie. Each WhatsApp code costs money, and most clients
- * book every few weeks. Masters keep a fixed 30 days.
+ * Sessions end after this many days without use; every authenticated request moves the end forward again.
+ * A client stays signed in on the booking page for as long as they keep coming back (400 days is the longest a
+ * browser keeps a cookie): each WhatsApp code costs money, and most clients book every few weeks. A master who has
+ * not opened the app for two weeks signs in again, and their phone stops getting pushes meanwhile.
  */
-const sessionDays = (audience: Audience) => audience === 'customer' ? 400 : 30;
-const customerRenewAfterDays = 1;
+const sessionDays = (audience: Audience) => audience === 'customer' ? 400 : 14;
+/** Renewal writes at most once a day per session, so plain reads don't write on every request. */
+const renewAfterDays = 1;
 
 // Short printable text only: these are shown to support staff, never interpreted.
 const deviceText = (max: number) => z.string().trim().min(1).max(max).regex(/^[\p{L}\p{N} ._,()+\/-]+$/u);
@@ -181,12 +183,12 @@ export class AuthService {
     return result;
   }
 
-  /** Moves a client's session end forward on use, at most once a day so reads don't write on every request. */
+  /** Moves a session's end forward on use (see [sessionDays]). */
   private async renew(client: PoolClient, audience: Audience, hash: string, expiresAt: Date): Promise<Date> {
-    if (audience !== 'customer') return expiresAt;
-    const renewed = (await client.query(`UPDATE customer_sessions SET expires_at=now()+make_interval(days => $2::int)
+    const { sessions } = tables(audience);
+    const renewed = (await client.query(`UPDATE ${sessions} SET expires_at=now()+make_interval(days => $2::int)
       WHERE token_hash=$1 AND expires_at<now()+make_interval(days => $2::int - $3::int) RETURNING expires_at`,
-      [hash, sessionDays(audience), customerRenewAfterDays])).rows[0];
+      [hash, sessionDays(audience), renewAfterDays])).rows[0];
     return renewed?.expires_at ?? expiresAt;
   }
 

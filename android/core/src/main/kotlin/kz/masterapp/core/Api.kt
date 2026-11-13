@@ -10,7 +10,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.security.MessageDigest
-import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 val wireJson = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true; explicitNulls = false }
@@ -42,7 +41,9 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     private val trafficLog = if (debug) debugLog else null
     private fun log(message: () -> String) { trafficLog?.let { sink -> runCatching { sink(message()) } } }
     val baseUrl = validApiUrl(rawUrl, debug) ?: throw ApiFailure(key = "android.serverInvalid")
-    var session: Session? = store.read(baseUrl)?.takeIf { runCatching { instant(it.expiresAt) > Instant.now() }.getOrDefault(false) }
+    // No local expiry check: the server moves a session's end forward on every request, so the stored
+    // expiresAt is only the end as of sign-in. A session that really ended answers 401, which signs out.
+    var session: Session? = store.read(baseUrl)
         private set
     // Retain one request ID per logical payload after ambiguous transport failures.
     private val pending = mutableMapOf<String, String>()

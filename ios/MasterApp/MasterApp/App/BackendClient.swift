@@ -129,8 +129,9 @@ final class BackendClient {
                 HTTPCookieStorage.shared.cookies?.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
             }
         }
+        // No local expiry check: the server moves a session's end forward on every request, so the stored
+        // expiresAt is only the end as of sign-in. A session that really ended answers 401, which signs out.
         credential = try store.read()
-        if let credential, credential.expiresAt <= Date() { try clearSession() }
     }
     func accept(_ verified: VerifiedSession) throws {
         let value = StoredSession(token: verified.token, expiresAt: verified.expiresAt, masterID: verified.master.id)
