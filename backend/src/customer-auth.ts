@@ -11,6 +11,10 @@ export function setCustomerCookie(res: Response, token: string, expires: Date) {
   res.cookie(customerCookie, token, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/v1', expires });
   res.clearCookie(customerCookie, { path: '/v1/customer', httpOnly: true, sameSite: 'lax' });
 }
+/** Drops a cookie whose session the server no longer accepts, so the browser stops sending it. */
+export function clearCustomerCookie(res: Response) {
+  for (const path of ['/v1', '/v1/customer']) res.clearCookie(customerCookie, { path, httpOnly: true, sameSite: 'lax' });
+}
 
 @Injectable()
 export class CustomerOriginGuard implements CanActivate {
@@ -44,10 +48,7 @@ export class CustomerSessionGuard implements CanActivate {
     try {
       session = await this.auth.authenticate(hash, 'customer', logout);
     } catch (error) {
-      if (error instanceof UnauthorizedException && req.method === 'GET' && req.path === '/v1/customer/session') {
-        const res = context.switchToHttp().getResponse<Response>();
-        for (const path of ['/v1', '/v1/customer']) res.clearCookie(customerCookie, { path, httpOnly: true, sameSite: 'lax' });
-      }
+      if (error instanceof UnauthorizedException) clearCustomerCookie(context.switchToHttp().getResponse<Response>());
       throw error;
     }
     req.customerId = session.accountId; req.customerPhone = session.phone;
@@ -58,7 +59,8 @@ export class CustomerSessionGuard implements CanActivate {
 }
 
 
-// Public pages remain anonymous, but a supplied customer session must be checked.
+// Public pages remain anonymous, but a supplied customer session must be checked. A session the server no longer
+// accepts makes the request anonymous and drops the cookie; an Auth outage still fails the request.
 @Injectable()
 export class OptionalCustomerSessionGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}
@@ -66,10 +68,17 @@ export class OptionalCustomerSessionGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<CustomerRequest>();
     const token = req.headers.cookie?.match(/(?:^|;\s*)masterapp_customer=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
     if (!token) return true;
-    const session = await this.auth.authenticate(digest(token), 'customer');
+    const res = context.switchToHttp().getResponse<Response>();
+    let session;
+    try { session = await this.auth.authenticate(digest(token), 'customer'); }
+    catch (error) {
+      if (!(error instanceof UnauthorizedException)) throw error;
+      clearCustomerCookie(res);
+      return true;
+    }
     req.customerPhone = session.phone;
     // Using the session renewed it; the cookie follows, whichever request came first.
-    setCustomerCookie(context.switchToHttp().getResponse<Response>(), token, session.expiresAt);
+    setCustomerCookie(res, token, session.expiresAt);
     return true;
   }
 }

@@ -411,6 +411,15 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/customer/session', 'GET', undefined, customer.identity)).status, 401);
       await db.pool.query("UPDATE customer_sessions SET expires_at=now()-interval '1 second'");
       assert.equal((await call('/customer/session', 'GET', undefined, otherCustomer.identity)).status, 401);
+      // A dead cookie doesn't break the public page: the read is anonymous and the browser is told to drop it.
+      const cleared = (response: { cookie: string | null }) => /masterapp_customer=;[^,]*Expires=Thu, 01 Jan 1970/.test(response.cookie ?? '');
+      const publicRead = await call(url, 'GET', undefined, otherCustomer.identity);
+      assert.equal(publicRead.status, 200);
+      assert.equal(publicRead.body.personalDiscount, null);
+      assert.ok(cleared(publicRead), 'A public read drops a dead cookie');
+      const privateRead = await call(`/customer/bookings/${randomUUID()}`, 'GET', undefined, otherCustomer.identity);
+      assert.equal(privateRead.status, 401);
+      assert.ok(cleared(privateRead), 'Any customer request drops a dead cookie');
     });
   } finally { if (app) await app.close(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); await gotrue.close(); }
 });
