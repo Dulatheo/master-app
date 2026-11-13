@@ -955,14 +955,9 @@
     "kk": "Ең соңғы жазылғандар алдымен"
   },
   "newAppointment.remindClient": {
-    "en": "Remind client 2 hours before",
-    "ru": "Напомнить клиенту за 2 часа",
-    "kk": "Клиентке 2 сағат бұрын еске салу"
-  },
-  "newAppointment.reminderPreviewNote": {
-    "en": "Reminder preference only; messages are not sent in this preview.",
-    "ru": "Это только настройка напоминания; в этой версии сообщения не отправляются.",
-    "kk": "Бұл тек еске салу баптауы; бұл нұсқада хабарламалар жіберілмейді."
+    "en": "Remind the client on WhatsApp 2 hours before",
+    "ru": "Напомнить клиенту в WhatsApp за 2 часа",
+    "kk": "Клиентке WhatsApp арқылы 2 сағат бұрын еске салу"
   },
   "newAppointment.removeService": {
     "en": "Remove %@",

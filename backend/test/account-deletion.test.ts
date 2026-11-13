@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
+import { HttpException, ServiceUnavailableException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { AccountDeletionService } from '../src/account-deletion';
 import { createApp } from '../src/app';
@@ -157,15 +158,15 @@ test('account deletion: code request limits, isolation, confirmation and data re
         await Promise.all(Array.from({ length: 4 }, () => bad(f.token, { challengeId: second, code: '123456' })));
         assert.equal(await attempts(), 5);
         service.codeMatches = original;
-        await bad(f.token, { challengeId: second, code: '123456' }); // 6th attempt, even with a matching code
+        await bad(f.token, { challengeId: second, code: '000000' }); // 6th attempt, even with the right code
         assert.equal(await attempts(), 5);
       } finally { service.codeMatches = original; }
       assert.equal((await call('/workspace', 'GET', undefined, f.token)).status, 200); // still signed in
     });
-    await t.test('deleting with any 6-digit code removes only that master; sign-in again starts empty', async () => {
-      const suffix = randomUUID();
+    await t.test('deleting with the right code removes only that master; sign-in again starts empty', async () => {
+      // A fixed name: random hex can trip the profanity filter (e.g. "e6..." reads as "еб").
       for (const m of [a, b]) {
-        assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Client ' + suffix, phone: m === a ? '+77010009001' : '+77010009002', note: '' } }, m.token)).status, 201);
+        assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Test client', phone: m === a ? '+77010009001' : '+77010009002', note: '' } }, m.token)).status, 201);
         assert.equal((await call('/closed-days/2030-01-01', 'PUT', { closed: true }, m.token)).status, 200);
       }
       await db.pool.query("UPDATE masters SET profile_complete=true, profile='{\"firstName\":\"Gone\"}' WHERE id=$1", [a.id]);
@@ -177,15 +178,15 @@ test('account deletion: code request limits, isolation, confirmation and data re
       };
       assert.ok(await countOwned(a.id) > 3); const bBefore = await countOwned(b.id);
       const bChallenge = (await db.pool.query('SELECT id FROM account_deletion_challenges WHERE master_id=$1', [b.id])).rows[0].id;
-      assert.equal((await call('/account/delete', 'POST', { challengeId: aChallenge, code: '654321' }, a.token)).status, 200);
+      assert.equal((await call('/account/delete', 'POST', { challengeId: aChallenge, code: '000000' }, a.token)).status, 200);
       assert.equal((await call('/workspace', 'GET', undefined, a.token)).status, 401);
       assert.equal(await countOwned(a.id), 0);
       assert.equal(await countOwned(b.id), bBefore);
       // Limit records survive the account.
       assert.ok(+(await db.pool.query('SELECT count(*) AS n FROM account_deletion_challenges WHERE master_id=$1', [a.id])).rows[0].n >= 2);
-      assert.equal((await call('/account/delete', 'POST', { challengeId: aChallenge, code: '654321' }, b.token)).status, 400);
+      assert.equal((await call('/account/delete', 'POST', { challengeId: aChallenge, code: '000000' }, b.token)).status, 400);
       // B deletes by its own challenge, whatever A did.
-      assert.equal((await call('/account/delete', 'POST', { challengeId: bChallenge, code: '000001' }, b.token)).status, 200);
+      assert.equal((await call('/account/delete', 'POST', { challengeId: bChallenge, code: '000000' }, b.token)).status, 200);
       assert.equal(await countOwned(b.id), 0);
       await db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 hours'"); // free the sign-in windows
       const again = await login(a.phone);
@@ -206,7 +207,7 @@ test('account deletion: code request limits, isolation, confirmation and data re
         await writer.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [m.id]);
         await writer.query("INSERT INTO closed_days(master_id, day) VALUES($1, '2031-02-03')", [m.id]);
         let settled = false;
-        const deletion = call('/account/delete', 'POST', { challengeId, code: '123456' }, m.token).then(r => { settled = true; return r; });
+        const deletion = call('/account/delete', 'POST', { challengeId, code: '000000' }, m.token).then(r => { settled = true; return r; });
         // Deterministic: wait until the deletion is blocked on a lock, not a fixed sleep.
         let blocked = false;
         for (let i = 0; i < 200 && !blocked; i++) {
@@ -232,11 +233,74 @@ test('account deletion: code request limits, isolation, confirmation and data re
       await db.pool.query('DELETE FROM booking_pages WHERE master_id=$1', [n.id]); // created at sign-in
       await db.pool.query('DELETE FROM masters WHERE id=$1', [n.id]);
       const service = app!.get(AccountDeletionService);
-      await assert.rejects(service.confirm(n.id, 'unused-hash', { challengeId, code: '123456' }), (error: any) => {
+      await assert.rejects(service.confirm(n.id, 'unused-hash', { challengeId, code: '000000' }), (error: any) => {
         assert.equal(error.getStatus(), 400);
         assert.equal(error.getResponse().key, 'account.deleteCodeInvalid');
         return true;
       });
+    });
+    await t.test('sign-in and deletion codes on one phone end each other, so guesses get one 5-attempt budget', async () => {
+      await db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 hours'");
+      await db.pool.query("UPDATE account_deletion_challenges SET created_at=created_at-interval '2 hours'");
+      const p = await login('+77010000012');
+      const freeSignInCooldown = () => db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 minutes' WHERE phone=$1", [p.phone]);
+      // A deletion code, then a sign-in code: the deletion code is over.
+      const deletion = (await requestDeletion(p.token)).body.challengeId as string;
+      await freeSignInCooldown();
+      const signIn = await call('/auth/request-code', 'POST', { phone: p.phone });
+      assert.equal(signIn.status, 200);
+      assert.notEqual((await db.pool.query('SELECT consumed_at FROM account_deletion_challenges WHERE id=$1', [deletion])).rows[0].consumed_at, null);
+      assert.equal((await call('/account/delete', 'POST', { challengeId: deletion, code: '000000' }, p.token)).status, 400);
+      // A sign-in code, then a deletion code: the sign-in code is over.
+      await clearCooldown(p.id);
+      const next = (await requestDeletion(p.token)).body.challengeId as string;
+      assert.notEqual((await db.pool.query('SELECT consumed_at FROM auth_challenges WHERE id=$1', [signIn.body.challengeId])).rows[0].consumed_at, null);
+      assert.equal((await call('/auth/verify', 'POST', { challengeId: signIn.body.challengeId, code: '000000' })).status, 401);
+      assert.equal(+(await db.pool.query('SELECT count(*) AS n FROM account_deletion_challenges WHERE phone=$1 AND consumed_at IS NULL', [p.phone])).rows[0].n, 1);
+      // A wrong code costs an attempt; the open code still works.
+      assert.equal((await call('/account/delete', 'POST', { challengeId: next, code: '123456' }, p.token)).status, 400);
+      assert.equal((await call('/account/delete', 'POST', { challengeId: next, code: '000000' }, p.token)).status, 200);
+    });
+    await t.test('a code the provider has not sent yet cannot confirm', async () => {
+      await db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 hours'");
+      await db.pool.query("UPDATE account_deletion_challenges SET created_at=created_at-interval '2 hours'");
+      const q = await login('+77010000013');
+      const challengeId = (await requestDeletion(q.token)).body.challengeId as string;
+      await db.pool.query('UPDATE account_deletion_challenges SET ready=false WHERE id=$1', [challengeId]);
+      assert.equal((await call('/account/delete', 'POST', { challengeId, code: '000000' }, q.token)).status, 400);
+      assert.equal((await call('/workspace', 'GET', undefined, q.token)).status, 200);
+    });
+    await t.test('a provider rejection costs the attempt; an outage or throttling gives it back', async () => {
+      await db.pool.query("UPDATE auth_challenges SET created_at=created_at-interval '2 hours'");
+      await db.pool.query("UPDATE account_deletion_challenges SET created_at=created_at-interval '2 hours'");
+      const r = await login('+77010000014');
+      const challengeId = (await requestDeletion(r.token)).body.challengeId as string;
+      const attempts = async () => +(await db.pool.query('SELECT attempts FROM account_deletion_challenges WHERE id=$1', [challengeId])).rows[0].attempts;
+      const service = app!.get(AccountDeletionService) as unknown as { codeMatches: (phone: string, code: string) => Promise<boolean> };
+      const original = service.codeMatches;
+      const confirm = () => call('/account/delete', 'POST', { challengeId, code: '123456' }, r.token);
+      try {
+        // Outages (a 5xx or a network error) and provider throttling check no code, so they do not count.
+        service.codeMatches = async () => { throw new ServiceUnavailableException('Unavailable'); };
+        assert.equal((await confirm()).status, 503);
+        service.codeMatches = async () => { throw new TypeError('fetch failed'); };
+        assert.equal((await confirm()).status, 500);
+        service.codeMatches = async () => { throw new HttpException('Too many', 429); };
+        const limited = await confirm();
+        assert.equal(limited.status, 429); assert.equal(limited.body.key, 'account.deleteCodeRateLimited');
+        assert.equal(await attempts(), 0);
+        // Other rejections besides 401 answer the code: each one counts, and the app sees the localized 400.
+        for (const status of [400, 403, 422, 400, 403]) {
+          service.codeMatches = async () => { throw new HttpException('Rejected', status); };
+          const rejected = await confirm();
+          assert.equal(rejected.status, 400); assert.equal(rejected.body.key, 'account.deleteCodeInvalid');
+        }
+        assert.equal(await attempts(), 5);
+        // The budget is spent: even the right code no longer works.
+        service.codeMatches = original;
+        assert.equal((await call('/account/delete', 'POST', { challengeId, code: '000000' }, r.token)).status, 400);
+      } finally { service.codeMatches = original; }
+      assert.equal((await call('/workspace', 'GET', undefined, r.token)).status, 200);
     });
   } finally {
     if (app) await app.close(); else await db.pool.end();

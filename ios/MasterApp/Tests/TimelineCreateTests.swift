@@ -81,7 +81,7 @@ struct TimelineCreateTests {
         let created = bookings.bookings.last!
         check(created.start == at(tomorrow, 630) && created.clientName == client.name && created.minutes == 60 && created.price == 9000,
               "The booking has the draft's time, length and the service's price")
-        check(created.remindClient && created.note.isEmpty && created.bufferMinutes == 0 && created.discount == nil, "The booking reminds the client and has no note, break or discount")
+        check(!created.remindClient && created.note.isEmpty && created.bufferMinutes == 0 && created.discount == nil, "The booking does not remind the client (off by default) and has no note, break or discount")
         check(SuccessBanner.shown.count == 1, "One toast is shown")
         let toast = SuccessBanner.shown[0]
         check(toast.text == L("banner.appointmentAdded") && toast.subtitle == "\(client.name) · Cut · \(when)" && toast.dark && toast.action != nil,

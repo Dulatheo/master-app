@@ -18,7 +18,8 @@ struct NewAppointmentView: View {
     @State private var selectedDate: Date
     @State private var selectedStart: Date?
     @State private var note = ""
-    @State private var remindClient = true
+    // Off by default: the master turns the WhatsApp reminder on per visit.
+    @State private var remindClient = false
     /// "Перерыв после услуги": minutes kept free after the visit.
     @State private var bufferMinutes = 0
     /// The client's discount by default; the master can change it for this visit only.
@@ -70,7 +71,7 @@ struct NewAppointmentView: View {
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
-            || selectedStart != initialStart || !note.isEmpty || !remindClient || bufferMinutes != 0 || discountTouched
+            || selectedStart != initialStart || !note.isEmpty || remindClient || bufferMinutes != 0 || discountTouched
     }
     private var validationMessage: String? {
         // A successful save occupies this slot before the sheet finishes dismissing.

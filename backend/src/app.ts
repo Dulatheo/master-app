@@ -13,6 +13,7 @@ import { ExpensesService } from './expenses';
 import { ReportsService } from './reports';
 import { PushService, PUSH_TRANSPORTS } from './push';
 import { PushTransport, transportsFromEnv } from './push-delivery';
+import { ClientRemindersService, REMINDER_SENDER, ReminderSender, reminderSenderFromEnv } from './client-reminders';
 import { resolve } from 'node:path';
 import { CustomerBookingService } from './customer-booking';
 import { CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard, CustomerRequest, csrfToken, customerCookie, setCustomerCookie } from './customer-auth';
@@ -170,14 +171,16 @@ class PrivateController {
   @Post('account/delete') @HttpCode(200) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.accountDeletion.confirm(req.masterId, req.sessionHash, body); }
 }
 
-export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[] } = {}) {
+export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
     // Tests pass fake transports; otherwise the env decides (none when push is not configured).
     { provide: PUSH_TRANSPORTS, useFactory: () => options.pushTransports ?? transportsFromEnv() },
-    AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    // WhatsApp reminders to clients: off without WHATSAPP_REMINDER_TEMPLATE. Tests pass a fake sender.
+    { provide: REMINDER_SENDER, useFactory: () => options.reminderSender !== undefined ? options.reminderSender : reminderSenderFromEnv() },
+    AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });

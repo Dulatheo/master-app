@@ -159,7 +159,7 @@ class ScheduleViewModelTest {
         assertEquals(listOf(service.copy(minutes = 60)), created.services)
         assertEquals(listOf(startAt(monday, 600)), created.starts)
         assertEquals("", created.note)
-        assertTrue(created.remindClient)
+        assertFalse(created.remindClient)
         assertEquals(0, created.bufferMinutes)
         assertNull(created.discount)
         assertNull(vm.draft)

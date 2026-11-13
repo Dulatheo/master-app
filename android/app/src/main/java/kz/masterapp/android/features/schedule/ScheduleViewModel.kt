@@ -119,7 +119,7 @@ class ScheduleViewModel(
         if (asBreak) breaks.create(start, draft.minutes, created)
         else newAppointment.create({
             val booked = profileOf()?.services?.find { it.id == draft.serviceId }!!.copy(minutes = draft.minutes)
-            BookingRequest(draft.client!!, listOf(booked), listOf(start), "", true, listOf(profileOf()?.workplaceAt(start, draft.minutes)))
+            BookingRequest(draft.client!!, listOf(booked), listOf(start), "", false, listOf(profileOf()?.workplaceAt(start, draft.minutes)))
         }, created)
     }
 }

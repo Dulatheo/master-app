@@ -36,6 +36,10 @@ WHATSAPP_ACCESS_TOKEN=
 WHATSAPP_OTP_TEMPLATE=
 WHATSAPP_OTP_TEMPLATE_LANGUAGE=ru
 WHATSAPP_GRAPH_VERSION=v23.0
+# An approved template of category "Utility" for reminders to clients (docs/deploy-production.md, 1.11).
+# Empty: reminders are off.
+WHATSAPP_REMINDER_TEMPLATE=
+WHATSAPP_REMINDER_TEMPLATE_LANGUAGE=ru
 
 # Push notifications (docs/deploy-production.md, 1.10). Keys are base64 on one line.
 APNS_TEAM_ID=J99F52W3Q9

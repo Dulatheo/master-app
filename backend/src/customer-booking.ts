@@ -167,9 +167,10 @@ export class CustomerBookingService {
       if (!contact) contact = (await client.query(`INSERT INTO clients(id,master_id,name,phone,note) VALUES($1,$2,$3,$4,'') RETURNING id`, [randomUUID(), masterId, input.name, phone])).rows[0];
       const id = randomUUID();
       const end = start.plus({ minutes }).toISO()!;
+      // A visit booked on the web page always gets the WhatsApp reminder (client-reminders.ts).
       await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,booked_by_customer_id,customer_note,status,workplace,
-          discount_kind,discount_value,discount_source,discount_minor,discount_label)
-        VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status, JSON.stringify(workplaceAt(profile, start, minutes)),
+          discount_kind,discount_value,discount_source,discount_minor,discount_label,remind_client)
+        VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true)`, [id, masterId, contact.id, start.toISO(), end, JSON.stringify(services), customerId, input.note, status, JSON.stringify(workplaceAt(profile, start, minutes)),
           off ? discount!.kind : null, off ? discount!.value : null, off ? discount!.source : null, off, off ? discount!.label ?? null : null]);
       await this.notifications.record(client, masterId, id, 'booking_request');
       return { id, start: start.toISO(), end, services, totalMinor, discountMinor: off, status, workplace: workplaceAt(profile, start, minutes) };
