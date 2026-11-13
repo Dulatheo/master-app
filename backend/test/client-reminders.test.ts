@@ -241,6 +241,38 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
       assert.equal(Number((await db.pool.query(`SELECT count(*) FROM client_reminders WHERE master_id=$1 AND status<>'skipped'`, [masterId])).rows[0].count), 40);
     });
 
+    const danaId = async () => (await db.pool.query("SELECT id FROM masters WHERE profile->>'firstName'='Дана'")).rows[0].id as string;
+    /** Inserts `count` counted reminders of `eventId` claimed at `claimedAt` (an SQL expression), for distinct past starts. */
+    const fill = (masterId: string, eventId: string, count: number, claimedAt: string) => db.pool.query(`INSERT INTO client_reminders(master_id, event_id, starts_at, status, claimed_at)
+      SELECT $1, $2, clock_timestamp() - make_interval(days => 40, mins => n), 'sent', ${claimedAt} FROM generate_series(1, $3) n`, [masterId, eventId, count]);
+
+    await t.test('one client gets at most five reminders in 24 hours', async () => {
+      const id = await book(master, 17, true, '+77000000020');
+      await fill(await danaId(), id, 5, 'now()');
+      sender.sent.length = 0;
+      assert.deepEqual(await runBefore(17), { sent: 0, failed: 0 }); // The master is far from the daily 40.
+      assert.deepEqual(await runBefore(17, 60), { sent: 0, failed: 0 });
+    });
+
+    await t.test('a master gets at most 150 reminders in a calendar month, Kazakhstan time', async () => {
+      const masterId = await danaId();
+      // Only the month counts here; the earlier fills also fall into the last 24 hours.
+      reminders.dailyLimitPerMaster = 1000;
+      const monthStart = "date_trunc('month', now() AT TIME ZONE 'Asia/Almaty') AT TIME ZONE 'Asia/Almaty'";
+      const used = Number((await db.pool.query(`SELECT count(*) FROM client_reminders WHERE master_id=$1 AND status<>'skipped' AND claimed_at >= ${monthStart}`, [masterId])).rows[0].count);
+      const oldVisit = (await db.pool.query('SELECT id FROM calendar_events WHERE master_id=$1 AND starts_at=$2', [masterId, at(9).toJSDate()])).rows[0].id;
+      await fill(masterId, oldVisit, 149 - used, `${monthStart} + interval '1 second'`);
+      await fill(masterId, oldVisit, 30, `${monthStart} - interval '1 second'`); // Last month: does not count.
+      // Next day, so the hours are free; each visit has its own client.
+      await book(master, 24 + 10, true);
+      await book(master, 24 + 13, true);
+      sender.sent.length = 0;
+      await runBefore(24 + 10);
+      await runBefore(24 + 13);
+      reminders.dailyLimitPerMaster = 40;
+      assert.deepEqual(sender.sent.map(s => s.params.time), ['10:00']);
+    });
+
     await t.test('without a sender the job does nothing', async () => {
       const off = new ClientRemindersService(db, null);
       assert.equal(off.enabled, false);
