@@ -58,9 +58,8 @@ class CustomerAuthController {
 @UseGuards(CustomerOriginGuard, CustomerSessionGuard)
 class CustomerController {
   constructor(private readonly booking: CustomerBookingService, private readonly auth: AuthService) {}
-  @Get('session') session(@Req() req: CustomerRequest, @Res({ passthrough: true }) res: Response) {
-    const token = req.headers.cookie?.match(/(?:^|;\s*)masterapp_customer=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
-    if (token) setCustomerCookie(res, token, req.customerExpiresAt);
+  // CustomerSessionGuard already re-set the cookie with the renewed end.
+  @Get('session') session(@Req() req: CustomerRequest) {
     return { phone: req.customerPhone, expiresAt: req.customerExpiresAt, csrfToken: csrfToken(req.customerSessionHash) }; }
   @Delete('session') async logout(@Req() req: CustomerRequest, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(req.customerSessionHash, 'customer');
