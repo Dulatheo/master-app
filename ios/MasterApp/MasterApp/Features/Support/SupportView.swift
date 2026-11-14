@@ -47,11 +47,11 @@ struct SupportView: View {
     @ViewBuilder
     private func loaded(_ contacts: SupportContacts) -> some View {
         PrimaryButton(title: Strings.Support.whatsapp, style: .brand) {
-            open(SupportViewModel.whatsappURL(contacts, message: Strings.Support.whatsappMessage))
+            open(SupportViewModel.whatsappURL(contacts, message: SupportViewModel.message(Strings.Support.whatsappMessage, appLine: AppInfo.supportLine)))
         }
         .accessibilityIdentifier("support-whatsapp")
         Button(Strings.Support.email) {
-            open(SupportViewModel.emailURL(contacts, subject: Strings.Support.emailSubject))
+            open(SupportViewModel.emailURL(contacts, subject: Strings.Support.emailSubject, appLine: AppInfo.supportLine))
         }
         .buttonStyle(AppButtonStyle(variant: .secondary))
         .accessibilityIdentifier("support-email")

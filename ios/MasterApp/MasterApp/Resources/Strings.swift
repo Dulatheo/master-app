@@ -496,13 +496,11 @@ enum Strings {
 
         static var helpAndSupport: String { L("more.helpAndSupport") }
         static var about: String { L("more.about") }
-        static var appVersion: String { L("more.appVersion") }
 
         static var logOut: String { L("more.logOut") }
         static var notSet: String { L("more.notSet") }
 
         static var logOutConfirmTitle: String { L("more.logOutConfirmTitle") }
-        static var logOutConfirmMessage: String { L("more.logOutConfirmMessage") }
         static var hoursValidationHint: String { L("more.hoursValidationHint") }
         static var saveChanges: String { L("more.saveChanges") }
         static var profileSectionLabel: String { L("more.profileSectionLabel") }
@@ -510,8 +508,6 @@ enum Strings {
         static var notificationsHint: String { L("more.notificationsHint") }
         static var bookingPagePreviewTitle: String { L("more.bookingPagePreviewTitle") }
         static var bookingPagePreviewNote: String { L("more.bookingPagePreviewNote") }
-        static func aboutTitle(version: String) -> String { String(format: L("more.aboutTitle"), version) }
-        static var aboutInfoMessage: String { L("more.aboutInfoMessage") }
     }
 
     enum Report {

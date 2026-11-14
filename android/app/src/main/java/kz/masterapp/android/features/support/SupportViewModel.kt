@@ -42,7 +42,12 @@ fun supportWhatsappUrl(contacts: SupportContacts, message: String): String? {
     return if (digits.isEmpty()) null else "https://wa.me/$digits?text=${queryValue(message)}"
 }
 
-fun supportEmailUrl(contacts: SupportContacts, subject: String): String = "mailto:${contacts.email}?subject=${queryValue(subject)}"
+/** The email starts with an empty line for the master's text and ends with [appLine]. */
+fun supportEmailUrl(contacts: SupportContacts, subject: String, appLine: String): String =
+    "mailto:${contacts.email}?subject=${queryValue(subject)}&body=${queryValue("\n\n" + appLine)}"
+
+/** The prefilled WhatsApp text: the greeting, then the app version and platform on their own line. */
+fun supportMessage(text: String, appLine: String): String = "$text\n\n$appLine"
 
 /** The support page in the app's language; English for any other language. */
 fun supportPageUrl(contacts: SupportContacts, language: String): String = when (language) {

@@ -1,6 +1,8 @@
 package kz.masterapp.android
 
 import kz.masterapp.android.features.support.supportEmailUrl
+import kz.masterapp.android.features.support.siteUrl
+import kz.masterapp.android.features.support.supportMessage
 import kz.masterapp.android.features.support.supportPageUrl
 import kz.masterapp.android.features.support.supportWhatsappUrl
 import kz.masterapp.core.SupportContacts
@@ -20,7 +22,16 @@ class SupportLinksTest {
         assertNull(supportWhatsappUrl(contacts.copy(whatsapp = ""), "text"))
     }
     @Test fun emailLinkHasTheSubject() {
-        assertEquals("mailto:support@example.com?subject=Question%20about%20the%20Jazu%20app", supportEmailUrl(contacts, "Question about the Jazu app"))
+        assertEquals("mailto:support@example.com?subject=Question%20about%20the%20Jazu%20app&body=%0A%0AJazu%201.0%20%285%29%20%C2%B7%20Android%2014",
+            supportEmailUrl(contacts, "Question about the Jazu app", "Jazu 1.0 (5) · Android 14"))
+    }
+    @Test fun whatsappTextEndsWithTheAppLine() {
+        assertEquals("Hello.\n\nJazu 1.0 (5) · Android 14", supportMessage("Hello.", "Jazu 1.0 (5) · Android 14"))
+    }
+    @Test fun siteFollowsTheAppLanguage() {
+        assertEquals("https://jazu.me/", siteUrl("kk"))
+        assertEquals("https://jazu.me/ru/", siteUrl("ru"))
+        assertEquals("https://jazu.me/en/", siteUrl("de"))
     }
     @Test fun pageFollowsTheAppLanguage() {
         assertEquals("https://jazu.me/ru/support/", supportPageUrl(contacts, "ru"))

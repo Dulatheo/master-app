@@ -34,9 +34,13 @@ final class SupportViewModel: ObservableObject {
         return URL(string: "https://wa.me/\(digits)?text=\(queryValue(message))")
     }
 
-    static func emailURL(_ contacts: SupportContacts, subject: String) -> URL? {
-        URL(string: "mailto:\(contacts.email)?subject=\(queryValue(subject))")
+    /// The email starts with an empty line for the master's text and ends with [appLine].
+    static func emailURL(_ contacts: SupportContacts, subject: String, appLine: String) -> URL? {
+        URL(string: "mailto:\(contacts.email)?subject=\(queryValue(subject))&body=\(queryValue("\n\n" + appLine))")
     }
+
+    /// The prefilled WhatsApp text: the greeting, then the app version and platform on their own line.
+    static func message(_ text: String, appLine: String) -> String { "\(text)\n\n\(appLine)" }
 
     /// The support page in the app's language; English for any other language.
     static func pageURL(_ contacts: SupportContacts, language: String) -> URL {

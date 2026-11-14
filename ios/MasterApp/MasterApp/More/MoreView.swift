@@ -21,6 +21,7 @@ struct MoreView: View {
     @State private var showQRSheet = false
     @State private var destination: SettingsDestination?
     @State private var confirmLogOut = false
+    @State private var isSitePresented = false
     @State private var saveFailed = false
 
     private var draft: RegistrationDraft { profile.draft }
@@ -76,13 +77,14 @@ struct MoreView: View {
         .sheet(item: $destination) { destination in
             SettingsDetailSheet(destination: destination, source: dependencies)
         }
+        .fullScreenCover(isPresented: $isSitePresented) {
+            SafariView(url: AppInfo.siteURL(language: SupportViewModel.appLanguage)).ignoresSafeArea()
+        }
         .alert(Strings.More.logOutConfirmTitle, isPresented: $confirmLogOut) {
             Button(Strings.More.logOut, role: .destructive) {
                 Task { saveFailed = !(await session.signOut()) }
             }
             Button(Strings.Registration.cancel, role: .cancel) {}
-        } message: {
-            Text(Strings.More.logOutConfirmMessage)
         }
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
@@ -332,7 +334,10 @@ struct MoreView: View {
         group {
             settingsRow(.support)
             rowDivider
-            settingsRow(.about, value: Strings.More.appVersion)
+            // About opens jazu.me in an in-app Safari page; the row shows the installed version.
+            Button { isSitePresented = true } label: { rowLabel(Strings.More.about, value: AppInfo.version) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("more-about")
         }
     }
 
@@ -393,7 +398,7 @@ struct MoreView: View {
 }
 
 private enum SettingsDestination: String, Identifiable {
-    case profile, services, workplace, hours, notifications, bookingSettings, bookingPage, language, support, about
+    case profile, services, workplace, hours, notifications, bookingSettings, bookingPage, language, support
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -406,7 +411,6 @@ private enum SettingsDestination: String, Identifiable {
         case .bookingPage: return Strings.More.bookingPage
         case .language: return Strings.More.language
         case .support: return Strings.More.helpAndSupport
-        case .about: return Strings.More.about
         }
     }
     var isEditable: Bool {
@@ -690,8 +694,6 @@ private struct SettingsDetailSheet: View {
             languagePicker
         case .support:
             SupportView(session: source.session)
-        case .about:
-            information(title: Strings.More.aboutTitle(version: Strings.More.appVersion), message: Strings.More.aboutInfoMessage)
         }
     }
 
@@ -725,18 +727,6 @@ private struct SettingsDetailSheet: View {
         }
         .scrollContentBackground(.hidden)
         .background(AppColor.screenBackground)
-    }
-
-    private func information(title: String, message: String) -> some View {
-        ScrollView {
-            Card {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(title).font(AppFont.cardTitle)
-                    Text(message).font(AppFont.body).foregroundColor(AppColor.textSecondary)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.padding(Spacing.lg)
-        }
-        .foregroundColor(AppColor.ink)
     }
 }
 

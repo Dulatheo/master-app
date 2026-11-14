@@ -11776,75 +11776,6 @@
         }
       }
     },
-    "more.aboutInfoMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jazu: schedule, clients and online booking for beauty professionals.\n\nYour data is stored on a server in Kazakhstan."
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jazu — сұлулық шеберлеріне арналған кесте, клиенттер және онлайн-жазылу.\n\nДеректер Қазақстандағы серверде сақталады."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jazu — расписание, клиенты и онлайн-запись для мастеров красоты.\n\nДанные хранятся на сервере в Казахстане."
-          }
-        }
-      }
-    },
-    "more.aboutTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jazu · %@"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jazu · %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jazu · %@"
-          }
-        }
-      }
-    },
-    "more.appVersion" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1.0.0"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1.0.0"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1.0.0"
-          }
-        }
-      }
-    },
     "more.bookingPage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12328,48 +12259,25 @@
         }
       }
     },
-    "more.logOutConfirmMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your data stays on the server. You will need a code to sign in again."
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Деректер серверде қалады. Қайта кіру үшін код қажет."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Данные останутся на сервере. Для следующего входа потребуется код."
-          }
-        }
-      }
-    },
     "more.logOutConfirmTitle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign out?"
+            "value" : "Are you sure you want to log out of your account?"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Аккаунттан шығу керек пе?"
+            "value" : "Аккаунтыңыздан шынымен шыққыңыз келе ме?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выйти из аккаунта?"
+            "value" : "Вы действительно хотите выйти из вашего аккаунта?"
           }
         }
       }

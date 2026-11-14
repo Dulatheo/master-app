@@ -24,8 +24,15 @@ struct SupportViewModelTests {
               "The WhatsApp link has the number without + and the encoded text: \(whatsapp?.absoluteString ?? "nil")")
         check(SupportViewModel.whatsappURL(contacts, message: "a&b=c+d?")?.absoluteString == "https://wa.me/77000000000?text=a%26b%3Dc%2Bd%3F",
               "Query separators in the text are encoded")
-        check(SupportViewModel.emailURL(contacts, subject: "Question about the Jazu app")?.absoluteString
-              == "mailto:support@example.com?subject=Question%20about%20the%20Jazu%20app", "The email link has the subject")
+        check(SupportViewModel.emailURL(contacts, subject: "Question about the Jazu app", appLine: "Jazu 1.0 (5) · iOS 18.1")?.absoluteString
+              == "mailto:support@example.com?subject=Question%20about%20the%20Jazu%20app&body=%0A%0AJazu%201.0%20%285%29%20%C2%B7%20iOS%2018.1",
+              "The email link has the subject and ends with the app line")
+        check(SupportViewModel.message("Hello.", appLine: "Jazu 1.0 (5) · iOS 18.1") == "Hello.\n\nJazu 1.0 (5) · iOS 18.1",
+              "The WhatsApp text ends with the app line")
+        check(AppInfo.supportLine.hasPrefix("Jazu ") && AppInfo.supportLine.contains(" · iOS "), "The app line names the app and the system")
+        check(AppInfo.siteURL(language: "kk").absoluteString == "https://jazu.me/", "Kazakh site is the root")
+        check(AppInfo.siteURL(language: "ru").absoluteString == "https://jazu.me/ru/", "Russian site")
+        check(AppInfo.siteURL(language: "de").absoluteString == "https://jazu.me/en/", "Other languages get the English site")
         check(SupportViewModel.pageURL(contacts, language: "kk").absoluteString == "https://jazu.me/support/", "Kazakh page")
         check(SupportViewModel.pageURL(contacts, language: "ru").absoluteString == "https://jazu.me/ru/support/", "Russian page")
         check(SupportViewModel.pageURL(contacts, language: "de").absoluteString == "https://jazu.me/en/support/", "Other languages get English")

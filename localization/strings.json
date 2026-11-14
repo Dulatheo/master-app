@@ -582,21 +582,6 @@
     "ru": "О приложении",
     "kk": "Қолданба туралы"
   },
-  "more.aboutInfoMessage": {
-    "en": "Jazu: schedule, clients and online booking for beauty professionals.\n\nYour data is stored on a server in Kazakhstan.",
-    "ru": "Jazu — расписание, клиенты и онлайн-запись для мастеров красоты.\n\nДанные хранятся на сервере в Казахстане.",
-    "kk": "Jazu — сұлулық шеберлеріне арналған кесте, клиенттер және онлайн-жазылу.\n\nДеректер Қазақстандағы серверде сақталады."
-  },
-  "more.aboutTitle": {
-    "en": "Jazu · %@",
-    "ru": "Jazu · %@",
-    "kk": "Jazu · %@"
-  },
-  "more.appVersion": {
-    "en": "1.0.0",
-    "ru": "1.0.0",
-    "kk": "1.0.0"
-  },
   "more.bookingSettings": {
     "en": "Appointment settings",
     "ru": "Настройка записей",
@@ -662,16 +647,7 @@
     "ru": "Выйти",
     "kk": "Шығу"
   },
-  "more.logOutConfirmMessage": {
-    "en": "Your data stays on the server. You will need a code to sign in again.",
-    "ru": "Данные останутся на сервере. Для следующего входа потребуется код.",
-    "kk": "Деректер серверде қалады. Қайта кіру үшін код қажет."
-  },
-  "more.logOutConfirmTitle": {
-    "en": "Sign out?",
-    "ru": "Выйти из аккаунта?",
-    "kk": "Аккаунттан шығу керек пе?"
-  },
+  "more.logOutConfirmTitle": {"en": "Are you sure you want to log out of your account?", "ru": "Вы действительно хотите выйти из вашего аккаунта?", "kk": "Аккаунтыңыздан шынымен шыққыңыз келе ме?"},
   "more.myServices": {
     "en": "My services",
     "ru": "Мои услуги",

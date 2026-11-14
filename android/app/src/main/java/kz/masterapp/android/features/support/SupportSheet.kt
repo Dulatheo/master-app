@@ -54,8 +54,8 @@ import kz.masterapp.android.*
                 }
                 is SupportViewModel.State.Loaded -> {
                     val contacts = state.contacts
-                    Box(Modifier.testTag("support-whatsapp")) { Action(s("support.whatsapp")) { open(supportWhatsappUrl(contacts, whatsappMessage)) } }
-                    OutlinedButton({ open(supportEmailUrl(contacts, emailSubject)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("support-email"),
+                    Box(Modifier.testTag("support-whatsapp")) { Action(s("support.whatsapp")) { open(supportWhatsappUrl(contacts, supportMessage(whatsappMessage, AppInfo.supportLine))) } }
+                    OutlinedButton({ open(supportEmailUrl(contacts, emailSubject, AppInfo.supportLine)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("support-email"),
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White)) { Text(s("support.email"), fontWeight = FontWeight.SemiBold) }
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 18.dp)) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {

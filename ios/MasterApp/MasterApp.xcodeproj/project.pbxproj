@@ -103,6 +103,8 @@
 		A6998A8C4CFEC9D20672444A /* ClientsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14C0EED34D529E7C324B7D63 /* ClientsStore.swift */; };
 		AC0DE0000000000000000011 /* CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000001 /* CodeVerification.swift */; };
 		AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */; };
+		5C0DE0000000000000000105 /* AppInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000005 /* AppInfo.swift */; };
+		5C0DE0000000000000000106 /* SafariView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000006 /* SafariView.swift */; };
 		5C0DE0000000000000000101 /* SupportRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000001 /* SupportRepository.swift */; };
 		5C0DE0000000000000000102 /* MockSupportRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000002 /* MockSupportRepository.swift */; };
 		5C0DE0000000000000000103 /* SupportViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000003 /* SupportViewModel.swift */; };
@@ -265,6 +267,8 @@
 		AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bundle+Language.swift"; sourceTree = "<group>"; };
 		AC0DE0000000000000000001 /* CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeVerification.swift; sourceTree = "<group>"; };
 		AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AuthSession+CodeVerification.swift"; sourceTree = "<group>"; };
+		5C0DE0000000000000000005 /* AppInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInfo.swift; sourceTree = "<group>"; };
+		5C0DE0000000000000000006 /* SafariView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariView.swift; sourceTree = "<group>"; };
 		5C0DE0000000000000000001 /* SupportRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportRepository.swift; sourceTree = "<group>"; };
 		5C0DE0000000000000000002 /* MockSupportRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockSupportRepository.swift; sourceTree = "<group>"; };
 		5C0DE0000000000000000003 /* SupportViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportViewModel.swift; sourceTree = "<group>"; };
@@ -557,6 +561,8 @@
 			isa = PBXGroup;
 			children = (
 				5C0DE0000000000000000001 /* SupportRepository.swift */,
+				5C0DE0000000000000000006 /* SafariView.swift */,
+				5C0DE0000000000000000005 /* AppInfo.swift */,
 				5C0DE0000000000000000002 /* MockSupportRepository.swift */,
 				5C0DE0000000000000000003 /* SupportViewModel.swift */,
 				5C0DE0000000000000000004 /* SupportView.swift */,
@@ -879,6 +885,8 @@
 				AC0DE0000000000000000011 /* CodeVerification.swift in Sources */,
 				AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */,
 				5C0DE0000000000000000101 /* SupportRepository.swift in Sources */,
+				5C0DE0000000000000000106 /* SafariView.swift in Sources */,
+				5C0DE0000000000000000105 /* AppInfo.swift in Sources */,
 				5C0DE0000000000000000102 /* MockSupportRepository.swift in Sources */,
 				5C0DE0000000000000000103 /* SupportViewModel.swift in Sources */,
 				5C0DE0000000000000000104 /* SupportView.swift in Sources */,
