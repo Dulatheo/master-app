@@ -71,6 +71,8 @@ final class ClientDetailViewModel: ObservableObject {
 
     func setBlocked(_ blocked: Bool) async -> Bool { await store.setBlocked(client, blocked) }
 
+    func delete() async -> Bool { await store.delete(client) }
+
     func saveNote(_ text: String) async -> Bool {
         await store.update(client, name: client.name, phone: client.phone, note: text.trimmingCharacters(in: .whitespacesAndNewlines))
     }

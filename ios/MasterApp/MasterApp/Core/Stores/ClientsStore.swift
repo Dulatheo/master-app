@@ -110,6 +110,16 @@ final class ClientsStore: ObservableObject {
         }
     }
 
+    /// Removes the client from the roster once the server has deleted them.
+    func delete(_ client: Client) async -> Bool {
+        await requests.write {
+            try await repository.delete(client.id)
+            clients.removeAll { $0.id == client.id }
+            if card?.client.id == client.id { cardGeneration += 1; card = nil }
+            await requests.refreshAfterSave()
+        }
+    }
+
     /// Sets or removes (nil) the personal discount; existing bookings keep theirs.
     func setDiscount(_ client: Client, _ discount: ClientDiscount?) async -> Bool {
         await requests.write {

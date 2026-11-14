@@ -43,7 +43,7 @@ export class CustomerBookingService {
   private async assertClientBase(masterId: string, phone: string, query: Pool | PoolClient = this.db.pool) {
     const page = (await query.query('SELECT clients_only FROM booking_pages WHERE master_id=$1', [masterId])).rows[0];
     if (!page?.clients_only) return;
-    const known = (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2', [masterId, phone])).rowCount;
+    const known = (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND deleted_at IS NULL', [masterId, phone])).rowCount;
     if (!known) throw new ForbiddenException(restrictedBooking);
   }
   private async page(slug: string, phone?: string) {
@@ -56,7 +56,7 @@ export class CustomerBookingService {
   /** The signed-in customer's "Персональная скидка" at this master, if the master gave one. */
   private async personalDiscount(masterId: string, phone: string | undefined, client: Pool | PoolClient = this.db.pool): Promise<Discount | null> {
     if (!phone) return null;
-    const row = (await client.query('SELECT discount_kind AS kind,discount_value AS value FROM clients WHERE master_id=$1 AND phone=$2 AND NOT blocked', [masterId, phone])).rows[0];
+    const row = (await client.query('SELECT discount_kind AS kind,discount_value AS value FROM clients WHERE master_id=$1 AND phone=$2 AND NOT blocked AND deleted_at IS NULL', [masterId, phone])).rows[0];
     return row?.kind ? { kind: row.kind, value: row.value } : null;
   }
   /** Discounts never add up: the client's own or a promotion running on [day], whichever takes more off. */
@@ -166,8 +166,11 @@ export class CustomerBookingService {
         throw new ConflictException('Адрес приёма изменился. Выберите время заново и проверьте новый адрес.');
       this.checkDay(profile, start.setZone(profile.timezone).toISODate()!);
       await this.workspace.checkSlot(client, masterId, profile, start, minutes, 'booking');
-      let contact = (await client.query('SELECT id FROM clients WHERE master_id=$1 AND phone=$2', [masterId, phone])).rows[0];
-      if (!contact) contact = (await client.query(`INSERT INTO clients(id,master_id,name,phone,note) VALUES($1,$2,$3,$4,'') RETURNING id`, [randomUUID(), masterId, input.name, phone])).rows[0];
+      let contact = (await client.query('SELECT id FROM clients WHERE master_id=$1 AND phone=$2 AND deleted_at IS NULL', [masterId, phone])).rows[0];
+      if (!contact) {
+        contact = (await client.query(`INSERT INTO clients(id,master_id,name,phone,note) VALUES($1,$2,$3,$4,'') RETURNING id`, [randomUUID(), masterId, input.name, phone])).rows[0];
+        await this.workspace.takeOverDeleted(client, masterId, contact.id, phone); // A deleted client who books again gets their history back.
+      }
       const id = randomUUID();
       const end = start.plus({ minutes }).toISO()!;
       // A visit booked on the web page always gets the WhatsApp reminder (client-reminders.ts).

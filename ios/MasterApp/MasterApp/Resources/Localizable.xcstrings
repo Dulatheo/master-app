@@ -1,6 +1,29 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "banner.clientDeleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client deleted"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент жойылды"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент удалён"
+          }
+        }
+      }
+    },
     "banner.expenseAdded" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -89,6 +112,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повтор остановлен · прошлые месяцы сохранены"
+          }
+        }
+      }
+    },
+    "clients.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete client"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиентті жою"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить клиента"
+          }
+        }
+      }
+    },
+    "clients.deleteHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The client will leave your base, and their note, discount and block will be cleared. Past visits stay in your history and reports. If the client has upcoming visits, cancel them first."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент базаңыздан жойылады, ал жазба, жеңілдік пен бұғаттау өшіріледі. Өткен келулер тарих пен есептерде қалады. Клиенттің алдағы жазбалары болса, алдымен оларды болдырмаңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиент пропадёт из вашей базы, а заметка, скидка и блокировка будут сброшены. Прошедшие визиты останутся в истории и отчётах. Если у клиента есть предстоящие записи, сначала отмените их."
+          }
+        }
+      }
+    },
+    "clients.deleteQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this client?"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиентті жою керек пе?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить клиента?"
           }
         }
       }

@@ -147,6 +147,7 @@ class PrivateController {
   @Get('reports/month') reportMonth(@Req() req: AuthenticatedRequest, @Query('month') month?: string) { return this.reports.month(req.masterId, month); }
   @Put('clients/:id/discount') setDiscount(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientDiscount(req.masterId, id, body); }
   @Delete('clients/:id/discount') removeDiscount(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.setClientDiscount(req.masterId, id, null); }
+  @Delete('clients/:id') deleteClient(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.deleteClient(req.masterId, id); }
   @Put('clients/:id/block') blockClient(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setClientBlocked(req.masterId, id, body); }
   @Post('clients') clients(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addClient(req.masterId, body); }
   @Post('custom-services') customService(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addCustomService(req.masterId, body); }

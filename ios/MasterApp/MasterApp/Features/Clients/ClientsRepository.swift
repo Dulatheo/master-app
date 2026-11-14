@@ -21,6 +21,8 @@ protocol ClientsRepository: AnyObject {
     func create(id: UUID, name: String, phone: String, note: String) async throws -> Client
     func update(_ id: UUID, name: String, phone: String, note: String) async throws
     func setBlocked(_ id: UUID, _ blocked: Bool) async throws
+    /// Deletes the client with their visit history; the server refuses while a visit is upcoming.
+    func delete(_ id: UUID) async throws
     /// Sets or removes (nil) the personal discount; existing bookings keep theirs.
     func setDiscount(_ id: UUID, _ discount: ClientDiscount?) async throws
 }
@@ -74,6 +76,10 @@ final class BackendClientsRepository: ClientsRepository {
 
     func setBlocked(_ id: UUID, _ blocked: Bool) async throws {
         let _: EmptyResponse = try await backend.send("clients/\(id.uuidString)/block", method: "PUT", body: ["blocked": blocked])
+    }
+
+    func delete(_ id: UUID) async throws {
+        let _: EmptyResponse = try await backend.send("clients/\(id.uuidString)", method: "DELETE", body: [String: String]())
     }
 
     func setDiscount(_ id: UUID, _ discount: ClientDiscount?) async throws {

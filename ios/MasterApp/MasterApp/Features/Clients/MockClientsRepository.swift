@@ -57,5 +57,9 @@ final class MockClientsRepository: ClientsRepository {
         throw Rejected()
     }
 
+    func delete(_ id: UUID) async throws {
+        throw Rejected()
+    }
+
     func setDiscount(_ id: UUID, _ discount: ClientDiscount?) async throws {}
 }

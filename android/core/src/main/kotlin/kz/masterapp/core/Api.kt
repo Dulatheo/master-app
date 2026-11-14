@@ -160,6 +160,8 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     }
     suspend fun blockClient(id: String, blocked: Boolean): OkResult =
         read("PUT", "clients/$id/block", buildJsonObject { put("blocked", blocked) }.toString())
+    /** Deletes the client with their visit history; the server answers 409 while a visit is upcoming. */
+    suspend fun deleteClient(id: String): OkResult = read("DELETE", "clients/$id")
     suspend fun createClient(client: Client): IdResult = create("clients", buildJsonObject { put("client", contactJson(client)) })
     /** The client as the server accepts it: no read-only fields. */
     private fun contactJson(client: Client) = JsonObject(wireJson.encodeToJsonElement(client).jsonObject - "blocked" - "discount")

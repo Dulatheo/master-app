@@ -78,6 +78,15 @@ class ClientsStore(private val requests: RequestCoordinator, private val reposit
 
     fun setBlocked(id: String, blocked: Boolean, onSaved: () -> Unit) = requests.write({ connected.setBlocked(id, blocked) }, onSaved)
 
+    /** Deletes the client; the row leaves the roster once the server confirms it. */
+    fun delete(id: String, onSaved: () -> Unit) = requests.write({
+        val epoch = resetCount
+        connected.delete(id)
+        if (epoch != resetCount) throw CancellationException()
+        items = items.filter { it.id != id }
+        if (card?.client?.id == id) card = null
+    }, onSaved)
+
     /** Sets or removes ([discount] null) the personal discount; existing bookings keep theirs. */
     fun setDiscount(id: String, discount: ClientDiscount?, onSaved: () -> Unit) = requests.write({
         val repo = connected

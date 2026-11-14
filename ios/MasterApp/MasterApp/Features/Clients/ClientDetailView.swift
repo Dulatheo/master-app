@@ -10,8 +10,10 @@ struct ClientDetailView: View {
     @EnvironmentObject private var newAppointment: NewAppointmentStore
     @StateObject private var viewModel: ClientDetailViewModel
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     @State private var contactUnavailable = false
     @State private var confirmBlock = false
+    @State private var confirmDelete = false
     @State private var actionFailed = false
     @State private var editingNote = false
     @State private var noteDraft = ""
@@ -81,6 +83,10 @@ struct ClientDetailView: View {
             Button(L(client.blocked ? "clients.unblock" : "clients.block"), role: client.blocked ? nil : .destructive) { toggleBlock() }
             Button(Strings.Registration.cancel, role: .cancel) {}
         } message: { Text(L(client.blocked ? "clients.unblockHint" : "clients.blockHint")) }
+        .alert(L("clients.deleteQuestion"), isPresented: $confirmDelete) {
+            Button(L("clients.delete"), role: .destructive) { delete() }
+            Button(Strings.Registration.cancel, role: .cancel) {}
+        } message: { Text(L("clients.deleteHint")) }
         .alert(L("backend.errorTitle"), isPresented: $actionFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(session.lastError ?? L("backend.requestFailed")) }
@@ -91,7 +97,7 @@ struct ClientDetailView: View {
 
     // MARK: - Menu
 
-    /// The system context menu: book, edit details, block or unblock.
+    /// The system context menu: book, edit details, discount, block or unblock, delete.
     private var menu: some View {
         Menu {
             if canBook {
@@ -107,6 +113,7 @@ struct ClientDetailView: View {
                 } else {
                     Button(role: .destructive) { confirmBlock = true } label: { Label(L("clients.block"), systemImage: "hand.raised") }
                 }
+                Button(role: .destructive) { confirmDelete = true } label: { Label(L("clients.delete"), systemImage: "trash") }
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -120,6 +127,15 @@ struct ClientDetailView: View {
             if await viewModel.setBlocked(blocking) {
                 SuccessBanner.show(L(blocking ? "banner.clientBlocked" : "banner.clientUnblocked"))
                 await viewModel.loadCard()
+            } else { actionFailed = true }
+        }
+    }
+
+    private func delete() {
+        Task {
+            if await viewModel.delete() {
+                SuccessBanner.show(L("banner.clientDeleted"))
+                dismiss()
             } else { actionFailed = true }
         }
     }

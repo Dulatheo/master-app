@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
@@ -61,6 +62,7 @@ private val Faint = Color(0xFF9AA2AA)
     val card = vm.card(client.id)
     val canBook = allowBooking && !client.blocked
     var confirmBlock by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var editingDiscount by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -88,6 +90,8 @@ private val Faint = Color(0xFF9AA2AA)
                         leadingIcon = { Icon(Icons.Rounded.LockOpen, null, tint = Color(0xFF0B7A58)) })
                     else DropdownMenuItem({ Text(s("clients.block"), color = BlockedRed) }, { menu = false; confirmBlock = true },
                         leadingIcon = { Icon(Icons.Rounded.Block, null, tint = BlockedRed) }, modifier = Modifier.testTag("menu-block"))
+                    DropdownMenuItem({ Text(s("clients.delete"), color = BlockedRed) }, { menu = false; confirmDelete = true },
+                        leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = BlockedRed) }, modifier = Modifier.testTag("menu-delete"))
                 }
             }
         })
@@ -118,6 +122,9 @@ private val Faint = Color(0xFF9AA2AA)
     }
     if (confirmBlock) Confirm(s("clients.blockQuestion"), s("clients.blockHint"), s("clients.block"), { confirmBlock = false }) {
         confirmBlock = false; setBlocked(true)
+    }
+    if (confirmDelete) Confirm(s("clients.deleteQuestion"), s("clients.deleteHint"), s("clients.delete"), { confirmDelete = false }) {
+        confirmDelete = false; vm.delete(client) { onBack() }
     }
     if (editing) ClientEditDialog(vm, client) { editing = false }
     if (editingDiscount) ClientDiscountSheet(client, vm.busy, { discount -> vm.saveDiscount(client, discount) { editingDiscount = false } }) { editingDiscount = false }
