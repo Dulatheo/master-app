@@ -30,7 +30,7 @@ export class WorkspaceService {
     return this.db.transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const master = (await client.query('SELECT id,phone,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
-      const clients = (await client.query(`SELECT c.id,c.name,c.phone,c.note,c.blocked,${clientDiscountColumn} FROM clients c WHERE c.master_id=$1 ORDER BY c.created_at DESC,c.id`, [masterId])).rows;
+      const clients = (await client.query(`SELECT c.id,c.name,c.phone,c.note,c.blocked,${clientDiscountColumn} FROM clients c WHERE c.master_id=$1 AND c.deleted_at IS NULL ORDER BY c.created_at DESC,c.id`, [masterId])).rows;
       const events = (await client.query(`SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id WHERE e.master_id=$1 ORDER BY e.starts_at,e.id`, [masterId])).rows;
       const closedDays = (await client.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day);
       const bookingPage = (await client.query('SELECT slug,enabled,auto_confirm AS "autoConfirm",clients_only AS "clientsOnly" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
@@ -134,7 +134,7 @@ export class WorkspaceService {
          MAX(e.ends_at) FILTER (WHERE ${done}) AS "lastVisitAt",
          COALESCE(array_agg(to_char(e.ends_at AT TIME ZONE $2,'YYYY-MM-DD')) FILTER (WHERE ${done}),'{}') AS "visitDays"
        FROM clients c LEFT JOIN calendar_events e ON e.master_id=c.master_id AND e.client_id=c.id
-       WHERE c.master_id=$1 GROUP BY c.master_id,c.id ORDER BY c.created_at DESC,c.id`, [masterId, zone])).rows as
+       WHERE c.master_id=$1 AND c.deleted_at IS NULL GROUP BY c.master_id,c.id ORDER BY c.created_at DESC,c.id`, [masterId, zone])).rows as
       { id: string; name: string; phone: string; note: string; blocked: boolean; discount: unknown; visitCount: number; firstVisitAt: Date | null; lastVisitAt: Date | null; visitDays: string[] }[];
     return { rows, today, settings: await this.groupSettings(masterId) };
   }
@@ -180,10 +180,11 @@ export class WorkspaceService {
     const input = clientSchema.omit({ id: true }).parse(body);
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
-      const taken = (await client.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND id<>$3', [masterId, input.phone, id])).rowCount;
+      const taken = (await client.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND id<>$3 AND deleted_at IS NULL', [masterId, input.phone, id])).rowCount;
       if (taken) throw new ConflictException('Клиент с таким номером уже есть.');
-      const updated = await client.query('UPDATE clients SET name=$3,phone=$4,note=$5 WHERE master_id=$1 AND id=$2 RETURNING id', [masterId, id, input.name, input.phone, input.note]);
+      const updated = await client.query('UPDATE clients SET name=$3,phone=$4,note=$5 WHERE master_id=$1 AND id=$2 AND deleted_at IS NULL RETURNING id', [masterId, id, input.name, input.phone, input.note]);
       if (!updated.rowCount) throw new NotFoundException();
+      await this.takeOverDeleted(client, masterId, id, input.phone);
       return { ok: true };
     });
   }
@@ -456,27 +457,58 @@ export class WorkspaceService {
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
       const result = await client.query(
-        'UPDATE clients SET discount_kind=$3,discount_value=$4,discount_note=$5 WHERE master_id=$1 AND id=$2 RETURNING id',
+        'UPDATE clients SET discount_kind=$3,discount_value=$4,discount_note=$5 WHERE master_id=$1 AND id=$2 AND deleted_at IS NULL RETURNING id',
         [masterId, id.toLowerCase(), input?.kind ?? null, input?.value ?? null, input?.note ?? '']);
       if (!result.rowCount) throw new NotFoundException('Клиент не найден.');
       return { discount: input };
     });
   }
   private async ensureClient(client: PoolClient, masterId: string, contact: z.infer<typeof clientSchema>) {
-    const existing = (await client.query('SELECT id,phone FROM clients WHERE master_id=$1 AND id=$2', [masterId, contact.id])).rows[0];
+    const existing = (await client.query('SELECT id,phone,deleted_at FROM clients WHERE master_id=$1 AND id=$2', [masterId, contact.id])).rows[0];
     if (existing) {
+      if (existing.deleted_at) throw new ConflictException('Клиент удалён. Обновите список клиентов.');
       if (existing.phone !== contact.phone) throw new ConflictException('Телефон клиента изменился. Обновите список клиентов.');
       return;
     }
     await client.query('INSERT INTO clients(id,master_id,name,phone,note) VALUES($1,$2,$3,$4,$5)', [contact.id, masterId, contact.name, contact.phone, contact.note]);
+    await this.takeOverDeleted(client, masterId, contact.id, contact.phone);
+  }
+  /**
+   * A number that comes back brings its history: the current client [id] with [phone] takes over the
+   * visits of deleted clients with that phone, and those rows go. Called under the master lock.
+   */
+  async takeOverDeleted(client: PoolClient, masterId: string, id: string, phone: string) {
+    const gone = (await client.query('SELECT id FROM clients WHERE master_id=$1 AND phone=$2 AND deleted_at IS NOT NULL', [masterId, phone])).rows.map(row => row.id as string);
+    if (!gone.length) return;
+    await client.query('UPDATE calendar_events SET client_id=$2 WHERE master_id=$1 AND client_id=ANY($3::uuid[])', [masterId, id, gone]);
+    await client.query('DELETE FROM clients WHERE master_id=$1 AND id=ANY($2::uuid[])', [masterId, gone]);
   }
   async setClientBlocked(masterId: string, id: string, body: unknown) {
     z.string().uuid().parse(id);
     const { blocked } = z.object({ blocked: z.boolean() }).strict().parse(body);
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
-      const updated = await client.query('UPDATE clients SET blocked=$3 WHERE master_id=$1 AND id=$2 RETURNING id', [masterId, id, blocked]);
+      const updated = await client.query('UPDATE clients SET blocked=$3 WHERE master_id=$1 AND id=$2 AND deleted_at IS NULL RETURNING id', [masterId, id, blocked]);
       if (!updated.rowCount) throw new NotFoundException();
+      return { ok: true };
+    });
+  }
+  /**
+   * Removes a client from the master's base. Their past visits stay in the schedule and the reports
+   * under the kept name; the note, discount and block go. Refused while the client has an upcoming
+   * visit or request: the master cancels those first, so no booking the client expects stays orphaned.
+   */
+  async deleteClient(masterId: string, id: string) {
+    z.string().uuid().parse(id);
+    return this.db.transaction(async client => {
+      await this.lock(client, masterId);
+      const found = await client.query('SELECT 1 FROM clients WHERE master_id=$1 AND id=$2 AND deleted_at IS NULL', [masterId, id]);
+      if (!found.rowCount) throw new NotFoundException();
+      const upcoming = await client.query(`SELECT 1 FROM calendar_events WHERE master_id=$1 AND client_id=$2
+        AND status IN ('pending','scheduled') AND ends_at>now() LIMIT 1`, [masterId, id]);
+      if (upcoming.rowCount) throw new ConflictException('У клиента есть предстоящие записи. Сначала отмените их.');
+      await client.query(`UPDATE clients SET deleted_at=now(),note='',blocked=false,discount_kind=NULL,discount_value=NULL,discount_note=''
+        WHERE master_id=$1 AND id=$2`, [masterId, id]);
       return { ok: true };
     });
   }
@@ -581,9 +613,11 @@ export class WorkspaceService {
     z.string().uuid().parse(id);
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
-      const event = (await client.query("SELECT status,starts_at FROM calendar_events WHERE master_id=$1 AND id=$2 AND kind='booking'", [masterId, id])).rows[0];
+      const event = (await client.query(`SELECT e.status,e.starts_at,c.deleted_at FROM calendar_events e JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id
+        WHERE e.master_id=$1 AND e.id=$2 AND e.kind='booking'`, [masterId, id])).rows[0];
       if (!event) throw new NotFoundException('Запись не найдена.');
       if (event.status === 'scheduled') return { ok: true };
+      if (event.deleted_at) throw new ConflictException('Клиент удалён. Добавьте его снова, чтобы записать.');
       if (event.status !== 'cancelled') throw new ConflictException('Восстановить можно только отменённую запись.');
       if (new Date(event.starts_at).getTime() <= Date.now()) throw new ConflictException('Время записи уже прошло.');
       // The no-overlap constraint rejects the update if the slot was taken meanwhile (409).

@@ -62,5 +62,6 @@ class FakeClientsRepository : ClientsRepository {
     override suspend fun create(client: Client) { enter("create"); created.add(client) }
     override suspend fun update(id: String, update: ClientUpdate) { enter("update:$id"); updates.add(update) }
     override suspend fun setBlocked(id: String, blocked: Boolean) { enter("block:$id"); blocks.add(blocked) }
+    override suspend fun delete(id: String) { enter("delete:$id"); clients = clients.filter { it.id != id } }
     override suspend fun setDiscount(id: String, discount: ClientDiscount?) { enter("discount:$id"); discounts.add(discount) }
 }

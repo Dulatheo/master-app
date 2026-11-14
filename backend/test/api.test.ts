@@ -719,6 +719,50 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
         await admin.query(`DELETE FROM ${schema}.calendar_events WHERE master_id=$1 AND id=ANY($2::uuid[])`, [first.master.id, ids]);
       }
     });
+    await t.test('a deleted client leaves the base, keeps past visits, and gets them back with the number', async () => {
+      const gone = { id: randomUUID(), name: 'Удаляемый', phone: '+77000000011', note: 'Аллергия' };
+      assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: gone }, first.token)).status, 201);
+      assert.equal((await call(`/clients/${gone.id}/discount`, 'PUT', { kind: 'percent', value: 10, note: '' }, first.token)).status, 200);
+      const upcoming = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), client: gone, starts: [day.plus({ days: 1 }).set({ hour: 10 }).toISO()] }, first.token);
+      assert.equal(upcoming.status, 201);
+      const past = randomUUID();
+      await admin.query(`INSERT INTO ${schema}.calendar_events(id,master_id,kind,client_id,starts_at,ends_at,status,services)
+        VALUES($1,$2,'booking',$3,now()-interval '3 days',now()-interval '3 days'+interval '1 hour','scheduled','[]')`, [past, first.master.id, gone.id]);
+      // Another master cannot delete it; an unknown id is not found.
+      assert.equal((await call(`/clients/${gone.id}`, 'DELETE', undefined, second.token)).status, 404);
+      assert.equal((await call(`/clients/${randomUUID()}`, 'DELETE', undefined, first.token)).status, 404);
+      assert.equal((await call('/clients/not-an-id', 'DELETE', undefined, first.token)).status, 400);
+      // An upcoming visit blocks the deletion until it is cancelled.
+      assert.equal((await call(`/clients/${gone.id}`, 'DELETE', undefined, first.token)).status, 409);
+      assert.equal((await call(`/bookings/${upcoming.body.ids[0]}/cancel`, 'PUT', {}, first.token)).status, 200);
+      assert.equal((await call(`/clients/${gone.id}`, 'DELETE', undefined, first.token)).status, 200);
+      assert.equal((await call(`/clients/${gone.id}`, 'DELETE', undefined, first.token)).status, 404);
+      // Gone from the base and the card; edits, blocking and bookings for the old id are refused.
+      assert.ok(!(await call('/clients', 'GET', undefined, first.token)).body.items.some((item: { id: string }) => item.id === gone.id));
+      assert.ok(!(await call('/workspace', 'GET', undefined, first.token)).body.clients.some((item: { id: string }) => item.id === gone.id));
+      assert.equal((await call(`/clients/${gone.id}`, 'GET', undefined, first.token)).status, 404);
+      assert.equal((await call(`/clients/${gone.id}`, 'PUT', { name: 'X', phone: gone.phone, note: '' }, first.token)).status, 404);
+      assert.equal((await call(`/clients/${gone.id}/block`, 'PUT', { blocked: true }, first.token)).status, 404);
+      assert.equal((await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), client: gone, starts: [day.plus({ days: 1 }).set({ hour: 11 }).toISO()] }, first.token)).status, 409);
+      // The cancelled future visit cannot be restored for a deleted client.
+      assert.equal((await call(`/bookings/${upcoming.body.ids[0]}/restore`, 'PUT', {}, first.token)).status, 409);
+      // Past visits stay in the schedule under the kept name; the note and discount are gone.
+      const kept = (await admin.query(`SELECT name,note,discount_kind,deleted_at FROM ${schema}.clients WHERE id=$1`, [gone.id])).rows[0];
+      assert.equal(kept.name, gone.name); assert.equal(kept.note, ''); assert.equal(kept.discount_kind, null); assert.ok(kept.deleted_at);
+      const workspace = (await call('/workspace', 'GET', undefined, first.token)).body;
+      assert.ok(workspace.events.some((event: { id: string }) => event.id === past));
+      // The same number added again is a new client with the old visits.
+      const again = { ...gone, id: randomUUID(), note: '' };
+      assert.equal((await call('/clients', 'POST', { requestId: randomUUID(), client: again }, first.token)).status, 201);
+      const card = await call(`/clients/${again.id}`, 'GET', undefined, first.token);
+      assert.equal(card.status, 200);
+      assert.equal(card.body.stats.visitCount, 1);
+      assert.equal(card.body.client.discount, null);
+      assert.equal((await admin.query(`SELECT 1 FROM ${schema}.clients WHERE id=$1`, [gone.id])).rowCount, 0);
+      // Cleanup: no visits left, so the row is removed for the next tests.
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE master_id=$1 AND client_id=$2`, [first.master.id, again.id]);
+      await admin.query(`DELETE FROM ${schema}.clients WHERE master_id=$1 AND id=$2`, [first.master.id, again.id]);
+    });
     await t.test('saved data and session survive an API restart; logout revokes access', async () => {
       await app!.close(); await startServer();
       const state = (await call('/workspace', 'GET', undefined, first.token)).body;

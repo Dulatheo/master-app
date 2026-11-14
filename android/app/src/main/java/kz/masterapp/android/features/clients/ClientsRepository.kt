@@ -14,6 +14,8 @@ interface ClientsRepository {
     suspend fun create(client: Client)
     suspend fun update(id: String, update: ClientUpdate)
     suspend fun setBlocked(id: String, blocked: Boolean)
+    /** Deletes the client with their visit history; the server refuses while a visit is upcoming. */
+    suspend fun delete(id: String)
     /** Sets or removes (null) the personal discount; existing bookings keep theirs. */
     suspend fun setDiscount(id: String, discount: ClientDiscount?)
 }
@@ -26,5 +28,6 @@ class ApiClientsRepository(private val api: Api) : ClientsRepository {
     override suspend fun create(client: Client) { api.createClient(client) }
     override suspend fun update(id: String, update: ClientUpdate) { api.updateClient(id, update) }
     override suspend fun setBlocked(id: String, blocked: Boolean) { api.blockClient(id, blocked) }
+    override suspend fun delete(id: String) { api.deleteClient(id) }
     override suspend fun setDiscount(id: String, discount: ClientDiscount?) { api.clientDiscount(id, discount) }
 }

@@ -103,6 +103,11 @@ class ClientsViewModel(
         requests.showBanner(if (blocked) "banner.clientBlocked" else "banner.clientUnblocked")
         store.loadCard(client.id)
     }
+    /** Deletes the client, then [onDeleted] leaves the card. */
+    fun delete(client: Client, onDeleted: () -> Unit) = store.delete(client.id) {
+        requests.showBanner("banner.clientDeleted")
+        onDeleted()
+    }
 }
 
 @Composable fun clientsViewModel(dependencies: AppDependencies): ClientsViewModel =

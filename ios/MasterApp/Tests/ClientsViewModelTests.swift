@@ -194,6 +194,10 @@ private final class FakeClientsRepository: ClientsRepository {
         if fails { throw Failure() }
         items[items.firstIndex { $0.id == id }!].blocked = blocked
     }
+    func delete(_ id: UUID) async throws {
+        if fails { throw Failure() }
+        items.removeAll { $0.id == id }
+    }
 
     func setDiscount(_ id: UUID, _ discount: ClientDiscount?) async throws {
         if fails { throw Failure() }

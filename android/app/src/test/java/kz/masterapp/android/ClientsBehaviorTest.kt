@@ -37,6 +37,7 @@ class ClientsBehaviorTest {
     private lateinit var vm: ClientsViewModel
     private val master = Master("master", "+77000000001", true)
     @Volatile private var person = Client(id = newId(), name = "Client", phone = "+77000000003")
+    @Volatile private var deleted = false
     private val otherId = newId()
     @Volatile private var rosterGroups: ClientGroupSettings? = null
     @Volatile private var rosterCounts: ClientGroupCounts? = null
@@ -70,7 +71,8 @@ class ClientsBehaviorTest {
                     "GET /v1/marked-days" -> "{\"days\":[]}"
                     "GET /v1/booking-requests" -> "{\"items\":[]}"
                     "GET /v1/clients" -> {
-                        val snapshot = wireJson.encodeToString(ClientListPage(listOf(ClientListItem(id, person.name, person.phone, blocked = person.blocked)), rosterGroups, rosterCounts))
+                        val rows = if (deleted) emptyList() else listOf(ClientListItem(id, person.name, person.phone, blocked = person.blocked))
+                        val snapshot = wireJson.encodeToString(ClientListPage(rows, rosterGroups, rosterCounts))
                         if (holdRoster) {
                             holdRoster = false
                             heldRoster.countDown()
@@ -81,6 +83,7 @@ class ClientsBehaviorTest {
                     "GET /v1/clients/$id" -> wireJson.encodeToString(ClientCardPage(ClientListItem(id, person.name, person.phone, blocked = person.blocked), ClientCardStats(0, 0L, 0L, null, null, null, null), null))
                     "GET /v1/clients/$otherId" -> wireJson.encodeToString(ClientCardPage(ClientListItem(otherId, "Other", "+77000000004"), ClientCardStats(0, 0L, 0L, null, null, null, null), null))
                     "PUT /v1/clients/$id", "PUT /v1/clients/$id/discount", "DELETE /v1/clients/$id/discount", "DELETE /v1/auth/session" -> "{\"ok\":true}"
+                    "DELETE /v1/clients/$id" -> { deleted = true; "{\"ok\":true}" }
                     "PUT /v1/clients/$id/block" -> { person = person.copy(blocked = bodies[key]!!.contains("true")); "{\"ok\":true}" }
                     "POST /v1/clients" -> return MockResponse().setResponseCode(201).setBody(wireJson.encodeToString(IdResult(newId())))
                     "GET /v1/client-groups" -> {
@@ -234,6 +237,16 @@ class ClientsBehaviorTest {
         until { saved && !session.busy }
         Assert.assertEquals("DELETE /v1/clients/${person.id}/discount", calls.first())
         Assert.assertEquals("banner.discountRemoved", session.banner?.key)
+    }
+
+    @Test fun deletingRemovesTheRowBannersAndLeavesTheCard() {
+        loadRoster()
+        var left = false
+        vm.delete(vm.client(person.id)!!) { left = true }
+        until { left && !session.busy }
+        Assert.assertEquals("DELETE /v1/clients/${person.id}", calls.first())
+        Assert.assertEquals("banner.clientDeleted", session.banner?.key)
+        Assert.assertNull(vm.client(person.id))
     }
 
     @Test fun blockingBannersThenReloadsAndReadsTheCardLast() {
