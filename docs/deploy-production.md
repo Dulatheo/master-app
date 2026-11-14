@@ -304,7 +304,7 @@ SUPPORT_SITE_ORIGIN=https://jazu.me
 ```
 
 A malformed value stops the API at start with a message naming the variable. The static pages
-`site/support/`, `site/kk/support/` and `site/en/support/` (the App Store Support URL) carry the
+`site/support/` (Kazakh, the App Store Support URL), `site/ru/support/` and `site/en/support/` carry the
 same contacts in their HTML: update them in the same change.
 
 ## 2. Updating

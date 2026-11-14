@@ -10,7 +10,7 @@ final class MockSupportRepository: SupportRepository {
         if let error { throw error }
         return SupportContacts(
             whatsapp: "+77000000000", email: "support@example.com", hours: "10:00–20:00 (GMT+5)",
-            pages: .init(ru: URL(string: "https://jazu.me/support/")!, kk: URL(string: "https://jazu.me/kk/support/")!,
+            pages: .init(ru: URL(string: "https://jazu.me/ru/support/")!, kk: URL(string: "https://jazu.me/support/")!,
                          en: URL(string: "https://jazu.me/en/support/")!))
     }
 }

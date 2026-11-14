@@ -36,10 +36,10 @@ test('LAN mode accepts loopback, private and link-local peers in native and mapp
 test('support contacts fall back to defaults and reject malformed settings', () => {
   const defaults = supportContacts({});
   assert.match(defaults.whatsapp, /^\+7\d{10}$/);
-  assert.deepEqual(defaults.pages, { ru: 'https://jazu.me/support/', kk: 'https://jazu.me/kk/support/', en: 'https://jazu.me/en/support/' });
+  assert.deepEqual(defaults.pages, { ru: 'https://jazu.me/ru/support/', kk: 'https://jazu.me/support/', en: 'https://jazu.me/en/support/' });
   const custom = supportContacts({ SUPPORT_WHATSAPP: '+77001234567', SUPPORT_EMAIL: 'help@example.com', SUPPORT_HOURS: '09:00–18:00 (GMT+5)', SUPPORT_SITE_ORIGIN: 'https://example.com' });
   assert.deepEqual(custom, { whatsapp: '+77001234567', email: 'help@example.com', hours: '09:00–18:00 (GMT+5)',
-    pages: { ru: 'https://example.com/support/', kk: 'https://example.com/kk/support/', en: 'https://example.com/en/support/' } });
+    pages: { ru: 'https://example.com/ru/support/', kk: 'https://example.com/support/', en: 'https://example.com/en/support/' } });
   assert.equal(supportContacts({ SUPPORT_EMAIL: '  ' }).email, defaults.email);
   assert.throws(() => supportContacts({ SUPPORT_WHATSAPP: '87001234567' }), /SUPPORT_WHATSAPP/);
   assert.throws(() => supportContacts({ SUPPORT_EMAIL: 'not-an-email' }), /SUPPORT_EMAIL/);

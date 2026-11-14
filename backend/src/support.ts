@@ -37,6 +37,6 @@ export function supportContacts(env: NodeJS.ProcessEnv = process.env): SupportCo
     whatsapp: SUPPORT_WHATSAPP,
     email: SUPPORT_EMAIL,
     hours: SUPPORT_HOURS,
-    pages: { ru: `${origin}/support/`, kk: `${origin}/kk/support/`, en: `${origin}/en/support/` },
+    pages: { ru: `${origin}/ru/support/`, kk: `${origin}/support/`, en: `${origin}/en/support/` },
   };
 }

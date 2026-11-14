@@ -26,8 +26,8 @@ struct SupportViewModelTests {
               "Query separators in the text are encoded")
         check(SupportViewModel.emailURL(contacts, subject: "Question about the Jazu app")?.absoluteString
               == "mailto:support@example.com?subject=Question%20about%20the%20Jazu%20app", "The email link has the subject")
-        check(SupportViewModel.pageURL(contacts, language: "kk").absoluteString == "https://jazu.me/kk/support/", "Kazakh page")
-        check(SupportViewModel.pageURL(contacts, language: "ru").absoluteString == "https://jazu.me/support/", "Russian page")
+        check(SupportViewModel.pageURL(contacts, language: "kk").absoluteString == "https://jazu.me/support/", "Kazakh page")
+        check(SupportViewModel.pageURL(contacts, language: "ru").absoluteString == "https://jazu.me/ru/support/", "Russian page")
         check(SupportViewModel.pageURL(contacts, language: "de").absoluteString == "https://jazu.me/en/support/", "Other languages get English")
 
         print("SupportViewModel: loading, retry and links passed")
