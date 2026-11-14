@@ -19,21 +19,6 @@
     "en": "Could not load your data. Check the connection and try again.",
     "kk": "Деректер жүктелмеді. Байланысты тексеріп, қайталаңыз."
   },
-  "android.logoutTitle": {
-    "ru": "Выйти из аккаунта?",
-    "en": "Sign out?",
-    "kk": "Аккаунттан шығу керек пе?"
-  },
-  "android.logoutBody": {
-    "ru": "Данные останутся на сервере. Для следующего входа потребуется код.",
-    "en": "Your data stays on the server. You will need a code to sign in again.",
-    "kk": "Деректер серверде қалады. Қайта кіру үшін код қажет."
-  },
-  "android.about": {
-    "ru": "Tolyq для Android • 0.1.0\nЗаписи и клиенты сохраняются на сервере. SMS, push-уведомления, напоминания и оплата подписки пока не подключены.",
-    "en": "Tolyq for Android • 0.1.0\nAppointments and clients are stored on the server. SMS, push notifications, reminders and subscription payments are not connected yet.",
-    "kk": "Android үшін Tolyq • 0.1.0\nЖазылулар мен клиенттер серверде сақталады. SMS, push-хабарландырулар, еске салу және жазылым төлемі әзірге қосылмаған."
-  },
   "android.closeDay": {
     "ru": "Закрыть день для новых записей? Существующие визиты сохранятся.",
     "en": "Close this day to new bookings? Existing appointments will stay.",
@@ -48,11 +33,6 @@
     "ru": "Стоимость прошедших визитов, без учёта фактических оплат.",
     "en": "Value of past appointments; does not track actual payments.",
     "kk": "Өткен қабылдаулар құны; нақты төлемдер есептелмейді."
-  },
-  "android.notificationsHint": {
-    "ru": "Заявки и отмены с сервера. Для новых событий обновите список; push пока не подключён.",
-    "en": "Requests and cancellations from the server. Refresh for new events; push is not connected yet.",
-    "kk": "Сервердегі өтінімдер мен бас тартулар. Жаңа оқиғалар үшін жаңартыңыз; push әзірге қосылмаған."
   },
   "android.step": {
     "ru": "Шаг %d из %d",

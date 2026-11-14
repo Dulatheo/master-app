@@ -1001,7 +1001,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Debug.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
+				INFOPLIST_KEY_CFBundleDisplayName = Jazu;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
@@ -1030,7 +1030,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Release.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Tolyq;
+				INFOPLIST_KEY_CFBundleDisplayName = Jazu;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";

@@ -244,9 +244,9 @@
     "kk": "Тағы"
   },
   "auth.appBadge": {
-    "en": "Tolyq",
-    "ru": "Tolyq",
-    "kk": "Tolyq"
+    "en": "Jazu",
+    "ru": "Jazu",
+    "kk": "Jazu"
   },
   "auth.back": {
     "en": "‹ Back",
@@ -583,14 +583,14 @@
     "kk": "Қолданба туралы"
   },
   "more.aboutInfoMessage": {
-    "en": "Appointment management for independent professionals.\n\nThis is a mock-data preview. No backend, payments, SMS or push delivery is connected.",
-    "ru": "Управление записями для независимых специалистов.\n\nЭто версия с тестовыми данными. Бэкенд, платежи, SMS и push-уведомления не подключены.",
-    "kk": "Тәуелсіз мамандарға арналған жазылуларды басқару.\n\nБұл сынамалы деректері бар нұсқа. Бэкенд, төлемдер, SMS және push-хабарландырулар қосылмаған."
+    "en": "Jazu: schedule, clients and online booking for beauty professionals.\n\nYour data is stored on a server in Kazakhstan.",
+    "ru": "Jazu — расписание, клиенты и онлайн-запись для мастеров красоты.\n\nДанные хранятся на сервере в Казахстане.",
+    "kk": "Jazu — сұлулық шеберлеріне арналған кесте, клиенттер және онлайн-жазылу.\n\nДеректер Қазақстандағы серверде сақталады."
   },
   "more.aboutTitle": {
-    "en": "Tolyq · %@",
-    "ru": "Tolyq · %@",
-    "kk": "Tolyq · %@"
+    "en": "Jazu · %@",
+    "ru": "Jazu · %@",
+    "kk": "Jazu · %@"
   },
   "more.appVersion": {
     "en": "1.0.0",
@@ -663,14 +663,14 @@
     "kk": "Шығу"
   },
   "more.logOutConfirmMessage": {
-    "en": "This clears the current session's profile, clients and appointments. Nothing is stored on disk.",
-    "ru": "Это очистит профиль, клиентов и записи текущей сессии. Ничего не сохраняется на устройстве.",
-    "kk": "Бұл ағымдағы сеанстың профилін, клиенттерін және жазылуларын тазартады. Ештеңе құрылғыда сақталмайды."
+    "en": "Your data stays on the server. You will need a code to sign in again.",
+    "ru": "Данные останутся на сервере. Для следующего входа потребуется код.",
+    "kk": "Деректер серверде қалады. Қайта кіру үшін код қажет."
   },
   "more.logOutConfirmTitle": {
-    "en": "Log out of this preview?",
-    "ru": "Выйти из этой версии-превью?",
-    "kk": "Осы алдын ала нұсқадан шығу керек пе?"
+    "en": "Sign out?",
+    "ru": "Выйти из аккаунта?",
+    "kk": "Аккаунттан шығу керек пе?"
   },
   "more.myServices": {
     "en": "My services",
@@ -1909,12 +1909,12 @@
   "common.discard": {"ru": "Не сохранять", "en": "Discard", "kk": "Сақтамау"},
   "common.keepEditing": {"ru": "Продолжить редактирование", "en": "Keep editing", "kk": "Өңдеуді жалғастыру"},
   "tabBar.schedule": {"en": "Bookings", "ru": "Записи", "kk": "Жазбалар"},
-  "onboarding.slide1Title": {"ru": "Добро пожаловать в Tolyq", "en": "Welcome to Tolyq", "kk": "Tolyq-қа қош келдіңіз"},
+  "onboarding.slide1Title": {"ru": "Добро пожаловать в Jazu", "en": "Welcome to Jazu", "kk": "Jazu-ға қош келдіңіз"},
   "onboarding.slide1Body": {"ru": "Ваш помощник в работе с клиентами. Управляйте записями, планируйте день и храните важную информацию в одном месте.", "en": "Your assistant for working with clients. Manage bookings, plan your day and keep important details in one place.", "kk": "Клиенттермен жұмыстағы көмекшіңіз. Жазбаларды басқарыңыз, күніңізді жоспарлаңыз және маңызды ақпаратты бір жерде сақтаңыз."},
   "onboarding.slide2Title": {"ru": "Меньше переписок — удобнее запись", "en": "Less messaging, easier booking", "kk": "Хат алмасу азырақ — жазылу оңайырақ"},
   "onboarding.slide2Body": {"ru": "Поделитесь ссылкой или QR-кодом. Клиенты сами выберут услугу и свободное время, а новые записи появятся в вашем расписании.", "en": "Share a link or QR code. Clients pick a service and a free time themselves, and new bookings appear in your schedule.", "kk": "Сілтемемен немесе QR-кодпен бөлісіңіз. Клиенттер қызмет пен бос уақытты өздері таңдайды, ал жаңа жазбалар кестеңізде пайда болады."},
   "onboarding.slide3Title": {"ru": "Всё готово к следующему визиту", "en": "Ready for the next visit", "kk": "Келесі келуге бәрі дайын"},
-  "onboarding.slide3Body": {"ru": "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Tolyq поможет подобрать время для записи.", "en": "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Tolyq will help find a time to book.", "kk": "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Tolyq жазылуға уақыт табуға көмектеседі."},
+  "onboarding.slide3Body": {"ru": "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Jazu поможет подобрать время для записи.", "en": "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Jazu will help find a time to book.", "kk": "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Jazu жазылуға уақыт табуға көмектеседі."},
   "onboarding.next": {"ru": "Далее", "en": "Next", "kk": "Әрі қарай"},
   "onboarding.start": {"ru": "Начать", "en": "Get started", "kk": "Бастау"},
   "onboarding.haveAccount": {"ru": "Уже есть аккаунт?", "en": "Already have an account?", "kk": "Аккаунтыңыз бар ма?"},

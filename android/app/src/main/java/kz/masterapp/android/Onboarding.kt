@@ -206,7 +206,7 @@ private object Poses {
         Piece(step, Poses.ring, 0) { SpinningRing() }
         Piece(step, Poses.qr, 400) { QrCard() }
         Piece(step, Poses.day, 0) { DayCard(step) }
-        Piece(step, Poses.link, 1200) { LinkPill("tolyq.app/aigerim") }
+        Piece(step, Poses.link, 1200) { LinkPill("jazu.me/aigerim") }
         Piece(step, Poses.free, 2000) { FreePill() }
         Piece(step, Poses.toast, 800) { NewBookingToast() }
         Piece(step, Poses.client, 1600) { ClientCard() }

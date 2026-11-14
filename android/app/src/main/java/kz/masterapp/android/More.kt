@@ -156,10 +156,10 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
             }
         }
     }
-    if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; session.logout() }
+    if (logout) Confirm(s("more.logOutConfirmTitle"), s("more.logOutConfirmMessage"), s("more.logOut"), { logout = false }) { logout = false; session.logout() }
     if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; settings.setEnabled(true) }
     if (help) SupportSheet(dependencies) { help = false }
-    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text(s("more.about")) }, text = { Text(s("android.about")) }, confirmButton = { TextButton({ about = false }) { Text(s("registration.done")) } })
+    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text(s("more.about")) }, text = { Text(s("more.aboutInfoMessage")) }, confirmButton = { TextButton({ about = false }) { Text(s("registration.done")) } })
 }
 private val RowValue = Color(0xFF9AA2AA)
 
@@ -200,7 +200,7 @@ private val RowValue = Color(0xFF9AA2AA)
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(link.substringAfter("://"), Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s("more.copy"), Modifier.clip(RoundedCornerShape(12.dp)).background(Green).clickable {
-                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Tolyq", link))
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Jazu", link))
                 dependencies.session.showBanner("banner.linkCopied")
             }.padding(horizontal = 14.dp, vertical = 9.dp).testTag("more-copy"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }

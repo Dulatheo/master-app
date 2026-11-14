@@ -4445,19 +4445,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq"
+            "value" : "Jazu"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq"
+            "value" : "Jazu"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq"
+            "value" : "Jazu"
           }
         }
       }
@@ -11782,19 +11782,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appointment management for independent professionals.\n\nThis is a mock-data preview. No backend, payments, SMS or push delivery is connected."
+            "value" : "Jazu: schedule, clients and online booking for beauty professionals.\n\nYour data is stored on a server in Kazakhstan."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тәуелсіз мамандарға арналған жазылуларды басқару.\n\nБұл сынамалы деректері бар нұсқа. Бэкенд, төлемдер, SMS және push-хабарландырулар қосылмаған."
+            "value" : "Jazu — сұлулық шеберлеріне арналған кесте, клиенттер және онлайн-жазылу.\n\nДеректер Қазақстандағы серверде сақталады."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Управление записями для независимых специалистов.\n\nЭто версия с тестовыми данными. Бэкенд, платежи, SMS и push-уведомления не подключены."
+            "value" : "Jazu — расписание, клиенты и онлайн-запись для мастеров красоты.\n\nДанные хранятся на сервере в Казахстане."
           }
         }
       }
@@ -11805,19 +11805,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq · %@"
+            "value" : "Jazu · %@"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq · %@"
+            "value" : "Jazu · %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq · %@"
+            "value" : "Jazu · %@"
           }
         }
       }
@@ -12334,19 +12334,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This clears the current session's profile, clients and appointments. Nothing is stored on disk."
+            "value" : "Your data stays on the server. You will need a code to sign in again."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Бұл ағымдағы сеанстың профилін, клиенттерін және жазылуларын тазартады. Ештеңе құрылғыда сақталмайды."
+            "value" : "Деректер серверде қалады. Қайта кіру үшін код қажет."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Это очистит профиль, клиентов и записи текущей сессии. Ничего не сохраняется на устройстве."
+            "value" : "Данные останутся на сервере. Для следующего входа потребуется код."
           }
         }
       }
@@ -12357,19 +12357,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log out of this preview?"
+            "value" : "Sign out?"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Осы алдын ала нұсқадан шығу керек пе?"
+            "value" : "Аккаунттан шығу керек пе?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выйти из этой версии-превью?"
+            "value" : "Выйти из аккаунта?"
           }
         }
       }
@@ -15416,19 +15416,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Welcome to Tolyq"
+            "value" : "Welcome to Jazu"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq-қа қош келдіңіз"
+            "value" : "Jazu-ға қош келдіңіз"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добро пожаловать в Tolyq"
+            "value" : "Добро пожаловать в Jazu"
           }
         }
       }
@@ -15485,19 +15485,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Tolyq will help find a time to book."
+            "value" : "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Jazu will help find a time to book."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Tolyq жазылуға уақыт табуға көмектеседі."
+            "value" : "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Jazu жазылуға уақыт табуға көмектеседі."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Tolyq поможет подобрать время для записи."
+            "value" : "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Jazu поможет подобрать время для записи."
           }
         }
       }
