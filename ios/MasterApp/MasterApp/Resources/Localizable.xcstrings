@@ -4514,19 +4514,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SMS code"
+            "value" : "WhatsApp code"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SMS коды"
+            "value" : "WhatsApp коды"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Код из SMS"
+            "value" : "Код из WhatsApp"
           }
         }
       }
@@ -4652,19 +4652,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The client gets an SMS before the visit"
+            "value" : "The client gets a WhatsApp reminder before the visit"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиентке жазылу алдында SMS келеді"
+            "value" : "Клиентке келу алдында WhatsApp-қа еске салу келеді"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиент получает SMS перед визитом"
+            "value" : "Клиент получает напоминание в WhatsApp перед визитом"
           }
         }
       }
@@ -4767,19 +4767,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We'll send a verification code by SMS"
+            "value" : "We'll send a verification code to WhatsApp"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Растау кодын SMS арқылы жібереміз"
+            "value" : "Растау кодын WhatsApp-қа жібереміз"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мы отправим код подтверждения по SMS"
+            "value" : "Мы отправим код подтверждения в WhatsApp"
           }
         }
       }

@@ -259,9 +259,9 @@
     "kk": "%@ нөміріне жіберілді"
   },
   "auth.codeTitle": {
-    "en": "SMS code",
-    "ru": "Код из SMS",
-    "kk": "SMS коды"
+    "en": "WhatsApp code",
+    "ru": "Код из WhatsApp",
+    "kk": "WhatsApp коды"
   },
   "auth.confirm": {
     "en": "Confirm",
@@ -289,9 +289,9 @@
     "kk": "Клиенттер өздері жазылады"
   },
   "auth.feature3Subtitle": {
-    "en": "The client gets an SMS before the visit",
-    "ru": "Клиент получает SMS перед визитом",
-    "kk": "Клиентке жазылу алдында SMS келеді"
+    "en": "The client gets a WhatsApp reminder before the visit",
+    "ru": "Клиент получает напоминание в WhatsApp перед визитом",
+    "kk": "Клиентке келу алдында WhatsApp-қа еске салу келеді"
   },
   "auth.feature3Title": {
     "en": "Reminders without you",
@@ -314,9 +314,9 @@
     "kk": "(777) 123 - 45 - 67"
   },
   "auth.phoneSubtitle": {
-    "en": "We'll send a verification code by SMS",
-    "ru": "Мы отправим код подтверждения по SMS",
-    "kk": "Растау кодын SMS арқылы жібереміз"
+    "en": "We'll send a verification code to WhatsApp",
+    "ru": "Мы отправим код подтверждения в WhatsApp",
+    "kk": "Растау кодын WhatsApp-қа жібереміз"
   },
   "auth.phoneTitle": {
     "en": "Your phone\nnumber",
