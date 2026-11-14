@@ -23,7 +23,7 @@ function browser(known, accessError) {
     setInterval: () => 1, clearInterval() {},
     fetch: async (path, options) => {
       requests.push(path); bodies.push(options?.body);
-      if (path.endsWith('/client-access') && accessError) return { ok: false, status: 400, json: async () => ({ message: accessError }) };
+      if (path.endsWith('/client-access') && accessError?.()) return { ok: false, status: 400, json: async () => ({ message: accessError() }) };
       // Mirrors CustomerOriginGuard: every non-GET request must be JSON.
       if (options?.method && !['GET', 'HEAD'].includes(options.method) && options.headers?.['Content-Type'] !== 'application/json')
         return { ok: false, status: 403, json: async () => ({ message: 'Откройте страницу записи и повторите действие.' }) };
@@ -115,7 +115,7 @@ test('saved contact is not restored for another authenticated phone', async () =
 });
 
 test('profanity in the name or comment is reported on the contact step before any code is sent', async () => {
-  const b = browser(false, 'name: Уберите нецензурные слова.; note: Уберите нецензурные слова.');
+  const b = browser(false, () => 'name: Уберите нецензурные слова.; note: Уберите нецензурные слова.');
   await new Promise(setImmediate);
   b.get('first-name').value = 'Имя'; b.get('note').value = 'Комментарий'; b.get('phone').value = '+77000000002';
   await b.get('contact-form').submit({ preventDefault() {} });
@@ -136,7 +136,8 @@ test('profanity in the name or comment is reported on the contact step before an
 });
 
 test('a verified customer whose saved name is rejected can edit it without changing the phone', async () => {
-  const b = browser(false, 'name: Уберите нецензурные слова.');
+  let rejected = 'name: Уберите нецензурные слова.';
+  const b = browser(false, () => rejected);
   await new Promise(setImmediate);
   vm.runInContext(`
     session={phone:'+77000000002',csrfToken:'token'}; $('first-name').value='Сука'; $('phone').value=session.phone;
@@ -149,4 +150,11 @@ test('a verified customer whose saved name is rejected can edit it without chang
   assert.equal(b.get('phone-fields').hidden, true);
   assert.notEqual(vm.runInContext('session', b.context), null);
   assert.equal(b.get('contact-next').textContent, 'Записаться');
+  // Once the server accepts the corrected name, the verified contact is compact again.
+  rejected = null; b.get('first-name').value = 'Алия';
+  await b.get('contact-form').submit({ preventDefault() {} });
+  assert.equal(vm.runInContext('editingName', b.context), false);
+  vm.runInContext('renderContactIdentity()', b.context);
+  assert.equal(b.get('name-fields').hidden, true);
+  assert.equal(b.get('saved-name').textContent, 'Алия');
 });

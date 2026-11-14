@@ -229,7 +229,7 @@ $('change-phone').onclick = async () => {
       try { await api('/v1/customer/session', { method: 'DELETE', body: '{}' }); }
       catch (error) { if (error.status !== 401) throw error; }
     }
-    session = null; challenge = null; pending = null;
+    session = null; challenge = null; pending = null; editingName = false;
     try { localStorage.removeItem(contactStorageKey); } catch {}
     $('phone').value = ''; $('first-name').value = '';
     $('notice').hidden = true; persist(); renderContactIdentity(); cleared = true;
@@ -269,8 +269,9 @@ setInterval(()=>{if(step==='code')updateResend();},1000);
 function lock(value){busy=value;for(const id of ['contact-next','change-phone','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
 async function submitBooking() {
   if (!resumeId) await ensureClientAccess(session?.phone || normalizedPhone());
-  // Only after the server accepted the name, so a rejected one is never remembered.
-  saveContact();
+  // Only after the server accepted the name, so a rejected one is never remembered;
+  // the verified contact goes back to its compact view.
+  editingName = false; saveContact();
   // Signed in now: the profile carries this customer's personal discount, if any.
   profile=await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
