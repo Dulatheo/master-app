@@ -12,6 +12,7 @@ import { PushService } from './push';
 import { daySchema, Profile, profileSchema } from './schemas';
 import { phoneSchema } from './auth';
 import { bestDiscount, Discount, DiscountOption } from './discounts';
+import { cleanText } from './profanity';
 
 /** The discount differs from the one the customer was shown; the page asks them to confirm the new price. */
 export const discountChanged = 'Скидка на этот визит изменилась. Проверьте итоговую цену и подтвердите запись снова.';
@@ -23,7 +24,8 @@ const bookingInput = z.object({
   expectedWorkplace: workplaceSchema.nullable().optional(),
   requestId: z.string().uuid(), serviceIds: idsSchema, start: z.string().datetime({ offset: true }),
   // Public booking collects only the given name, never a separate surname.
-  name: z.string().trim().min(1).max(100), note: z.string().trim().max(4000),
+  // Anyone can book, and the master sees both: the same profanity check as the master's own input.
+  name: cleanText(100).pipe(z.string().min(1)), note: cleanText(4000),
   /** The services' list price and length the page showed; guards against catalog changes. */
   expectedTotalMinor: z.number().int().min(0).max(20_000_000_000), expectedMinutes: z.number().int().min(5).max(720),
   /** The discount the customer was shown. Only a confirmation of their screen: the server computes the real one. */
@@ -116,7 +118,8 @@ export class CustomerBookingService {
     });
   }
   async checkClientAccess(slug: string, body: unknown) {
-    const { phone } = z.object({ phone: phoneSchema }).strict().parse(body);
+    // The page sends the name and comment too, so it can show a profanity error before a code is sent.
+    const { phone } = z.object({ phone: phoneSchema, name: cleanText(100).optional(), note: cleanText(4000).optional() }).strict().parse(body);
     const row = (await this.db.pool.query(`SELECT p.master_id,p.enabled,m.profile_complete
       FROM booking_pages p JOIN masters m ON m.id=p.master_id WHERE p.slug=$1`, [slug])).rows[0];
     if (!row?.enabled || !row.profile_complete) throw new NotFoundException('Страница записи недоступна. Свяжитесь с мастером.');

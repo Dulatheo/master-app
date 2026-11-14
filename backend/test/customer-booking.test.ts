@@ -328,6 +328,27 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       await call(`/bookings/${allowed.body.id}/cancel`, 'PUT', {}, master.identity);
       assert.equal((await call('/booking-page', 'PUT', { clientsOnly: false }, master.identity)).body.clientsOnly, false);
     });
+    await t.test('public booking rejects profanity in the name and the comment, before a code and on booking', async () => {
+      const access = `${url}/client-access`;
+      const profane = 'Уберите нецензурные слова.';
+      const checked = await call(access, 'POST', { phone: '+77000000002', name: 'х у й', note: 'Пожелания' });
+      assert.equal(checked.status, 400); assert.equal(checked.body.message, `name: ${profane}`);
+      const both = await call(access, 'POST', { phone: '+77000000002', name: 'Сука', note: 'всё пиzдец' });
+      assert.equal(both.status, 400); assert.equal(both.body.message, `name: ${profane}; note: ${profane}`);
+      assert.equal((await call(access, 'POST', { phone: '+77000000002', name: 'Ербол', note: 'Без спешки' })).body.allowed, true);
+      const before = (await call('/workspace', 'GET', undefined, master.identity)).body;
+      const visit = { ...input, start: tomorrow.plus({ days: 5, hours: 12 }).toISO() };
+      for (const [field, value] of [['name', 'Бля'], ['note', 'f.u.c.k']] as const) {
+        const refused = await call(endpoint, 'POST', { ...visit, requestId: randomUUID(), [field]: value }, customer.identity);
+        assert.equal(refused.status, 400, field); assert.equal(refused.body.message, `${field}: ${profane}`);
+      }
+      const after = (await call('/workspace', 'GET', undefined, master.identity)).body;
+      assert.equal(after.clients.length, before.clients.length);
+      assert.equal(after.events.length, before.events.length);
+      const clean = await call(endpoint, 'POST', { ...visit, requestId: randomUUID() }, customer.identity);
+      assert.equal(clean.status, 201);
+      await call(`/bookings/${clean.body.id}/cancel`, 'PUT', {}, master.identity);
+    });
     await t.test('blocking protects all master information for a verified customer', async () => {
       const path = `/clients/${existingContact.id}/block`;
       assert.equal((await call(path, 'PUT', { blocked: true }, otherMaster.identity)).status, 404);
