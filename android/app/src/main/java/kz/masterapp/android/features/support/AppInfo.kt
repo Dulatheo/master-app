@@ -24,6 +24,22 @@ fun siteUrl(language: String): String = when (language) {
     else -> "https://jazu.me/en/"
 }
 
+/** A part of a localized sentence: plain text, or a link to the jazu.me page named by [page] ("terms", "privacy"). */
+data class NoticePart(val text: String, val page: String? = null)
+
+/** Splits a sentence whose `[text](terms)` and `[text](privacy)` parts are links, as the iOS notice reads it. */
+fun legalNoticeParts(text: String): List<NoticePart> {
+    val parts = mutableListOf<NoticePart>()
+    var last = 0
+    Regex("""\[([^\]]+)\]\((terms|privacy)\)""").findAll(text).forEach { match ->
+        if (match.range.first > last) parts += NoticePart(text.substring(last, match.range.first))
+        parts += NoticePart(match.groupValues[1], match.groupValues[2])
+        last = match.range.last + 1
+    }
+    if (last < text.length) parts += NoticePart(text.substring(last))
+    return parts
+}
+
 /**
  * Opens [url] as a Custom Tab, the in-app browser page Chrome and most browsers offer, without the
  * androidx.browser library: the session extra is what marks the intent as a Custom Tab. A browser without

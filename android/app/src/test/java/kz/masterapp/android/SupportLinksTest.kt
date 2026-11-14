@@ -1,6 +1,8 @@
 package kz.masterapp.android
 
 import kz.masterapp.android.features.support.supportEmailUrl
+import kz.masterapp.android.features.support.NoticePart
+import kz.masterapp.android.features.support.legalNoticeParts
 import kz.masterapp.android.features.support.siteUrl
 import kz.masterapp.android.features.support.supportMessage
 import kz.masterapp.android.features.support.supportPageUrl
@@ -27,6 +29,11 @@ class SupportLinksTest {
     }
     @Test fun whatsappTextEndsWithTheAppLine() {
         assertEquals("Hello.\n\nJazu 1.0 (5) · Android 14", supportMessage("Hello.", "Jazu 1.0 (5) · Android 14"))
+    }
+    @Test fun legalNoticeSplitsIntoTextAndLinks() {
+        assertEquals(listOf(NoticePart("Agree to "), NoticePart("Terms", "terms"), NoticePart(" and "), NoticePart("Privacy", "privacy"), NoticePart(".")),
+            legalNoticeParts("Agree to [Terms](terms) and [Privacy](privacy)."))
+        assertEquals(listOf(NoticePart("No links")), legalNoticeParts("No links"))
     }
     @Test fun siteFollowsTheAppLanguage() {
         assertEquals("https://jazu.me/", siteUrl("kk"))

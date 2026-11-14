@@ -333,11 +333,7 @@
     "ru": "Отправить код повторно",
     "kk": "Кодты қайта жіберу"
   },
-  "auth.termsNotice": {
-    "en": "By continuing, you agree to the Terms of Use",
-    "ru": "Продолжая, вы соглашаетесь с условиями использования",
-    "kk": "Жалғастыра отырып, сіз пайдалану шарттарымен келісесіз"
-  },
+  "auth.termsNotice": {"en": "By tapping “Get code”, you agree to the [Terms of Use](terms) and the [Privacy Policy](privacy).", "ru": "Нажимая «Получить код», вы соглашаетесь с [Условиями использования](terms) и [Политикой конфиденциальности](privacy).", "kk": "«Кодты алу» түймесін басу арқылы сіз [Пайдалану шарттарымен](terms) және [Құпиялылық саясатымен](privacy) келісесіз."},
   "calendarPicker.cancel": {
     "en": "Cancel",
     "ru": "Отмена",

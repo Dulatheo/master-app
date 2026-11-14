@@ -7,6 +7,8 @@ struct PhoneEntryStepView: View {
     @EnvironmentObject private var session: AuthSession
     @State private var phoneText: String = ""
     @State private var showError = false
+    /// The Terms of Use or Privacy Policy page opened from the notice above Get Code.
+    @State private var legalPage: SiteLink?
 
     var body: some View {
         ScrollView {
@@ -38,9 +40,12 @@ struct PhoneEntryStepView: View {
         .background(AppColor.screenBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: Spacing.md) {
-                Text(Strings.Auth.termsNotice)
+                Text(AppInfo.legalNotice(Strings.Auth.termsNotice, language: SupportViewModel.appLanguage))
                     .font(.system(size: 11.5))
                     .foregroundColor(AppColor.textMuted)
+                    .tint(AppColor.brand)
+                    .environment(\.openURL, OpenURLAction { url in legalPage = SiteLink(url: url); return .handled })
+                    .accessibilityIdentifier("auth-terms-notice")
 
                 PrimaryButton(title: session.isBusy ? L("backend.wait") : Strings.Auth.getCode,
                               style: Client.phoneDigits(phoneText).count == 10 && !session.isBusy ? .brand : .disabled) {
@@ -51,6 +56,7 @@ struct PhoneEntryStepView: View {
             .padding(.vertical, Spacing.base)
             .background(.bar)
         }
+        .fullScreenCover(item: $legalPage) { page in SafariView(url: page.url).ignoresSafeArea() }
         .alert(L("backend.errorTitle"), isPresented: $showError) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(session.lastError ?? L("backend.requestFailed")) }

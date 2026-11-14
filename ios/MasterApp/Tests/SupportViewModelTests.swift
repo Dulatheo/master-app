@@ -33,6 +33,10 @@ struct SupportViewModelTests {
         check(AppInfo.siteURL(language: "kk").absoluteString == "https://jazu.me/", "Kazakh site is the root")
         check(AppInfo.siteURL(language: "ru").absoluteString == "https://jazu.me/ru/", "Russian site")
         check(AppInfo.siteURL(language: "de").absoluteString == "https://jazu.me/en/", "Other languages get the English site")
+        let notice = AppInfo.legalNotice("Agree to [Terms](terms) and [Privacy](privacy).", language: "ru")
+        check(String(notice.characters) == "Agree to Terms and Privacy.", "The notice reads without the link markup")
+        let links = notice.runs.compactMap { $0.link?.absoluteString }
+        check(links == ["https://jazu.me/ru/terms/", "https://jazu.me/ru/privacy/"], "The notice links to the pages in the app language: \(links)")
         check(SupportViewModel.pageURL(contacts, language: "kk").absoluteString == "https://jazu.me/support/", "Kazakh page")
         check(SupportViewModel.pageURL(contacts, language: "ru").absoluteString == "https://jazu.me/ru/support/", "Russian page")
         check(SupportViewModel.pageURL(contacts, language: "de").absoluteString == "https://jazu.me/en/support/", "Other languages get English")

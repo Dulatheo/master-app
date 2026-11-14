@@ -4859,19 +4859,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By continuing, you agree to the Terms of Use"
+            "value" : "By tapping “Get code”, you agree to the [Terms of Use](terms) and the [Privacy Policy](privacy)."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жалғастыра отырып, сіз пайдалану шарттарымен келісесіз"
+            "value" : "«Кодты алу» түймесін басу арқылы сіз [Пайдалану шарттарымен](terms) және [Құпиялылық саясатымен](privacy) келісесіз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжая, вы соглашаетесь с условиями использования"
+            "value" : "Нажимая «Получить код», вы соглашаетесь с [Условиями использования](terms) и [Политикой конфиденциальности](privacy)."
           }
         }
       }

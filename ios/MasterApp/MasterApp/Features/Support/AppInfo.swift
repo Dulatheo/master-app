@@ -21,4 +21,20 @@ enum AppInfo {
         default: return URL(string: "https://jazu.me/en/")!
         }
     }
+
+    /// A localized sentence whose `[text](terms)` and `[text](privacy)` parts become links to the
+    /// Terms of Use and the Privacy Policy on jazu.me in that language.
+    static func legalNotice(_ text: String, language: String) -> AttributedString {
+        let site = siteURL(language: language).absoluteString
+        let markdown = text.replacingOccurrences(of: "](terms)", with: "](\(site)terms/)")
+            .replacingOccurrences(of: "](privacy)", with: "](\(site)privacy/)")
+        return (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(text)
+    }
+}
+
+/// A page to show in `SafariView` through `.fullScreenCover(item:)`.
+struct SiteLink: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
 }
