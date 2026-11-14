@@ -760,6 +760,7 @@ class ScreenTest {
         compose.onNodeWithTag("service-section-nails").performClick()
         compose.onNodeWithText("Маникюр").performClick()
         compose.onNodeWithText("1 ч").performClick()
+        compose.onNodeWithTag("service-price").performTextReplacement("5000")
         compose.onAllNodesWithText("Добавить услугу").onLast().performClick()
     }
     @Test fun addingAServiceFromTheFormSavesTheCatalogSelectsItAndClosesThePicker() {
@@ -1216,7 +1217,11 @@ class ScreenTest {
         compose.onNodeWithText("Отмена").assertDoesNotExist()
         capture("12-service-options")
         compose.onNodeWithText("Маникюр").performClick()
+        compose.onNodeWithText("Добавить услугу").assertIsNotEnabled()
         compose.onNodeWithText("45 мин").performClick()
+        compose.onNodeWithText("Добавить услугу").assertIsNotEnabled()
+        compose.onNodeWithTag("service-price").performTextReplacement("0")
+        compose.onNodeWithText("Добавить услугу").assertIsNotEnabled()
         compose.onNodeWithTag("service-price").performTextReplacement("7500")
         compose.onNodeWithTag("service-price").assertTextContains("7 500")
         compose.onNodeWithContentDescription("Розовый").performScrollTo().performClick()

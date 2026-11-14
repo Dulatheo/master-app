@@ -42,7 +42,7 @@ struct AddServiceView: View {
                 .safeAreaInset(edge: .bottom) {
                     PrimaryButton(
                         title: editing == nil ? Strings.Registration.saveService : Strings.More.saveChanges,
-                        style: serviceName == nil ? .disabled : .dark
+                        style: canSave ? .dark : .disabled
                     ) {
                         saveService()
                     }
@@ -182,10 +182,16 @@ struct AddServiceView: View {
         duration = label
     }
 
+    /// A service needs a name, a duration and a price above zero
+    /// (`formatThousands` turns 0 into an empty string). Android's
+    /// `ServiceEditor` applies the same rule.
+    private var canSave: Bool {
+        serviceName != nil && !(duration ?? "").isEmpty && !price.isEmpty
+    }
+
     private func saveService() {
-        guard let serviceName else { return }
-        let formattedPrice = price.isEmpty ? "0 \(Strings.Registration.currency)" : "\(price) \(Strings.Registration.currency)"
-        let service = MockService(id: editing?.id ?? UUID(), name: serviceName, duration: duration ?? "", price: formattedPrice, color: color)
+        guard canSave, let serviceName, let duration else { return }
+        let service = MockService(id: editing?.id ?? UUID(), name: serviceName, duration: duration, price: "\(price) \(Strings.Registration.currency)", color: color)
         if let index = profile.draft.services.firstIndex(where: { $0.id == service.id }) {
             profile.draft.services[index] = service
         } else {
