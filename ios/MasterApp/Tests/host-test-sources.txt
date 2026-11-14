@@ -24,6 +24,10 @@ Auth/AuthSession+CodeVerification.swift
 Features/Account/AccountDeletionRepository.swift
 Features/Account/MockAccountDeletionRepository.swift
 Features/Account/AccountDeletionViewModel.swift
+Features/Support/SupportRepository.swift
+Features/Support/MockSupportRepository.swift
+Features/Support/SupportViewModel.swift
+Features/Support/AppInfo.swift
 App/AppDependencies.swift
 App/AppSessionHost.swift
 More/SettingsEditor.swift

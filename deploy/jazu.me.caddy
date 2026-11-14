@@ -13,6 +13,12 @@ jazu.me {
 		-Server
 	}
 
+	# Kazakh moved from /kk/ to the root; Russian lives at /ru/.
+	redir /kk / permanent
+	handle_path /kk/* {
+		redir {uri} permanent
+	}
+
 	@booking path /book/* /booking-assets/* /v1/public/* /v1/customer/*
 	handle @booking {
 		reverse_proxy 127.0.0.1:3000

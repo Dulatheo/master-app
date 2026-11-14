@@ -43,7 +43,7 @@ test('known blocked customer sees no master or booking pages', async () => {
   const b = browser(true);
   await new Promise(setImmediate);
   assert.equal(vm.runInContext('accessBlocked', b.context), true);
-  assert.equal(b.get('master-name').textContent, 'Tolyq');
+  assert.equal(b.get('master-name').textContent, 'Jazu');
   assert.equal(b.get('services-page').hidden, true);
   assert.equal(b.get('profile-page').hidden, true);
   assert.equal(b.get('master-link').disabled, true);
@@ -57,7 +57,7 @@ test('anonymous browsing remains available; verification checks access before cr
   await assert.rejects(vm.runInContext('submitBooking()', b.context));
   assert.equal(vm.runInContext('accessBlocked', b.context), true);
   assert.equal(b.requests.some(path => path.endsWith('/bookings')), false);
-  assert.equal(b.get('master-name').textContent, 'Tolyq');
+  assert.equal(b.get('master-name').textContent, 'Jazu');
   assert.equal(b.get('services').children.length, 0);
 });
 test('booking shows the schedule address and recent-change warning through confirmation', async () => {

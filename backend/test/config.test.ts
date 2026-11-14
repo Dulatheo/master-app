@@ -2,6 +2,7 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { configuration, isLocalPeer } from '../src/config';
+import { supportContacts } from '../src/support';
 
 test('LAN testing requires an explicit development opt-in; production stays closed', () => {
   const saved = { ...process.env };
@@ -30,4 +31,18 @@ test('LAN mode accepts loopback, private and link-local peers in native and mapp
     '192.168.1.4.evil.example', '', '2001:4860:4860::8888', 'fec0::1', 'fbff::1',
     'ff02::1', '0.0.0.0', '::',
   ]) assert.equal(isLocalPeer(ip), false, ip);
+});
+
+test('support contacts fall back to defaults and reject malformed settings', () => {
+  const defaults = supportContacts({});
+  assert.match(defaults.whatsapp, /^\+7\d{10}$/);
+  assert.deepEqual(defaults.pages, { ru: 'https://jazu.me/ru/support/', kk: 'https://jazu.me/support/', en: 'https://jazu.me/en/support/' });
+  const custom = supportContacts({ SUPPORT_WHATSAPP: '+77001234567', SUPPORT_EMAIL: 'help@example.com', SUPPORT_HOURS: '09:00–18:00 (GMT+5)', SUPPORT_SITE_ORIGIN: 'https://example.com' });
+  assert.deepEqual(custom, { whatsapp: '+77001234567', email: 'help@example.com', hours: '09:00–18:00 (GMT+5)',
+    pages: { ru: 'https://example.com/ru/support/', kk: 'https://example.com/support/', en: 'https://example.com/en/support/' } });
+  assert.equal(supportContacts({ SUPPORT_EMAIL: '  ' }).email, defaults.email);
+  assert.throws(() => supportContacts({ SUPPORT_WHATSAPP: '87001234567' }), /SUPPORT_WHATSAPP/);
+  assert.throws(() => supportContacts({ SUPPORT_EMAIL: 'not-an-email' }), /SUPPORT_EMAIL/);
+  assert.throws(() => supportContacts({ SUPPORT_SITE_ORIGIN: 'http://jazu.me' }), /SUPPORT_SITE_ORIGIN/);
+  assert.throws(() => supportContacts({ SUPPORT_SITE_ORIGIN: 'https://jazu.me/help' }), /SUPPORT_SITE_ORIGIN/);
 });

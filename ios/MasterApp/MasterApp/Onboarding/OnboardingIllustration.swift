@@ -24,7 +24,7 @@ struct OnboardingIllustration: View {
             place(.ring, delay: 0) { SpinningRing() }
             place(.qr, delay: 0.4) { qrCard }
             place(.day, delay: 0) { dayCard }
-            place(.link, delay: 1.2) { OnboardingLinkPill(text: "tolyq.app/aigerim") }
+            place(.link, delay: 1.2) { OnboardingLinkPill(text: "jazu.me/aigerim") }
             place(.free, delay: 2) { freePill }
             place(.toast, delay: 0.8) { toast }
             place(.client, delay: 1.6) { clientCard }
@@ -282,7 +282,7 @@ struct OnboardingCard<Content: View>: View {
     }
 }
 
-/// "↗ tolyq.app/…" booking-link pill.
+/// "↗ jazu.me/…" booking-link pill.
 struct OnboardingLinkPill: View {
     let text: String
 

@@ -374,7 +374,7 @@ class ScreenTest {
     @Test fun introRunsOnceBeforePhoneEntry() {
         launch(false)
         compose.onNodeWithTag("phone-input").assertDoesNotExist()
-        compose.onNodeWithText("Добро пожаловать в Tolyq").assertExists()
+        compose.onNodeWithText("Добро пожаловать в Jazu").assertExists()
         compose.onNodeWithText("Войти").assertExists()
         capture("00-onboarding-1")
         compose.onNodeWithTag("onboarding-next").performClick()

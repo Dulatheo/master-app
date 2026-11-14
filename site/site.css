@@ -100,3 +100,10 @@ h2{font-size:clamp(26px,4vw,36px);letter-spacing:-.9px;line-height:1.15;margin:0
 .site-footer nav{display:flex;flex-wrap:wrap;gap:16px}
 .site-footer nav a{color:var(--ink);text-decoration:none;font-weight:550}
 .site-footer nav a:hover{text-decoration:underline}
+
+/* Support page */
+.contact-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.contact-button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 20px;border-radius:14px;background:var(--green);color:#fff;text-decoration:none;font-weight:650}
+.contact-button.secondary{background:var(--card);color:var(--ink);border:1px solid var(--border)}
+.support h3{font-size:17px;margin:24px 0 6px}
+.legal ol{padding-left:22px}

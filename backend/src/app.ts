@@ -21,6 +21,7 @@ import { digest } from './auth';
 import { AccountDeletionService } from './account-deletion';
 import { AuthGateway, SupabaseAuth } from './supabase-auth';
 import { configuration, isLocalPeer } from './config';
+import { supportContacts } from './support';
 
 const webDirectory = resolve(__dirname, '../../../web');
 
@@ -100,6 +101,7 @@ class ApiErrors implements ExceptionFilter {
 class PublicController {
   constructor(private readonly auth: AuthService, private readonly db: Database) {}
   @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); const config = configuration(); return { status: 'ok', database: 'connected', authDelivery: config.fixedTestAuth ? 'staging-fixed-code' : 'supabase', environment: config.environment }; }
+  @Get('support') support() { return supportContacts(); }
   @Post('auth/request-code') @HttpCode(200) requestCode(@Body() body: unknown, @Req() request: Request) { return this.auth.requestCode(body, request.ip ?? 'unknown'); }
   @Post('auth/verify') @HttpCode(200) verify(@Body() body: unknown) { return this.auth.verify(body); }
 }
@@ -184,6 +186,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
+  supportContacts(); // A wrong SUPPORT_* setting stops startup instead of failing on the first request.
   const app = await NestFactory.create(RuntimeModule, { bodyParser: false, logger: options.quiet ? false : ['log', 'warn', 'error'] });
   // Render (staging) and Caddy (production) terminate TLS in front of the service. Trust only
   // the nearest proxy, never an arbitrary leftmost address supplied by the client.

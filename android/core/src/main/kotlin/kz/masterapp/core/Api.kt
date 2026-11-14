@@ -93,6 +93,8 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         session = next
         return result
     }
+    /** Public: the sign-in and registration screens show it before there is a session. */
+    suspend fun support(): SupportContacts = read("GET", "support", authenticated = false)
     suspend fun logout() { read<OkResult>("DELETE", "auth/session"); clearSession() }
     /** Asks for the code that confirms deleting the account; a bad answer is a 429 or 400, never a 401. */
     suspend fun accountDeletionCode(): Challenge = read("POST", "account/deletion-code")

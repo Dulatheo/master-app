@@ -24,6 +24,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
+import kz.masterapp.android.features.support.SupportHelpButton
+import kz.masterapp.android.features.support.legalNoticeParts
+import kz.masterapp.android.features.support.openInAppBrowser
+import kz.masterapp.android.features.support.siteUrl
 
 /** Keeps only national digits in state; formatting never becomes part of the API payload. */
 class KazakhstanPhoneMask : VisualTransformation {
@@ -55,7 +66,7 @@ fun nationalPhone(value: String): String {
     val session = dependencies.session
     var number by rememberSaveable { mutableStateOf(nationalPhone(session.phone)) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(s("auth.appBadge"))
+        ScreenHeader(s("auth.appBadge"), trailing = { SupportHelpButton(dependencies) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Title(s("auth.phoneTitle"))
             Hint(s(if (BuildConfig.DEBUG) "android.testAuthSubtitle" else "auth.phoneSubtitle"))
@@ -71,14 +82,28 @@ fun nationalPhone(value: String): String {
             }
         }
         Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = .8f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(s("auth.termsNotice"), color = Muted, fontSize = 11.sp)
+            LegalNotice(s("auth.termsNotice"))
             Action(s("auth.getCode"), !session.busy && number.length == 10) { session.requestCode("+7$number") }
         }
     }
+}
+/** The agreement above Get code; its Terms of Use and Privacy Policy parts open those pages in an in-app browser tab. */
+@Composable private fun LegalNotice(text: String) {
+    val context = LocalContext.current
+    val language = LocalLanguage.current
+    val notice = buildAnnotatedString {
+        legalNoticeParts(text).forEach { part ->
+            val page = part.page
+            if (page == null) append(part.text)
+            else withLink(LinkAnnotation.Clickable(page, TextLinkStyles(SpanStyle(color = Green))) { openInAppBrowser(context, siteUrl(language) + page + "/") }) { append(part.text) }
+        }
+    }
+    Text(notice, Modifier.testTag("auth-terms-notice"), color = Muted, fontSize = 11.sp)
 }
 /** Sign-in adapter: feeds the session into the shared code screen. */
 @Composable fun SignInCodeScreen(dependencies: AppDependencies) {
     val session = dependencies.session
     VerificationCodeStep(CodeVerificationType.CreateAccount, session.phone, session.challenge?.challengeId, session.retryAt, session.busy,
-        onConfirm = { session.verify(it) }, onResend = { session.requestCode(session.phone) }, onBack = { session.resetChallenge() })
+        onConfirm = { session.verify(it) }, onResend = { session.requestCode(session.phone) }, onBack = { session.resetChallenge() },
+        trailing = { SupportHelpButton(dependencies) })
 }

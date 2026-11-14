@@ -175,6 +175,9 @@ data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?,
 @Serializable data class Workspace(val master: Master, val clients: List<Client> = emptyList(), val events: List<Event> = emptyList(), val closedDays: List<String> = emptyList(),
     val bookingPage: BookingPage? = null, val customServices: List<CustomService> = emptyList())
 @Serializable data class Challenge(val challengeId: String, val expiresAt: String, val retryAfterSeconds: Int)
+/** "Help & support" contacts (`GET /v1/support`); [hours] is shown as is, [pages] is the support page per app language. */
+@Serializable data class SupportContacts(val whatsapp: String, val email: String, val hours: String, val pages: SupportPages)
+@Serializable data class SupportPages(val ru: String, val kk: String, val en: String)
 @Serializable data class AuthResponse(val token: String, val expiresAt: String, val master: Master)
 @Serializable data class Session(val token: String, val expiresAt: String, val masterId: String)
 @Serializable data class Availability(val starts: List<String>)

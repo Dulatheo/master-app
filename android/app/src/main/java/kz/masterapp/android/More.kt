@@ -13,6 +13,10 @@ import kz.masterapp.android.features.reports.ReportsScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
 import kz.masterapp.android.features.promotions.promotionsViewModel
 import kz.masterapp.android.features.registration.profileViewModel
+import kz.masterapp.android.features.support.AppInfo
+import kz.masterapp.android.features.support.SupportSheet
+import kz.masterapp.android.features.support.openInAppBrowser
+import kz.masterapp.android.features.support.siteUrl
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -84,7 +88,6 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     val w = session.workspace!!
     val p = w.master.profile
     var logout by remember { mutableStateOf(false) }
-    var about by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(false) }
     var publish by remember { mutableStateOf(false) }
@@ -139,7 +142,8 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
             MoreGroup { MoreRow(s("more.language"), when (appLanguage.current) { "kk" -> "Қазақша"; "en" -> "English"; else -> "Русский" }) { language = true } }
             MoreGroup {
                 MoreRow(s("more.helpAndSupport")) { help = true }; MoreDivider()
-                MoreRow(s("more.about"), BuildConfig.VERSION_NAME.removeSuffix("-debug")) { about = true }
+                // About opens jazu.me in an in-app browser tab; the row shows the installed version.
+                MoreRow(s("more.about"), AppInfo.version) { openInAppBrowser(context, siteUrl(appLanguage.current)) }
             }
             Text(s("more.logOut"), Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = !session.busy) { logout = true }
                 .padding(vertical = 12.dp), color = Color(0xFFC0603A), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
@@ -155,9 +159,9 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
             }
         }
     }
-    if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; session.logout() }
+    if (logout) Confirm(s("more.logOutConfirmTitle"), null, s("more.logOut"), { logout = false }) { logout = false; session.logout() }
     if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; settings.setEnabled(true) }
-    if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
+    if (help) SupportSheet(dependencies) { help = false }
 }
 private val RowValue = Color(0xFF9AA2AA)
 
@@ -198,7 +202,7 @@ private val RowValue = Color(0xFF9AA2AA)
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(link.substringAfter("://"), Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s("more.copy"), Modifier.clip(RoundedCornerShape(12.dp)).background(Green).clickable {
-                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Tolyq", link))
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Jazu", link))
                 dependencies.session.showBanner("banner.linkCopied")
             }.padding(horizontal = 14.dp, vertical = 9.dp).testTag("more-copy"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }

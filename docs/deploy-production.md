@@ -289,6 +289,24 @@ cannot use the company's number for spam.
 
 Until Meta verifies the business, the test number reaches only the recipients listed in API Setup.
 
+### 1.12 Support contacts
+
+The apps' "Help & support" screen (also on the sign-in and registration screens) reads its
+contacts from the public `GET /v1/support`. Without settings it uses the defaults in
+`backend/src/support.ts`. To change them without an app release, set any of these in
+`/opt/jazu/app/deploy/.env` and run `docker compose up -d`:
+
+```
+SUPPORT_WHATSAPP=+77001234567
+SUPPORT_EMAIL=support@jazu.me
+SUPPORT_HOURS=10:00–20:00 (GMT+5)
+SUPPORT_SITE_ORIGIN=https://jazu.me
+```
+
+A malformed value stops the API at start with a message naming the variable. The static pages
+`site/support/` (Kazakh, the App Store Support URL), `site/ru/support/` and `site/en/support/` carry the
+same contacts in their HTML: update them in the same change.
+
 ## 2. Updating
 
 **Mac**, after the change is merged into `main` and checked out:

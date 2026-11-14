@@ -3060,6 +3060,236 @@
         }
       }
     },
+    "support.email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send an email"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email-ге жазу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Написать на email"
+          }
+        }
+      }
+    },
+    "support.emailSubject" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Question about the Jazu app"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jazu қолданбасы бойынша сұрақ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вопрос по приложению Jazu"
+          }
+        }
+      }
+    },
+    "support.faq" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Common questions"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жиі қойылатын сұрақтар"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частые вопросы"
+          }
+        }
+      }
+    },
+    "support.helpButton" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Help"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Көмек"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помощь"
+          }
+        }
+      }
+    },
+    "support.hoursLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply hours"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жауап беру уақыты"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часы ответа"
+          }
+        }
+      }
+    },
+    "support.intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If something is not working in the app, write to us and we will help."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қолданбада бірдеңе шықпаса, бізге жазыңыз — көмектесеміз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если что-то не получается в приложении, напишите нам — поможем."
+          }
+        }
+      }
+    },
+    "support.loadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load the support contacts. Check your internet connection and try again."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қолдау байланыстарын жүктеу мүмкін болмады. Интернетті тексеріп, қайталап көріңіз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить контакты поддержки. Проверьте интернет и попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "support.openFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open the app. Try another way to contact us."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қолданбаны ашу мүмкін болмады. Байланыстың басқа тәсілін қолданып көріңіз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось открыть приложение. Попробуйте другой способ связи."
+          }
+        }
+      }
+    },
+    "support.whatsapp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message on WhatsApp"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp-қа жазу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Написать в WhatsApp"
+          }
+        }
+      }
+    },
+    "support.whatsappMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'm writing about the Jazu app."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jazu қолданбасы бойынша жазып отырмын."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пишу по поводу приложения Jazu."
+          }
+        }
+      }
+    },
     "«%@»" : {
 
     },
@@ -4215,19 +4445,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq"
+            "value" : "Jazu"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq"
+            "value" : "Jazu"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq"
+            "value" : "Jazu"
           }
         }
       }
@@ -4284,19 +4514,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SMS code"
+            "value" : "WhatsApp code"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SMS коды"
+            "value" : "WhatsApp коды"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Код из SMS"
+            "value" : "Код из WhatsApp"
           }
         }
       }
@@ -4422,19 +4652,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The client gets an SMS before the visit"
+            "value" : "The client gets a WhatsApp reminder before the visit"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиентке жазылу алдында SMS келеді"
+            "value" : "Клиентке келу алдында WhatsApp-қа еске салу келеді"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиент получает SMS перед визитом"
+            "value" : "Клиент получает напоминание в WhatsApp перед визитом"
           }
         }
       }
@@ -4537,19 +4767,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We'll send a verification code by SMS"
+            "value" : "We'll send a verification code to WhatsApp"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Растау кодын SMS арқылы жібереміз"
+            "value" : "Растау кодын WhatsApp-қа жібереміз"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мы отправим код подтверждения по SMS"
+            "value" : "Мы отправим код подтверждения в WhatsApp"
           }
         }
       }
@@ -4629,19 +4859,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By continuing, you agree to the Terms of Use"
+            "value" : "By tapping “Get code”, you agree to the [Terms of Use](terms) and the [Privacy Policy](privacy)."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жалғастыра отырып, сіз пайдалану шарттарымен келісесіз"
+            "value" : "«Кодты алу» түймесін басу арқылы сіз [Пайдалану шарттарымен](terms) және [Құпиялылық саясатымен](privacy) келісесіз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжая, вы соглашаетесь с условиями использования"
+            "value" : "Нажимая «Получить код», вы соглашаетесь с [Условиями использования](terms) и [Политикой конфиденциальности](privacy)."
           }
         }
       }
@@ -11546,75 +11776,6 @@
         }
       }
     },
-    "more.aboutInfoMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appointment management for independent professionals.\n\nThis is a mock-data preview. No backend, payments, SMS or push delivery is connected."
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тәуелсіз мамандарға арналған жазылуларды басқару.\n\nБұл сынамалы деректері бар нұсқа. Бэкенд, төлемдер, SMS және push-хабарландырулар қосылмаған."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Управление записями для независимых специалистов.\n\nЭто версия с тестовыми данными. Бэкенд, платежи, SMS и push-уведомления не подключены."
-          }
-        }
-      }
-    },
-    "more.aboutTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tolyq · %@"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tolyq · %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tolyq · %@"
-          }
-        }
-      }
-    },
-    "more.appVersion" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1.0.0"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1.0.0"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1.0.0"
-          }
-        }
-      }
-    },
     "more.bookingPage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12098,48 +12259,25 @@
         }
       }
     },
-    "more.logOutConfirmMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This clears the current session's profile, clients and appointments. Nothing is stored on disk."
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бұл ағымдағы сеанстың профилін, клиенттерін және жазылуларын тазартады. Ештеңе құрылғыда сақталмайды."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это очистит профиль, клиентов и записи текущей сессии. Ничего не сохраняется на устройстве."
-          }
-        }
-      }
-    },
     "more.logOutConfirmTitle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log out of this preview?"
+            "value" : "Are you sure you want to log out of your account?"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Осы алдын ала нұсқадан шығу керек пе?"
+            "value" : "Аккаунтыңыздан шынымен шыққыңыз келе ме?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выйти из этой версии-превью?"
+            "value" : "Вы действительно хотите выйти из вашего аккаунта?"
           }
         }
       }
@@ -12416,52 +12554,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показать QR"
-          }
-        }
-      }
-    },
-    "more.supportInfoMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use Clients to add contacts, Schedule to book visits or block time, and More to edit your profile and working hours.\n\nData lives only in the current session and resets when the app restarts or you log out. Online support is not connected yet."
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«Клиенттер» бөлімі — байланыстарды қосуға, «Кесте» — жазылуларды жасауға немесе уақытты бұғаттауға, ал «Тағы» — профиль мен жұмыс уақытын өзгертуге арналған.\n\nДеректер тек ағымдағы сеанста сақталады және қолданба қайта іске қосылғанда немесе шыққанда тазаланады. Онлайн қолдау әлі қосылмаған."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Раздел «Клиенты» — для добавления контактов, «Расписание» — для записи визитов или блокировки времени, а «Ещё» — для редактирования профиля и рабочих часов.\n\nДанные существуют только в текущей сессии и сбрасываются при перезапуске приложения или выходе. Онлайн-поддержка пока не подключена."
-          }
-        }
-      }
-    },
-    "more.supportInfoTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Using the preview"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Алдын ала нұсқаны пайдалану"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Как пользоваться превью"
           }
         }
       }
@@ -15232,19 +15324,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Welcome to Tolyq"
+            "value" : "Welcome to Jazu"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolyq-қа қош келдіңіз"
+            "value" : "Jazu-ға қош келдіңіз"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добро пожаловать в Tolyq"
+            "value" : "Добро пожаловать в Jazu"
           }
         }
       }
@@ -15301,19 +15393,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Tolyq will help find a time to book."
+            "value" : "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Jazu will help find a time to book."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Tolyq жазылуға уақыт табуға көмектеседі."
+            "value" : "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Jazu жазылуға уақыт табуға көмектеседі."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Tolyq поможет подобрать время для записи."
+            "value" : "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Jazu поможет подобрать время для записи."
           }
         }
       }

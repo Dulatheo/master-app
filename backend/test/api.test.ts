@@ -52,6 +52,9 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
     await t.test('health and authentication boundary', async () => {
       assert.equal((await call('/health')).body.database, 'connected');
       assert.equal((await call('/workspace')).status, 401);
+      const support = await call('/support');
+      assert.equal(support.status, 200);
+      assert.deepEqual(Object.keys(support.body).sort(), ['email', 'hours', 'pages', 'whatsapp']);
       assert.equal((await call('/workspace', 'GET', undefined, 'malformed')).status, 401);
       assert.equal((await call('/auth/request-code', 'POST', { phone: '+77012345678' })).status, 400);
     });

@@ -72,8 +72,9 @@ val LocalLanguage = staticCompositionLocalOf { "ru" }
 @Composable fun PageTop(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
     ScreenHeader(title, leading = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, s("registration.back")) } }, trailing = trailing)
 }
-@Composable fun Confirm(title: String, body: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(body) },
+/** A confirmation dialog; a null [body] shows the title alone. */
+@Composable fun Confirm(title: String, body: String?, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = body?.let { { Text(it) } },
         confirmButton = { TextButton(onConfirm) { Text(action) } }, dismissButton = { TextButton(onDismiss) { Text(s("registration.cancel")) } })
 }
 @Composable fun DateButton(day: String, onChange: (String) -> Unit, allowPast: Boolean = false) {

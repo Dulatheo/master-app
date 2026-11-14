@@ -244,9 +244,9 @@
     "kk": "Тағы"
   },
   "auth.appBadge": {
-    "en": "Tolyq",
-    "ru": "Tolyq",
-    "kk": "Tolyq"
+    "en": "Jazu",
+    "ru": "Jazu",
+    "kk": "Jazu"
   },
   "auth.back": {
     "en": "‹ Back",
@@ -259,9 +259,9 @@
     "kk": "%@ нөміріне жіберілді"
   },
   "auth.codeTitle": {
-    "en": "SMS code",
-    "ru": "Код из SMS",
-    "kk": "SMS коды"
+    "en": "WhatsApp code",
+    "ru": "Код из WhatsApp",
+    "kk": "WhatsApp коды"
   },
   "auth.confirm": {
     "en": "Confirm",
@@ -289,9 +289,9 @@
     "kk": "Клиенттер өздері жазылады"
   },
   "auth.feature3Subtitle": {
-    "en": "The client gets an SMS before the visit",
-    "ru": "Клиент получает SMS перед визитом",
-    "kk": "Клиентке жазылу алдында SMS келеді"
+    "en": "The client gets a WhatsApp reminder before the visit",
+    "ru": "Клиент получает напоминание в WhatsApp перед визитом",
+    "kk": "Клиентке келу алдында WhatsApp-қа еске салу келеді"
   },
   "auth.feature3Title": {
     "en": "Reminders without you",
@@ -314,9 +314,9 @@
     "kk": "(777) 123 - 45 - 67"
   },
   "auth.phoneSubtitle": {
-    "en": "We'll send a verification code by SMS",
-    "ru": "Мы отправим код подтверждения по SMS",
-    "kk": "Растау кодын SMS арқылы жібереміз"
+    "en": "We'll send a verification code to WhatsApp",
+    "ru": "Мы отправим код подтверждения в WhatsApp",
+    "kk": "Растау кодын WhatsApp-қа жібереміз"
   },
   "auth.phoneTitle": {
     "en": "Your phone\nnumber",
@@ -333,11 +333,7 @@
     "ru": "Отправить код повторно",
     "kk": "Кодты қайта жіберу"
   },
-  "auth.termsNotice": {
-    "en": "By continuing, you agree to the Terms of Use",
-    "ru": "Продолжая, вы соглашаетесь с условиями использования",
-    "kk": "Жалғастыра отырып, сіз пайдалану шарттарымен келісесіз"
-  },
+  "auth.termsNotice": {"en": "By tapping “Get code”, you agree to the [Terms of Use](terms) and the [Privacy Policy](privacy).", "ru": "Нажимая «Получить код», вы соглашаетесь с [Условиями использования](terms) и [Политикой конфиденциальности](privacy).", "kk": "«Кодты алу» түймесін басу арқылы сіз [Пайдалану шарттарымен](terms) және [Құпиялылық саясатымен](privacy) келісесіз."},
   "calendarPicker.cancel": {
     "en": "Cancel",
     "ru": "Отмена",
@@ -582,21 +578,6 @@
     "ru": "О приложении",
     "kk": "Қолданба туралы"
   },
-  "more.aboutInfoMessage": {
-    "en": "Appointment management for independent professionals.\n\nThis is a mock-data preview. No backend, payments, SMS or push delivery is connected.",
-    "ru": "Управление записями для независимых специалистов.\n\nЭто версия с тестовыми данными. Бэкенд, платежи, SMS и push-уведомления не подключены.",
-    "kk": "Тәуелсіз мамандарға арналған жазылуларды басқару.\n\nБұл сынамалы деректері бар нұсқа. Бэкенд, төлемдер, SMS және push-хабарландырулар қосылмаған."
-  },
-  "more.aboutTitle": {
-    "en": "Tolyq · %@",
-    "ru": "Tolyq · %@",
-    "kk": "Tolyq · %@"
-  },
-  "more.appVersion": {
-    "en": "1.0.0",
-    "ru": "1.0.0",
-    "kk": "1.0.0"
-  },
   "more.bookingSettings": {
     "en": "Appointment settings",
     "ru": "Настройка записей",
@@ -662,16 +643,7 @@
     "ru": "Выйти",
     "kk": "Шығу"
   },
-  "more.logOutConfirmMessage": {
-    "en": "This clears the current session's profile, clients and appointments. Nothing is stored on disk.",
-    "ru": "Это очистит профиль, клиентов и записи текущей сессии. Ничего не сохраняется на устройстве.",
-    "kk": "Бұл ағымдағы сеанстың профилін, клиенттерін және жазылуларын тазартады. Ештеңе құрылғыда сақталмайды."
-  },
-  "more.logOutConfirmTitle": {
-    "en": "Log out of this preview?",
-    "ru": "Выйти из этой версии-превью?",
-    "kk": "Осы алдын ала нұсқадан шығу керек пе?"
-  },
+  "more.logOutConfirmTitle": {"en": "Are you sure you want to log out of your account?", "ru": "Вы действительно хотите выйти из вашего аккаунта?", "kk": "Аккаунтыңыздан шынымен шыққыңыз келе ме?"},
   "more.myServices": {
     "en": "My services",
     "ru": "Мои услуги",
@@ -731,16 +703,6 @@
     "en": "Show QR",
     "ru": "Показать QR",
     "kk": "QR көрсету"
-  },
-  "more.supportInfoMessage": {
-    "en": "Use Clients to add contacts, Schedule to book visits or block time, and More to edit your profile and working hours.\n\nData lives only in the current session and resets when the app restarts or you log out. Online support is not connected yet.",
-    "ru": "Раздел «Клиенты» — для добавления контактов, «Расписание» — для записи визитов или блокировки времени, а «Ещё» — для редактирования профиля и рабочих часов.\n\nДанные существуют только в текущей сессии и сбрасываются при перезапуске приложения или выходе. Онлайн-поддержка пока не подключена.",
-    "kk": "«Клиенттер» бөлімі — байланыстарды қосуға, «Кесте» — жазылуларды жасауға немесе уақытты бұғаттауға, ал «Тағы» — профиль мен жұмыс уақытын өзгертуге арналған.\n\nДеректер тек ағымдағы сеанста сақталады және қолданба қайта іске қосылғанда немесе шыққанда тазаланады. Онлайн қолдау әлі қосылмаған."
-  },
-  "more.supportInfoTitle": {
-    "en": "Using the preview",
-    "ru": "Как пользоваться превью",
-    "kk": "Алдын ала нұсқаны пайдалану"
   },
   "more.title": {
     "en": "More",
@@ -1919,12 +1881,12 @@
   "common.discard": {"ru": "Не сохранять", "en": "Discard", "kk": "Сақтамау"},
   "common.keepEditing": {"ru": "Продолжить редактирование", "en": "Keep editing", "kk": "Өңдеуді жалғастыру"},
   "tabBar.schedule": {"en": "Bookings", "ru": "Записи", "kk": "Жазбалар"},
-  "onboarding.slide1Title": {"ru": "Добро пожаловать в Tolyq", "en": "Welcome to Tolyq", "kk": "Tolyq-қа қош келдіңіз"},
+  "onboarding.slide1Title": {"ru": "Добро пожаловать в Jazu", "en": "Welcome to Jazu", "kk": "Jazu-ға қош келдіңіз"},
   "onboarding.slide1Body": {"ru": "Ваш помощник в работе с клиентами. Управляйте записями, планируйте день и храните важную информацию в одном месте.", "en": "Your assistant for working with clients. Manage bookings, plan your day and keep important details in one place.", "kk": "Клиенттермен жұмыстағы көмекшіңіз. Жазбаларды басқарыңыз, күніңізді жоспарлаңыз және маңызды ақпаратты бір жерде сақтаңыз."},
   "onboarding.slide2Title": {"ru": "Меньше переписок — удобнее запись", "en": "Less messaging, easier booking", "kk": "Хат алмасу азырақ — жазылу оңайырақ"},
   "onboarding.slide2Body": {"ru": "Поделитесь ссылкой или QR-кодом. Клиенты сами выберут услугу и свободное время, а новые записи появятся в вашем расписании.", "en": "Share a link or QR code. Clients pick a service and a free time themselves, and new bookings appear in your schedule.", "kk": "Сілтемемен немесе QR-кодпен бөлісіңіз. Клиенттер қызмет пен бос уақытты өздері таңдайды, ал жаңа жазбалар кестеңізде пайда болады."},
   "onboarding.slide3Title": {"ru": "Всё готово к следующему визиту", "en": "Ready for the next visit", "kk": "Келесі келуге бәрі дайын"},
-  "onboarding.slide3Body": {"ru": "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Tolyq поможет подобрать время для записи.", "en": "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Tolyq will help find a time to book.", "kk": "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Tolyq жазылуға уақыт табуға көмектеседі."},
+  "onboarding.slide3Body": {"ru": "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Jazu поможет подобрать время для записи.", "en": "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Jazu will help find a time to book.", "kk": "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Jazu жазылуға уақыт табуға көмектеседі."},
   "onboarding.next": {"ru": "Далее", "en": "Next", "kk": "Әрі қарай"},
   "onboarding.start": {"ru": "Начать", "en": "Get started", "kk": "Бастау"},
   "onboarding.haveAccount": {"ru": "Уже есть аккаунт?", "en": "Already have an account?", "kk": "Аккаунтыңыз бар ма?"},
@@ -2365,5 +2327,15 @@
   "push.banner.text": {"ru": "Включите их в Настройках телефона, чтобы не пропускать новые записи.", "en": "Turn them on in your phone's Settings so you don't miss new bookings.", "kk": "Жаңа жазбаларды өткізіп алмау үшін оларды телефон Баптауларында қосыңыз."},
   "push.banner.openSettings": {"ru": "Открыть Настройки", "en": "Open Settings", "kk": "Баптауларды ашу"},
   "push.banner.close": {"ru": "Закрыть", "en": "Close", "kk": "Жабу"},
-  "more.notificationsHint": {"ru": "Пуш‑уведомления приходят на телефоны, где вы вошли в приложение.", "en": "Push notifications go to the phones you are signed in on.", "kk": "Пуш‑хабарландырулар қолданбаға кірген телефондарға келеді."}
+  "more.notificationsHint": {"ru": "Пуш‑уведомления приходят на телефоны, где вы вошли в приложение.", "en": "Push notifications go to the phones you are signed in on.", "kk": "Пуш‑хабарландырулар қолданбаға кірген телефондарға келеді."},
+  "support.intro": {"ru": "Если что-то не получается в приложении, напишите нам — поможем.", "en": "If something is not working in the app, write to us and we will help.", "kk": "Қолданбада бірдеңе шықпаса, бізге жазыңыз — көмектесеміз."},
+  "support.whatsapp": {"ru": "Написать в WhatsApp", "en": "Message on WhatsApp", "kk": "WhatsApp-қа жазу"},
+  "support.email": {"ru": "Написать на email", "en": "Send an email", "kk": "Email-ге жазу"},
+  "support.hoursLabel": {"ru": "Часы ответа", "en": "Reply hours", "kk": "Жауап беру уақыты"},
+  "support.faq": {"ru": "Частые вопросы", "en": "Common questions", "kk": "Жиі қойылатын сұрақтар"},
+  "support.whatsappMessage": {"ru": "Пишу по поводу приложения Jazu.", "en": "I'm writing about the Jazu app.", "kk": "Jazu қолданбасы бойынша жазып отырмын."},
+  "support.emailSubject": {"ru": "Вопрос по приложению Jazu", "en": "Question about the Jazu app", "kk": "Jazu қолданбасы бойынша сұрақ"},
+  "support.loadFailed": {"ru": "Не удалось загрузить контакты поддержки. Проверьте интернет и попробуйте ещё раз.", "en": "Could not load the support contacts. Check your internet connection and try again.", "kk": "Қолдау байланыстарын жүктеу мүмкін болмады. Интернетті тексеріп, қайталап көріңіз."},
+  "support.openFailed": {"ru": "Не удалось открыть приложение. Попробуйте другой способ связи.", "en": "Could not open the app. Try another way to contact us.", "kk": "Қолданбаны ашу мүмкін болмады. Байланыстың басқа тәсілін қолданып көріңіз."},
+  "support.helpButton": {"ru": "Помощь", "en": "Help", "kk": "Көмек"}
 }

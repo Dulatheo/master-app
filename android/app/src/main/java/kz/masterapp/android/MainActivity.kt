@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                             else -> AuthScreen(dependencies)
                         }
                         session.workspace == null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Title("Tolyq"); Text(s(if (session.busy) "backend.loading" else "android.retryLoad"))
+                            Title("Jazu"); Text(s(if (session.busy) "backend.loading" else "android.retryLoad"))
                             Action(s("backend.retry"), !session.busy) { session.refresh() }
                             TextButton({ session.logout() }, enabled = !session.busy) { Text(s("more.logOut")) }
                         }

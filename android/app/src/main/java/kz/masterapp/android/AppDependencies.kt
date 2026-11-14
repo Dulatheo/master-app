@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kz.masterapp.android.features.account.ApiAccountDeletionRepository
+import kz.masterapp.android.features.support.ApiSupportRepository
 import kz.masterapp.android.features.bookings.ApiBookingsRepository
 import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
 import kz.masterapp.android.features.clients.ApiClientsRepository
@@ -73,6 +74,7 @@ class AppDependencies(
     val reportsRepository = api?.let(::ApiReportsRepository)
     /** Account deletion has no store either: its ViewModel keeps the code step. */
     val accountDeletionRepository = api?.let(::ApiAccountDeletionRepository)
+    val supportRepository = api?.let(::ApiSupportRepository)
 
     val router = AppRouter()
     /** Push on this phone: the token, the toggles, taps and Home's "notifications are off" banner. */
