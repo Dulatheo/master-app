@@ -12,11 +12,13 @@ struct AuthView: View {
         NavigationStack {
             PhoneEntryStepView()
                 .navigationTitle(Strings.Auth.appBadge)
+                .supportHelpButton()
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
                 .navigationDestination(isPresented: $router.isVerificationCodePresented) {
                     VerificationCodeStepView(type: .createAccount, source: session)
                         .navigationBarTitleDisplayMode(.inline)
+                        .supportHelpButton()
                         .toolbarColorScheme(.light, for: .navigationBar)
                 }
         }

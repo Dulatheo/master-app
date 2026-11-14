@@ -159,11 +159,6 @@
     "en": "Enable online booking to share your link and QR code.",
     "kk": "Сілтеме мен QR кодты бөлісу үшін онлайн жазылуды қосыңыз."
   },
-  "android.help": {
-    "ru": "По вопросам работы приложения свяжитесь с вашим администратором Tolyq.",
-    "en": "For help with the app, contact your Tolyq administrator.",
-    "kk": "Қолданба бойынша көмек алу үшін Tolyq әкімшісіне хабарласыңыз."
-  },
   "android.removeService": {
     "ru": "Убрать услугу",
     "en": "Remove service",

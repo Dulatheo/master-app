@@ -13,6 +13,7 @@ import kz.masterapp.android.features.reports.ReportsScreen
 import kz.masterapp.android.features.promotions.PromotionsScreen
 import kz.masterapp.android.features.promotions.promotionsViewModel
 import kz.masterapp.android.features.registration.profileViewModel
+import kz.masterapp.android.features.support.SupportSheet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -157,7 +158,8 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     }
     if (logout) Confirm(s("android.logoutTitle"), s("android.logoutBody"), s("more.logOut"), { logout = false }) { logout = false; session.logout() }
     if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; settings.setEnabled(true) }
-    if (about || help) AlertDialog(onDismissRequest = { about = false; help = false }, title = { Text(s(if (help) "more.helpAndSupport" else "more.about")) }, text = { Text(s(if (help) "android.help" else "android.about")) }, confirmButton = { TextButton({ about = false; help = false }) { Text(s("registration.done")) } })
+    if (help) SupportSheet(dependencies) { help = false }
+    if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text(s("more.about")) }, text = { Text(s("android.about")) }, confirmButton = { TextButton({ about = false }) { Text(s("registration.done")) } })
 }
 private val RowValue = Color(0xFF9AA2AA)
 

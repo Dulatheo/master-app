@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kz.masterapp.android.features.account.AccountDeletionCodeScreen
 import kz.masterapp.android.features.account.DeleteAccountButton
 import kz.masterapp.android.features.account.accountDeletionViewModel
+import kz.masterapp.android.features.support.SupportHelpButton
 import kz.masterapp.android.features.registration.profileViewModel
 import kz.masterapp.core.*
 import java.io.ByteArrayOutputStream
@@ -55,8 +56,10 @@ import java.time.LocalDate
     BackHandler(enabled = !onboarding || vm.step > 0) { back() }
     val names = listOf("registration.aboutYouTitle", "registration.myServicesTitle", "places.title", "registration.workingHoursTitle")
     Column(Modifier.fillMaxSize()) {
-        if (onboarding && vm.step == 0) ScreenHeader(s(names[0]))
-        else PageTop(s(if (!onboarding && vm.step == 0) "more.profile" else names[vm.step]), back)
+        // Registration screens offer help; the settings pages opened from More do not need it.
+        val help: @Composable () -> Unit = { if (onboarding) SupportHelpButton(dependencies) }
+        if (onboarding && vm.step == 0) ScreenHeader(s(names[0]), trailing = help)
+        else PageTop(s(if (!onboarding && vm.step == 0) "more.profile" else names[vm.step]), back, help)
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (vm.step) {
                 0 -> { RegistrationAbout(dependencies); if (!onboarding) DeleteAccountButton(deletion) }

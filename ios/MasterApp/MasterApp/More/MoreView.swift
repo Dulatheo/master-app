@@ -689,7 +689,7 @@ private struct SettingsDetailSheet: View {
         case .language:
             languagePicker
         case .support:
-            information(title: Strings.More.supportInfoTitle, message: Strings.More.supportInfoMessage)
+            SupportView(session: source.session)
         case .about:
             information(title: Strings.More.aboutTitle(version: Strings.More.appVersion), message: Strings.More.aboutInfoMessage)
         }

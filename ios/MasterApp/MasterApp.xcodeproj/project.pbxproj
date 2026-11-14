@@ -103,6 +103,10 @@
 		A6998A8C4CFEC9D20672444A /* ClientsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14C0EED34D529E7C324B7D63 /* ClientsStore.swift */; };
 		AC0DE0000000000000000011 /* CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000001 /* CodeVerification.swift */; };
 		AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */; };
+		5C0DE0000000000000000101 /* SupportRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000001 /* SupportRepository.swift */; };
+		5C0DE0000000000000000102 /* MockSupportRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000002 /* MockSupportRepository.swift */; };
+		5C0DE0000000000000000103 /* SupportViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000003 /* SupportViewModel.swift */; };
+		5C0DE0000000000000000104 /* SupportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0DE0000000000000000004 /* SupportView.swift */; };
 		AC0DE0000000000000000013 /* AccountDeletionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000003 /* AccountDeletionRepository.swift */; };
 		AC0DE0000000000000000014 /* MockAccountDeletionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000004 /* MockAccountDeletionRepository.swift */; };
 		AC0DE0000000000000000015 /* AccountDeletionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0DE0000000000000000005 /* AccountDeletionViewModel.swift */; };
@@ -261,6 +265,10 @@
 		AA038AE4C4BE0E751DA0F8DE /* Bundle+Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bundle+Language.swift"; sourceTree = "<group>"; };
 		AC0DE0000000000000000001 /* CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeVerification.swift; sourceTree = "<group>"; };
 		AC0DE0000000000000000002 /* AuthSession+CodeVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AuthSession+CodeVerification.swift"; sourceTree = "<group>"; };
+		5C0DE0000000000000000001 /* SupportRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportRepository.swift; sourceTree = "<group>"; };
+		5C0DE0000000000000000002 /* MockSupportRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockSupportRepository.swift; sourceTree = "<group>"; };
+		5C0DE0000000000000000003 /* SupportViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportViewModel.swift; sourceTree = "<group>"; };
+		5C0DE0000000000000000004 /* SupportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportView.swift; sourceTree = "<group>"; };
 		AC0DE0000000000000000003 /* AccountDeletionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeletionRepository.swift; sourceTree = "<group>"; };
 		AC0DE0000000000000000004 /* MockAccountDeletionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAccountDeletionRepository.swift; sourceTree = "<group>"; };
 		AC0DE0000000000000000005 /* AccountDeletionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeletionViewModel.swift; sourceTree = "<group>"; };
@@ -545,6 +553,17 @@
 			path = Promotions;
 			sourceTree = "<group>";
 		};
+		5C0DE0000000000000000020 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				5C0DE0000000000000000001 /* SupportRepository.swift */,
+				5C0DE0000000000000000002 /* MockSupportRepository.swift */,
+				5C0DE0000000000000000003 /* SupportViewModel.swift */,
+				5C0DE0000000000000000004 /* SupportView.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
 		AC0DE0000000000000000020 /* Account */ = {
 			isa = PBXGroup;
 			children = (
@@ -619,6 +638,7 @@
 			isa = PBXGroup;
 			children = (
 				AC0DE0000000000000000020 /* Account */,
+				5C0DE0000000000000000020 /* Support */,
 				6C2E8F1A5D3B4A7E9B0C200B /* BookingSettings */,
 				9A1262194414C1497B1CE7A1 /* Clients */,
 				E7A5E1D00000000000000001 /* Expenses */,
@@ -858,6 +878,10 @@
 				FDE4749EEAB56DB30037A960 /* VerificationCodeStepView.swift in Sources */,
 				AC0DE0000000000000000011 /* CodeVerification.swift in Sources */,
 				AC0DE0000000000000000012 /* AuthSession+CodeVerification.swift in Sources */,
+				5C0DE0000000000000000101 /* SupportRepository.swift in Sources */,
+				5C0DE0000000000000000102 /* MockSupportRepository.swift in Sources */,
+				5C0DE0000000000000000103 /* SupportViewModel.swift in Sources */,
+				5C0DE0000000000000000104 /* SupportView.swift in Sources */,
 				AC0DE0000000000000000013 /* AccountDeletionRepository.swift in Sources */,
 				AC0DE0000000000000000014 /* MockAccountDeletionRepository.swift in Sources */,
 				AC0DE0000000000000000015 /* AccountDeletionViewModel.swift in Sources */,

@@ -41,6 +41,7 @@ struct RegistrationView: View {
                         }
                     }
                 }
+                .supportHelpButton()
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)

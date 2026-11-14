@@ -152,7 +152,7 @@ final class BackendClient {
         return data
     }
 
-    func get<T: Decodable>(_ path: String) async throws -> T { try await request(path, method: "GET") }
+    func get<T: Decodable>(_ path: String, authenticated: Bool = true) async throws -> T { try await request(path, method: "GET", authenticated: authenticated) }
     func send<B: Encodable, T: Decodable>(_ path: String, method: String, body: B, authenticated: Bool = true) async throws -> T {
         try await request(path, method: method, data: encoder.encode(body), authenticated: authenticated)
     }

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kz.masterapp.android.features.support.SupportHelpButton
 
 /** Keeps only national digits in state; formatting never becomes part of the API payload. */
 class KazakhstanPhoneMask : VisualTransformation {
@@ -55,7 +56,7 @@ fun nationalPhone(value: String): String {
     val session = dependencies.session
     var number by rememberSaveable { mutableStateOf(nationalPhone(session.phone)) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(s("auth.appBadge"))
+        ScreenHeader(s("auth.appBadge"), trailing = { SupportHelpButton(dependencies) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Title(s("auth.phoneTitle"))
             Hint(s(if (BuildConfig.DEBUG) "android.testAuthSubtitle" else "auth.phoneSubtitle"))
@@ -80,5 +81,6 @@ fun nationalPhone(value: String): String {
 @Composable fun SignInCodeScreen(dependencies: AppDependencies) {
     val session = dependencies.session
     VerificationCodeStep(CodeVerificationType.CreateAccount, session.phone, session.challenge?.challengeId, session.retryAt, session.busy,
-        onConfirm = { session.verify(it) }, onResend = { session.requestCode(session.phone) }, onBack = { session.resetChallenge() })
+        onConfirm = { session.verify(it) }, onResend = { session.requestCode(session.phone) }, onBack = { session.resetChallenge() },
+        trailing = { SupportHelpButton(dependencies) })
 }

@@ -33,6 +33,7 @@ enum class CodeVerificationType(val titleKey: String, val subtitleKey: String, v
 @Composable fun VerificationCodeStep(
     type: CodeVerificationType, phone: String, challengeId: String?, retryAt: Instant, busy: Boolean,
     onConfirm: (String) -> Unit, onResend: () -> Unit, onBack: () -> Unit,
+    trailing: @Composable () -> Unit = {},
 ) {
     var code by rememberSaveable(challengeId) { mutableStateOf("") }
     var remaining by remember { mutableLongStateOf(0) }
@@ -47,7 +48,7 @@ enum class CodeVerificationType(val titleKey: String, val subtitleKey: String, v
     }
     BackHandler { if (!busy) onBack() }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(s(type.titleKey), leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("auth.back"), !busy) { onBack() } })
+        ScreenHeader(s(type.titleKey), leading = { ToolbarAction(Icons.AutoMirrored.Rounded.ArrowBack, s("auth.back"), !busy) { onBack() } }, trailing = trailing)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Hint(s(type.subtitleKey, phone))
             VerificationCodeField(code, { code = it }, Modifier.focusRequester(focus).testTag("sms-code"))

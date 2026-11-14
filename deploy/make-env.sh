@@ -49,5 +49,11 @@ APNS_PRIVATE_KEY_BASE64_PROD=
 APNS_KEY_ID_SANDBOX=
 APNS_PRIVATE_KEY_BASE64_SANDBOX=
 FCM_SERVICE_ACCOUNT_BASE64=
+
+# "Help & support" contacts in the apps (GET /v1/support). Empty: the defaults in backend/src/support.ts.
+SUPPORT_WHATSAPP=
+SUPPORT_EMAIL=
+SUPPORT_HOURS=
+SUPPORT_SITE_ORIGIN=
 ENV
 echo "Created $(pwd)/.env. Now fill PRODUCTION_PHONE_ALLOWLIST and the WHATSAPP_* values."
