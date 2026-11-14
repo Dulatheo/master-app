@@ -14,6 +14,8 @@ function requestID() {
 const pages = ['services', 'date', 'time', 'contact', 'code', 'result', 'profile'];
 let profile, session, step = 'services', profileReturn = 'services', month, selectedStart, selectedDay, challenge, pending, resumeId, result;
 let accessBlocked = false;
+// Set when the server rejects the name: the compact verified view must show the field to correct it.
+let editingName = false;
 let busy = false, generation = 0, statusTimer;
 const selected = new Set();
 let slotLocations = {}, changedStarts = [];
@@ -206,12 +208,13 @@ function restoreContact() {
 function renderContactIdentity() {
   const verified = session?.phone === normalizedPhone();
   const compact = verified && (!!resumeId || !!$('first-name').value.trim());
+  const nameField = !resumeId && (!compact || editingName);
   $('saved-contact').hidden = !compact;
-  $('saved-name').textContent = resumeId ? '' : $('first-name').value.trim();
+  $('saved-name').textContent = nameField ? '' : $('first-name').value.trim();
   $('saved-phone').textContent = $('phone').value;
   $('phone-fields').hidden = compact;
-  $('name-fields').hidden = compact || !!resumeId;
-  $('first-name').required = !compact && !resumeId;
+  $('name-fields').hidden = !nameField;
+  $('first-name').required = nameField;
   $('phone').required = !compact;
   $('contact-next').textContent = verified ? (resumeId ? 'Открыть запись' : 'Записаться') : 'Далее';
   renderPhoneHint();
@@ -219,22 +222,28 @@ function renderContactIdentity() {
 $('change-phone').onclick = async () => {
   if (busy) return;
   lock(true);
+  let cleared = false;
   try {
     if (session) {
-      try { await api('/v1/customer/session', { method: 'DELETE' }); }
+      // CustomerOriginGuard accepts only JSON requests, so the logout needs a body too.
+      try { await api('/v1/customer/session', { method: 'DELETE', body: '{}' }); }
       catch (error) { if (error.status !== 401) throw error; }
     }
-    session = null; challenge = null; pending = null;
+    session = null; challenge = null; pending = null; editingName = false;
     try { localStorage.removeItem(contactStorageKey); } catch {}
     $('phone').value = ''; $('first-name').value = '';
-    persist(); renderContactIdentity(); $('first-name').focus();
+    $('notice').hidden = true; persist(); renderContactIdentity(); cleared = true;
   } catch (error) { notify(error.message, true); }
   finally { lock(false); }
+  // Inputs are disabled while locked, so focus only after unlocking.
+  if (cleared) $('phone').focus();
 };
 function renderPhoneHint(){ const verified=session?.phone===normalizedPhone();$('phone-hint').textContent=verified?'Номер уже подтверждён в этом браузере. Повторный код не нужен.':'Отправим код для подтверждения номера. Для теста: +77000000002.'; }
 async function ensureClientAccess(phone) {
   if (!/^\+[1-9]\d{6,14}$/.test(phone)) throw new Error('Введите номер в международном формате, например +77000000002.');
-  try { await api(`${publicPath}/client-access`, { method: 'POST', body: JSON.stringify({ phone }) }); }
+  // The name and comment go along so the server's profanity check runs before a code is sent.
+  const text = resumeId ? {} : { name: $('first-name').value.trim(), note: $('note').value.trim() };
+  try { await api(`${publicPath}/client-access`, { method: 'POST', body: JSON.stringify({ phone, ...text }) }); }
   catch (error) { if (error.message === restrictedBooking) $('phone-hint').textContent = restrictedBooking; throw error; }
 }
 async function requestCode() {
@@ -259,8 +268,10 @@ function updateResend(){const seconds=Math.max(0,Math.ceil(((challenge?.retryAt|
 setInterval(()=>{if(step==='code')updateResend();},1000);
 function lock(value){busy=value;for(const id of ['contact-next','change-phone','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
 async function submitBooking() {
-  saveContact();
   if (!resumeId) await ensureClientAccess(session?.phone || normalizedPhone());
+  // Only after the server accepted the name, so a rejected one is never remembered;
+  // the verified contact goes back to its compact view.
+  editingName = false; saveContact();
   // Signed in now: the profile carries this customer's personal discount, if any.
   profile=await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
@@ -309,7 +320,23 @@ function renderProfile(){
   for(const place of places) { $('profile-address').append(node('p',fullAddress(place)||'Уточните адрес у мастера.'));if(place.additionalInfo)$('profile-address').append(node('p',place.additionalInfo)); }
 }
 const discountChanged='Скидка на этот визит изменилась.';
+// The server's profanity message (backend/src/profanity.ts) for each field, as "name: …; note: …".
+const profanityMessage='Уберите нецензурные слова.',textFields={name:['first-name','Имя'],note:['note','Комментарий']};
+/** Keeps the customer on the contact step with the offending field marked; false for any other error. */
+function showProfanity(error){
+  if(error.status!==400||!error.message)return false;
+  const fields=error.message.split('; ').map(issue=>issue.match(/^(name|note): (.*)$/));
+  if(!fields.every(match=>match&&match[2]===profanityMessage))return false;
+  if(step!=='contact')show('contact',true);
+  for(const [id] of Object.values(textFields))$(id).removeAttribute('aria-invalid');
+  for(const match of fields)$(textFields[match[1]][0]).setAttribute('aria-invalid','true');
+  if(fields.some(match=>match[1]==='name')){editingName=true;renderContactIdentity();}
+  notify(`${fields.map(match=>textFields[match[1]][1]).join(', ')}: ${profanityMessage}`,true);
+  $(textFields[fields[0][1]][0]).focus();
+  return true;
+}
 async function recover(error){
+  if(showProfanity(error))return;
   // Only the discount moved: show the new price on the confirmation step, keep the time,
   // and send nothing until the customer confirms again (a new request id for the new price).
   if(error.status===409&&error.message?.startsWith(discountChanged)){pending=null;try{profile=await api(publicPath);renderSummaries();renderContact();show('contact',true);notify(error.message,true);}catch(e){notify(e.message,true);}persist();return;}
@@ -325,7 +352,7 @@ $('contact-form').addEventListener('submit',async e=>{
   lock(true);$('notice').hidden=true;
   const alreadyVerified=session?.phone===normalizedPhone();
   try{persist();if(!resumeId)await ensureClientAccess(normalizedPhone());if(alreadyVerified){await submitBooking();}else{await requestCode();lock(false);show('code');$('code').focus();}}
-  catch(error){lock(false);if(alreadyVerified)await recover(error);else notify(error.message,true);}finally{lock(false);}
+  catch(error){lock(false);if(alreadyVerified)await recover(error);else if(!showProfanity(error))notify(error.message,true);}finally{lock(false);}
 });
 $('code-form').addEventListener('submit',async e=>{
   e.preventDefault();if(busy||!challenge)return;lock(true);$('notice').hidden=true;
@@ -346,7 +373,7 @@ $('code-form').addEventListener('submit',async e=>{
 $('retry-save').onclick=async()=>{if(busy)return;lock(true);try{await submitBooking();}catch(error){lock(false);await recover(error);}finally{lock(false);}};
 $('resend').onclick=async()=>{if(busy)return;lock(true);try{await requestCode();notify('Новый тестовый код появился в консоли сервера.');renderCode();}catch(error){notify(error.message,true);}finally{lock(false);}};
 $('phone').addEventListener('input',()=>{renderContactIdentity();persist();});
-for(const id of ['first-name','note'])$(id).addEventListener('input',persist);
+for(const id of ['first-name','note'])$(id).addEventListener('input',()=>{$(id).removeAttribute('aria-invalid');persist();});
 $('time-next').onclick=()=>{if(selectedStart){resumeId=null;show('contact');}};
 $('services-next').onclick=()=>show('date');
 for(const el of document.querySelectorAll('.change-services'))el.onclick=()=>show('services');

@@ -7,3 +7,4 @@ h1[tabindex="-1"]:focus{outline:none}
 #saved-contact .text-button{font-size:12px;margin-left:8px} #saved-name{overflow-wrap:anywhere}
 .old-price{color:#9aa2aa;font-weight:400}.discounted{color:#b4531a;font-weight:650}.discount-note{display:block;margin:0 0 6px;color:#b4531a;font-size:12.5px;font-weight:600}.detail dd .discount-note{margin:4px 0 0}
 .promotion-banner{background:#fff1e6;color:#b4531a;border-radius:14px;padding:13px 15px;margin:18px 0 0;font-size:13px;line-height:1.45}.promotion-banner strong{display:block;font-size:14.5px;font-weight:650}.promotion-banner span{color:#a0623a}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:#c9876f;background:#fff9f4}
