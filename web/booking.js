@@ -14,6 +14,8 @@ function requestID() {
 const pages = ['services', 'date', 'time', 'contact', 'code', 'result', 'profile'];
 let profile, session, step = 'services', profileReturn = 'services', month, selectedStart, selectedDay, challenge, pending, resumeId, result;
 let accessBlocked = false;
+// Set when the server rejects the name: the compact verified view must show the field to correct it.
+let editingName = false;
 let busy = false, generation = 0, statusTimer;
 const selected = new Set();
 let slotLocations = {}, changedStarts = [];
@@ -206,12 +208,13 @@ function restoreContact() {
 function renderContactIdentity() {
   const verified = session?.phone === normalizedPhone();
   const compact = verified && (!!resumeId || !!$('first-name').value.trim());
+  const nameField = !resumeId && (!compact || editingName);
   $('saved-contact').hidden = !compact;
-  $('saved-name').textContent = resumeId ? '' : $('first-name').value.trim();
+  $('saved-name').textContent = nameField ? '' : $('first-name').value.trim();
   $('saved-phone').textContent = $('phone').value;
   $('phone-fields').hidden = compact;
-  $('name-fields').hidden = compact || !!resumeId;
-  $('first-name').required = !compact && !resumeId;
+  $('name-fields').hidden = !nameField;
+  $('first-name').required = nameField;
   $('phone').required = !compact;
   $('contact-next').textContent = verified ? (resumeId ? 'Открыть запись' : 'Записаться') : 'Далее';
   renderPhoneHint();
@@ -265,8 +268,9 @@ function updateResend(){const seconds=Math.max(0,Math.ceil(((challenge?.retryAt|
 setInterval(()=>{if(step==='code')updateResend();},1000);
 function lock(value){busy=value;for(const id of ['contact-next','change-phone','verify','retry-save','cancel-yes','refresh-result','back','phone','first-name','note','code'])$(id).disabled=value;$('master-link').disabled=value||!profile;updateResend();}
 async function submitBooking() {
-  saveContact();
   if (!resumeId) await ensureClientAccess(session?.phone || normalizedPhone());
+  // Only after the server accepted the name, so a rejected one is never remembered.
+  saveContact();
   // Signed in now: the profile carries this customer's personal discount, if any.
   profile=await api(publicPath);
   if(resumeId){result=await api(`/v1/customer/bookings/${resumeId}`);resumeId=null;renderResult();show('result',true);return;}
@@ -325,6 +329,7 @@ function showProfanity(error){
   if(step!=='contact')show('contact',true);
   for(const [id] of Object.values(textFields))$(id).removeAttribute('aria-invalid');
   for(const match of fields)$(textFields[match[1]][0]).setAttribute('aria-invalid','true');
+  if(fields.some(match=>match[1]==='name')){editingName=true;renderContactIdentity();}
   notify(`${fields.map(match=>textFields[match[1]][1]).join(', ')}: ${profanityMessage}`,true);
   $(textFields[fields[0][1]][0]).focus();
   return true;

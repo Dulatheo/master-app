@@ -134,3 +134,19 @@ test('profanity in the name or comment is reported on the contact step before an
   assert.equal(vm.runInContext('selectedStart', b.context), '2030-01-02T10:00:00+05:00');
   assert.equal(b.get('notice').textContent, 'Комментарий: Уберите нецензурные слова.');
 });
+
+test('a verified customer whose saved name is rejected can edit it without changing the phone', async () => {
+  const b = browser(false, 'name: Уберите нецензурные слова.');
+  await new Promise(setImmediate);
+  vm.runInContext(`
+    session={phone:'+77000000002',csrfToken:'token'}; $('first-name').value='Сука'; $('phone').value=session.phone;
+    renderContactIdentity();
+  `, b.context);
+  assert.equal(b.get('name-fields').hidden, true);
+  await b.get('contact-form').submit({ preventDefault() {} });
+  assert.equal(b.get('name-fields').hidden, false);
+  assert.equal(b.get('first-name').attributes['aria-invalid'], 'true');
+  assert.equal(b.get('phone-fields').hidden, true);
+  assert.notEqual(vm.runInContext('session', b.context), null);
+  assert.equal(b.get('contact-next').textContent, 'Записаться');
+});
