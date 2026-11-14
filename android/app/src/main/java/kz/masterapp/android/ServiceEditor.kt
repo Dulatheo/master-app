@@ -171,8 +171,8 @@ val serviceCatalog = listOf(
         if (page == "form" || page == "duration" || page == "custom-name") Surface(color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.padding(20.dp)) {
                 when (page) {
-                    "form" -> Action(s(if (editing) "more.saveChanges" else "registration.saveService"), name.isNotBlank() && duration in 5..720 && parsePrice(price.ifBlank { "0" }) != null, dark = true) {
-                        onSave(service.copy(name = name.trim(), minutes = duration!!, priceMinor = parsePrice(price.ifBlank { "0" })!!, color = color))
+                    "form" -> Action(s(if (editing) "more.saveChanges" else "registration.saveService"), name.isNotBlank() && duration in 5..720 && (parsePrice(price) ?: 0L) > 0L, dark = true) {
+                        onSave(service.copy(name = name.trim(), minutes = duration!!, priceMinor = parsePrice(price)!!, color = color))
                     }
                     else -> Action(s("registration.done"), (if (page == "duration") custom.toIntOrNull() in 5..720 else custom.isNotBlank()) && !busy) {
                         when {
