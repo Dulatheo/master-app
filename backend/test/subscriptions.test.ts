@@ -141,6 +141,11 @@ test('Jazu Premium: Free limits and the plan, against an isolated PostgreSQL sch
       assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'premium');
       await db.pool.query('UPDATE subscriptions SET revoked_at=now() WHERE master_id=$1', [masterId]);
       assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'free');
+      // Another master's running subscription never makes this one's plan look active.
+      await login('+77000000003');
+      await grantPremium(db, ['+77000000003']);
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'free');
+      assert.equal((await call('/workspace', 'GET', undefined, token)).body.plan.tier, 'free');
     });
 
     await t.test('one store purchase belongs to one master', async () => {

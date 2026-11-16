@@ -26,7 +26,10 @@ export interface Plan {
   productId: string | null;
 }
 
-/** SQL: whether the master in `masterColumn` has Premium now. Shared by the reminder job and checks. */
+/**
+ * SQL: whether the master in `masterColumn` has Premium now. Shared by the reminder job and checks. The
+ * column must not belong to an alias `s`: the subquery's own `s` would shadow it.
+ */
 export const premiumCondition = (masterColumn: string) =>
   `EXISTS (SELECT 1 FROM subscriptions s WHERE s.master_id=${masterColumn} AND s.revoked_at IS NULL AND s.expires_at>now())`;
 
@@ -43,7 +46,7 @@ export class SubscriptionsService {
   async plan(masterId: string, query: Pool | PoolClient = this.db.pool): Promise<Plan> {
     const row = (await query.query(
       `SELECT store,product_id AS "productId",in_trial AS "inTrial",expires_at AS "expiresAt",auto_renew AS "autoRenew"
-       FROM subscriptions s WHERE master_id=$1 AND ${premiumCondition('s.master_id')}`, [masterId])).rows[0];
+       FROM subscriptions WHERE master_id=$1 AND revoked_at IS NULL AND expires_at>now()`, [masterId])).rows[0];
     if (!row) return freePlan;
     return { tier: row.inTrial ? 'trial' : 'premium', expiresAt: row.expiresAt, autoRenew: row.autoRenew, store: row.store, productId: row.productId };
   }
