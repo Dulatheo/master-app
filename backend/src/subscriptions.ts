@@ -26,13 +26,6 @@ export interface Plan {
   productId: string | null;
 }
 
-/**
- * SQL: whether the master in `masterColumn` has Premium now. Shared by the reminder job and checks. The
- * column must not belong to an alias `s`: the subquery's own `s` would shadow it.
- */
-export const premiumCondition = (masterColumn: string) =>
-  `EXISTS (SELECT 1 FROM subscriptions s WHERE s.master_id=${masterColumn} AND s.revoked_at IS NULL AND s.expires_at>now())`;
-
 /** Localization key the apps show (localization/strings.json); they open the paywall on it. */
 export const premiumRequiredKey = 'premium.required';
 export const premiumRequired = () => new ForbiddenException({ message: 'Эта функция доступна в Jazu Premium.', key: premiumRequiredKey });
@@ -52,7 +45,7 @@ export class SubscriptionsService {
   }
 
   async isPremium(masterId: string, query: Pool | PoolClient = this.db.pool) {
-    return (await query.query(`SELECT ${premiumCondition('$1::uuid')} AS premium`, [masterId])).rows[0].premium as boolean;
+    return (await query.query('SELECT 1 FROM subscriptions WHERE master_id=$1 AND revoked_at IS NULL AND expires_at>now()', [masterId])).rowCount === 1;
   }
 
   /** Refuses with `premium.required` unless the master has Premium. */

@@ -1,7 +1,6 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
-import { premiumCondition } from './subscriptions';
 
 /**
  * WhatsApp reminders to a master's clients, two hours before a confirmed visit.
@@ -230,7 +229,7 @@ export class ClientRemindersService implements OnModuleDestroy {
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
       LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
       WHERE e.master_id=$1 AND e.id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.remind_client AND e.starts_at=$3 AND e.starts_at > $4
-        AND ${premiumCondition('e.master_id')}`,
+        AND e.master_id IN (SELECT master_id FROM subscriptions WHERE revoked_at IS NULL AND expires_at>now())`,
       [row.master_id, row.event_id, row.starts_at, from]);
     return rows[0]?.phone ?? null;
   }
@@ -253,7 +252,7 @@ export class ClientRemindersService implements OnModuleDestroy {
           row_number() OVER (PARTITION BY e.master_id, e.client_id ORDER BY e.starts_at) AS client_n
         FROM calendar_events e
         WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
-          AND e.starts_at > $1 AND e.starts_at <= $2 AND ${premiumCondition('e.master_id')}
+          AND e.starts_at > $1 AND e.starts_at <= $2 AND e.master_id IN (SELECT master_id FROM subscriptions WHERE revoked_at IS NULL AND expires_at>now())
           AND e.created_at <= e.starts_at - make_interval(hours => $3)
           AND NOT EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at)
       ), within_client_limit AS (
