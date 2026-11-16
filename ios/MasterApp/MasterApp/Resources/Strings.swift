@@ -657,3 +657,15 @@ enum Strings {
         }
     }
 }
+
+extension Strings {
+    enum AppUpdate {
+        static var requiredTitle: String { L("appUpdate.requiredTitle") }
+        static var requiredMessage: String { L("appUpdate.requiredMessage") }
+        static var optionalTitle: String { L("appUpdate.optionalTitle") }
+        static var optionalMessage: String { L("appUpdate.optionalMessage") }
+        static var update: String { L("appUpdate.update") }
+        static var skip: String { L("appUpdate.skip") }
+        static var storeOpenFailed: String { L("appUpdate.storeOpenFailed") }
+    }
+}

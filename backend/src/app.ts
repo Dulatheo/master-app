@@ -22,6 +22,7 @@ import { AccountDeletionService } from './account-deletion';
 import { AuthGateway, SupabaseAuth } from './supabase-auth';
 import { configuration, isLocalPeer } from './config';
 import { supportContacts } from './support';
+import { AppUpdatesService } from './app-updates';
 
 const webDirectory = resolve(__dirname, '../../../web');
 
@@ -99,7 +100,8 @@ class ApiErrors implements ExceptionFilter {
 
 @Controller('v1')
 class PublicController {
-  constructor(private readonly auth: AuthService, private readonly db: Database) {}
+  constructor(private readonly auth: AuthService, private readonly db: Database, private readonly appUpdates: AppUpdatesService) {}
+  @Get('app-config') appConfig(@Query() query: Record<string, unknown>) { return this.appUpdates.configuration(query); }
   @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); const config = configuration(); return { status: 'ok', database: 'connected', authDelivery: config.fixedTestAuth ? 'staging-fixed-code' : 'supabase', environment: config.environment }; }
   @Get('support') support() { return supportContacts(); }
   @Post('auth/request-code') @HttpCode(200) requestCode(@Body() body: unknown, @Req() request: Request) { return this.auth.requestCode(body, request.ip ?? 'unknown'); }
@@ -183,7 +185,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     { provide: PUSH_TRANSPORTS, useFactory: () => options.pushTransports ?? transportsFromEnv() },
     // WhatsApp reminders to clients: off without WHATSAPP_REMINDER_TEMPLATE. Tests pass a fake sender.
     { provide: REMINDER_SENDER, useFactory: () => options.reminderSender !== undefined ? options.reminderSender : reminderSenderFromEnv() },
-    AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   supportContacts(); // A wrong SUPPORT_* setting stops startup instead of failing on the first request.

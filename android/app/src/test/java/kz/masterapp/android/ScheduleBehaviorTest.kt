@@ -48,6 +48,7 @@ class ScheduleBehaviorTest {
     @Before fun setup() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.requestUrl?.encodedPath == "/v1/app-config") return MockResponse().setBody("{\"update\":null}")
                 val path = request.path!!
                 calls.add("${request.method} $path")
                 val body = when {

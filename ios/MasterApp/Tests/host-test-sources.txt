@@ -83,3 +83,5 @@ Features/Reports/MockReportsRepository.swift
 Features/Reports/ReportsViewModel.swift
 Features/Notifications/PushRepository.swift
 Features/Notifications/PushCenter.swift
+
+Features/AppUpdate/AppUpdateModel.swift

@@ -5,6 +5,7 @@ import Foundation
 /// It never publishes: views observe the object they read, not this one.
 @MainActor
 final class AppDependencies: ObservableObject {
+    let updates: AppUpdateModel
     let session: AuthSession
     let router: AppRouter
     let registration: RegistrationFlow
@@ -30,6 +31,7 @@ final class AppDependencies: ObservableObject {
     let newAppointmentViewModel: NewAppointmentViewModel
 
     init(backend: BackendClient? = nil) {
+        updates = AppUpdateModel(backend: backend)
         let session = AuthSession(backend: backend)
         self.session = session
 

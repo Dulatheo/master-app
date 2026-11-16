@@ -152,7 +152,7 @@ final class BackendClient {
         return data
     }
 
-    func get<T: Decodable>(_ path: String, authenticated: Bool = true) async throws -> T { try await request(path, method: "GET", authenticated: authenticated) }
+    func get<T: Decodable>(_ path: String, authenticated: Bool = true, timeout: TimeInterval? = nil) async throws -> T { try await request(path, method: "GET", authenticated: authenticated, timeout: timeout) }
     func send<B: Encodable, T: Decodable>(_ path: String, method: String, body: B, authenticated: Bool = true) async throws -> T {
         try await request(path, method: method, data: encoder.encode(body), authenticated: authenticated)
     }
@@ -176,8 +176,8 @@ final class BackendClient {
         }
     }
     private var encoder: JSONEncoder { let result = JSONEncoder(); result.outputFormatting = .sortedKeys; return result }
-    private func request<T: Decodable>(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> T {
-        let data = try await requestData(path, method: method, data: data, authenticated: authenticated)
+    private func request<T: Decodable>(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true, timeout: TimeInterval? = nil) async throws -> T {
+        let data = try await requestData(path, method: method, data: data, authenticated: authenticated, timeout: timeout)
         // Off the main actor: the workspace is large, and decoding it on launch blocked the UI.
         return try await Task.detached(priority: .userInitiated) { try Self.decode(T.self, from: data) }.value
     }
@@ -191,13 +191,14 @@ final class BackendClient {
         do { return try decoder.decode(T.self, from: data) }
         catch { throw BackendError.invalidResponse }
     }
-    private func requestData(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true) async throws -> Data {
+    private func requestData(_ path: String, method: String, data: Data? = nil, authenticated: Bool = true, timeout: TimeInterval? = nil) async throws -> Data {
         guard let baseURL, baseURL.scheme == "https" || loopbackTestURL(baseURL) else { throw BackendError.configuration }
         let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         var url = URLComponents(url: baseURL.appendingPathComponent(String(parts[0])), resolvingAgainstBaseURL: false)!
         if parts.count > 1 { url.percentEncodedQuery = String(parts[1]) }
         guard let endpointURL = url.url else { throw BackendError.configuration }
         var request = URLRequest(url: endpointURL)
+        if let timeout { request.timeoutInterval = timeout }
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.httpMethod = method; request.httpBody = data
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

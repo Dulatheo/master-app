@@ -46,6 +46,7 @@ class SessionLoadingTest {
     @Before fun setup() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.requestUrl?.encodedPath == "/v1/app-config") return MockResponse().setBody("{\"update\":null}")
                 val path = request.path!!
                 paths.add(path)
                 if (expired) return MockResponse().setResponseCode(401).setBody("{\"message\":\"Expired\"}")

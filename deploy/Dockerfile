@@ -17,6 +17,8 @@ COPY --from=build /app/backend/dist ./dist
 COPY backend/package.json ./
 COPY backend/migrations ./migrations
 COPY backend/scripts/migrate.mjs ./scripts/migrate.mjs
+# App update prompts are managed from the server: docker compose exec -T api node scripts/app-updates.mjs ...
+COPY backend/scripts/app-updates.mjs ./scripts/app-updates.mjs
 # The API serves the booking page from ../../../web relative to dist/src.
 COPY web /app/web
 USER node
