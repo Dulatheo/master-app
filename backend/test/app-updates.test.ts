@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareAppVersions, updatePolicySchema, updateForVersion, AppUpdatesService } from '../src/app-updates';
+import { compareAppVersions, updatePolicySchema, updateForVersion, AppUpdatesService, POLICY_CACHE_MS } from '../src/app-updates';
 import { Database } from '../src/database';
 const copy = { title: 'Update', message: 'Please update', update: 'Update', skip: 'Skip' };
 const texts = { ru: copy, kk: copy, en: copy };
@@ -26,7 +26,25 @@ test('public configuration validates query before database access and isolates p
   let calls = 0;
   const db = { pool: { query: async (_sql: string, values: string[]) => { calls++; assert.deepEqual(values, ['ios']); return {rows: [{policy}]}; } } } as unknown as Database;
   const service = new AppUpdatesService(db);
-  await assert.rejects(service.configuration({platform: 'ios', version: '1.0.0', injected: true}));
+  await assert.rejects(service.configuration({platform: 'ios', version: '1.0'}));
+  await assert.rejects(service.configuration({platform: 'web', version: '1.0.0'}));
   assert.equal(calls, 0);
-  assert.equal((await service.configuration({platform:'ios',version:'1.0.0'})).update?.mode, 'required');
+  // A parameter this server does not know is ignored, so newer clients still get an answer.
+  assert.equal((await service.configuration({platform:'ios',version:'1.0.0',build:'42'})).update?.mode, 'required');
+});
+test('policy reads are cached for a short time and failures are retried', async () => {
+  let clock = 0;
+  let calls = 0;
+  let fail = true;
+  const db = { pool: { query: async () => { calls++; if (fail) throw new Error('down'); return {rows: [{policy}]}; } } } as unknown as Database;
+  const service = new AppUpdatesService(db);
+  service.now = () => clock;
+  await assert.rejects(service.configuration({platform: 'ios', version: '1.0.0'}));
+  fail = false;
+  assert.equal((await service.configuration({platform: 'ios', version: '1.0.0'})).update?.mode, 'required');
+  assert.equal((await service.configuration({platform: 'ios', version: '1.0.1'})).update?.mode, 'optional');
+  assert.equal(calls, 2);
+  clock = POLICY_CACHE_MS + 1;
+  await service.configuration({platform: 'ios', version: '1.0.0'});
+  assert.equal(calls, 3);
 });

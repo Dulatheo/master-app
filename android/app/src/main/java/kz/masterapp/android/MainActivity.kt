@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import kz.masterapp.android.features.notifications.PushTap
+import kz.masterapp.android.features.appupdate.AppUpdateScreen
 import kz.masterapp.android.push.PushEvents
 import kz.masterapp.android.push.PushSetup
 import androidx.activity.ComponentActivity
@@ -102,15 +103,14 @@ class MainActivity : ComponentActivity() {
     CompositionLocalProvider(LocalLanguage provides lang, LocalStrings provides { key, args -> translations.text(lang, key, *args) }) {
         MasterTheme {
             val updates = dependencies.updates
-            LaunchedEffect(updates.checked, updates.offer) { if (updates.checked && updates.offer == null) dependencies.continueStartup() }
             val updateScope = rememberCoroutineScope()
             val owner = LocalLifecycleOwner.current
             DisposableEffect(owner, dependencies) {
+                // The update check and the workspace refresh run side by side; the gate only covers the screen.
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME && updates.checked) updateScope.launch {
-                        updates.check()
-                        if (updates.offer == null && session.signedIn && session.workspace != null) session.refresh()
-                    }
+                    if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+                    if (updates.checked) updateScope.launch { updates.check() }
+                    if (session.signedIn && session.workspace != null) session.refresh()
                 }
                 owner.lifecycle.addObserver(observer)
                 onDispose { owner.lifecycle.removeObserver(observer) }
@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
                 if (!updates.checked) {
                     CircularProgressIndicator()
                 } else if (updates.offer != null) {
-                    kz.masterapp.android.features.appupdate.AppUpdateScreen(updates, updates.offer!!, lang)
+                    AppUpdateScreen(updates, updates.offer!!, lang)
                 } else {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

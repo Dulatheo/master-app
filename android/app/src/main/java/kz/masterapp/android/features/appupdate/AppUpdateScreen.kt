@@ -22,12 +22,13 @@ import kz.masterapp.core.AppUpdateOffer
     BackHandler { /* Only the explicit skip action dismisses an optional offer. */ }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Spacer(Modifier.height(48.dp))
-        Title(copy?.title ?: s("appUpdate.requiredTitle"))
-        Text(copy?.message ?: s("appUpdate.requiredMessage"), color = Muted, textAlign = TextAlign.Start)
+        val optional = offer.mode == "optional"
+        Title(copy?.title ?: s(if (optional) "appUpdate.optionalTitle" else "appUpdate.requiredTitle"))
+        Text(copy?.message ?: s(if (optional) "appUpdate.optionalMessage" else "appUpdate.requiredMessage"), color = Muted, textAlign = TextAlign.Start)
         Action(copy?.update ?: s("appUpdate.update")) {
             failed = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offer.storeUrl))) }.isFailure
         }
-        if (offer.mode == "optional") TextButton(onClick = model::skip, modifier = Modifier.fillMaxWidth()) { Text(copy?.skip ?: s("appUpdate.skip")) }
-        if (failed) Text(s("support.openFailed"), color = Muted)
+        if (optional) TextButton(onClick = model::skip, modifier = Modifier.fillMaxWidth()) { Text(copy?.skip ?: s("appUpdate.skip")) }
+        if (failed) Text(s("appUpdate.storeOpenFailed"), color = Muted)
     }
 }

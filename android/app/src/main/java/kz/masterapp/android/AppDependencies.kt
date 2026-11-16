@@ -5,6 +5,8 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kz.masterapp.android.features.account.ApiAccountDeletionRepository
+import kz.masterapp.android.features.appupdate.ApiAppUpdateRepository
+import kz.masterapp.android.features.appupdate.AppUpdateViewModel
 import kz.masterapp.android.features.support.ApiSupportRepository
 import kz.masterapp.android.features.bookings.ApiBookingsRepository
 import kz.masterapp.android.features.bookingsettings.ApiBookingSettingsRepository
@@ -57,10 +59,10 @@ class AppDependencies(
     /** The profile the stores read their working hours and defaults from. */
     val profile: () -> Profile? = { session.workspace?.master?.profile }
 
-    val updates = kz.masterapp.android.features.appupdate.AppUpdateViewModel(session.api, preferences, BuildConfig.VERSION_NAME.substringBefore("-"))
     private val startupScope = scope
-    private var started = false
     private val api: Api? get() = session.api
+    /** The update gate: shown over everything, checked alongside the session so startup does not wait for it. */
+    val updates = AppUpdateViewModel(api?.let(::ApiAppUpdateRepository), preferences, canonicalAppVersion(BuildConfig.VERSION_NAME), "appUpdate:${api?.baseUrl}")
     // [bookings], [history] and [bookingSettings] refer to each other. Their callbacks are lambdas that read the
     // property when they run, never bound references like `history::noteSaved`.
     val clients = ClientsStore(session, api?.let(::ApiClientsRepository))
@@ -98,12 +100,7 @@ class AppDependencies(
      * read. Runs after everything is wired, since the first answer reaches the host.
      */
     fun start() {
-        startupScope.launch { updates.check(); if (updates.offer == null) continueStartup() }
-    }
-
-    fun continueStartup() {
-        if (started) return
-        started = true
+        startupScope.launch { updates.check() }
         if (session.signedIn) {
             if (!registration.introSeen) registration.finishIntro()
             session.refresh()

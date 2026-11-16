@@ -2365,5 +2365,5 @@
   "appUpdate.optionalMessage": {"ru": "Обновите приложение, чтобы пользоваться улучшениями.", "en": "Update the app to get the latest improvements.", "kk": "Жақсартуларды пайдалану үшін қолданбаны жаңартыңыз."},
   "appUpdate.update": {"ru": "Обновить", "en": "Update", "kk": "Жаңарту"},
   "appUpdate.skip": {"ru": "Пропустить", "en": "Skip", "kk": "Өткізіп жіберу"},
-  "appUpdate.openStore": {"ru": "Открыть магазин", "en": "Open store", "kk": "Дүкенді ашу"}
+  "appUpdate.storeOpenFailed": {"ru": "Не удалось открыть магазин приложений. Обновите приложение вручную через магазин.", "en": "Could not open the app store. Update the app from the store manually.", "kk": "Қолданбалар дүкенін ашу мүмкін болмады. Қолданбаны дүкен арқылы қолмен жаңартыңыз."}
 }

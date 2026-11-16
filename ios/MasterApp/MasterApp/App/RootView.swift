@@ -117,18 +117,15 @@ private struct RootContent: View {
         .task {
             // City list for the profile/address screens is parsed off the main thread ahead of use.
             Task.detached(priority: .utility) { _ = KZLocations.cities }
-            await updates.check()
-            if updates.checked && updates.offer == nil { await session.restoreSession() }
-        }
-        .onChange(of: updates.offer == nil) { allowed in
-            if allowed && updates.checked { Task { await session.restoreSession() } }
+            // The update check and the session restore run side by side; the gate only covers the screen.
+            async let update: Void = updates.check()
+            await session.restoreSession()
+            await update
         }
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
-            Task {
-                await updates.check()
-                if updates.checked && updates.offer == nil { await session.refreshWorkspace() }
-            }
+            Task { await updates.check() }
+            Task { await session.refreshWorkspace() }
             // The master may have turned notifications on or off in Settings meanwhile.
             if isMainReady { Task { await push.sessionReady() } }
         }

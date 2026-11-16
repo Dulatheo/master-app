@@ -29,8 +29,9 @@ if (action === 'template') {
       await pool.query('INSERT INTO app_update_policies(platform, policy) VALUES($1, $2) ON CONFLICT(platform) DO UPDATE SET policy = EXCLUDED.policy, updated_at = now()', [platform, JSON.stringify(policy)]);
       console.log(`Updated ${platform} policy (${policy.enabled ? 'enabled' : 'disabled'}).`);
     } else if (action === 'disable') {
-      await pool.query("UPDATE app_update_policies SET policy = jsonb_set(policy, '{enabled}', 'false'::jsonb), updated_at = now() WHERE platform = $1", [platform]);
-      console.log(`Disabled ${platform} update prompts.`);
+      const result = await pool.query("UPDATE app_update_policies SET policy = jsonb_set(policy, '{enabled}', 'false'::jsonb), updated_at = now() WHERE platform = $1", [platform]);
+      if (result.rowCount === 0) { console.error(`No ${platform} policy in this database; nothing was disabled.`); process.exitCode = 1; }
+      else console.log(`Disabled ${platform} update prompts.`);
     } else {
       const result = await pool.query('SELECT policy FROM app_update_policies WHERE platform = $1', [platform]);
       console.log(JSON.stringify(result.rows[0]?.policy ?? null, null, 2));

@@ -401,9 +401,14 @@ class ScreenTest {
         Assert.assertTrue(application.getSharedPreferences("preferences", Context.MODE_PRIVATE).getBoolean("introSeen", false))
     }
     @Test fun splashOpensContentAfterStartupConfiguration() {
-        compose.mainClock.autoAdvance = false
         compose.runOnUiThread { app = AppViewModel(application, MemorySessionStore(), server.url("/v1").toString()) }
-        compose.waitUntil(5_000) { dependencies.updates.checked }
+        // The update check answers through the main looper: run it until the answer is in, then stop the clock for the splash.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!dependencies.updates.checked && System.currentTimeMillis() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10)
+        }
+        Assert.assertTrue(dependencies.updates.checked)
+        compose.mainClock.autoAdvance = false
         compose.setContent { App(dependencies) }
         compose.mainClock.advanceTimeBy(32)
         compose.waitForIdle()

@@ -19,6 +19,7 @@ const copy = z.object({
 }).strict();
 const translations = z.object({ ru: copy, kk: copy, en: copy }).strict();
 export const updatePlatform = z.enum(['ios', 'android']);
+type UpdatePlatform = z.infer<typeof updatePlatform>;
 export const updatePolicySchema = z.object({
   platform: updatePlatform,
   enabled: z.boolean(),
@@ -40,7 +41,10 @@ export const updatePolicySchema = z.object({
   }
 });
 export type UpdatePolicy = z.infer<typeof updatePolicySchema>;
-const requestSchema = z.object({ platform: updatePlatform, version: appVersion }).strict();
+// Unknown query parameters are dropped, not rejected, so newer clients keep working against this server.
+const requestSchema = z.object({ platform: updatePlatform, version: appVersion });
+/** Every launch and resume asks; a short cache keeps that off the database. Policy changes apply within this time. */
+export const POLICY_CACHE_MS = 30_000;
 
 export function updateForVersion(policy: UpdatePolicy, version: string) {
   if (!policy.enabled || compareAppVersions(version, policy.latestVersion) >= 0) return { update: null };
@@ -51,14 +55,32 @@ export function updateForVersion(policy: UpdatePolicy, version: string) {
 /** Public installation policy; contains no account or session data. */
 @Injectable()
 export class AppUpdatesService {
+  private readonly cache = new Map<UpdatePlatform, { expires: number; policy: Promise<UpdatePolicy | null> }>();
+  /** Tests replace the clock. */
+  now: () => number = Date.now;
   constructor(private readonly db: Database) {}
 
   async configuration(input: unknown) {
     const { platform, version } = requestSchema.parse(input);
+    const policy = await this.policy(platform);
+    return policy ? updateForVersion(policy, version) : { update: null };
+  }
+
+  private policy(platform: UpdatePlatform): Promise<UpdatePolicy | null> {
+    const cached = this.cache.get(platform);
+    if (cached && cached.expires > this.now()) return cached.policy;
+    const policy = this.load(platform);
+    this.cache.set(platform, { expires: this.now() + POLICY_CACHE_MS, policy });
+    // A failed read is not cached: the next request tries the database again.
+    policy.catch(() => { if (this.cache.get(platform)?.policy === policy) this.cache.delete(platform); });
+    return policy;
+  }
+
+  private async load(platform: UpdatePlatform): Promise<UpdatePolicy | null> {
     const result = await this.db.pool.query('SELECT policy FROM app_update_policies WHERE platform = $1', [platform]);
-    if (!result.rows.length) return { update: null };
+    if (!result.rows.length) return null;
     const policy = updatePolicySchema.parse(result.rows[0].policy);
     if (policy.platform !== platform) throw new Error('Update policy platform mismatch.');
-    return updateForVersion(policy, version);
+    return policy;
   }
 }
