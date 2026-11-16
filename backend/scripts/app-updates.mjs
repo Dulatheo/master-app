@@ -6,7 +6,7 @@ import { updatePlatform, updatePolicySchema } from '../dist/src/app-updates.js';
 
 const [action, argument] = process.argv.slice(2);
 if (!['set', 'show', 'disable', 'template'].includes(action) || !argument || process.argv.length !== 4) {
-  throw new Error('Usage: npm run app-updates -- set <file.json> | show <ios|android> | disable <ios|android> | template <ios|android>');
+  throw new Error('Usage: npm run app-updates -- set <file.json | -> | show <ios|android> | disable <ios|android> | template <ios|android>');
 }
 if (action === 'template') {
   const platform = updatePlatform.parse(argument);
@@ -21,7 +21,8 @@ if (action === 'template') {
   }, null, 2));
 } else {
   // Validate before opening a connection. There is deliberately no public write endpoint.
-  const policy = action === 'set' ? updatePolicySchema.parse(JSON.parse(readFileSync(argument, 'utf8'))) : null;
+  // `set -` reads the policy from stdin, so a file on the host can be piped into the API container.
+  const policy = action === 'set' ? updatePolicySchema.parse(JSON.parse(readFileSync(argument === '-' ? 0 : argument, 'utf8'))) : null;
   const platform = policy?.platform ?? updatePlatform.parse(argument);
   const pool = new Pool(configuration().databaseOptions);
   try {

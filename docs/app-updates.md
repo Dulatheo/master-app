@@ -10,21 +10,48 @@ Each phone remembers all skipped target versions across launches and sign-outs. 
 
 ## Administration
 
-Run from `backend/`, with the intended environment's database configuration. Build and apply migration `026_app_updates.sql` before deploying clients:
+A policy is one JSON document per platform:
+
+| Field | Meaning |
+|---|---|
+| `enabled` | `false` hides every prompt for the platform. |
+| `minimumVersion` | Installed versions below it get the required screen, which cannot be skipped. |
+| `latestVersion` | Versions from `minimumVersion` up to, but not including, this one get the optional screen. Skips are remembered per `latestVersion`, so raising it shows the optional screen again. |
+| `storeUrl` | The App Store (`https://apps.apple.com/.../id<number>`) or Google Play (`https://play.google.com/store/apps/details?id=<package>`) page. |
+| `required`, `optional` | `title`, `message`, `update`, `skip` for each of `ru`, `kk`, `en`. All three languages are required. |
+
+The template is generated on a checkout of the repository, since it reads `localization/strings.json`. It needs `npm run build` in `backend/` and no database:
 
 ```sh
-npm run build
-npm run db:migrate
-node scripts/app-updates.mjs template ios > /tmp/ios-updates.json
-node scripts/app-updates.mjs template android > /tmp/android-updates.json
+cd backend && npm run build
+node scripts/app-updates.mjs template android > android-updates.json
+node scripts/app-updates.mjs template ios > ios-updates.json
 ```
 
-Templates start disabled and use Apple ID `6830778345` for iOS and package `me.jazu.app` for Android. Set versions, edit all `ru`, `kk`, `en` texts and enable the policy only after the release is available to every affected user and supported device. Template generation requires the repository's `localization/strings.json`; generate locally when the production image lacks it.
+Templates start disabled and use Apple ID `6830778345` for iOS and package `me.jazu.app` for Android. Set the versions, edit the texts, and set `"enabled": true` only after the release is available to every affected user and supported device.
+
+### Production (kz1)
+
+The API image contains the script and connects as the API role, which migration grants read and write access to `app_update_policies`. Migration `026_app_updates.sql` runs with the next `docker compose up -d --build`. Copy the edited file to the server and pipe it into the API container (`set -` reads stdin):
 
 ```sh
-npm run app-updates -- set /tmp/ios-updates.json
-npm run app-updates -- show ios
-npm run app-updates -- disable ios
+cd /opt/jazu/app/deploy
+docker compose exec -T api node scripts/app-updates.mjs set - < ~/android-updates.json
+docker compose exec -T api node scripts/app-updates.mjs show android
+docker compose exec -T api node scripts/app-updates.mjs disable android
+```
+
+To change only the texts or versions, start from `show`: save its output to a file, edit it, and `set` it again.
+
+### Local and staging
+
+Run from `backend/` with that environment's `DATABASE_URL` in `.env`:
+
+```sh
+npm run db:migrate
+npm run app-updates -- set android-updates.json
+npm run app-updates -- show android
+npm run app-updates -- disable android
 ```
 
 The API caches each platform's policy for 30 seconds, so changes reach clients within that time, without restarting the API. `disable` exits with an error when the database has no policy for that platform. The command validates versions, all translations, and platform store URLs before writing. There is no public mutation endpoint. Policies are global data and contain no master information. Remote text is the explicit exception to the normal bundled-copy rule; bundled strings provide fallback copy and template defaults.
