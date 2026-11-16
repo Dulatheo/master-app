@@ -8,6 +8,7 @@
   "account.deleteConfirm": {"ru": "Удалить аккаунт навсегда", "en": "Delete account permanently", "kk": "Аккаунтты біржола жою"},
   "account.deleteCodeInvalid": {"ru": "Неверный или просроченный код. Проверьте код или запросите новый.", "en": "The code is wrong or has expired. Check it or request a new one.", "kk": "Код дұрыс емес немесе мерзімі өтті. Кодты тексеріңіз немесе жаңасын сұраңыз."},
   "account.deleteCodeRateLimited": {"ru": "Слишком много запросов кода. Попробуйте позже.", "en": "Too many code requests. Try again later.", "kk": "Код сұраулары тым көп. Кейінірек қайталап көріңіз."},
+  "premium.required": {"ru": "Эта функция доступна в Jazu Premium.", "en": "This feature is part of Jazu Premium.", "kk": "Бұл мүмкіндік Jazu Premium жазылымында қолжетімді."},
   "banner.view": {"ru": "Просмотреть", "en": "View", "kk": "Қарау"},
   "contacts.search": {"ru": "Имя или номер телефона", "en": "Name or phone number", "kk": "Аты немесе телефон нөмірі"},
   "contacts.permission": {"ru": "Разрешите доступ к контактам в настройках, чтобы выбрать имя и номер клиента.", "en": "Allow contacts access in Settings to choose a client’s name and number.", "kk": "Клиенттің аты мен нөмірін таңдау үшін баптауларда контактілерге қол жеткізуге рұқсат беріңіз."},

@@ -1,6 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
+import { premiumCondition } from './subscriptions';
 
 /**
  * WhatsApp reminders to a master's clients, two hours before a confirmed visit.
@@ -14,6 +15,8 @@ import { Database } from './database';
  *
  * A visit booked on the web page is reminded at the client's verified number (`customers.phone`),
  * never at the client card's number: the master can edit the card without any check.
+ *
+ * Automatic reminders are Premium: visits of a master on Free are not claimed, so they get none.
  *
  * Phone numbers, names and Meta response bodies are never logged.
  */
@@ -219,20 +222,21 @@ export class ClientRemindersService implements OnModuleDestroy {
 
   /**
    * The number to send to, if the claimed visit is still confirmed, still wants the reminder, starts
-   * when it did, and not too soon; else null. Same recipient rule as `claim`.
+   * when it did, and not too soon, and the master still has Premium; else null. Same recipient rule as `claim`.
    */
   private async recipientIfStillDue(row: DueReminder, now: Date): Promise<string | null> {
     const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
     const { rows } = await this.db.pool.query<{ phone: string }>(`SELECT ${recipient} AS phone FROM calendar_events e
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
       LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
-      WHERE e.master_id=$1 AND e.id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.remind_client AND e.starts_at=$3 AND e.starts_at > $4`,
+      WHERE e.master_id=$1 AND e.id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.remind_client AND e.starts_at=$3 AND e.starts_at > $4
+        AND ${premiumCondition('e.master_id')}`,
       [row.master_id, row.event_id, row.starts_at, from]);
     return rows[0]?.phone ?? null;
   }
 
   /**
-   * Takes up to one batch of due reminders: confirmed visits with the switch on that start within
+   * Takes up to one batch of due reminders: Premium masters' confirmed visits with the switch on that start within
    * the next two hours (and not in the next half hour), were booked before the reminder time, and
    * have no reminder for this start yet. Every visit, web-booked or not, counts against the limits:
    * per client card in the last 24 hours, then per master in the last 24 hours and in this calendar
@@ -249,7 +253,7 @@ export class ClientRemindersService implements OnModuleDestroy {
           row_number() OVER (PARTITION BY e.master_id, e.client_id ORDER BY e.starts_at) AS client_n
         FROM calendar_events e
         WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
-          AND e.starts_at > $1 AND e.starts_at <= $2
+          AND e.starts_at > $1 AND e.starts_at <= $2 AND ${premiumCondition('e.master_id')}
           AND e.created_at <= e.starts_at - make_interval(hours => $3)
           AND NOT EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at)
       ), within_client_limit AS (

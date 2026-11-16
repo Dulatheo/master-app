@@ -12,6 +12,7 @@ import { digest } from '../src/auth';
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
 import { testGoTrue } from './gotrue';
+import { grantPremium } from './premium';
 
 test('Customer web booking against an isolated PostgreSQL schema', async t => {
   process.env.NODE_ENV = 'test';
@@ -52,6 +53,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
     await app.listen(0, '127.0.0.1'); base = `${await app.getUrl()}/v1`;
     const master = await login('+77000000001');
     const otherMaster = await login('+77000000002');
+    await grantPremium(db);
     const service = { id: randomUUID(), name: 'Маникюр', minutes: 60, priceMinor: 700000 };
     const photoId = randomUUID();
     const jpeg = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#5da282' } }).jpeg().toBuffer();
@@ -71,7 +73,8 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/booking-page', 'PUT', { enabled: true }, master.identity)).status, 200);
       const publicProfile = await call(url);
       assert.equal(publicProfile.status, 200);
-      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay','personalDiscount','promotions'].sort());
+      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay','personalDiscount','promotions','branding'].sort());
+      assert.equal(publicProfile.body.branding, false); // Premium: no Jazu header and footer.
       assert.equal(JSON.stringify(publicProfile.body).includes('private'), false);
       assert.deepEqual(publicProfile.body.photos, { avatar: { id: photoId } });
       const photo = await fetch(base + url + `/photos/${photoId}`);

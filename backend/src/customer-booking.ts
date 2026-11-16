@@ -13,6 +13,7 @@ import { daySchema, Profile, profileSchema } from './schemas';
 import { phoneSchema } from './auth';
 import { bestDiscount, Discount, DiscountOption } from './discounts';
 import { cleanText } from './profanity';
+import { SubscriptionsService } from './subscriptions';
 
 /** The discount differs from the one the customer was shown; the page asks them to confirm the new price. */
 export const discountChanged = 'Скидка на этот визит изменилась. Проверьте итоговую цену и подтвердите запись снова.';
@@ -34,7 +35,7 @@ const bookingInput = z.object({
 
 @Injectable()
 export class CustomerBookingService {
-  constructor(private readonly db: Database, private readonly workspace: WorkspaceService, private readonly photos: PhotoService, private readonly notifications: NotificationsService, private readonly push: PushService) {}
+  constructor(private readonly db: Database, private readonly workspace: WorkspaceService, private readonly photos: PhotoService, private readonly notifications: NotificationsService, private readonly push: PushService, private readonly subscriptions: SubscriptionsService) {}
   private async assertAllowed(masterId: string, phone?: string, query: Pool | PoolClient = this.db.pool) {
     if (phone && (await query.query('SELECT 1 FROM clients WHERE master_id=$1 AND phone=$2 AND blocked=true', [masterId, phone])).rowCount)
       throw new ForbiddenException('Доступ к странице мастера ограничен.');
@@ -59,8 +60,12 @@ export class CustomerBookingService {
     const row = (await client.query('SELECT discount_kind AS kind,discount_value AS value FROM clients WHERE master_id=$1 AND phone=$2 AND NOT blocked AND deleted_at IS NULL', [masterId, phone])).rows[0];
     return row?.kind ? { kind: row.kind, value: row.value } : null;
   }
-  /** Discounts never add up: the client's own or a promotion running on [day], whichever takes more off. */
+  /**
+   * Discounts never add up: the client's own or a promotion running on [day], whichever takes more off.
+   * Both are Premium: a master on Free gives no discount on the page, though their settings are kept.
+   */
   private async visitDiscount(masterId: string, phone: string | undefined, day: string, totalMinor: number, client: Pool | PoolClient = this.db.pool) {
+    if (!await this.subscriptions.isPremium(masterId, client)) return bestDiscount(totalMinor, []);
     const personal = await this.personalDiscount(masterId, phone, client);
     const options: DiscountOption[] = [...(personal ? [{ ...personal, source: 'personal' as const }] : []), ...await this.workspace.promotionsOn(client, masterId, day)];
     return bestDiscount(totalMinor, options);
@@ -92,9 +97,11 @@ export class CustomerBookingService {
   }
   async publicProfile(slug: string, phone?: string) {
     const { profile, autoConfirm, masterId } = await this.page(slug, phone);
+    const premium = await this.subscriptions.isPremium(masterId);
     // Only these explicitly published fields may leave the master's workspace.
-    return { personalDiscount: await this.personalDiscount(masterId, phone),
-      promotions: await this.publicPromotions(masterId, this.dates(profile).minDay), name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
+    // Discounts are Premium; so is a page without the Jazu header and footer (`branding`).
+    return { personalDiscount: premium ? await this.personalDiscount(masterId, phone) : null,
+      promotions: premium ? await this.publicPromotions(masterId, this.dates(profile).minDay) : [], branding: !premium, name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
       autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency,
       workplaces: profile.workplaces, services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null }, ...this.dates(profile) };
   }

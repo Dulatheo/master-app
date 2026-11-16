@@ -8,7 +8,7 @@ import { AuthGateway, SupabaseAuth } from './supabase-auth';
 
 // Tables holding a master's data, children first. Foreign keys fix this order.
 const masterTables = ['client_reminders', 'push_devices', 'push_settings', 'notifications', 'calendar_events', 'request_results', 'clients', 'closed_days', 'profile_photos',
-  'booking_pages', 'custom_services', 'workplace_changes', 'client_group_settings', 'promotions', 'expenses'] as const;
+  'booking_pages', 'custom_services', 'workplace_changes', 'client_group_settings', 'promotions', 'expenses', 'subscriptions'] as const;
 
 // The apps show these in the user's language by [key] (localization/strings.json); [message] is for logs.
 const localized = (message: string, key: string) => ({ message, key });

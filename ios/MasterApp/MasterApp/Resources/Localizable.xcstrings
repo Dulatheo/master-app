@@ -162,6 +162,29 @@
         }
       }
     },
+    "premium.required" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This feature is part of Jazu Premium."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бұл мүмкіндік Jazu Premium жазылымында қолжетімді."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта функция доступна в Jazu Premium."
+          }
+        }
+      }
+    },
     "«%@»" : {
 
     },
