@@ -67,7 +67,7 @@ test('Jazu Premium: Free limits and the plan, against an isolated PostgreSQL sch
       starts: [today.plus({ days: 2 }).set({ hour, minute: 0, second: 0, millisecond: 0 }).toISO()], note: '', remindClient: false, ...(discount ? { discount } : {}) });
 
     await t.test('a new master is on Free', async () => {
-      const free = { tier: 'free', expiresAt: null, autoRenew: false, store: null, productId: null };
+      const free = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null };
       assert.deepEqual((await call('/workspace', 'GET', undefined, token)).body.plan, free);
       assert.deepEqual((await call('/subscription', 'GET', undefined, token)).body, free);
       assert.equal((await call('/subscription')).status, 401);
@@ -88,13 +88,17 @@ test('Jazu Premium: Free limits and the plan, against an isolated PostgreSQL sch
       assert.equal((await call('/expenses?month=' + today.toFormat('yyyy-MM'), 'GET', undefined, token)).status, 200);
     });
 
-    await t.test('Free sees only this month\'s income in the report', async () => {
+    await t.test('Free sees only the month\'s headline numbers in the report', async () => {
+      const keys = ['expensesMinor', 'incomeMinor', 'locked', 'month', 'previousIncomeMinor', 'profitMinor', 'today'];
       const report = await call('/reports/month', 'GET', undefined, token);
       assert.equal(report.status, 200);
-      assert.deepEqual(Object.keys(report.body).sort(), ['incomeMinor', 'locked', 'month', 'today']);
+      assert.deepEqual(Object.keys(report.body).sort(), keys);
       assert.equal(report.body.locked, true);
       assert.equal(report.body.month, today.toFormat('yyyy-MM'));
-      premiumRequired(await call(`/reports/month?month=${today.minus({ months: 1 }).toFormat('yyyy-MM')}`, 'GET', undefined, token));
+      assert.equal(report.body.profitMinor, report.body.incomeMinor - report.body.expensesMinor);
+      const earlier = await call(`/reports/month?month=${today.minus({ months: 1 }).toFormat('yyyy-MM')}`, 'GET', undefined, token);
+      assert.equal(earlier.status, 200);
+      assert.deepEqual(Object.keys(earlier.body).sort(), keys);
     });
 
     await t.test('a Free page shows the Jazu branding and gives no discounts', async () => {
@@ -119,9 +123,12 @@ test('Jazu Premium: Free limits and the plan, against an isolated PostgreSQL sch
       assert.equal(page.promotions.length, 1);
       assert.equal((await call('/reports/month', 'GET', undefined, token)).body.locked, false);
 
-      // The trial ran out without a charge: back to Free, with the data kept.
+      // The trial ran out without a charge: back to Free (`expired`), with the data kept.
       await db.pool.query("UPDATE subscriptions SET expires_at=now()-interval '1 second' WHERE master_id=$1", [masterId]);
-      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'free');
+      const ended = (await call('/subscription', 'GET', undefined, token)).body;
+      assert.equal(ended.tier, 'expired');
+      assert.equal(ended.autoRenew, false);
+      assert.equal((await call('/reports/month', 'GET', undefined, token)).body.locked, true);
       assert.equal((await call('/promotions', 'GET', undefined, token)).body.items.length, 1);
       premiumRequired(await call(`/promotions/${created.body.id}`, 'PUT', promotion, token));
       assert.equal((await call(`/promotions/${created.body.id}/stop`, 'PUT', undefined, token)).status, 200);
@@ -140,12 +147,13 @@ test('Jazu Premium: Free limits and the plan, against an isolated PostgreSQL sch
       await db.pool.query('UPDATE subscriptions SET in_trial=false WHERE master_id=$1', [masterId]);
       assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'premium');
       await db.pool.query('UPDATE subscriptions SET revoked_at=now() WHERE master_id=$1', [masterId]);
-      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'free');
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'expired');
+      premiumRequired(await call('/promotions', 'POST', promotion, token));
       // Another master's running subscription never makes this one's plan look active.
       await login('+77000000003');
       await grantPremium(db, ['+77000000003']);
-      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'free');
-      assert.equal((await call('/workspace', 'GET', undefined, token)).body.plan.tier, 'free');
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'expired');
+      assert.equal((await call('/workspace', 'GET', undefined, token)).body.plan.tier, 'expired');
     });
 
     await t.test('one store purchase belongs to one master', async () => {
