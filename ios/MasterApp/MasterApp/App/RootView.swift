@@ -31,6 +31,7 @@ struct RootView: View {
 /// Cross-fades only fire when the *root destination* changes (Intro, Auth,
 /// Registration, Done, Main). Tab switches inside MainTabShell stay instant.
 private struct RootContent: View {
+    @EnvironmentObject private var updates: AppUpdateModel
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var registration: RegistrationFlow
@@ -42,7 +43,11 @@ private struct RootContent: View {
 
     var body: some View {
         ZStack {
-            if session.isRestoringSession {
+            if !updates.checked {
+                ProgressView()
+            } else if let offer = updates.offer {
+                AppUpdateView(model: updates, offer: offer)
+            } else if session.isRestoringSession {
                 VStack(spacing: 18) {
                     if let error = session.startupError {
                         Text(error).multilineTextAlignment(.center)
@@ -86,14 +91,14 @@ private struct RootContent: View {
         .tint(AppColor.brand)
         .environment(\.calendar, BookingCalendar.calendar)
         .environment(\.timeZone, BookingCalendar.calendar.timeZone)
-        .disabled(session.isBusy)
+        .disabled(session.isBusy && updates.offer == nil)
         .overlay {
-            if session.isBusy && !session.isRestoringSession {
+            if updates.offer == nil && session.isBusy && !session.isRestoringSession {
                 ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
         }
         .safeAreaInset(edge: .top) {
-            if let warning = session.syncWarning, destination == .main {
+            if let warning = session.syncWarning, isMainReady {
                 HStack {
                     Text(warning).font(.caption)
                     Button(L("backend.retry")) { Task { await session.refreshWorkspace() } }
@@ -104,7 +109,7 @@ private struct RootContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if isSplashVisible {
-                SplashView(isLoading: session.isRestoringSession && session.startupError == nil) {
+                SplashView(isLoading: !updates.checked || (updates.offer == nil && session.isRestoringSession && session.startupError == nil)) {
                     isSplashVisible = false
                 }
             }
@@ -112,11 +117,18 @@ private struct RootContent: View {
         .task {
             // City list for the profile/address screens is parsed off the main thread ahead of use.
             Task.detached(priority: .utility) { _ = KZLocations.cities }
-            await session.restoreSession()
+            await updates.check()
+            if updates.checked && updates.offer == nil { await session.restoreSession() }
+        }
+        .onChange(of: updates.offer == nil) { allowed in
+            if allowed && updates.checked { Task { await session.restoreSession() } }
         }
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
-            Task { await session.refreshWorkspace() }
+            Task {
+                await updates.check()
+                if updates.checked && updates.offer == nil { await session.refreshWorkspace() }
+            }
             // The master may have turned notifications on or off in Settings meanwhile.
             if isMainReady { Task { await push.sessionReady() } }
         }
@@ -130,7 +142,7 @@ private struct RootContent: View {
     }
 
     /// The tabs are up with the workspace loaded.
-    private var isMainReady: Bool { destination == .main && !session.isRestoringSession }
+    private var isMainReady: Bool { updates.checked && updates.offer == nil && destination == .main && !session.isRestoringSession }
 
     /// Coarser than `Screen`: the three mutually exclusive roots. Using
     /// this as the animation key avoids fading MainTabShell on every tab tap.

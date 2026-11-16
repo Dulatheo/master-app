@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AE2600000000000000000004 = {isa = PBXBuildFile; fileRef = AE2600000000000000000003; };
+		AE2600000000000000000002 = {isa = PBXBuildFile; fileRef = AE2600000000000000000001; };
 		7C0200000000000000000008 /* PushDisabledBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0200000000000000000007 /* PushDisabledBanner.swift */; };
 		7C0200000000000000000006 /* PushCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0200000000000000000005 /* PushCenter.swift */; };
 		7C0200000000000000000004 /* PushRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0200000000000000000003 /* PushRepository.swift */; };
@@ -167,6 +169,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AE2600000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasterApp/Features/AppUpdate/AppUpdateView.swift; sourceTree = SOURCE_ROOT; };
+		AE2600000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasterApp/Features/AppUpdate/AppUpdateModel.swift; sourceTree = SOURCE_ROOT; };
 		7C0200000000000000000007 /* PushDisabledBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushDisabledBanner.swift; sourceTree = "<group>"; };
 		7C0200000000000000000005 /* PushCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushCenter.swift; sourceTree = "<group>"; };
 		7C0200000000000000000003 /* PushRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRepository.swift; sourceTree = "<group>"; };
@@ -835,6 +839,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AE2600000000000000000004,
+				AE2600000000000000000002,
 				33A7EC0F61B59E8A21FAC806 /* ClientGroupsViewModel.swift in Sources */,
 				0B265B7F339E7F49CD55B721 /* ClientDetailViewModel.swift in Sources */,
 				815644507EA6B67D7786E361 /* ClientsListViewModel.swift in Sources */,

@@ -3,6 +3,7 @@ package kz.masterapp.android
 import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kz.masterapp.android.features.account.ApiAccountDeletionRepository
 import kz.masterapp.android.features.support.ApiSupportRepository
 import kz.masterapp.android.features.bookings.ApiBookingsRepository
@@ -56,6 +57,9 @@ class AppDependencies(
     /** The profile the stores read their working hours and defaults from. */
     val profile: () -> Profile? = { session.workspace?.master?.profile }
 
+    val updates = kz.masterapp.android.features.appupdate.AppUpdateViewModel(session.api, preferences, BuildConfig.VERSION_NAME.substringBefore("-"))
+    private val startupScope = scope
+    private var started = false
     private val api: Api? get() = session.api
     // [bookings], [history] and [bookingSettings] refer to each other. Their callbacks are lambdas that read the
     // property when they run, never bound references like `history::noteSaved`.
@@ -94,6 +98,12 @@ class AppDependencies(
      * read. Runs after everything is wired, since the first answer reaches the host.
      */
     fun start() {
+        startupScope.launch { updates.check(); if (updates.offer == null) continueStartup() }
+    }
+
+    fun continueStartup() {
+        if (started) return
+        started = true
         if (session.signedIn) {
             if (!registration.introSeen) registration.finishIntro()
             session.refresh()

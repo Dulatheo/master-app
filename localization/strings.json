@@ -2358,5 +2358,12 @@
   "support.emailSubject": {"ru": "Вопрос по приложению Jazu", "en": "Question about the Jazu app", "kk": "Jazu қолданбасы бойынша сұрақ"},
   "support.loadFailed": {"ru": "Не удалось загрузить контакты поддержки. Проверьте интернет и попробуйте ещё раз.", "en": "Could not load the support contacts. Check your internet connection and try again.", "kk": "Қолдау байланыстарын жүктеу мүмкін болмады. Интернетті тексеріп, қайталап көріңіз."},
   "support.openFailed": {"ru": "Не удалось открыть приложение. Попробуйте другой способ связи.", "en": "Could not open the app. Try another way to contact us.", "kk": "Қолданбаны ашу мүмкін болмады. Байланыстың басқа тәсілін қолданып көріңіз."},
-  "support.helpButton": {"ru": "Помощь", "en": "Help", "kk": "Көмек"}
+  "support.helpButton": {"ru": "Помощь", "en": "Help", "kk": "Көмек"},
+  "appUpdate.requiredTitle": {"ru": "Обновите приложение", "en": "Update the app", "kk": "Қолданбаны жаңартыңыз"},
+  "appUpdate.requiredMessage": {"ru": "Чтобы продолжить работу, установите новую версию приложения.", "en": "Install the latest version to continue.", "kk": "Жалғастыру үшін қолданбаның жаңа нұсқасын орнатыңыз."},
+  "appUpdate.optionalTitle": {"ru": "Доступна новая версия", "en": "A new version is available", "kk": "Жаңа нұсқа қолжетімді"},
+  "appUpdate.optionalMessage": {"ru": "Обновите приложение, чтобы пользоваться улучшениями.", "en": "Update the app to get the latest improvements.", "kk": "Жақсартуларды пайдалану үшін қолданбаны жаңартыңыз."},
+  "appUpdate.update": {"ru": "Обновить", "en": "Update", "kk": "Жаңарту"},
+  "appUpdate.skip": {"ru": "Пропустить", "en": "Skip", "kk": "Өткізіп жіберу"},
+  "appUpdate.openStore": {"ru": "Открыть магазин", "en": "Open store", "kk": "Дүкенді ашу"}
 }

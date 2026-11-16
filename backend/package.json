@@ -7,6 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "app-updates": "node scripts/app-updates.mjs",
     "setup": "node scripts/local-db.mjs setup",
     "db:start": "node scripts/local-db.mjs start",
     "db:stop": "node scripts/local-db.mjs stop",

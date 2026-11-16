@@ -400,9 +400,10 @@ class ScreenTest {
         compose.onNodeWithTag("phone-input").assertExists()
         Assert.assertTrue(application.getSharedPreferences("preferences", Context.MODE_PRIVATE).getBoolean("introSeen", false))
     }
-    @Test fun splashOpensContentImmediatelyWhenNothingLoads() {
+    @Test fun splashOpensContentAfterStartupConfiguration() {
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { app = AppViewModel(application, MemorySessionStore(), server.url("/v1").toString()) }
+        compose.waitUntil(5_000) { dependencies.updates.checked }
         compose.setContent { App(dependencies) }
         compose.mainClock.advanceTimeBy(32)
         compose.waitForIdle()

@@ -85,6 +85,7 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         val data = bytes(method, route, body, authenticated)
         return try { wireJson.decodeFromString<T>(data.decodeToString()) } catch (e: Exception) { throw ApiFailure(key = "backend.invalidResponse") }
     }
+    suspend fun appConfig(version: String): AppUpdateResponse = read("GET", "app-config?platform=android&version=$version", authenticated = false)
     suspend fun requestCode(phone: String): Challenge = read("POST", "auth/request-code", wireJson.encodeToString(RequestCode(phone)), false)
     suspend fun verify(challenge: String, code: String): AuthResponse {
         val result: AuthResponse = read("POST", "auth/verify", wireJson.encodeToString(VerifyCode(challenge, code)), false)

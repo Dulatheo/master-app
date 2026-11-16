@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
         // Each return to the app with the tabs up: the permission, the token, a tap that waited.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                snapshotFlow { dependencies.session.signedIn && dependencies.session.workspace?.master?.profileComplete == true }
+                snapshotFlow { dependencies.updates.checked && dependencies.updates.offer == null && dependencies.session.signedIn && dependencies.session.workspace?.master?.profileComplete == true }
                     .collect { ready ->
                         if (!ready) return@collect
                         if (push.shouldAskPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else push.sessionReady()
@@ -101,13 +101,26 @@ class MainActivity : ComponentActivity() {
     val lang = dependencies.language.current
     CompositionLocalProvider(LocalLanguage provides lang, LocalStrings provides { key, args -> translations.text(lang, key, *args) }) {
         MasterTheme {
+            val updates = dependencies.updates
+            LaunchedEffect(updates.checked, updates.offer) { if (updates.checked && updates.offer == null) dependencies.continueStartup() }
+            val updateScope = rememberCoroutineScope()
             val owner = LocalLifecycleOwner.current
             DisposableEffect(owner, dependencies) {
-                val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && session.signedIn && session.workspace != null) session.refresh() }
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME && updates.checked) updateScope.launch {
+                        updates.check()
+                        if (updates.offer == null && session.signedIn && session.workspace != null) session.refresh()
+                    }
+                }
                 owner.lifecycle.addObserver(observer)
                 onDispose { owner.lifecycle.removeObserver(observer) }
             }
             Surface(Modifier.fillMaxSize(), color = Soft) {
+                if (!updates.checked) {
+                    CircularProgressIndicator()
+                } else if (updates.offer != null) {
+                    kz.masterapp.android.features.appupdate.AppUpdateScreen(updates, updates.offer!!, lang)
+                } else {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                     if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     when {
@@ -144,9 +157,10 @@ class MainActivity : ComponentActivity() {
                 if (session.notice != null) AlertDialog(onDismissRequest = { session.notice = null }, text = { Text(s(session.notice!!)) },
                     confirmButton = { TextButton({ session.notice = null }) { Text(s("newAppointment.ok")) } })
                 SuccessBannerHost(session)
+                }
                 var splashVisible by rememberSaveable { mutableStateOf(splash) }
                 if (splashVisible) {
-                    SplashScreen(loading = session.signedIn && session.workspace == null && session.error == null) { splashVisible = false }
+                    SplashScreen(loading = !updates.checked || (updates.offer == null && session.signedIn && session.workspace == null && session.error == null)) { splashVisible = false }
                 }
             }
         }

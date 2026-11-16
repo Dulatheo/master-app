@@ -65,6 +65,7 @@ class HistoryBehaviorTest {
         this.holdHome = holdHome
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.requestUrl?.encodedPath == "/v1/app-config") return MockResponse().setBody("{\"update\":null}")
                 val url = request.requestUrl!!
                 val key = "${request.method} ${url.encodedPath}"
                 calls.add(key)
