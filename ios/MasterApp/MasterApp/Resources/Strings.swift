@@ -65,25 +65,46 @@ enum Strings {
         static var slide2Body: String { L("onboarding.slide2Body") }
         static var slide3Title: String { L("onboarding.slide3Title") }
         static var slide3Body: String { L("onboarding.slide3Body") }
+        static var slide4Title: String { L("onboarding.slide4Title") }
+        static var slide4Body: String { L("onboarding.slide4Body") }
+        static var slide5Title: String { L("onboarding.slide5Title") }
+        static var slide5Body: String { L("onboarding.slide5Body") }
+        static var slide6Title: String { L("onboarding.slide6Title") }
+        static var slide6Body: String { L("onboarding.slide6Body") }
         static var next: String { L("onboarding.next") }
         static var start: String { L("onboarding.start") }
         static var haveAccount: String { L("onboarding.haveAccount") }
         static var signIn: String { L("onboarding.signIn") }
+        static var skip: String { L("onboarding.skip") }
 
-        static var illusToday: String { L("onboarding.illusToday") }
-        static var illusCount3: String { L("onboarding.illusCount3") }
-        static var illusCount4: String { L("onboarding.illusCount4") }
-        static var illusHaircut: String { L("onboarding.illusHaircut") }
         static var illusColoring: String { L("onboarding.illusColoring") }
-        static var illusStylingNew: String { L("onboarding.illusStylingNew") }
-        static var illusHairCare: String { L("onboarding.illusHairCare") }
+        static var illusBookingCreated: String { L("onboarding.illusBookingCreated") }
+        static var illusBookingLink: String { L("onboarding.illusBookingLink") }
+        static var illusAutoSend: String { L("onboarding.illusAutoSend") }
+        static var illusDayTitle: String { L("onboarding.illusDayTitle") }
+        static var illusDayCount: String { L("onboarding.illusDayCount") }
+        static var illusHaircut: String { L("onboarding.illusHaircut") }
+        static var illusStyling: String { L("onboarding.illusStyling") }
+        static var illusHaircutStyling: String { L("onboarding.illusHaircutStyling") }
         static var illusFree: String { L("onboarding.illusFree") }
-        static var illusNewBooking: String { L("onboarding.illusNewBooking") }
-        static var illusWishes: String { L("onboarding.illusWishes") }
-        static var illusNoAmmonia: String { L("onboarding.illusNoAmmonia") }
-        static var illusCoffee: String { L("onboarding.illusCoffee") }
+        static var illusProfit: String { L("onboarding.illusProfit") }
+        static var illusNoShows: String { L("onboarding.illusNoShows") }
+        static var illusClientStats: String { L("onboarding.illusClientStats") }
+        static var illusNotes: String { L("onboarding.illusNotes") }
+        static var illusCoolShades: String { L("onboarding.illusCoolShades") }
         static var illusEvery5Weeks: String { L("onboarding.illusEvery5Weeks") }
-        static var illusPickTime: String { L("onboarding.illusPickTime") }
+        static var illusVisitHistory: String { L("onboarding.illusVisitHistory") }
+        static var illusLapsed: String { L("onboarding.illusLapsed") }
+        static var illusPromoTitle: String { L("onboarding.illusPromoTitle") }
+        static var illusPromoBody: String { L("onboarding.illusPromoBody") }
+        static var illusLoyalDiscount: String { L("onboarding.illusLoyalDiscount") }
+        /// The WhatsApp reminder text, split around the bold appointment time.
+        static var illusReminder: (before: String, after: String) {
+            let parts = L("onboarding.illusReminder").components(separatedBy: "%@")
+            return (parts.first ?? "", parts.count > 1 ? parts[1] : "")
+        }
+        /// Short month names, June to November.
+        static var illusMonths: [String] { L("onboarding.illusMonths").components(separatedBy: ",") }
 
         static func doneTitle(name: String) -> String {
             name.isEmpty ? L("onboarding.doneTitle") : String(format: L("onboarding.doneTitleNamed"), name)
@@ -496,6 +517,7 @@ enum Strings {
 
         static var helpAndSupport: String { L("more.helpAndSupport") }
         static var about: String { L("more.about") }
+        static var appTour: String { L("more.appTour") }
 
         static var logOut: String { L("more.logOut") }
         static var notSet: String { L("more.notSet") }

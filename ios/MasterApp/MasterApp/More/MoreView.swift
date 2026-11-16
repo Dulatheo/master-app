@@ -22,6 +22,7 @@ struct MoreView: View {
     @State private var destination: SettingsDestination?
     @State private var confirmLogOut = false
     @State private var isSitePresented = false
+    @State private var isTourPresented = false
     @State private var saveFailed = false
 
     private var draft: RegistrationDraft { profile.draft }
@@ -76,6 +77,9 @@ struct MoreView: View {
         .preferredColorScheme(.light)
         .sheet(item: $destination) { destination in
             SettingsDetailSheet(destination: destination, source: dependencies)
+        }
+        .fullScreenCover(isPresented: $isTourPresented) {
+            OnboardingView { isTourPresented = false }
         }
         .fullScreenCover(isPresented: $isSitePresented) {
             SafariView(url: AppInfo.siteURL(language: SupportViewModel.appLanguage)).ignoresSafeArea()
@@ -333,6 +337,11 @@ struct MoreView: View {
     private var settingsGroup3: some View {
         group {
             settingsRow(.support)
+            rowDivider
+            // Shows the intro slides again; they close back to More.
+            Button { isTourPresented = true } label: { rowLabel(Strings.More.appTour, value: nil) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("more-app-tour")
             rowDivider
             // About opens jazu.me in an in-app Safari page; the row shows the installed version.
             Button { isSitePresented = true } label: { rowLabel(Strings.More.about, value: AppInfo.version) }

@@ -374,19 +374,28 @@ class ScreenTest {
     @Test fun introRunsOnceBeforePhoneEntry() {
         launch(false)
         compose.onNodeWithTag("phone-input").assertDoesNotExist()
-        compose.onNodeWithText("Добро пожаловать в Jazu").assertExists()
+        compose.onNodeWithText("Онлайн-запись в пару касаний").assertExists()
         compose.onNodeWithText("Войти").assertExists()
         capture("00-onboarding-1")
         compose.onNodeWithTag("onboarding-next").performClick()
-        compose.onNodeWithText("Меньше переписок — удобнее запись").assertExists()
+        compose.onNodeWithText("Напомним клиенту за вас").assertExists()
         capture("00-onboarding-2")
         compose.onNodeWithTag("onboarding").performTouchInput { swipeLeft() }
-        compose.onNodeWithText("Всё готово к следующему визиту").assertExists()
-        compose.onNodeWithText("Начать").assertExists()
+        compose.onNodeWithText("Весь день — на одном экране").assertExists()
         capture("00-onboarding-3")
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Меньше переписок — удобнее запись").assertExists()
+        compose.onNodeWithText("Напомним клиенту за вас").assertExists()
         compose.onNodeWithTag("onboarding-next").performClick()
+        compose.onNodeWithTag("onboarding-next").performClick()
+        compose.onNodeWithText("Видно, сколько вы заработали").assertExists()
+        capture("00-onboarding-4")
+        compose.onNodeWithTag("onboarding-next").performClick()
+        compose.onNodeWithText("Все клиенты под рукой").assertExists()
+        capture("00-onboarding-5")
+        // "Skip" jumps straight to the last slide.
+        compose.onNodeWithTag("onboarding-skip").performClick()
+        compose.onNodeWithText("Возвращайте клиентов скидками").assertExists()
+        capture("00-onboarding-6")
         compose.onNodeWithText("Начать").performClick()
         compose.onNodeWithTag("phone-input").assertExists()
         Assert.assertTrue(application.getSharedPreferences("preferences", Context.MODE_PRIVATE).getBoolean("introSeen", false))
@@ -568,6 +577,23 @@ class ScreenTest {
         compose.onNodeWithTag("more-copy").performClick()
         Assert.assertEquals("banner.linkCopied", session.banner?.key)
         compose.onNodeWithText("Ссылка скопирована").assertExists()
+    }
+    @Test fun appTourInMoreReplaysTheIntroAndReturnsToMore() {
+        launch(true)
+        openMoreWithPage()
+        compose.onNodeWithTag("more-app-tour").performScrollTo().performClick()
+        compose.onNodeWithText("Онлайн-запись в пару касаний").assertExists()
+        // No sign-in on a replay; "Skip" works from the first slide and "Done" closes back to More.
+        compose.onNodeWithTag("onboarding-skip").performClick()
+        compose.onNodeWithText("Возвращайте клиентов скидками").assertExists()
+        compose.onNodeWithTag("onboarding-next").performClick()
+        compose.onNodeWithTag("more-profile").assertExists()
+        Assert.assertEquals("main", router.route)
+        // Back on the first slide also returns to More.
+        compose.onNodeWithTag("more-app-tour").performScrollTo().performClick()
+        compose.onNodeWithText("Онлайн-запись в пару касаний").assertExists()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("more-profile").assertExists()
     }
     private fun putBodies() = pagePuts.map { wireJson.parseToJsonElement(it).jsonObject }
     private fun oneField(name: String, value: Boolean) = buildJsonObject { put(name, value) }
@@ -960,7 +986,11 @@ class ScreenTest {
         compose.onNodeWithTag("registration-done").assertExists()
         compose.onNodeWithText("Айгерим, всё готово! 🎉").assertExists()
         compose.onNodeWithText("Пригласить клиентов").assertExists()
+        // The flower blooms once over about 2 s, then holds.
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(2500)
         capture("00-registration-done")
+        compose.mainClock.autoAdvance = true
         compose.onNodeWithTag("done-schedule").performClick()
         Assert.assertEquals("main", router.route)
         Assert.assertEquals(1, router.tab)

@@ -2,6 +2,8 @@
 package kz.masterapp.android
 
 import androidx.activity.compose.BackHandler
+import android.provider.Settings
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -34,40 +36,72 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.isActive
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.delay
 import kz.masterapp.android.features.bookingsettings.bookingSettingsViewModel
 import kz.masterapp.android.features.registration.profileViewModel
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 
-// Onboarding from `Onboarding.dc.html`: three intro slides before phone entry
+// Onboarding from `Onboarding Jazu.dc.html`: six intro slides before phone entry
 // and the "all set" screen after the first profile save.
 
 private val CanvasTint = Color(0xFFE7F5EF)
-private val RingTint = Color(0xFFC9EBDC)
 private val Lavender = Color(0xFFECE6FB)
 private val Purple = Color(0xFF7B5BD6)
-private val Amber = Color(0xFFF0B85A)
+private val ApptBar = Color(0xFF9B7BE0)
 private val LiveDot = Color(0xFF2FD29C)
-private val AvatarTint = Color(0xFFEEF6F3)
+private val WhatsApp = Color(0xFF25D366)
+private val WhatsAppText = Color(0xFF128C4A)
+private val ReadTicks = Color(0xFF34B7F1)
+private val Blue = Color(0xFF4F8FE0)
+private val Pink = Color(0xFFE58BB4)
+private val BarIdle = Color(0xFFCFE9DE)
+private val LossTint = Color(0xFFFBEAE3)
+private val LossText = Color(0xFFB0532F)
+private val LapsedTint = Color(0xFFFCEFE0)
+private val LapsedText = Color(0xFFB86A1C)
+private val LapsedDot = Color(0xFFE08A2E)
+private val AvatarTint = Color(0xFFEFE9FB)
+private val PromoTint = Color(0xFFFFF1E6)
+private val PromoText = Color(0xFFB4531A)
+private val MintText = Color(0xFF0B7A58)
 private val DotIdle = Color(0xFFD6DEE2)
+private val DotPassed = Color(0xFF9FD8C3)
 private val Faint = Color(0xFF9AA2AA)
 private val CanvasWidth = 358.dp
 private val CanvasHeight = 400.dp
-private const val SlideCount = 3
+private const val SlideCount = 6
+/** CSS `ease`. */
+private val CssEase = CubicBezierEasing(.25f, .1f, .25f, 1f)
 
-/** Intro shown once per install. The illustration morphs between slides; the copy fades up. */
-@Composable fun OnboardingScreen(dependencies: AppDependencies) {
+/** True when the system animator duration scale is 0 (Android's "remove animations"). */
+@Composable private fun reduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+}
+
+/**
+ * Intro shown once per install. The illustration morphs between slides; the copy fades up.
+ * More → "App tour" shows it again with [replay]: no "Sign in", "Skip" from the first slide, and "Done"
+ * (or Back on the first slide) returns to More instead of touching the intro state.
+ */
+@Composable fun OnboardingScreen(dependencies: AppDependencies, replay: Boolean = false) {
     val registration = dependencies.registration
     var step by rememberSaveable { mutableIntStateOf(0) }
     val swipe = with(LocalDensity.current) { 50.dp.toPx() }
-    BackHandler(step > 0) { step-- }
+    val finish = { if (replay) dependencies.router.closeToMain() else registration.finishIntro() }
+    BackHandler(step > 0 || replay) { if (step > 0) step-- else finish() }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("onboarding").pointerInput(step) {
         var total = 0f
         detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
@@ -90,15 +124,24 @@ private const val SlideCount = 3
             }
             Spacer(Modifier.weight(1f))
             Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                PillButton(s(if (step == SlideCount - 1) "onboarding.start" else "onboarding.next"), Modifier.testTag("onboarding-next")) {
-                    if (step < SlideCount - 1) step++ else registration.finishIntro()
+                PillButton(s(if (step < SlideCount - 1) "onboarding.next" else if (replay) "registration.done" else "onboarding.start"), Modifier.testTag("onboarding-next")) {
+                    if (step < SlideCount - 1) step++ else finish()
                 }
+                // "Sign in" on the first slide, "Skip" on slides 2-5, nothing on the last.
                 // Kept in layout on every slide so the button never jumps.
-                val linkAlpha by animateFloatAsState(if (step == 0) 1f else 0f, tween(400), label = "sign-in")
-                Row(Modifier.fillMaxWidth().height(18.dp).graphicsLayer { alpha = linkAlpha }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text(s("onboarding.haveAccount") + " ", fontSize = 13.sp, color = Muted)
-                    Text(s("onboarding.signIn"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Green,
-                        modifier = Modifier.testTag("onboarding-sign-in").then(if (step == 0) Modifier.clickable { registration.finishIntro() } else Modifier))
+                val showsSignIn = step == 0 && !replay
+                val skippable = step in (if (showsSignIn) 1 else 0)..SlideCount - 2
+                val linkAlpha by animateFloatAsState(if (showsSignIn) 1f else 0f, tween(400), label = "sign-in")
+                val skipAlpha by animateFloatAsState(if (skippable) 1f else 0f, tween(400), label = "skip")
+                Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.Center) {
+                    Row(Modifier.graphicsLayer { alpha = linkAlpha }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(s("onboarding.haveAccount") + " ", fontSize = 13.sp, color = Muted)
+                        Text(s("onboarding.signIn"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Green,
+                            modifier = Modifier.testTag("onboarding-sign-in").then(if (showsSignIn) Modifier.clickable { registration.finishIntro() } else Modifier))
+                    }
+                    Text(s("onboarding.skip"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted,
+                        modifier = Modifier.graphicsLayer { alpha = skipAlpha }.testTag("onboarding-skip")
+                            .then(if (skippable) Modifier.clickable { step = SlideCount - 1 } else Modifier))
                 }
             }
         }
@@ -111,14 +154,13 @@ private const val SlideCount = 3
     val vm = profileViewModel(dependencies)
     val settings = bookingSettingsViewModel(dependencies)
     val router = dependencies.router
-    val link = if (settings.enabled) settings.link else null
     val name = vm.firstName
     BackHandler { vm.leave() }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("registration-done")) {
         val scale = canvasScale(maxWidth - 32.dp, maxHeight - 360.dp)
         Column(Modifier.fillMaxSize()) {
             ScaledCanvas(scale, Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally)) {
-                DoneIllustration(link?.substringAfter("://"))
+                DoneIllustration()
             }
             Column(Modifier.fillMaxWidth().padding(top = 26.dp, start = 24.dp, end = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (name.isEmpty()) s("onboarding.doneTitle") else s("onboarding.doneTitleNamed", name), fontSize = 26.sp, lineHeight = 30.sp,
@@ -154,7 +196,7 @@ private const val SlideCount = 3
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(SlideCount) { index ->
             val width by animateDpAsState(if (index == current) 22.dp else 5.dp, tween(400), label = "dot-width")
-            val color by animateColorAsState(if (index == current) Green else DotIdle, tween(400), label = "dot-color")
+            val color by animateColorAsState(if (index == current) Green else if (index < current) DotPassed else DotIdle, tween(400), label = "dot-color")
             Box(Modifier.size(width, 5.dp).background(color, CircleShape))
         }
     }
@@ -163,7 +205,7 @@ private const val SlideCount = 3
 /** Plays the prototype's `obIn`: fade in while rising 10 dp, once per composition. */
 @Composable private fun FadeUp(content: @Composable () -> Unit) {
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(550, easing = EaseInOut)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(500, easing = CssEase)) }
     Box(Modifier.graphicsLayer { alpha = progress.value; translationY = (1 - progress.value) * 10.dp.toPx() }) { content() }
 }
 
@@ -186,45 +228,80 @@ private fun canvasScale(width: Dp, maxHeight: Dp) = max(0.5f, min(width / Canvas
 
 // MARK: - Intro illustration
 
-private data class Pose(val x: Float, val y: Float, val r: Float = 0f, val s: Float = 1f, val o: Float = 1f)
-
-/** Pose of each piece on slides 1, 2 and 3. */
-private object Poses {
-    val ring = listOf(Pose(150f, -90f), Pose(-110f, 150f, s = 1.15f), Pose(170f, 170f, s = .9f))
-    val day = listOf(Pose(61f, 64f, -3f), Pose(112f, 150f, 3f, .86f), Pose(4f, 18f, -3f, .8f))
-    val free = listOf(Pose(168f, 300f), Pose(200f, 330f, o = 0f), Pose(200f, 330f, o = 0f))
-    val link = listOf(Pose(20f, -40f, o = 0f), Pose(20f, 30f), Pose(20f, -60f, o = 0f))
-    val qr = listOf(Pose(-120f, 120f, -10f, o = 0f), Pose(22f, 92f, -4f), Pose(-120f, 120f, o = 0f))
-    val toast = listOf(Pose(240f, 70f, s = .7f, o = 0f), Pose(196f, 98f), Pose(240f, 40f, s = .7f, o = 0f))
-    val client = listOf(Pose(110f, 420f, o = 0f), Pose(110f, 420f, o = 0f), Pose(96f, 112f, 2f))
-    val slots = listOf(Pose(28f, 420f, o = 0f), Pose(28f, 420f, o = 0f), Pose(28f, 302f))
+private data class Pose(val x: Float, val y: Float, val r: Float = 0f, val s: Float = 1f, val o: Float = 1f) {
+    /** Same spot, hidden. */
+    val off get() = copy(o = 0f)
 }
 
-/** One canvas built from the same pieces on every slide; changing [step] moves them to new spots. */
+private fun hidden(pose: Pose, count: Int) = List(count) { pose.off }
+
+/** Pose of each piece on slides 1-6: top-left corner in canvas dp, then rotation and scale around its center. */
+private object Poses {
+    val flower = listOf(Pose(-34f, -38f, s = .66f), Pose(222f, -34f, s = .66f), Pose(-40f, 258f, s = .74f), Pose(226f, 252f, s = .74f), Pose(-34f, -38f, s = .66f), Pose(-16f, 222f))
+    val appt = listOf(Pose(66f, 124f, s = 1.08f), Pose(26f, 58f, -3f), Pose(66f, 178f, s = .92f), Pose(18f, 34f, -3f, .9f), Pose(66f, 216f, s = .92f), Pose(24f, 152f, -2f))
+    val toast = listOf(Pose(178f, 88f)) + hidden(Pose(230f, 40f, s = .7f), 5)
+    val slots = listOf(Pose(64f, 222f)) + hidden(Pose(64f, 430f), 5)
+    val link = listOf(Pose(76f, 316f)) + hidden(Pose(76f, 430f), 5)
+    val bubble = listOf(Pose(110f, 430f).off, Pose(104f, 148f, 2f)) + hidden(Pose(380f, 148f), 4)
+    val auto = listOf(Pose(40f, 430f).off, Pose(34f, 326f)) + hidden(Pose(34f, 430f), 4)
+    val day = hidden(Pose(61f, 430f), 2) + Pose(61f, 46f) + hidden(Pose(-260f, 46f), 3)
+    val free = hidden(Pose(170f, 430f), 2) + Pose(166f, 326f) + hidden(Pose(166f, 430f), 3)
+    val chart = hidden(Pose(51f, 430f), 3) + Pose(51f, 104f) + hidden(Pose(380f, 104f), 2)
+    val plus = hidden(Pose(236f, 60f, s = .6f), 3) + Pose(232f, 44f) + hidden(Pose(236f, 60f, s = .6f), 2)
+    val loss = hidden(Pose(22f, 430f), 3) + Pose(22f, 336f) + hidden(Pose(22f, 430f), 2)
+    val client = hidden(Pose(61f, 430f), 4) + Pose(61f, 62f) + Pose(92f, -8f, 3f, .8f)
+    val lost = hidden(Pose(150f, 430f), 4) + Pose(138f, 340f) + Pose(138f, 430f).off
+    val promo = hidden(Pose(380f, 236f), 5) + Pose(112f, 240f, 3f)
+    val disc = hidden(Pose(214f, 150f, s = .4f), 5) + Pose(196f, 136f, 6f)
+}
+
+/**
+ * One canvas built from the same pieces on every slide; changing [step] moves each piece to its spot for that slide.
+ * Two pieces tie the slides together: the app-icon flower (one petal per slide) and the 15:00 booking.
+ * With animations turned off in the system, the pieces jump and the whole scene cross-fades instead.
+ */
 @Composable fun OnboardingIllustration(step: Int) {
+    val reduce = reduceMotion()
     Box(Modifier.size(CanvasWidth, CanvasHeight).clip(RoundedCornerShape(32.dp)).background(CanvasTint)) {
-        Piece(step, Poses.ring, 0) { SpinningRing() }
-        Piece(step, Poses.qr, 400) { QrCard() }
-        Piece(step, Poses.day, 0) { DayCard(step) }
-        Piece(step, Poses.link, 1200) { LinkPill("jazu.me/aigerim") }
-        Piece(step, Poses.free, 2000) { FreePill() }
-        Piece(step, Poses.toast, 800) { NewBookingToast() }
-        Piece(step, Poses.client, 1600) { ClientCard() }
-        Piece(step, Poses.slots, 2400) { Slots() }
+        if (reduce) Crossfade(step, animationSpec = tween(300), label = "scene") { Scene(it, animated = false) }
+        else Scene(step, animated = true)
+    }
+}
+
+@Composable private fun Scene(step: Int, animated: Boolean) {
+    Box(Modifier.size(CanvasWidth, CanvasHeight)) {
+        Piece(step, Poses.flower, 0, animated) { Flower(step, animated) }
+        Piece(step, Poses.day, 0, animated) { DayCard() }
+        Piece(step, Poses.chart, 300, animated) { ChartCard(step, animated) }
+        Piece(step, Poses.client, 600, animated) { ClientCard() }
+        Piece(step, Poses.bubble, 400, animated) { ReminderBubble() }
+        Piece(step, Poses.promo, 1000, animated) { PromoCard() }
+        Piece(step, Poses.slots, 2400, animated) { Slots() }
+        Piece(step, Poses.link, 1200, animated) { LinkPill(s("onboarding.illusBookingLink")) }
+        Piece(step, Poses.auto, 2000, animated) { Pill(s("onboarding.illusAutoSend"), Lavender, Purple, Purple, Purple.copy(alpha = .15f)) }
+        Piece(step, Poses.free, 2000, animated) { Pill(s("onboarding.illusFree"), Lavender, Purple, Purple, Purple.copy(alpha = .15f)) }
+        Piece(step, Poses.loss, 1600, animated) { Pill(s("onboarding.illusNoShows"), LossTint, LossText, LossText) }
+        Piece(step, Poses.lost, 1400, animated) { Pill(s("onboarding.illusLapsed"), LapsedTint, LapsedText, LapsedDot) }
+        Piece(step, Poses.appt, 200, animated) { Appointment(step, animated) }
+        Piece(step, Poses.toast, 800, animated) { BookingToast() }
+        Piece(step, Poses.plus, 800, animated) { Pill("+ 12 000 ₸", Green, Color.White, shadow = Green.copy(alpha = .3f)) }
+        Piece(step, Poses.disc, 800, animated) { Discount() }
     }
 }
 
 private val MoveEasing = CubicBezierEasing(.65f, 0f, .25f, 1f)
+/** Bars grow with a slight overshoot. */
+private val BarEasing = CubicBezierEasing(.3f, 1.3f, .5f, 1f)
 
-@Composable private fun Piece(step: Int, poses: List<Pose>, floatDelayMs: Int, content: @Composable () -> Unit) {
+@Composable private fun Piece(step: Int, poses: List<Pose>, floatDelayMs: Int, animated: Boolean, content: @Composable () -> Unit) {
     val pose = poses[step]
-    val move = tween<Float>(900, easing = MoveEasing)
+    val move: AnimationSpec<Float> = if (animated) tween(900, easing = MoveEasing) else snap()
     val x by animateFloatAsState(pose.x, move, label = "x")
     val y by animateFloatAsState(pose.y, move, label = "y")
     val r by animateFloatAsState(pose.r, move, label = "r")
     val s by animateFloatAsState(pose.s, move, label = "s")
-    val o by animateFloatAsState(pose.o, tween(550, easing = EaseInOut), label = "o")
-    val lift = floatLift(floatDelayMs)
+    val o by animateFloatAsState(pose.o, if (animated) tween(550, easing = EaseInOut) else snap(), label = "o")
+    val lift = floatLift(floatDelayMs, animated)
     Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).graphicsLayer {
         translationX = x.dp.toPx(); translationY = (y + lift.value).dp.toPx()
         rotationZ = r; scaleX = s; scaleY = s; alpha = o
@@ -232,9 +309,11 @@ private val MoveEasing = CubicBezierEasing(.65f, 0f, .25f, 1f)
 }
 
 /** The 6 px, 6 s bob every piece does, starting after [delayMs]. */
-@Composable private fun floatLift(delayMs: Int): State<Float> =
-    rememberInfiniteTransition(label = "float").animateFloat(0f, -6f,
+@Composable private fun floatLift(delayMs: Int, enabled: Boolean = true): State<Float> {
+    if (!enabled) return remember { mutableFloatStateOf(0f) }
+    return rememberInfiniteTransition(label = "float").animateFloat(0f, -6f,
         infiniteRepeatable(tween(3000, easing = EaseInOut), RepeatMode.Reverse, StartOffset(delayMs)), label = "lift")
+}
 
 /** Soft halo growing to 7 dp and fading, like the prototype's `obPulse`. */
 @Composable private fun pulse(active: Boolean, periodMs: Int, corner: Dp): Modifier {
@@ -248,54 +327,199 @@ private val MoveEasing = CubicBezierEasing(.65f, 0f, .25f, 1f)
     }
 }
 
-@Composable private fun CanvasText(text: String, size: Float, weight: FontWeight, color: Color, modifier: Modifier = Modifier) =
-    Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = weight, maxLines = 1, softWrap = false)
+@Composable private fun CanvasText(text: String, size: Float, weight: FontWeight, color: Color, modifier: Modifier = Modifier, letterSpacing: TextUnit = TextUnit.Unspecified) =
+    Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = weight, letterSpacing = letterSpacing, maxLines = 1, softWrap = false)
 
-@Composable private fun IllusCard(width: Dp, content: @Composable ColumnScope.() -> Unit) {
+@Composable private fun Caption(text: String, modifier: Modifier = Modifier) =
+    Text(text.uppercase(), modifier, color = Faint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .9.sp, maxLines = 1, softWrap = false)
+
+@Composable private fun IllusCard(width: Dp, modifier: Modifier = Modifier, padding: Dp = 14.dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.width(width).shadow(14.dp, shape, ambientColor = Ink.copy(alpha = .09f), spotColor = Ink.copy(alpha = .14f))
-        .background(Color.White, shape).padding(14.dp), content = content)
+    Column(modifier.width(width).shadow(14.dp, shape, ambientColor = Ink.copy(alpha = .09f), spotColor = Ink.copy(alpha = .14f))
+        .background(Color.White, shape).padding(padding), content = content)
 }
 
-@Composable private fun SpinningRing() {
-    val turn = rememberInfiniteTransition(label = "ring").animateFloat(0f, 360f, infiniteRepeatable(tween(60_000, easing = LinearEasing)), label = "turn")
-    Canvas(Modifier.size(260.dp).graphicsLayer { rotationZ = turn.value }) {
-        drawCircle(RingTint, radius = 100.dp.toPx(), style = Stroke(30.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(45.6.dp.toPx(), 6.8.dp.toPx()))))
+@Composable private fun Pill(text: String, background: Color, foreground: Color, dot: Color? = null, shadow: Color? = null) {
+    Row((if (shadow != null) Modifier.shadow(10.dp, CircleShape, ambientColor = shadow, spotColor = shadow) else Modifier)
+        .background(background, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (dot != null) Box(Modifier.size(6.dp).background(dot, CircleShape))
+        CanvasText(text, 11f, FontWeight.Bold, foreground)
     }
 }
 
-@Composable private fun DayCard(step: Int) {
-    val isNew = step == 1
-    val rowHeight by animateDpAsState(if (step == 0) 0.dp else 42.dp, tween(700, easing = EaseInOut), label = "new-row")
-    val rowTint by animateColorAsState(if (isNew) Mint else Mint.copy(alpha = 0f), tween(700), label = "new-tint")
+private val PetalAngles = listOf(0f, 52f, 128f, 180f, -128f, -52f)
+private val FlowerTurns = listOf(0f, -52f, -128f, -180f, -232f, -308f)
+/** `M0 -78 C62 -150 78 -262 0 -372 C-78 -262 -62 -150 0 -78Z` in the prototype's 800-unit viewBox centered on 0. */
+private val PetalPath = Path().apply {
+    moveTo(0f, -78f)
+    cubicTo(62f, -150f, 78f, -262f, 0f, -372f)
+    cubicTo(-78f, -262f, -62f, -150f, 0f, -78f)
+    close()
+}
+
+/**
+ * One petal of the app-icon flower in viewBox units, the flower's center at the origin: turned by [angle],
+ * scaled from the center by [scale].
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPetal(angle: Float, scale: Float = 1f, alpha: Float = 1f) {
+    withTransform({ rotate(angle, Offset.Zero); scale(scale, scale, Offset.Zero) }) {
+        drawPath(PetalPath, if (angle == 0f || angle == 180f) Ink else Green, alpha = alpha)
+        // The slot cut into the petal shows the canvas through it (opaque, so it stays clean on a faint petal).
+        drawLine(CanvasTint, Offset(0f, -150f), Offset(0f, -250f), strokeWidth = 9f, cap = StrokeCap.Round)
+        drawCircle(CanvasTint, 13f, Offset(0f, -146f))
+    }
+}
+
+/** The app-icon flower: six petals for six slides; solid up to the current slide, faint after it, current petal on top. */
+@Composable private fun Flower(step: Int, animated: Boolean) {
+    val turn by animateFloatAsState(FlowerTurns[step], if (animated) tween(1000, easing = MoveEasing) else snap(), label = "turn")
+    val alphas = PetalAngles.indices.map { i ->
+        animateFloatAsState(if (i <= step) 1f else .16f,
+            if (animated) tween(700, delayMillis = if (i == step) 250 else 0, easing = EaseInOut) else snap(), label = "petal-$i")
+    }
+    Canvas(Modifier.size(170.dp).graphicsLayer { rotationZ = turn }) {
+        val unit = size.width / 800f
+        withTransform({ translate(center.x, center.y); scale(unit, unit, Offset.Zero) }) {
+            PetalAngles.forEachIndexed { i, angle -> drawPetal(angle, alpha = alphas[i].value) }
+            drawCircle(Green, 30f, Offset.Zero)
+        }
+    }
+}
+
+/** The 15:00 booking that travels through all six slides. Inside a card (slides 3 and 5) it turns flat and tinted. */
+@Composable private fun Appointment(step: Int, animated: Boolean) {
+    val inset = step == 2 || step == 4
+    val background by animateColorAsState(if (inset) Mint else Color.White, if (animated) tween(600) else snap(), label = "appt-bg")
+    val elevation by animateDpAsState(if (inset) 0.dp else 14.dp, if (animated) tween(600) else snap(), label = "appt-shadow")
+    val shape = RoundedCornerShape(16.dp)
+    Row(pulse(animated && (step == 0 || step == 2), 1800, 16.dp).width(226.dp)
+        .shadow(elevation, shape, ambientColor = Ink.copy(alpha = .12f), spotColor = Ink.copy(alpha = .16f))
+        .background(background, shape).padding(horizontal = 12.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(38.dp)) { CanvasText("15:00", 12.5f, FontWeight.Bold, Ink); CanvasText("17:00", 10f, FontWeight.Normal, Faint) }
+        Box(Modifier.size(3.dp, 30.dp).background(ApptBar, RoundedCornerShape(2.dp)))
+        Column { CanvasText(s("onboarding.illusColoring"), 12.5f, FontWeight.SemiBold, Ink); CanvasText("Алина Досова", 10.5f, FontWeight.Normal, Muted) }
+    }
+}
+
+@Composable private fun BookingToast() {
+    Row(Modifier.background(Ink, RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).background(LiveDot, CircleShape))
+        CanvasText(s("onboarding.illusBookingCreated"), 10.5f, FontWeight.SemiBold, Color.White)
+    }
+}
+
+@Composable private fun Slots() {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("12:30" to false, "14:00" to false, "15:00" to true, "17:30" to false).forEach { (time, on) ->
+            val shape = RoundedCornerShape(12.dp)
+            CanvasText(time, 12f, FontWeight.Bold, if (on) Color.White else Ink,
+                Modifier.shadow(if (on) 10.dp else 6.dp, shape, ambientColor = (if (on) Green else Ink).copy(alpha = .1f), spotColor = (if (on) Green else Ink).copy(alpha = if (on) .35f else .1f))
+                    .background(if (on) Green else Color.White, shape).padding(horizontal = 13.dp, vertical = 9.dp))
+        }
+    }
+}
+
+/** WhatsApp reminder about the booking. */
+@Composable private fun ReminderBubble() {
+    val shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
+    val parts = s("onboarding.illusReminder").split("%@", limit = 2)
+    Column(Modifier.width(226.dp).shadow(14.dp, shape, ambientColor = Ink.copy(alpha = .12f), spotColor = Ink.copy(alpha = .16f))
+        .background(Color.White, shape).padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 9.dp)) {
+        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(18.dp).background(WhatsApp, CircleShape), contentAlignment = Alignment.Center) { CanvasText("✆", 10f, FontWeight.Bold, Color.White) }
+            CanvasText("WhatsApp", 11.5f, FontWeight.Bold, WhatsAppText)
+        }
+        Text(buildAnnotatedString {
+            append(parts[0])
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("15:00") }
+            if (parts.size > 1) append(parts[1])
+        }, color = Ink, fontSize = 12.sp, lineHeight = 16.8.sp)
+        Text(buildAnnotatedString {
+            append("13:00 ")
+            withStyle(SpanStyle(color = ReadTicks)) { append("✓✓") }
+        }, Modifier.fillMaxWidth().padding(top = 3.dp), color = Faint, fontSize = 10.sp, textAlign = TextAlign.End)
+    }
+}
+
+@Composable private fun DayCard() {
     IllusCard(236.dp) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-            CanvasText(s("onboarding.illusToday"), 13f, FontWeight.Bold, Ink, Modifier.weight(1f))
-            CanvasText(s(if (step == 0) "onboarding.illusCount3" else "onboarding.illusCount4"), 10.5f, FontWeight.SemiBold, Green)
+            CanvasText(s("onboarding.illusDayTitle"), 13f, FontWeight.Bold, Ink, Modifier.weight(1f))
+            CanvasText(s("onboarding.illusDayCount"), 10.5f, FontWeight.SemiBold, Green)
         }
-        DayRow("10:00", "Дана С.", s("onboarding.illusHaircut"), Green)
-        DayRow("12:30", "Мария К.", s("onboarding.illusColoring"), Purple)
-        Box(pulse(isNew, 1800, 12.dp).height(rowHeight).clipToBounds().background(rowTint, RoundedCornerShape(12.dp))) {
-            DayRow("15:00", "Алия Н.", s("onboarding.illusStylingNew"), Green)
-        }
-        DayRow("17:00", "Асель Т.", s("onboarding.illusHairCare"), Amber)
+        DayRow("10:00", s("onboarding.illusHaircut"), "Дана Жумабаева", Blue)
+        DayRow("11:30", s("onboarding.illusStyling"), "Мадина Сейткали", Pink)
+        // The traveling booking lands in this gap on slide 3.
+        Spacer(Modifier.height(50.dp))
+        DayRow("17:30", s("onboarding.illusHaircutStyling"), "Жанна Ким", Blue)
     }
 }
 
-@Composable private fun DayRow(time: String, name: String, service: String, bar: Color) {
+@Composable private fun DayRow(time: String, title: String, subtitle: String, bar: Color) {
     Row(Modifier.fillMaxWidth().requiredHeight(42.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         CanvasText(time, 11f, FontWeight.Bold, Ink, Modifier.width(34.dp))
         Box(Modifier.size(3.dp, 26.dp).background(bar, RoundedCornerShape(2.dp)))
-        Column { CanvasText(name, 11.5f, FontWeight.SemiBold, Ink); CanvasText(service, 10f, FontWeight.Normal, Muted) }
+        Column { CanvasText(title, 11.5f, FontWeight.SemiBold, Ink); CanvasText(subtitle, 10f, FontWeight.Normal, Muted) }
     }
 }
 
-@Composable private fun FreePill() {
-    Row(Modifier.shadow(10.dp, CircleShape, ambientColor = Purple.copy(alpha = .15f), spotColor = Purple.copy(alpha = .2f))
-        .background(Lavender, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(6.dp).background(Purple, CircleShape))
-        CanvasText(s("onboarding.illusFree"), 11f, FontWeight.Bold, Purple)
+private val BarHeights = listOf(38, 32, 44, 54, 62, 78)
+
+@Composable private fun ChartCard(step: Int, animated: Boolean) {
+    val months = s("onboarding.illusMonths").split(",")
+    IllusCard(256.dp) {
+        Caption(s("onboarding.illusProfit"))
+        Row(Modifier.padding(top = 3.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CanvasText("579 900 ₸", 24f, FontWeight.Bold, Ink, Modifier.alignByBaseline(), letterSpacing = (-0.48).sp)
+            CanvasText("▲ 17%", 9.5f, FontWeight.Bold, MintText, Modifier.alignByBaseline().background(Mint, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp))
+        }
+        Row(Modifier.fillMaxWidth().height(100.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            BarHeights.forEachIndexed { i, target ->
+                val last = i == BarHeights.lastIndex
+                val height by animateDpAsState(if (step == 3) target.dp else 6.dp,
+                    if (animated) tween(800, delayMillis = 250 + i * 70, easing = BarEasing) else snap(), label = "bar-$i")
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // The overshoot can dip below zero on the way down.
+                    Box(Modifier.fillMaxWidth().height(height.coerceAtLeast(0.dp)).background(if (last) Green else BarIdle, RoundedCornerShape(6.dp)))
+                    CanvasText(months.getOrElse(i) { "" }, 9.5f, if (last) FontWeight.Bold else FontWeight.Medium, if (last) Ink else Faint)
+                }
+            }
+        }
     }
+}
+
+@Composable private fun ClientCard() {
+    IllusCard(236.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).background(AvatarTint, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { CanvasText("АД", 12f, FontWeight.Bold, Purple) }
+            Column { CanvasText("Алина Досова", 13f, FontWeight.Bold, Ink); CanvasText(s("onboarding.illusClientStats"), 10.5f, FontWeight.Normal, Muted) }
+        }
+        Caption(s("onboarding.illusNotes"), Modifier.padding(top = 12.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("onboarding.illusCoolShades", "onboarding.illusEvery5Weeks").forEach {
+                CanvasText(s(it), 10f, FontWeight.SemiBold, Ink, Modifier.background(Soft, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
+            }
+        }
+        Caption(s("onboarding.illusVisitHistory"), Modifier.padding(top = 12.dp, bottom = 6.dp))
+        // The traveling booking lands here on slide 5.
+        Spacer(Modifier.height(46.dp))
+    }
+}
+
+@Composable private fun PromoCard() {
+    IllusCard(216.dp, padding = 11.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp, 48.dp).background(PromoTint, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { CanvasText("−15%", 15f, FontWeight.Bold, PromoText) }
+            Column { CanvasText(s("onboarding.illusPromoTitle"), 12.5f, FontWeight.Bold, Ink); CanvasText(s("onboarding.illusPromoBody"), 10.5f, FontWeight.Normal, Muted) }
+        }
+    }
+}
+
+@Composable private fun Discount() {
+    CanvasText(s("onboarding.illusLoyalDiscount"), 12f, FontWeight.Bold, PromoText,
+        Modifier.shadow(10.dp, CircleShape, ambientColor = PromoText.copy(alpha = .2f), spotColor = PromoText.copy(alpha = .2f))
+            .background(PromoTint, CircleShape).padding(horizontal = 11.dp, vertical = 6.dp))
 }
 
 @Composable private fun LinkPill(text: String, modifier: Modifier = Modifier) {
@@ -307,132 +531,56 @@ private val MoveEasing = CubicBezierEasing(.65f, 0f, .25f, 1f)
     }
 }
 
-private val qrCells: List<Boolean> = run {
-    var seed = 7
-    List(49) { i ->
-        seed = (seed * 37 + 11) % 101
-        val r = i / 7; val c = i % 7
-        (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2) || seed % 3 == 0
-    }
-}
-
-@Composable private fun QrCard() {
-    val cell = ((76f - 12f) / 7f).dp
-    IllusCard(104.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            repeat(7) { r ->
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(7) { c -> Box(Modifier.size(cell).background(if (qrCells[r * 7 + c]) Ink else Color.Transparent, RoundedCornerShape(2.dp))) }
-                }
-            }
-        }
-    }
-}
-
-@Composable private fun NewBookingToast() {
-    Row(Modifier.background(Ink, RoundedCornerShape(14.dp)).padding(horizontal = 11.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).background(LiveDot, CircleShape))
-        CanvasText(s("onboarding.illusNewBooking"), 10.5f, FontWeight.SemiBold, Color.White)
-    }
-}
-
-@Composable private fun ClientCard() {
-    IllusCard(236.dp) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(AvatarTint, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { CanvasText("ДС", 12f, FontWeight.Bold, Green) }
-            Column { CanvasText("Дана Сейткали", 13f, FontWeight.Bold, Ink); CanvasText("+7 701 234 56 78", 10.5f, FontWeight.Normal, Muted) }
-        }
-        Text(s("onboarding.illusWishes").uppercase(), Modifier.padding(top = 12.dp, bottom = 6.dp), color = Faint, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .9.sp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("onboarding.illusNoAmmonia", "onboarding.illusCoffee", "onboarding.illusEvery5Weeks").forEach {
-                CanvasText(s(it), 10f, FontWeight.SemiBold, Ink, Modifier.background(Soft, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
-            }
-        }
-    }
-}
-
-@Composable private fun Slots() {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        CanvasText(s("onboarding.illusPickTime"), 11f, FontWeight.SemiBold, Muted, Modifier.padding(end = 2.dp))
-        listOf("11:00" to false, "14:30" to true, "16:00" to false).forEach { (time, on) ->
-            val shape = RoundedCornerShape(12.dp)
-            CanvasText(time, 12f, FontWeight.Bold, if (on) Color.White else Ink,
-                pulse(on, 2200, 12.dp).shadow(if (on) 10.dp else 6.dp, shape, ambientColor = (if (on) Green else Ink).copy(alpha = .1f), spotColor = (if (on) Green else Ink).copy(alpha = if (on) .35f else .1f))
-                    .background(if (on) Green else Color.White, shape).padding(horizontal = 13.dp, vertical = 9.dp))
-        }
-    }
-}
-
 // MARK: - "All set" illustration
 
-/** Seconds since first composition, advanced every frame. Read it only inside draw/layer lambdas. */
-@Composable private fun elapsedSeconds(): State<Float> = produceState(0f) {
-    val start = withFrameNanos { it }
-    // Infinite-animation frames, so UI tests treat this loop like any other infinite animation.
-    while (isActive) withInfiniteAnimationFrameNanos { value = (it - start) / 1e9f }
-}
+/** The prototype's `cubic-bezier(.3, 1.4, .5, 1)`: a short overshoot. */
+private fun <T> popSpring() = spring<T>(dampingRatio = .6f, stiffness = Spring.StiffnessMediumLow)
 
-private fun smooth(t: Float): Float { val x = t.coerceIn(0f, 1f); return x * x * (3 - 2 * x) }
-/** Position in the looping 6 s cycle, or null before the first run starts. */
-private fun phase(time: Float): Float? = if (time < 0) null else (time % 6f) / 6f
-
-private fun segment(time: Float): Pair<Float, Float> {
-    val p = phase(time) ?: return 0f to 1f
-    return when {
-        p < .08f -> smooth(p / .08f).let { it to .6f + .4f * it }
-        p < .88f -> 1f to 1f
-        else -> (1 - smooth((p - .88f) / .12f)) to 1f
-    }
-}
-
-private fun popScale(time: Float): Float {
-    val p = phase(time) ?: return 0f
-    return when {
-        p < .14f -> 1.08f * (1 - (1 - p / .14f).pow(3))
-        p < .20f -> 1.08f - .08f * smooth((p - .14f) / .06f)
-        p < .88f -> 1f
-        else -> 1 - smooth((p - .88f) / .12f)
-    }
-}
-
-/** The prototype animates a 120-unit dash offset over a ~34-unit path, so the stroke shows late in each ramp. */
-private fun checkProgress(time: Float): Float {
-    val p = phase(time) ?: return 0f
-    val offset = when { p < .22f -> 120 * (1 - smooth(p / .22f)); p < .88f -> 0f; else -> 120 * smooth((p - .88f) / .12f) }
-    return ((120 - offset) / 34).coerceIn(0f, 1f)
-}
-
-@Composable private fun DoneIllustration(link: String?) {
-    val time = elapsedSeconds()
-    Column(Modifier.size(CanvasWidth, CanvasHeight).clip(RoundedCornerShape(32.dp)).background(CanvasTint),
-        verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.size(260.dp)) {
-            val t = time.value
-            val unit = size.width / 260f
-            val radius = 104 * unit
-            for (i in 0 until 12) {
-                val (alpha, scale) = segment(t - i * .07f)
-                withTransform({ scale(scale, scale, center) }) {
-                    drawArc(Green.copy(alpha = alpha), startAngle = i * 30f - 90f + 2.4f, sweepAngle = 30f - 4.8f, useCenter = false,
-                        topLeft = Offset(center.x - radius, center.y - radius), size = Size(radius * 2, radius * 2), style = Stroke(30 * unit))
-                }
-            }
-            val pop = popScale(t - .9f)
-            withTransform({ scale(pop, pop, center) }) {
-                drawCircle(Ink, 48 * unit, center)
-                val check = Path().apply {
-                    val o = Offset(center.x - 22 * unit, center.y - 22 * unit)
-                    moveTo(o.x + 11 * unit, o.y + 23 * unit); lineTo(o.x + 19 * unit, o.y + 31 * unit); lineTo(o.x + 34 * unit, o.y + 14 * unit)
-                }
-                val measure = PathMeasure().apply { setPath(check, false) }
-                val drawn = Path()
-                measure.getSegment(0f, measure.length * checkProgress(t - 1.1f), drawn, true)
-                drawPath(drawn, Color.White, style = Stroke(5 * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
+/**
+ * The app-icon flower blooming one petal at a time, clockwise from the top, then a green check that pops into
+ * its center and draws itself. Plays once and holds the end state; afterwards the flower sways. With animations
+ * off it shows the end state.
+ */
+@Composable private fun DoneIllustration() {
+    val reduce = reduceMotion()
+    val view = LocalView.current
+    val petals = remember { List(PetalAngles.size) { Animatable(if (reduce) 1f else 0f) } }
+    val pop = remember { Animatable(if (reduce) 1f else 0f) }
+    val check = remember { Animatable(if (reduce) 1f else 0f) }
+    if (!reduce) {
+        petals.forEachIndexed { i, petal -> LaunchedEffect(petal) { delay(150L + i * 120L); petal.animateTo(1f, popSpring()) } }
+        LaunchedEffect(pop) { delay(1000); pop.animateTo(1f, popSpring()) }
+        LaunchedEffect(check) {
+            delay(1200)
+            view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+            check.animateTo(1f, tween(450, easing = CssEase))
         }
-        if (link != null) {
-            val lift = floatLift(0)
-            LinkPill(link, Modifier.widthIn(max = 320.dp).graphicsLayer { translationY = lift.value.dp.toPx() })
+    }
+    val sway = if (reduce) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "sway")
+        .animateFloat(-3f, 3f, infiniteRepeatable(tween(3000, easing = EaseInOut), RepeatMode.Reverse), label = "sway")
+    Box(Modifier.size(CanvasWidth, CanvasHeight).clip(RoundedCornerShape(32.dp)).background(CanvasTint), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(270.dp).graphicsLayer { rotationZ = sway.value }, contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val unit = size.width / 800f
+                withTransform({ translate(center.x, center.y); scale(unit, unit, Offset.Zero) }) {
+                    PetalAngles.forEachIndexed { i, angle ->
+                        val p = petals[i].value
+                        if (p > 0f) drawPetal(angle, scale = p, alpha = p.coerceIn(0f, 1f))
+                    }
+                }
+            }
+            Canvas(Modifier.size(68.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                .shadow(12.dp, CircleShape, ambientColor = Green.copy(alpha = .35f), spotColor = Green.copy(alpha = .35f))
+                .background(Green, CircleShape)) {
+                // `M11 23l8 8 15-17` in a 44-unit box, drawn 34 dp wide in the circle's center.
+                val u = 34.dp.toPx() / 44f
+                val o = Offset(center.x - 17.dp.toPx(), center.y - 17.dp.toPx())
+                val path = Path().apply { moveTo(o.x + 11 * u, o.y + 23 * u); lineTo(o.x + 19 * u, o.y + 31 * u); lineTo(o.x + 34 * u, o.y + 14 * u) }
+                val measure = PathMeasure().apply { setPath(path, false) }
+                val drawn = Path()
+                measure.getSegment(0f, measure.length * check.value, drawn, true)
+                drawPath(drawn, Color.White, style = Stroke(5.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
         }
     }
 }
