@@ -29,8 +29,9 @@ Docker Compose project "jazu" (deploy/compose.yaml):
   accepts plain-HTTP hooks only for localhost-like names). The hook verifies GoTrue's Standard
   Webhooks signature and sends the code with a WhatsApp authentication template.
   **Note for the privacy policy:** sending the code via WhatsApp passes the phone number and the
-  code to Meta, outside Kazakhstan. Mention it in `site/*/privacy/` before opening sign-in to the
-  public. An SMS provider with KZ delivery can be added later as a fallback in the same hook.
+  code to Meta, outside Kazakhstan. `site/*/privacy/` (section 6) states this, and that client
+  reminders (1.11) pass the client's number, name and visit details to Meta; keep it in step
+  when WhatsApp messages change. An SMS provider with KZ delivery can be added later as a fallback in the same hook.
 - `PRODUCTION_PHONE_ALLOWLIST` limits sign-in to listed numbers (the WhatsApp test number reaches
   at most 5 recipients until Meta verifies the business). Production fails closed: with an empty
   or missing list the API refuses to start. Opening sign-in to everyone takes an explicit
