@@ -142,6 +142,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
             MoreGroup { MoreRow(s("more.language"), when (appLanguage.current) { "kk" -> "Қазақша"; "en" -> "English"; else -> "Русский" }) { language = true } }
             MoreGroup {
                 MoreRow(s("more.helpAndSupport")) { help = true }; MoreDivider()
+                MoreRow(s("more.appTour"), modifier = Modifier.testTag("more-app-tour")) { router.openAppTour() }; MoreDivider()
                 // About opens jazu.me in an in-app browser tab; the row shows the installed version.
                 MoreRow(s("more.about"), AppInfo.version) { openInAppBrowser(context, siteUrl(appLanguage.current)) }
             }
@@ -170,8 +171,8 @@ private val RowValue = Color(0xFF9AA2AA)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 18.dp, vertical = 2.dp), content = content)
 }
 @Composable private fun MoreDivider() = HorizontalDivider(color = Color(0xFFF1F5F3))
-@Composable private fun MoreRow(label: String, value: String? = null, badge: String? = null, icon: (@Composable () -> Unit)? = null, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun MoreRow(label: String, value: String? = null, badge: String? = null, icon: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, action: () -> Unit) {
+    Row(modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.invoke()
         // Label keeps its full width; the value takes what is left and ends with "…".
         Text(label, color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)

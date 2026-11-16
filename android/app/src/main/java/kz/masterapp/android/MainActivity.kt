@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                         session.workspace?.master?.profileComplete == false || router.route == "profile" -> ProfileScreen(dependencies)
                         router.route == "welcome" -> RegistrationDoneScreen(dependencies)
                         router.route == "booking" -> BookingScreen(dependencies)
+                        router.route == "intro" -> OnboardingScreen(dependencies, replay = true)
                         else -> MainShell(dependencies)
                     }
                 }

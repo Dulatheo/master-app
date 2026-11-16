@@ -1,15 +1,21 @@
 import SwiftUI
 
-/// Intro slides shown once after install, before phone entry. Advanced by
-/// the primary button or a horizontal swipe; the illustration morphs
-/// between slides while the copy fades up. "Get started" on the last
-/// slide (or "Sign in" on the first) marks the intro as seen and hands
-/// over to Auth.
+/// Six intro slides shown once after install, before phone entry. Advanced
+/// by the primary button or a horizontal swipe; the illustration morphs
+/// between slides while the copy fades up. "Skip" on slides 2-5 jumps to
+/// the last slide. "Get started" on the last slide (or "Sign in" on the
+/// first) marks the intro as seen and hands over to Auth.
+///
+/// More → "App tour" shows the same slides again with `onClose` set: there
+/// is no "Sign in", "Skip" works from the first slide, and "Done" on the
+/// last slide calls `onClose` instead of touching the intro state.
 struct OnboardingView: View {
+    var onClose: (() -> Void)? = nil
     @EnvironmentObject private var registration: RegistrationFlow
     @State private var step = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let slideCount = 3
+    private static let slideCount = 6
 
     var body: some View {
         GeometryReader { geometry in
@@ -22,7 +28,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity)
 
                 VStack(alignment: .leading, spacing: 16) {
-                    ProgressDots(total: Self.slideCount, currentIndex: step)
+                    OnboardingDots(total: Self.slideCount, current: step)
                     ZStack(alignment: .topLeading) {
                         slideCopy
                             .id(step)
@@ -36,10 +42,10 @@ struct OnboardingView: View {
                 Spacer(minLength: 0)
 
                 VStack(spacing: 16) {
-                    PrimaryButton(title: step == Self.slideCount - 1 ? Strings.Onboarding.start : Strings.Onboarding.next) {
+                    PrimaryButton(title: step < Self.slideCount - 1 ? Strings.Onboarding.next : onClose == nil ? Strings.Onboarding.start : Strings.Registration.done) {
                         advance()
                     }
-                    signInLink
+                    footer
                 }
                 .padding(.horizontal, 22)
                 .padding(.bottom, 22)
@@ -66,7 +72,10 @@ struct OnboardingView: View {
         let copy: (String, String) = switch step {
         case 0: (Strings.Onboarding.slide1Title, Strings.Onboarding.slide1Body)
         case 1: (Strings.Onboarding.slide2Title, Strings.Onboarding.slide2Body)
-        default: (Strings.Onboarding.slide3Title, Strings.Onboarding.slide3Body)
+        case 2: (Strings.Onboarding.slide3Title, Strings.Onboarding.slide3Body)
+        case 3: (Strings.Onboarding.slide4Title, Strings.Onboarding.slide4Body)
+        case 4: (Strings.Onboarding.slide5Title, Strings.Onboarding.slide5Body)
+        default: (Strings.Onboarding.slide6Title, Strings.Onboarding.slide6Body)
         }
         return VStack(alignment: .leading, spacing: 16) {
             Text(copy.0)
@@ -82,29 +91,64 @@ struct OnboardingView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Only on the first slide; kept in layout so the button doesn't jump.
-    private var signInLink: some View {
-        HStack(spacing: 4) {
-            Text(Strings.Onboarding.haveAccount)
-                .foregroundColor(AppColor.textSecondary)
-            Button(Strings.Onboarding.signIn) { registration.finishIntro() }
+    /// The line under the button: "Sign in" on the first slide, "Skip" on
+    /// slides 2-5, nothing on the last. Always 18 pt tall so the button
+    /// doesn't jump.
+    private var footer: some View {
+        let showsSignIn = step == 0 && onClose == nil
+        let skippable = ((showsSignIn ? 1 : 0)...Self.slideCount - 2).contains(step)
+        return ZStack {
+            HStack(spacing: 4) {
+                Text(Strings.Onboarding.haveAccount)
+                    .foregroundColor(AppColor.textSecondary)
+                Button(Strings.Onboarding.signIn) { registration.finishIntro() }
+                    .fontWeight(.semibold)
+                    .foregroundColor(AppColor.brand)
+            }
+            .opacity(showsSignIn ? 1 : 0)
+            .allowsHitTesting(showsSignIn)
+            .accessibilityHidden(!showsSignIn)
+
+            Button(Strings.Onboarding.skip) { go(to: Self.slideCount - 1) }
                 .fontWeight(.semibold)
-                .foregroundColor(AppColor.brand)
+                .foregroundColor(AppColor.textSecondary)
+                .opacity(skippable ? 1 : 0)
+                .allowsHitTesting(skippable)
+                .accessibilityHidden(!skippable)
         }
         .font(.system(size: 13))
         .frame(height: 18)
-        .opacity(step == 0 ? 1 : 0)
-        .allowsHitTesting(step == 0)
-        .accessibilityHidden(step != 0)
         .animation(.easeInOut(duration: 0.4), value: step)
     }
 
     private func advance() {
-        if step < Self.slideCount - 1 { go(to: step + 1) } else { registration.finishIntro() }
+        if step < Self.slideCount - 1 { go(to: step + 1) } else if let onClose { onClose() } else { registration.finishIntro() }
     }
 
     private func go(to newStep: Int) {
-        withAnimation(.easeOut(duration: 0.55)) { step = newStep }
+        // CSS `ease` for the copy; the scene sets its own curves.
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.3) : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.5)) { step = newStep }
+    }
+}
+
+/// Slide indicator: the current slide is a long green pill, passed slides
+/// light green dots, upcoming ones grey dots.
+private struct OnboardingDots: View {
+    let total: Int
+    let current: Int
+
+    private static let passed = Color(hex: 0x9FD8C3)
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<total, id: \.self) { index in
+                Capsule()
+                    .fill(index == current ? AppColor.brand : index < current ? Self.passed : AppColor.dotInactive)
+                    .frame(width: index == current ? 22 : 5, height: 5)
+            }
+        }
+        .animation(.easeInOut(duration: 0.4), value: current)
+        .accessibilityHidden(true)
     }
 }
 

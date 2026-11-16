@@ -1519,6 +1519,29 @@
         }
       }
     },
+    "more.appTour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App tour"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қолданбамен танысу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знакомство с приложением"
+          }
+        }
+      }
+    },
     "more.notificationsHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1538,6 +1561,604 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пуш‑уведомления приходят на телефоны, где вы вошли в приложение."
+          }
+        }
+      }
+    },
+    "onboarding.illusAutoSend" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends automatically"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматты түрде жіберіледі"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправится автоматически"
+          }
+        }
+      }
+    },
+    "onboarding.illusBookingCreated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Booking created"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазба жасалды"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись создана"
+          }
+        }
+      }
+    },
+    "onboarding.illusBookingLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client booking link"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттерге арналған жазылу сілтемесі"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка для записи клиентов"
+          }
+        }
+      }
+    },
+    "onboarding.illusClientStats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "14 visits · avg. bill 11 500 ₸"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "14 келу · орташа чек 11 500 ₸"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "14 визитов · средний чек 11 500 ₸"
+          }
+        }
+      }
+    },
+    "onboarding.illusCoolShades" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cool shades"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Суық реңктер"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Холодные оттенки"
+          }
+        }
+      }
+    },
+    "onboarding.illusDayCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 bookings"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 жазба"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 записей"
+          }
+        }
+      }
+    },
+    "onboarding.illusDayTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuesday, November 17"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "17 қараша, сейсенбі"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вторник, 17 ноября"
+          }
+        }
+      }
+    },
+    "onboarding.illusHaircutStyling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haircut + styling"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаш қию + сәндеу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стрижка + укладка"
+          }
+        }
+      }
+    },
+    "onboarding.illusLapsed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haven't visited lately · 12"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Көптен келмегендер · 12"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Давно не приходили · 12"
+          }
+        }
+      }
+    },
+    "onboarding.illusLoyalDiscount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "−10% for regulars"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тұрақтыларға −10%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "−10% постоянным"
+          }
+        }
+      }
+    },
+    "onboarding.illusMonths" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jun,Jul,Aug,Sep,Oct,Nov"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "мау,шіл,там,қыр,қаз,қар"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "июн,июл,авг,сен,окт,ноя"
+          }
+        }
+      }
+    },
+    "onboarding.illusNoShows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No-shows: −27 000 ₸"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келмегендер: −27 000 ₸"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неявки: −27 000 ₸"
+          }
+        }
+      }
+    },
+    "onboarding.illusNotes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ескертпелер"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметки"
+          }
+        }
+      }
+    },
+    "onboarding.illusProfit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profit this month"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Айлық пайда"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибыль за месяц"
+          }
+        }
+      }
+    },
+    "onboarding.illusPromoBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "until Nov 30 · all clients"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 қарашаға дейін · барлық клиенттер"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "до 30 ноября · все клиенты"
+          }
+        }
+      }
+    },
+    "onboarding.illusPromoTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autumn week"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Күзгі апта"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Осенняя неделя"
+          }
+        }
+      }
+    },
+    "onboarding.illusReminder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi Alina! A reminder of your coloring with Aigerim today at %@."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сәлеметсіз бе, Алина! Бүгін %@-де Айгерімде шаш бояуға жазылғаныңызды еске саламыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здравствуйте, Алина! Напоминаем о записи сегодня в %@ — окрашивание у Айгерим."
+          }
+        }
+      }
+    },
+    "onboarding.illusStyling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Styling"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сәндеу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Укладка"
+          }
+        }
+      }
+    },
+    "onboarding.illusVisitHistory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visit history"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келу тарихы"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История визитов"
+          }
+        }
+      }
+    },
+    "onboarding.skip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Өткізіп жіберу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропустить"
+          }
+        }
+      }
+    },
+    "onboarding.slide4Body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Income, expenses and profit for the month. The report builds itself from your bookings."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Айлық табыс, шығыс және пайда. Есеп жазбаларыңыздан өзі жиналады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доход, расходы и прибыль за месяц. Отчёт собирается сам из ваших записей."
+          }
+        }
+      }
+    },
+    "onboarding.slide4Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See how much you've earned"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қанша тапқаныңыз көрініп тұрады"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видно, сколько вы заработали"
+          }
+        }
+      }
+    },
+    "onboarding.slide5Body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visit history, notes and preferences. See who hasn't come in for a while."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келу тарихы, ескертпелер мен тілектер. Кім көптен келмегені көрініп тұрады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История визитов, заметки и пожелания. Видно, кто давно не приходил."
+          }
+        }
+      }
+    },
+    "onboarding.slide5Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All your clients at hand"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Барлық клиенттер қол астында"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все клиенты под рукой"
+          }
+        }
+      }
+    },
+    "onboarding.slide6Body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Promotions and personal discounts apply to bookings automatically."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акциялар мен жеке жеңілдіктер жазбаға автоматты түрде қолданылады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акции и персональные скидки применяются к записи автоматически."
+          }
+        }
+      }
+    },
+    "onboarding.slide6Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bring clients back with discounts"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттерді жеңілдікпен қайтарыңыз"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возвращайте клиентов скидками"
           }
         }
       }
@@ -14927,29 +15548,6 @@
         }
       }
     },
-    "onboarding.illusCoffee" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coffee, no sugar"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Қантсыз кофе"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кофе без сахара"
-          }
-        }
-      }
-    },
     "onboarding.illusColoring" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14969,52 +15567,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Окрашивание"
-          }
-        }
-      }
-    },
-    "onboarding.illusCount3" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 bookings"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 жазба"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 записи"
-          }
-        }
-      }
-    },
-    "onboarding.illusCount4" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4 bookings"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4 жазба"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4 записи"
           }
         }
       }
@@ -15048,42 +15600,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Free 13:30–15:00"
+            "value" : "Free 13:00–15:00"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Бос 13:30–15:00"
+            "value" : "Бос 13:00–15:00"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Свободно 13:30–15:00"
-          }
-        }
-      }
-    },
-    "onboarding.illusHairCare" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hair care"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Шаш күтімі"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Уход за волосами"
+            "value" : "Свободно 13:00–15:00"
           }
         }
       }
@@ -15107,144 +15636,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стрижка"
-          }
-        }
-      }
-    },
-    "onboarding.illusNewBooking" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New booking"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Жаңа жазба"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новая запись"
-          }
-        }
-      }
-    },
-    "onboarding.illusNoAmmonia" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ammonia-free"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Аммиаксыз"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Без аммиака"
-          }
-        }
-      }
-    },
-    "onboarding.illusPickTime" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find a time"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Уақыт таңдау"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подобрать время"
-          }
-        }
-      }
-    },
-    "onboarding.illusStylingNew" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Styling · new"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сәндеу · жаңа"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Укладка · новая"
-          }
-        }
-      }
-    },
-    "onboarding.illusToday" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Today, Oct 14"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бүгін, 14 қаз"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сегодня, 14 окт"
-          }
-        }
-      }
-    },
-    "onboarding.illusWishes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preferences"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тілектер"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пожелания"
           }
         }
       }
@@ -15301,19 +15692,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your assistant for working with clients. Manage bookings, plan your day and keep important details in one place."
+            "value" : "Book clients yourself or send a link — they pick a service and a time without calling."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиенттермен жұмыстағы көмекшіңіз. Жазбаларды басқарыңыз, күніңізді жоспарлаңыз және маңызды ақпаратты бір жерде сақтаңыз."
+            "value" : "Клиенттерді өзіңіз жазыңыз немесе сілтеме жіберіңіз — олар қызмет пен уақытты қоңыраусыз таңдайды."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваш помощник в работе с клиентами. Управляйте записями, планируйте день и храните важную информацию в одном месте."
+            "value" : "Записывайте клиентов сами или отправьте ссылку — они выберут услугу и время без звонков."
           }
         }
       }
@@ -15324,19 +15715,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Welcome to Jazu"
+            "value" : "Online booking in a few taps"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jazu-ға қош келдіңіз"
+            "value" : "Бірнеше түртумен онлайн-жазылу"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добро пожаловать в Jazu"
+            "value" : "Онлайн-запись в пару касаний"
           }
         }
       }
@@ -15347,19 +15738,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share a link or QR code. Clients pick a service and a free time themselves, and new bookings appear in your schedule."
+            "value" : "Before the visit, the client gets a WhatsApp message. Fewer no-shows, no extra calls."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сілтемемен немесе QR-кодпен бөлісіңіз. Клиенттер қызмет пен бос уақытты өздері таңдайды, ал жаңа жазбалар кестеңізде пайда болады."
+            "value" : "Келер алдында клиент WhatsApp-та хабарлама алады. Келмей қалу азаяды — артық қоңыраусыз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поделитесь ссылкой или QR-кодом. Клиенты сами выберут услугу и свободное время, а новые записи появятся в вашем расписании."
+            "value" : "Перед визитом клиент получит сообщение в WhatsApp. Меньше неявок — без лишних звонков."
           }
         }
       }
@@ -15370,19 +15761,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Less messaging, easier booking"
+            "value" : "We remind clients for you"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Хат алмасу азырақ — жазылу оңайырақ"
+            "value" : "Клиентке сіздің орныңызға еске саламыз"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Меньше переписок — удобнее запись"
+            "value" : "Напомним клиенту за вас"
           }
         }
       }
@@ -15393,19 +15784,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your schedule, contacts and client preferences are always at hand. Set up services and working hours, and Jazu will help find a time to book."
+            "value" : "Bookings, breaks and days off in one schedule. Free slots are easy to spot."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кесте, байланыстар және клиенттердің тілектері әрдайым қол астында. Қызметтер мен жұмыс уақытын баптаңыз — Jazu жазылуға уақыт табуға көмектеседі."
+            "value" : "Жазбалар, үзілістер мен демалыс күндері бір кестеде. Бос уақыт бірден көрінеді."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Расписание, контакты и пожелания клиентов всегда под рукой. Настройте услуги и рабочие часы — Jazu поможет подобрать время для записи."
+            "value" : "Записи, перерывы и выходные в одном расписании. Сразу видно, где есть свободное окно."
           }
         }
       }
@@ -15416,19 +15807,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ready for the next visit"
+            "value" : "Your whole day on one screen"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Келесі келуге бәрі дайын"
+            "value" : "Бүкіл күн — бір экранда"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Всё готово к следующему визиту"
+            "value" : "Весь день — на одном экране"
           }
         }
       }

@@ -8,7 +8,7 @@ import androidx.compose.runtime.setValue
 /**
  * Where the master is in the app: the tab, the root route and the More sub-screens. Plain state the
  * screens read and the session host resets on sign-out. Routes are strings: "main", "profile",
- * "welcome", "booking" and "client".
+ * "welcome", "booking", "client" and "intro" (the intro slides again, from More).
  */
 class AppRouter {
     var tab by mutableIntStateOf(0)
@@ -58,6 +58,9 @@ class AppRouter {
     fun openBooking() { route = "booking" }
 
     fun closeToMain() { route = "main" }
+
+    /** More → "App tour": the intro slides over the whole app; they close back to More. */
+    fun openAppTour() { route = "intro" }
 
     /**
      * The session ended. A successful sign-out ([loggedOut]) also closes the open screens and returns to the
