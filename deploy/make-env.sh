@@ -29,6 +29,11 @@ PRODUCTION_PHONE_ALLOWLIST=
 # To open sign-in to every number later: clear the list above and set this to true.
 PRODUCTION_OPEN_SIGN_IN=false
 
+# Store review account (docs/deploy-production.md, 1.13): "77001234567:123456", number without "+",
+# also listed in PRODUCTION_PHONE_ALLOWLIST. Works only until the UTC time below; empty: off.
+REVIEW_TEST_OTP=
+REVIEW_TEST_OTP_VALID_UNTIL=
+
 # WhatsApp Cloud API (Meta → WhatsApp → API Setup). Use a permanent System User token.
 WHATSAPP_PHONE_NUMBER_ID=
 WHATSAPP_ACCESS_TOKEN=

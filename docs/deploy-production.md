@@ -307,6 +307,31 @@ A malformed value stops the API at start with a message naming the variable. The
 `site/support/` (Kazakh, the App Store Support URL), `site/ru/support/` and `site/en/support/` carry the
 same contacts in their HTML: update them in the same change.
 
+### 1.13 Store review account
+
+App Store and Google Play reviewers cannot receive the WhatsApp code, so one number gets a fixed
+code through GoTrue's test OTP. GoTrue sends nothing for it; the API still applies its own limits
+(one code a minute, 10 an hour, 5 attempts). In `/opt/jazu/app/deploy/.env`:
+
+```
+REVIEW_TEST_OTP=77001234567:482915
+REVIEW_TEST_OTP_VALID_UNTIL=2026-12-31T00:00:00Z
+```
+
+- The number is written without `+`. With a closed sign-in it must also be in
+  `PRODUCTION_PHONE_ALLOWLIST` (with `+`).
+- Use a random code, never `123456`. Several numbers: `num:code,num:code`.
+- The code works only until `REVIEW_TEST_OTP_VALID_UNTIL` (UTC). Without it the code is off. Set it
+  for the review period and extend it before the next submission.
+- Apply with `docker compose up -d auth` (and `api` if the allowlist changed). A malformed value
+  stops GoTrue at start.
+- While it is on, anyone with the code signs in to that account: the reviewer sees its clients and
+  can delete it (the deletion flow is part of the review). Prefer a separate number with demo
+  data whose clients have non-existent numbers, so reminders reach nobody.
+- In App Store Connect (App Review Information) and Google Play Console (App content → App
+  access) give the number as the user name and the code as the password, with a note that sign-in
+  normally uses a WhatsApp code.
+
 ## 2. Updating
 
 **Mac**, after the change is merged into `main` and checked out:
