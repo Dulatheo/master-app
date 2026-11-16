@@ -11,6 +11,7 @@ import { ClientRemindersService, ReminderParams, ReminderSender, reminderConfigu
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
 import { testGoTrue } from './gotrue';
+import { grantPremium } from './premium';
 
 const whatsappEnv = { WHATSAPP_PHONE_NUMBER_ID: '123456789012345', WHATSAPP_ACCESS_TOKEN: 'EAAG' + 'x'.repeat(40) };
 
@@ -99,6 +100,7 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
     const reminders = app.get(ClientRemindersService);
     const master = await login('+77000000001');
     const otherMaster = await login('+77000000003');
+    await grantPremium(db);
     const service = { id: randomUUID(), name: 'Маникюр', minutes: 60, priceMinor: 700000 };
     const profile = (firstName: string) => ({ firstName, lastName: 'Тест', email: 'private@example.com', dateOfBirth: '1990-01-01', specialization: 'Маникюр', experienceIndex: 1,
       city: 'Алматы', region: '', address: 'Абая 10', apartment: '', floor: '', entrance: '', additionalInfo: '', timezone: 'Asia/Almaty', currency: 'KZT', services: [service],
@@ -217,6 +219,17 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
       sender.sent.length = 0;
       assert.deepEqual(await runBefore(13), { sent: 1, failed: 0 });
       assert.deepEqual(sender.sent.map(s => s.phone), ['+77000000002']);
+    });
+
+    await t.test('a master on Free gets no automatic reminders; Premium brings them back', async () => {
+      const id = await book(otherMaster, 20, true);
+      sender.sent.length = 0;
+      // The subscription ran out after the visit was booked.
+      await db.pool.query("UPDATE subscriptions SET expires_at=now()-interval '1 minute' WHERE master_id=(SELECT id FROM masters WHERE phone='+77000000003')");
+      assert.deepEqual(await runBefore(20), { sent: 0, failed: 0 });
+      assert.equal(Number((await db.pool.query('SELECT count(*) FROM client_reminders WHERE event_id=$1', [id])).rows[0].count), 0);
+      await grantPremium(db, ['+77000000003']);
+      assert.deepEqual(await runBefore(20, 100), { sent: 1, failed: 0 });
     });
 
     await t.test('every reminder counts toward one daily cap per master, web bookings included', async () => {

@@ -311,7 +311,10 @@ async function refreshResult(quiet=false){
   catch(error){if(accessBlocked)return;if(error.status===401){clearInterval(statusTimer);resumeId=id;lock(false);show('contact',true);notify('Подтвердите номер, чтобы открыть запись.');}else if(!quiet)notify(error.message,true);}
 }
 function renderProfile(){
-  $('master-name').textContent=profile.name;document.title=`${profile.name} · Запись · Jazu`;
+  // Jazu Premium masters get a page without the Jazu header mark and footer (the legal note still names Jazu).
+  const branded=profile.branding!==false;
+  $('master-name').textContent=profile.name;document.title=branded?`${profile.name} · Запись · Jazu`:`${profile.name} · Запись`;
+  document.querySelector('header .brand').hidden=!branded;document.querySelector('footer').hidden=!branded;
   $('avatar').replaceChildren();$('profile-avatar').replaceChildren();
   if(profile.photos.avatar){for(const id of ['avatar','profile-avatar']){const img=node('img');img.src=`${publicPath}/photos/${profile.photos.avatar.id}`;img.alt=id==='avatar'?'':profile.name;$(id).append(img);}}else $('avatar').textContent=profile.name.split(/\s+/).map(s=>s[0]).slice(0,2).join('');
   $('profile-title').textContent=profile.name;$('specialization').textContent=profile.specialization||'';

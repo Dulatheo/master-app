@@ -10,6 +10,7 @@ import { digest } from './auth';
 import { Database } from './database';
 import { PhotoService } from './photos';
 import { clientDiscountSchema, Discount, DiscountOption, discountMinor, promotionSchema } from './discounts';
+import { SubscriptionsService } from './subscriptions';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
@@ -25,7 +26,7 @@ export const clientDiscountColumn = `CASE WHEN c.discount_kind IS NOT NULL THEN 
 
 @Injectable()
 export class WorkspaceService {
-  constructor(private readonly db: Database, private readonly photos: PhotoService) {}
+  constructor(private readonly db: Database, private readonly photos: PhotoService, private readonly subscriptions: SubscriptionsService) {}
   async snapshot(masterId: string) {
     return this.db.transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -35,7 +36,8 @@ export class WorkspaceService {
       const closedDays = (await client.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day);
       const bookingPage = (await client.query('SELECT slug,enabled,auto_confirm AS "autoConfirm",clients_only AS "clientsOnly" FROM booking_pages WHERE master_id=$1', [masterId])).rows[0] ?? null;
       const customServices = (await client.query('SELECT id,name FROM custom_services WHERE master_id=$1 ORDER BY created_at,id', [masterId])).rows;
-      return { master, clients, events, closedDays, bookingPage, customServices };
+      const plan = await this.subscriptions.plan(masterId, client);
+      return { master, clients, events, closedDays, bookingPage, customServices, plan };
     });
   }
   /** Bookings still waiting for the master. Home loads this on its own, apart from the full snapshot. */
@@ -108,6 +110,7 @@ export class WorkspaceService {
   async saveClientGroups(masterId: string, body: unknown) {
     const settings = clientGroupSettingsSchema.parse(body);
     await this.readMaster(masterId);
+    await this.subscriptions.requirePremium(masterId);
     await this.db.pool.query(
       `INSERT INTO client_group_settings(master_id,new_days,regular_visits,regular_days,lapsed_days) VALUES($1,$2,$3,$4,$5)
        ON CONFLICT (master_id) DO UPDATE SET new_days=EXCLUDED.new_days,regular_visits=EXCLUDED.regular_visits,
@@ -343,6 +346,14 @@ export class WorkspaceService {
       return this.addressImpact(client, masterId, previous, profile);
     });
   }
+  /**
+   * Free has one workplace. A master back on Free keeps the ones they had and may edit or remove them,
+   * but cannot add more while there are more than one.
+   */
+  private async checkWorkplaceLimit(client: PoolClient, masterId: string, previous: Profile, profile: Profile) {
+    const count = profile.workplaces?.length ?? 0;
+    if (count > Math.max(1, previous.workplaces?.length ?? 0)) await this.subscriptions.requirePremium(masterId, client);
+  }
   async saveProfile(masterId: string, body: unknown, confirmationToken?: string) {
     const profile = profileSchema.parse(body);
     if (profile.photos) profile.photos.portfolio = [];
@@ -350,6 +361,7 @@ export class WorkspaceService {
     await this.db.transaction(async client => {
       const previous = await this.lock(client, masterId);
       this.preservePlaces(profile, previous);
+      await this.checkWorkplaceLimit(client, masterId, previous, profile);
       profile.services = colorServices(profile.services, previous.services);
       const impact = await this.addressImpact(client, masterId, previous, profile);
       if (impact.affected.length && confirmationToken !== impact.token)
@@ -392,6 +404,8 @@ export class WorkspaceService {
   private async bookingDiscount(client: PoolClient, masterId: string, clientId: string, input: z.infer<typeof bookingSchema>['discount'], days: string[]): Promise<DiscountOption | null> {
     if (!input) return null;
     if (input.source === 'custom') return { kind: input.kind, value: input.value, source: 'custom' as const };
+    // Promotions and personal discounts are Premium; a one-off discount is free.
+    await this.subscriptions.requirePremium(masterId, client);
     if (input.source === 'promotion') {
       // Every visit of the series has to fall within the promotion.
       const row = (await client.query(`SELECT ${promotionColumns} FROM promotions WHERE master_id=$1 AND id=$2`, [masterId, input.id.toLowerCase()])).rows[0];
@@ -419,6 +433,7 @@ export class WorkspaceService {
     const input = promotionSchema.parse(body);
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
+      await this.subscriptions.requirePremium(masterId, client);
       const row = id
         ? (await client.query(`UPDATE promotions SET name=$3,kind=$4,value=$5,starts_on=$6,ends_on=$7 WHERE master_id=$1 AND id=$2 RETURNING ${promotionColumns}`,
             [masterId, id.toLowerCase(), input.name, input.kind, input.value, input.startsOn, input.endsOn])).rows[0]
@@ -456,6 +471,8 @@ export class WorkspaceService {
     // Same lock as booking creation: a booking sees either the old discount or the new one, never a mix.
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
+      // Removing a discount stays free, so a master back on Free can still clear old ones.
+      if (input) await this.subscriptions.requirePremium(masterId, client);
       const result = await client.query(
         'UPDATE clients SET discount_kind=$3,discount_value=$4,discount_note=$5 WHERE master_id=$1 AND id=$2 AND deleted_at IS NULL RETURNING id',
         [masterId, id.toLowerCase(), input?.kind ?? null, input?.value ?? null, input?.note ?? '']);

@@ -23,6 +23,7 @@ import { AuthGateway, SupabaseAuth } from './supabase-auth';
 import { configuration, isLocalPeer } from './config';
 import { supportContacts } from './support';
 import { AppUpdatesService } from './app-updates';
+import { SubscriptionsService } from './subscriptions';
 
 const webDirectory = resolve(__dirname, '../../../web');
 
@@ -111,12 +112,13 @@ class PublicController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService, private readonly push: PushService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService, private readonly push: PushService, private readonly subscriptions: SubscriptionsService) {}
   @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
     const bytes = await this.photos.get(req.masterId, id);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
   }
   @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
+  @Get('subscription') subscription(@Req() req: AuthenticatedRequest) { return this.subscriptions.plan(req.masterId); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
   @Get('home') home(@Req() req: AuthenticatedRequest) { return this.workspace.home(req.masterId); }
   @Get('marked-days') markedDays(@Req() req: AuthenticatedRequest) { return this.workspace.markedDays(req.masterId); }
@@ -185,7 +187,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     { provide: PUSH_TRANSPORTS, useFactory: () => options.pushTransports ?? transportsFromEnv() },
     // WhatsApp reminders to clients: off without WHATSAPP_REMINDER_TEMPLATE. Tests pass a fake sender.
     { provide: REMINDER_SENDER, useFactory: () => options.reminderSender !== undefined ? options.reminderSender : reminderSenderFromEnv() },
-    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   supportContacts(); // A wrong SUPPORT_* setting stops startup instead of failing on the first request.

@@ -9,6 +9,7 @@ import { DateTime } from 'luxon';
 import { Pool } from 'pg';
 import { createApp } from '../src/app';
 import { testGoTrue } from './gotrue';
+import { grantPremium } from './premium';
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
 
@@ -60,6 +61,7 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
     });
     const first = await login('+77000000001');
     const second = await login('+77000000002');
+    await grantPremium(database!);
     await t.test('codes cannot be reused; resend cooldown is persisted', async () => {
       assert.equal((await call('/auth/verify', 'POST', { challengeId: first.challengeId, code: codes.get('+77000000001') })).status, 401);
       assert.equal((await call('/auth/request-code', 'POST', { phone: '+77000000001' })).status, 429);

@@ -3,6 +3,7 @@ import { DateTime } from 'luxon';
 import { Database } from './database';
 import { ExpensesService } from './expenses';
 import { WorkspaceService } from './workspace';
+import { premiumRequired, SubscriptionsService } from './subscriptions';
 
 /**
  * The monthly report: what the master earned and spent, how visits went, when they are busiest, their
@@ -80,15 +81,26 @@ export class ReportsService {
     private readonly db: Database,
     private readonly expenses: ExpensesService,
     private readonly workspace: WorkspaceService,
+    private readonly subscriptions: SubscriptionsService,
   ) {}
 
-  /** One month ([month] "YYYY-MM", the master's current month by default). */
+  /**
+   * One month ([month] "YYYY-MM", the master's current month by default). The full report is Premium: on
+   * Free only the current month's income comes back (`locked`), and other months are refused.
+   */
   async month(masterId: string, month?: string) {
     // Validates the month and names the master's today; the report's expenses are this screen's total by definition.
     const spent = await this.expenses.month(masterId, month);
     const zone = await this.zone(masterId);
     const start = DateTime.fromISO(`${spent.month}-01`, { zone });
     const [from, to] = [start.toJSDate(), start.plus({ months: 1 }).toJSDate()];
+    if (!await this.subscriptions.isPremium(masterId)) {
+      if (spent.month !== spent.today.slice(0, 7)) throw premiumRequired();
+      const income = (await this.db.pool.query(
+        `SELECT COALESCE(sum(${visitNetMinor}),0)::text AS "incomeMinor" FROM calendar_events e
+         WHERE e.master_id=$1 AND e.starts_at>=$2 AND e.starts_at<$3 AND ${doneVisit}`, [masterId, from, to])).rows[0];
+      return { month: spent.month, today: spent.today, locked: true, incomeMinor: Number(income.incomeMinor) };
+    }
 
     const visits = (await this.db.pool.query(
       `SELECT e.status,(EXTRACT(ISODOW FROM e.starts_at AT TIME ZONE $4)::int-1) AS weekday,
@@ -111,6 +123,7 @@ export class ReportsService {
     return {
       month: spent.month,
       today: spent.today,
+      locked: false,
       incomeMinor: summary.incomeMinor,
       expensesMinor: spent.totalMinor,
       profitMinor: summary.incomeMinor - spent.totalMinor,
