@@ -532,6 +532,103 @@ enum Strings {
         static var bookingPagePreviewNote: String { L("more.bookingPagePreviewNote") }
     }
 
+    enum Paywall {
+        static var leadNew: String { L("paywall.leadNew") }
+        static var leadBack: String { L("paywall.leadBack") }
+        static var trialBadge: String { L("paywall.trialBadge") }
+        static var year: String { L("paywall.year") }
+        static var month: String { L("paywall.month") }
+        static func save(_ percent: Int) -> String { String(format: L("paywall.save"), percent) }
+        /// Markdown: the old price is struck through.
+        static func instead(_ price: String) -> String { String(format: L("paywall.instead"), price) }
+        static func perMonth(_ price: String) -> String { String(format: L("paywall.perMonth"), price) }
+        static func perYear(_ price: String) -> String { String(format: L("paywall.perYear"), price) }
+        static var monthly: String { L("paywall.monthly") }
+        static func termsTrial(from date: String, price: String) -> String { String(format: L("paywall.termsTrial"), date, price) }
+        static func termsPaid(_ price: String) -> String { String(format: L("paywall.termsPaid"), price) }
+        static var ctaTrial: String { L("paywall.ctaTrial") }
+        static var ctaBuy: String { L("paywall.ctaBuy") }
+        static var ctaBuying: String { L("paywall.ctaBuying") }
+        static var ctaLoading: String { L("paywall.ctaLoading") }
+        static var ctaFailed: String { L("paywall.ctaFailed") }
+        static var loadFailed: String { L("paywall.loadFailed") }
+        static var loadFailedHint: String { L("paywall.loadFailedHint") }
+        static var retry: String { L("paywall.retry") }
+        static var cancelAnytime: String { L("paywall.cancelAnytime") }
+        static var restore: String { L("paywall.restore") }
+        static var restoring: String { L("paywall.restoring") }
+        static var legal: String { L("paywall.legal") }
+        static var close: String { L("paywall.close") }
+        static var successPillPaid: String { L("paywall.successPillPaid") }
+        static var successTitleTrial: String { L("paywall.successTitleTrial") }
+        static var successTitlePaid: String { L("paywall.successTitlePaid") }
+        static func successTextTrial(_ date: String) -> String { String(format: L("paywall.successTextTrial"), date) }
+        static var successTextPaid: String { L("paywall.successTextPaid") }
+        static var successToday: String { L("paywall.successToday") }
+        static var successFree: String { L("paywall.successFree") }
+        static var successThen: String { L("paywall.successThen") }
+        static var successPaid: String { L("paywall.successPaid") }
+        static var successNotePaid: String { L("paywall.successNotePaid") }
+        static var successDone: String { L("paywall.successDone") }
+        static var successOpenReport: String { L("paywall.successOpenReport") }
+        static var successShowSubscription: String { L("paywall.successShowSubscription") }
+        static var restored: String { L("paywall.restored") }
+        static var nothingToRestore: String { L("paywall.nothingToRestore") }
+        static var pending: String { L("paywall.pending") }
+        static var failed: String { L("paywall.failed") }
+    }
+
+    enum Subscription {
+        static var title: String { L("subscription.title") }
+        static var moreFree: String { L("subscription.moreFree") }
+        static func moreTrial(_ date: String) -> String { String(format: L("subscription.moreTrial"), date) }
+        static func morePremium(_ date: String) -> String { String(format: L("subscription.morePremium"), date) }
+        static var moreExpired: String { L("subscription.moreExpired") }
+        static var moreFailed: String { L("subscription.moreFailed") }
+        static var pillFree: String { L("subscription.pillFree") }
+        static var pillTrial: String { L("subscription.pillTrial") }
+        static var pillActive: String { L("subscription.pillActive") }
+        static var pillCanceled: String { L("subscription.pillCanceled") }
+        static var pillExpired: String { L("subscription.pillExpired") }
+        static var heroFree: String { L("subscription.heroFree") }
+        static func heroTrial(_ date: String) -> String { String(format: L("subscription.heroTrial"), date) }
+        static func heroActive(_ date: String) -> String { String(format: L("subscription.heroActive"), date) }
+        static func heroCanceled(_ date: String) -> String { String(format: L("subscription.heroCanceled"), date) }
+        static func heroExpired(_ date: String) -> String { String(format: L("subscription.heroExpired"), date) }
+        static var rowPlan: String { L("subscription.rowPlan") }
+        static var rowStatus: String { L("subscription.rowStatus") }
+        static var rowStarted: String { L("subscription.rowStarted") }
+        static var rowStore: String { L("subscription.rowStore") }
+        static var rowFirstCharge: String { L("subscription.rowFirstCharge") }
+        static var rowNextCharge: String { L("subscription.rowNextCharge") }
+        static var rowAccessUntil: String { L("subscription.rowAccessUntil") }
+        static var rowEnded: String { L("subscription.rowEnded") }
+        static var rowAutoRenew: String { L("subscription.rowAutoRenew") }
+        static var planYear: String { L("subscription.planYear") }
+        static var planMonth: String { L("subscription.planMonth") }
+        static var statusTrial: String { L("subscription.statusTrial") }
+        static var statusActive: String { L("subscription.statusActive") }
+        static var statusCanceled: String { L("subscription.statusCanceled") }
+        static var statusExpired: String { L("subscription.statusExpired") }
+        static var autoRenewOn: String { L("subscription.autoRenewOn") }
+        static var autoRenewOff: String { L("subscription.autoRenewOff") }
+        static var storeApple: String { L("subscription.storeApple") }
+        static var storeGoogle: String { L("subscription.storeGoogle") }
+        static func noteTrial(_ date: String) -> String { String(format: L("subscription.noteTrial"), date) }
+        static func noteCanceled(_ date: String) -> String { String(format: L("subscription.noteCanceled"), date) }
+        static var noteExpired: String { L("subscription.noteExpired") }
+        static var noteGoogle: String { L("subscription.noteGoogle") }
+        static var resume: String { L("subscription.resume") }
+        static var manageApple: String { L("subscription.manageApple") }
+        static var manageGoogle: String { L("subscription.manageGoogle") }
+        static func toYear(_ percent: Int) -> String { String(format: L("subscription.toYear"), percent) }
+        static var toMonth: String { L("subscription.toMonth") }
+        static var featuresIncluded: String { L("subscription.featuresIncluded") }
+        static var featuresLocked: String { L("subscription.featuresLocked") }
+        static var loadFailed: String { L("subscription.loadFailed") }
+        static var loadFailedHint: String { L("subscription.loadFailedHint") }
+    }
+
     enum Report {
         static var title: String { L("report.title") }
         static var new: String { L("report.new") }
@@ -573,6 +670,8 @@ enum Strings {
         static func chartSum(_ total: String) -> String { String(format: L("report.chartSum"), total) }
         static func thousands(_ value: String) -> String { String(format: L("report.thousands"), value) }
         static func millions(_ value: String) -> String { String(format: L("report.millions"), value) }
+        static var lockedTitle: String { L("report.lockedTitle") }
+        static var lockedText: String { L("report.lockedText") }
         static func clientsMonth(_ value: Int) -> String { String(format: L("report.clientsMonth"), String(format: L("plural.client" + Plural.form(value)), value)) }
         /// "vs October", from the month number "10".
         static func versus(month: String) -> String { L("report.vs." + month) }
@@ -648,6 +747,7 @@ enum Strings {
     /// plain "N min" label) -- one catalog key instead of duplicating the
     /// same translation under multiple namespaces.
     enum Common {
+        static var ok: String { L("common.ok") }
         static func minutesShort(_ count: Int) -> String { String(format: L("common.minutesShort"), count) }
         /// Compact visit length as in the design: "45 мин", "1 ч", "1 ч 30".
         static func duration(_ minutes: Int) -> String {

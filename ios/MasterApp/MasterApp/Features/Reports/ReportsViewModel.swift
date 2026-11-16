@@ -30,8 +30,10 @@ final class ReportsViewModel: ObservableObject {
     /// Any visit outcome at all: done, cancelled or missed.
     var hasVisits: Bool { (page?.visits).map { $0.done + $0.cancelled + $0.noShow > 0 } ?? false }
     var hasDoneVisits: Bool { (page?.visits.done ?? 0) > 0 }
-    /// Neither visits nor expenses: there is nothing to report.
-    var isEmpty: Bool { phase == .loaded && !hasVisits && !hasExpenses }
+    /// Free: the money figures, with the rest behind Premium.
+    var isLocked: Bool { page?.locked == true }
+    /// Neither visits nor expenses: there is nothing to report. A locked month always shows its lock.
+    var isEmpty: Bool { phase == .loaded && !isLocked && !hasVisits && !hasExpenses }
     /// Whole percent change of income against the previous month; nil when that month earned nothing.
     var comparisonPercent: Int? {
         guard let page, page.previousIncomeMinor > 0 else { return nil }

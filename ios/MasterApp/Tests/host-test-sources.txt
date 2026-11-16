@@ -85,3 +85,8 @@ Features/Notifications/PushRepository.swift
 Features/Notifications/PushCenter.swift
 
 Features/AppUpdate/AppUpdateModel.swift
+Features/Subscription/SubscriptionModels.swift
+Features/Subscription/SubscriptionRepository.swift
+Features/Subscription/PremiumCatalog.swift
+Features/Subscription/PaywallViewModel.swift
+Core/Stores/SubscriptionStore.swift

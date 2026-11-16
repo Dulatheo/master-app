@@ -22,8 +22,11 @@ private enum ReportColor {
 /// [expenses] builds the Expenses screen of a month, so this feature doesn't reach into that one.
 struct ReportsView: View {
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var subscription: SubscriptionStore
     @StateObject private var viewModel: ReportsViewModel
     @State private var expensesMonth: String?
+    @State private var isPaywallPresented = false
+    @State private var isSubscriptionShown = false
     private let expenses: (String) -> AnyView
 
     init(repository: ReportsRepository, expenses: @escaping (String) -> AnyView) {
@@ -54,11 +57,19 @@ struct ReportsView: View {
         .navigationDestination(isPresented: Binding(get: { expensesMonth != nil }, set: { if !$0 { expensesMonth = nil } })) {
             if let expensesMonth { expenses(expensesMonth) }
         }
+        .fullScreenCover(isPresented: $isPaywallPresented, onDismiss: {
+            if subscription.status?.isRunning == true { Task { await viewModel.load() } }
+        }) { PaywallView(store: subscription, opensReport: true, onShowSubscription: { isSubscriptionShown = true }) }
+        .navigationDestination(isPresented: $isSubscriptionShown) { SubscriptionView(store: subscription) }
     }
 
     @ViewBuilder private func content(_ page: ReportMonth) -> some View {
         if viewModel.isCurrentMonth { partialNote(page) }
         hero(page)
+        if page.locked { locked(page) } else { details(page) }
+    }
+
+    @ViewBuilder private func details(_ page: ReportMonth) -> some View {
         trend(page)
         if viewModel.hasVisits { visits(page) } else { noVisits }
         if viewModel.hasDoneVisits {
@@ -69,6 +80,55 @@ struct ReportsView: View {
     }
 
     private func openExpenses() { expensesMonth = viewModel.shownMonth }
+
+    // MARK: Locked (Free)
+
+    /// Free sees the money figures; the rest of the report shows blurred over sample data, under an offer of Premium.
+    private func locked(_ page: ReportMonth) -> some View {
+        let sample = MockReportsRepository.sample(month: page.month, today: page.today)
+        return ZStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 10) {
+                trend(sample)
+                visits(sample)
+                clients(sample)
+                topServices(sample)
+            }
+            .frame(maxHeight: 500, alignment: .top)
+            .clipped()
+            .blur(radius: 7)
+            .opacity(0.75)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            lockCard.padding(.horizontal, 14).padding(.top, 56)
+        }
+    }
+
+    private var lockCard: some View {
+        VStack(spacing: 0) {
+            JazuFlower(size: 44, dark: false)
+                .frame(width: 64, height: 64)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: 0xE7F5EF)))
+            Text(Strings.Report.lockedTitle).font(.system(size: 18, weight: .bold)).foregroundColor(AppColor.ink).padding(.top, 14)
+            Text(Strings.Report.lockedText).font(.system(size: 13.5)).lineSpacing(2).foregroundColor(AppColor.textSecondary)
+                .multilineTextAlignment(.center).padding(.top, 6)
+            Button { isPaywallPresented = true } label: {
+                Text(subscription.offersTrial ? Strings.Paywall.ctaTrial : Strings.Paywall.ctaBuy)
+                    .font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 15).background(Capsule().fill(AppColor.brand))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 16)
+            .accessibilityIdentifier("report-unlock")
+            Text(subscription.offersTrial ? Strings.Paywall.trialBadge : Strings.Paywall.cancelAnytime)
+                .font(.system(size: 12)).foregroundColor(AppColor.textMuted).padding(.top, 8)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(AppColor.cardBackground)
+            .shadow(color: AppColor.ink.opacity(0.16), radius: 20, y: 14))
+    }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()

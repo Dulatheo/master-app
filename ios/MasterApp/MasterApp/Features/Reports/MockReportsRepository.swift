@@ -13,7 +13,12 @@ final class MockReportsRepository: ReportsRepository {
         guard seed else { return }
         let day = today()
         let month = String(day.prefix(7))
-        var page = Self.empty(month: month, today: day)
+        pages[month] = Self.sample(month: month, today: day)
+    }
+
+    /// A busy month: the seeded preview, and what the locked report blurs on Free.
+    static func sample(month: String, today: String) -> ReportMonth {
+        var page = Self.empty(month: month, today: today)
         let income = [410_000, 465_000, 498_000, 521_000, 540_000, 612_000].map { $0 * 100 }
         page.trend = zip(page.trend, income).map { ReportTrendPoint(month: $0.month, incomeMinor: $1) }
         page.incomeMinor = 61_200_000
@@ -29,7 +34,7 @@ final class MockReportsRepository: ReportsRepository {
             ReportService(name: "Наращивание", color: "#7C3AED", count: 9, totalMinor: 10_800_000),
             ReportService(name: "Укрепление", color: "#B45309", count: 10, totalMinor: 7_100_000),
         ]
-        pages[month] = page
+        return page
     }
 
     func month(_ month: String?) async throws -> ReportMonth {
@@ -42,7 +47,7 @@ final class MockReportsRepository: ReportsRepository {
     }
 
     static func empty(month: String, today: String) -> ReportMonth {
-        ReportMonth(month: month, today: today, incomeMinor: 0, expensesMinor: 0, profitMinor: 0, previousIncomeMinor: 0,
+        ReportMonth(month: month, today: today, locked: false, incomeMinor: 0, expensesMinor: 0, profitMinor: 0, previousIncomeMinor: 0,
                     trend: (0..<6).reversed().map { ReportTrendPoint(month: ReportFormat.shift(month: month, by: -$0), incomeMinor: 0) },
                     visits: ReportVisits(done: 0, cancelled: 0, noShow: 0, averageMinor: 0, noShowLossMinor: 0),
                     load: ReportLoad(weekdays: Array(repeating: 0, count: 7), busiest: nil),

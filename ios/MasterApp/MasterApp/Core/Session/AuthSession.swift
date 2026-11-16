@@ -31,6 +31,7 @@ struct SessionStores {
     let bookingSettings: BookingSettingsStore
     let history: HistoryStore
     let bookingRequests: BookingRequestsStore
+    let subscription: SubscriptionStore
 }
 
 /// Who is signed in: sign-in by code, session restore, workspace refresh, sign-out, and the
@@ -89,6 +90,7 @@ final class AuthSession: ObservableObject {
         s.history.reset()
         s.clients.reset()
         s.newAppointment.reset()
+        s.subscription.reset()
     }
 
     // MARK: - Server-backed app (previews keep the explicit in-memory mode)

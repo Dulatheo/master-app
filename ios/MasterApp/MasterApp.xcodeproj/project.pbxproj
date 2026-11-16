@@ -166,6 +166,15 @@
 		FE6621501BCA4399FA185369 /* PendingRequestsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7A353B1963CAADFF526A2E /* PendingRequestsSection.swift */; };
 		FE7ABB55783ED8551136C0E4 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E598B2088E770DE64382F04 /* AppEnvironment.swift */; };
 		FEA75D6821AD5172388C111C /* LocalizationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695BE665CE82410F4659C4D8 /* LocalizationManager.swift */; };
+		E7A5E1D20000000000000003 /* SubscriptionModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D20000000000000002 /* SubscriptionModels.swift */; };
+		E7A5E1D20000000000000005 /* SubscriptionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D20000000000000004 /* SubscriptionRepository.swift */; };
+		E7A5E1D20000000000000007 /* PremiumCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D20000000000000006 /* PremiumCatalog.swift */; };
+		E7A5E1D20000000000000009 /* PaywallViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D20000000000000008 /* PaywallViewModel.swift */; };
+		E7A5E1D2000000000000000B /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D2000000000000000A /* PaywallView.swift */; };
+		E7A5E1D2000000000000000D /* SubscriptionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D2000000000000000C /* SubscriptionView.swift */; };
+		E7A5E1D2000000000000000F /* JazuFlower.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D2000000000000000E /* JazuFlower.swift */; };
+		E7A5E1D20000000000000029 /* SubscriptionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D20000000000000028 /* SubscriptionStore.swift */; };
+		E7A5E1D2000000000000003D /* SubscriptionSuccessView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D2000000000000003C /* SubscriptionSuccessView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -331,6 +340,15 @@
 		FA1300000000000000000002 /* ContactImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactImport.swift; sourceTree = "<group>"; };
 		FEE2A7C0C64A3A64A7C7055C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		FFD50A4855A214265845A109 /* TabBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarView.swift; sourceTree = "<group>"; };
+		E7A5E1D20000000000000002 /* SubscriptionModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionModels.swift; sourceTree = "<group>"; };
+		E7A5E1D20000000000000004 /* SubscriptionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionRepository.swift; sourceTree = "<group>"; };
+		E7A5E1D20000000000000006 /* PremiumCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PremiumCatalog.swift; sourceTree = "<group>"; };
+		E7A5E1D20000000000000008 /* PaywallViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallViewModel.swift; sourceTree = "<group>"; };
+		E7A5E1D2000000000000000A /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
+		E7A5E1D2000000000000000C /* SubscriptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionView.swift; sourceTree = "<group>"; };
+		E7A5E1D2000000000000000E /* JazuFlower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JazuFlower.swift; sourceTree = "<group>"; };
+		E7A5E1D20000000000000028 /* SubscriptionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionStore.swift; sourceTree = "<group>"; };
+		E7A5E1D2000000000000003C /* SubscriptionSuccessView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionSuccessView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -653,6 +671,7 @@
 				9A1262194414C1497B1CE7A1 /* Clients */,
 				E7A5E1D00000000000000001 /* Expenses */,
 				E7A5E1D10000000000000001 /* Reports */,
+				E7A5E1D20000000000000001 /* Subscription */,
 				7B3D9E1A4C5F4E2B8A6D100B /* History */,
 				FFE172CC1E1D166FD1660E51 /* NewAppointment */,
 				57FE3DA829CB73432E6D3964 /* Notifications */,
@@ -674,6 +693,21 @@
 				E7A5E1D0000000000000000C /* ExpenseEditor.swift */,
 			);
 			path = Expenses;
+			sourceTree = "<group>";
+		};
+		E7A5E1D20000000000000001 /* Subscription */ = {
+			isa = PBXGroup;
+			children = (
+				E7A5E1D20000000000000002 /* SubscriptionModels.swift */,
+				E7A5E1D20000000000000004 /* SubscriptionRepository.swift */,
+				E7A5E1D20000000000000006 /* PremiumCatalog.swift */,
+				E7A5E1D20000000000000008 /* PaywallViewModel.swift */,
+				E7A5E1D2000000000000000A /* PaywallView.swift */,
+				E7A5E1D2000000000000000C /* SubscriptionView.swift */,
+				E7A5E1D2000000000000000E /* JazuFlower.swift */,
+				E7A5E1D2000000000000003C /* SubscriptionSuccessView.swift */,
+			);
+			path = Subscription;
 			sourceTree = "<group>";
 		};
 		E7A5E1D10000000000000001 /* Reports */ = {
@@ -730,6 +764,7 @@
 			children = (
 				14C0EED34D529E7C324B7D63 /* ClientsStore.swift */,
 				5A7C1E0B93D24F6A8E1B0C01 /* PromotionsStore.swift */,
+				E7A5E1D20000000000000028 /* SubscriptionStore.swift */,
 				6C2E8F1A5D3B4A7E9B0C2001 /* BookingSettingsStore.swift */,
 				6C2E8F1A5D3B4A7E9B0C3001 /* BookingRequestsStore.swift */,
 				6C2E8F1A5D3B4A7E9B0C4005 /* BookingsStore.swift */,
@@ -907,6 +942,15 @@
 				590D01580F4348B3B7E2F4E8 /* ClientGroupModels.swift in Sources */,
 				97677F691AE74338BA601A27 /* PromotionsView.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C02 /* PromotionsStore.swift in Sources */,
+				E7A5E1D20000000000000003 /* SubscriptionModels.swift in Sources */,
+				E7A5E1D20000000000000005 /* SubscriptionRepository.swift in Sources */,
+				E7A5E1D20000000000000007 /* PremiumCatalog.swift in Sources */,
+				E7A5E1D20000000000000009 /* PaywallViewModel.swift in Sources */,
+				E7A5E1D2000000000000000B /* PaywallView.swift in Sources */,
+				E7A5E1D2000000000000000D /* SubscriptionView.swift in Sources */,
+				E7A5E1D2000000000000000F /* JazuFlower.swift in Sources */,
+				E7A5E1D2000000000000003D /* SubscriptionSuccessView.swift in Sources */,
+				E7A5E1D20000000000000029 /* SubscriptionStore.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C04 /* PromotionsRepository.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C06 /* MockPromotionsRepository.swift in Sources */,
 				5A7C1E0B93D24F6A8E1B0C08 /* PromotionsViewModel.swift in Sources */,
