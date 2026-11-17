@@ -1,11 +1,16 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
+import { z } from 'zod';
+import { AppleTransaction, appleBundleId, appleEnvironments, appleNotificationSchema, appleRenewal, appleRootCertificates,
+  appleTransaction, isFreeTrial, verifyAppleJws } from './app-store';
 import { Database } from './database';
 
 /**
  * Jazu Premium. A master is on Free unless the `subscriptions` row says a store subscription is
- * running: Apple or Google bill it, and the server learns of it from them (purchases and webhooks
- * land in later changes). The free month is the store's introductory offer, reported as `trial`.
+ * running: Apple or Google bill it, and the server learns of it only from data the store signed. The app
+ * sends the App Store transaction after a purchase or restore (`POST /v1/subscriptions/apple`), and App Store
+ * Server Notifications report renewals, cancellations, refunds and expiry. Google lands in a later change.
+ * The free month is the store's introductory offer, reported as `trial`.
  *
  * Premium unlocks: automatic WhatsApp reminders, the full monthly report, promotions, personal
  * discounts, client group thresholds, more than one workplace, and a booking page without the
@@ -33,11 +38,23 @@ export interface Plan {
 export const premiumRequiredKey = 'premium.required';
 export const premiumRequired = () => new ForbiddenException({ message: 'Эта функция доступна в Jazu Premium.', key: premiumRequiredKey });
 
+/** Localization key: the store purchase belongs to another Jazu account. */
+export const otherAccountKey = 'subscription.otherAccount';
+const otherAccount = () => new ConflictException({ message: 'Эта покупка привязана к другому аккаунту Jazu.', key: otherAccountKey });
+
+/** The certificates App Store signatures must lead to; tests provide their own. */
+export const APPLE_ROOTS = Symbol('APPLE_ROOTS');
+export const appleRootsProvider = { provide: APPLE_ROOTS, useValue: appleRootCertificates };
+
+const signed = z.string().min(1).max(16_384);
+const applePurchaseSchema = z.object({ signedTransaction: signed, signedRenewalInfo: signed.optional() }).strict();
+const appleNotificationBodySchema = z.object({ signedPayload: z.string().min(1).max(65_536) }).strict();
+
 const freePlan: Plan = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null };
 
 @Injectable()
 export class SubscriptionsService {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, @Inject(APPLE_ROOTS) private readonly appleRoots: Buffer[]) {}
 
   async plan(masterId: string, query: Pool | PoolClient = this.db.pool): Promise<Plan> {
     const row = (await query.query(
@@ -51,6 +68,81 @@ export class SubscriptionsService {
 
   async isPremium(masterId: string, query: Pool | PoolClient = this.db.pool) {
     return (await query.query('SELECT 1 FROM subscriptions WHERE master_id=$1 AND revoked_at IS NULL AND expires_at>now()', [masterId])).rowCount === 1;
+  }
+
+  /**
+   * The app reports an App Store purchase or restore with the transaction Apple signed (and the renewal info,
+   * when it has it). Only a transaction for this master counts: one bought on their account token, or on a
+   * token no longer anyone's (a deleted account). Returns the plan.
+   */
+  async apple(masterId: string, body: unknown): Promise<Plan> {
+    const input = applePurchaseSchema.parse(body);
+    const transaction = appleTransaction(input.signedTransaction, this.appleRoots);
+    const renewal = input.signedRenewalInfo ? appleRenewal(input.signedRenewalInfo, this.appleRoots) : undefined;
+    const token = transaction.appAccountToken;
+    if (token && token !== masterId && (await this.db.pool.query('SELECT 1 FROM masters WHERE id=$1', [token])).rowCount) throw otherAccount();
+    if (!await this.saveApple(masterId, transaction, renewal?.originalTransactionId === transaction.originalTransactionId ? renewal.autoRenewStatus === 1 : null)) {
+      throw otherAccount();
+    }
+    return this.plan(masterId);
+  }
+
+  /**
+   * App Store Server Notifications V2: whatever happened (renewal, renewal turned off, expiry, refund), the
+   * signed transaction and renewal info say how the subscription stands now. A notification for a purchase the
+   * app has not reported yet is matched by its account token.
+   */
+  async appleNotification(body: unknown): Promise<void> {
+    const { signedPayload } = appleNotificationBodySchema.parse(body);
+    const notification = appleNotificationSchema.safeParse(verifyAppleJws(signedPayload, this.appleRoots));
+    if (!notification.success) throw new ConflictException('Unexpected notification.');
+    const data = notification.data.data;
+    if (!data?.signedTransactionInfo || data.bundleId !== appleBundleId || !appleEnvironments.includes(data.environment)) return;
+    const transaction = appleTransaction(data.signedTransactionInfo, this.appleRoots);
+    const renewal = data.signedRenewalInfo ? appleRenewal(data.signedRenewalInfo, this.appleRoots) : undefined;
+    const owner = (await this.db.pool.query(
+      `SELECT master_id FROM subscriptions WHERE store='apple' AND store_subscription_id=$1
+       UNION ALL SELECT id FROM masters WHERE id=$2 LIMIT 1`, [transaction.originalTransactionId, transaction.appAccountToken ?? null])).rows[0];
+    if (!owner) return;
+    await this.saveApple(owner.master_id, transaction, renewal?.originalTransactionId === transaction.originalTransactionId ? renewal.autoRenewStatus === 1 : null);
+  }
+
+  /**
+   * Writes the master's subscription from a verified transaction. The same subscription takes the transaction of
+   * its latest period (a renewal, or that period's refund); another subscription replaces it only when it runs
+   * longer or the current one was refunded, so an old purchase restored late cannot cut a running one short.
+   * [autoRenew] null keeps what is known. False when the purchase already belongs to another master.
+   */
+  private async saveApple(masterId: string, transaction: AppleTransaction, autoRenew: boolean | null): Promise<boolean> {
+    try {
+      await this.db.transaction(async client => {
+        const current = (await client.query(
+          `SELECT store,store_subscription_id AS "id",expires_at AS "expiresAt",revoked_at AS "revokedAt",auto_renew AS "autoRenew"
+           FROM subscriptions WHERE master_id=$1 FOR UPDATE`, [masterId])).rows[0];
+        const expiresAt = transaction.expiresDate!;
+        const same = current?.store === 'apple' && current.id === transaction.originalTransactionId;
+        const fresh = !current || (same
+          ? expiresAt >= current.expiresAt
+          : !transaction.revocationDate && (expiresAt > current.expiresAt || current.revokedAt !== null));
+        if (fresh) {
+          await client.query(
+            `INSERT INTO subscriptions(master_id,store,product_id,store_subscription_id,in_trial,expires_at,auto_renew,revoked_at,started_at,updated_at)
+             VALUES ($1,'apple',$2,$3,$4,$5,$6,$7,$8,now())
+             ON CONFLICT (master_id) DO UPDATE SET store=EXCLUDED.store,product_id=EXCLUDED.product_id,store_subscription_id=EXCLUDED.store_subscription_id,
+               in_trial=EXCLUDED.in_trial,expires_at=EXCLUDED.expires_at,auto_renew=EXCLUDED.auto_renew,revoked_at=EXCLUDED.revoked_at,
+               started_at=EXCLUDED.started_at,updated_at=now()`,
+            [masterId, transaction.productId, transaction.originalTransactionId, isFreeTrial(transaction), expiresAt,
+              autoRenew ?? (same ? current.autoRenew : true), transaction.revocationDate ?? null, transaction.originalPurchaseDate]);
+        } else if (same && autoRenew !== null) {
+          // An earlier period still tells whether the subscription renews.
+          await client.query('UPDATE subscriptions SET auto_renew=$2,updated_at=now() WHERE master_id=$1', [masterId, autoRenew]);
+        }
+      });
+      return true;
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') return false;
+      throw error;
+    }
   }
 
   /** Refuses with `premium.required` unless the master has Premium. */
