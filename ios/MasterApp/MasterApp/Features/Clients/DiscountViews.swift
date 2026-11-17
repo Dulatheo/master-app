@@ -160,6 +160,7 @@ struct DiscountValueEditor: View {
 struct ClientDiscountSheet: View {
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var subscription: SubscriptionStore
+    @EnvironmentObject private var router: AppRouter
     @State private var isPaywallPresented = false
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ClientDetailViewModel
@@ -248,7 +249,7 @@ struct ClientDiscountSheet: View {
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(session.lastError ?? L("backend.requestFailed")) }
-        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription) { dismiss(); router.showSubscription() }
     }
 
     private func save(_ discount: ClientDiscount?) {

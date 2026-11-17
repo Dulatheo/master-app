@@ -4,6 +4,7 @@ import SwiftUI
 struct PromotionsView: View {
     @EnvironmentObject private var dependencies: AppDependencies
     @EnvironmentObject private var subscription: SubscriptionStore
+    @EnvironmentObject private var router: AppRouter
     @State private var isPaywallPresented = false
     @StateObject private var viewModel: PromotionsViewModel
     @State private var editing: Promotion?
@@ -55,7 +56,7 @@ struct PromotionsView: View {
         .refreshable { await viewModel.load() }
         .sheet(isPresented: $creating) { PromotionEditor(promotion: nil, viewModel: viewModel).appEnvironment(dependencies) }
         .sheet(item: $editing) { PromotionEditor(promotion: $0, viewModel: viewModel).appEnvironment(dependencies) }
-        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription) { router.showSubscription() }
     }
 
     private func create() {
@@ -164,6 +165,7 @@ enum PromotionFormat {
 struct PromotionEditor: View {
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var subscription: SubscriptionStore
+    @EnvironmentObject private var router: AppRouter
     @State private var isPaywallPresented = false
     @Environment(\.dismiss) private var dismiss
     let promotion: Promotion?
@@ -308,7 +310,7 @@ struct PromotionEditor: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
-        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription) { dismiss(); router.showSubscription() }
     }
 
     private func title(_ text: String) -> some View {

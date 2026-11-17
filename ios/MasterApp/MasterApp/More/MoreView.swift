@@ -101,8 +101,16 @@ struct MoreView: View {
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(session.lastError ?? L("backend.requestFailed")) }
-        .onAppear { presentBookingSettingsIfNeeded() }
+        .onAppear { presentBookingSettingsIfNeeded(); presentSubscriptionIfNeeded() }
         .onChange(of: router.openBookingSettings) { _ in presentBookingSettingsIfNeeded() }
+        .onChange(of: router.openSubscription) { _ in presentSubscriptionIfNeeded() }
+    }
+
+    private func presentSubscriptionIfNeeded() {
+        guard router.openSubscription else { return }
+        router.openSubscription = false
+        destination = nil
+        isSubscriptionShown = true
     }
 
     private func presentBookingSettingsIfNeeded() {
@@ -611,7 +619,7 @@ private struct SettingsDetailSheet: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .interactiveDismissDisabled(hasChanges || source.session.isBusy || savingWorkplace)
-        .premiumPaywall(isPresented: $isPaywallPresented, store: source.subscriptionStore)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: source.subscriptionStore) { dismiss(); source.router.showSubscription() }
         .onChange(of: editedDraft.services) { services in
             guard destination == .services, services != source.profile.draft.services else { return }
             Task {

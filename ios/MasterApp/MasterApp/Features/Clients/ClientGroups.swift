@@ -25,6 +25,7 @@ struct ClientGroupStyle {
 struct ClientGroupsView: View {
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var subscription: SubscriptionStore
+    @EnvironmentObject private var router: AppRouter
     @State private var isPaywallPresented = false
     @StateObject private var viewModel: ClientGroupsViewModel
     @State private var editing: Field?
@@ -101,7 +102,7 @@ struct ClientGroupsView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) { saveBar }
-        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription) { router.showSubscription() }
         .refreshable { await viewModel.reload() }
         .task { await viewModel.reload() }
         .task(id: viewModel.draft) { await viewModel.previewDraft() }

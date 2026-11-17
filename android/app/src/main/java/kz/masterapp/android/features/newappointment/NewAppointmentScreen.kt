@@ -141,7 +141,8 @@ import java.time.LocalDate
                         if (locked) PremiumBadge()
                     }
                     Switch(draft.remindClient && !locked, { value ->
-                        if (locked) dependencies.router.openPaywall() else vm.update { it.copy(remindClient = value) }
+                        // "View subscription" only closes the paywall: the booking being filled in stays.
+                        if (locked) dependencies.router.openPaywall(showsSubscription = false) else vm.update { it.copy(remindClient = value) }
                     })
                 }
             }
@@ -214,7 +215,7 @@ import java.time.LocalDate
     adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> vm.update { it.copy(services = it.services.map { item -> if (item.id == updated.id) updated else item }, start = null) }; adjusting = null } }
     if (editingDiscount) VisitDiscountSheet(draft.client?.takeIf { !draft.isNew }?.discount, fullCost, discount, { editingDiscount = false }, dayPromotions,
         // The sheet is a window over the paywall: it closes first.
-        locked = locked, onLocked = { editingDiscount = false; dependencies.router.openPaywall() }) { choice ->
+        locked = locked, onLocked = { editingDiscount = false; dependencies.router.openPaywall(showsSubscription = false) }) { choice ->
         vm.update { it.copy(discountChoice = choice, discountTouched = true) }
     }
     if (discard) Confirm(s("newAppointment.discardTitle"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) { vm.discard() }

@@ -235,9 +235,10 @@ struct NewAppointmentView: View {
                 discountTouched = true
             }
             // Over the discount sheet, which a cover from the form cannot open over.
-            .premiumPaywall(isPresented: $isDiscountPaywallPresented, store: subscription)
+            // "View subscription" only closes it: the booking being filled in stays.
+            .premiumPaywall(isPresented: $isDiscountPaywallPresented, store: subscription, onShowSubscription: nil)
         }
-        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription, onShowSubscription: nil)
         .onChange(of: scenePhase) { phase in
             if phase == .active { revalidateTime() }
         }
@@ -542,6 +543,12 @@ struct NewAppointmentView: View {
         }
     }
 
+    /// The reminder switch for the tap and for VoiceOver alike: off without Premium, where turning it on opens the paywall.
+    private var reminder: Binding<Bool> {
+        Binding(get: { remindClient && !subscription.isLocked },
+                set: { on in if subscription.isLocked { isPaywallPresented = true } else { remindClient = on } })
+    }
+
     /// The whole row toggles: a bare Toggle in this scrolling sheet only reacted to drags, not taps. Reminders are
     /// Premium: without it the row stays off and opens the paywall.
     private var reminderSection: some View {
@@ -549,7 +556,7 @@ struct NewAppointmentView: View {
             if subscription.isLocked { isPaywallPresented = true } else { remindClient.toggle() }
         } label: {
             Card {
-                Toggle(isOn: $remindClient) {
+                Toggle(isOn: reminder) {
                     HStack(spacing: 8) {
                         Text(Strings.NewAppointment.remindClient)
                         if subscription.isLocked { PremiumBadge() }
@@ -562,7 +569,10 @@ struct NewAppointmentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityRepresentation { Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient) }
+        .accessibilityRepresentation {
+            Toggle(subscription.isLocked ? Strings.NewAppointment.remindClient + ", " + Strings.Subscription.premiumBadge : Strings.NewAppointment.remindClient,
+                   isOn: reminder)
+        }
     }
 
     private var detailsSection: some View {
