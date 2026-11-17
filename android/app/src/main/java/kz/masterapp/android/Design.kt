@@ -36,8 +36,19 @@ class Translations(context: Context) {
     fun text(language: String, key: String, vararg args: Any): String {
         val item = (extras[key] ?: values[key])?.jsonObject
         var value = item?.get(language)?.jsonPrimitive?.content ?: item?.get("en")?.jsonPrimitive?.content ?: key
-        args.forEach { value = value.replaceFirst(Regex("%@|%d|%s"), it.toString()) }
-        return value
+        return if (args.isEmpty()) value else format(value, args)
+    }
+}
+private val placeholder = Regex("%%|%(\\d+)\\$[@ds]|%[@ds]")
+/** The copy's printf subset (as iOS `String(format:)` reads it): `%@`, `%d`, `%s`, positional `%1$@` and `%%`. */
+fun format(template: String, args: Array<out Any>): String {
+    var next = 0
+    return placeholder.replace(template) { match ->
+        when {
+            match.value == "%%" -> "%"
+            match.groupValues[1].isNotEmpty() -> args.getOrNull(match.groupValues[1].toInt() - 1)?.toString() ?: match.value
+            else -> args.getOrNull(next++)?.toString() ?: match.value
+        }
     }
 }
 val LocalStrings = staticCompositionLocalOf<(String, Array<out Any>) -> String> { { key, _ -> key } }

@@ -178,6 +178,8 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun expenses(month: String?): ExpenseMonth = read("GET", if (month == null) "expenses" else "expenses?month=$month")
     /** One month of the report, or the master's current month when [month] is null. */
     suspend fun report(month: String?): ReportMonth = read("GET", if (month == null) "reports/month" else "reports/month?month=$month")
+    /** The master's Jazu Premium plan. */
+    suspend fun subscription(): SubscriptionPlan = read("GET", "subscription")
     /** Creates ([id] null) or edits an expense; the answer has no month to occur in. */
     suspend fun saveExpense(id: String?, input: ExpenseInput): Expense =
         if (id == null) read("POST", "expenses", wireJson.encodeToString(input)) else read("PUT", "expenses/$id", wireJson.encodeToString(input))
