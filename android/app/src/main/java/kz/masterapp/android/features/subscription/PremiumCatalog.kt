@@ -71,7 +71,6 @@ class PlayPremiumCatalog(context: Context) : PremiumCatalog, PurchasesUpdatedLis
             .build()
     }
     private val lock = Mutex()
-    private var product: ProductDetails? = null
     @Volatile private var purchaseResult: CompletableDeferred<PremiumPurchaseResult>? = null
 
     private suspend fun connect() {
@@ -88,17 +87,18 @@ class PlayPremiumCatalog(context: Context) : PremiumCatalog, PurchasesUpdatedLis
         }
     }
 
+    /**
+     * Asks Google every time: the offers this account may take change once it starts the free month or subscribes,
+     * so an answer kept from earlier would promise the trial again.
+     */
     private suspend fun details(): ProductDetails = lock.withLock {
-        product?.let { return it }
         connect()
         val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(
             QueryProductDetailsParams.Product.newBuilder().setProductId(PRODUCT_ID).setProductType(BillingClient.ProductType.SUBS).build())).build()
         val answer = client.queryProductDetails(params)
         if (answer.billingResult.responseCode != BillingClient.BillingResponseCode.OK)
             throw BillingFailure(answer.billingResult.responseCode, answer.billingResult.debugMessage)
-        val found = answer.productDetailsList?.firstOrNull { it.productId == PRODUCT_ID } ?: throw BillingFailure(-1, "no product $PRODUCT_ID")
-        product = found
-        found
+        answer.productDetailsList?.firstOrNull { it.productId == PRODUCT_ID } ?: throw BillingFailure(-1, "no product $PRODUCT_ID")
     }
 
     private fun ProductDetails.offers(period: PremiumPeriod) = subscriptionOfferDetails.orEmpty().filter { it.basePlanId == period.basePlanId }

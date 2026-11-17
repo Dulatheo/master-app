@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kz.masterapp.android.features.subscription.PremiumCatalog
+import kz.masterapp.android.features.subscription.PremiumOffers
 import kz.masterapp.android.features.subscription.SubscriptionRepository
 import kz.masterapp.android.features.subscription.SubscriptionStatus
 import kz.masterapp.android.features.subscription.status
@@ -53,6 +54,11 @@ class SubscriptionStore(
             if ((e as? ApiFailure)?.status == 401) requests.report(e)
         }
         if (trialEligibility == null) trialEligibility = runCatching { catalog.trialEligibility() }.getOrNull()
+    }
+
+    /** Fresh store prices: whether any plan still has the free month is the store's current answer on eligibility. */
+    fun noteOffers(offers: PremiumOffers) {
+        trialEligibility = offers.month.hasFreeTrial || offers.year.hasFreeTrial
     }
 
     /** After a purchase or a restore: the server's plan, which only the server may change. */

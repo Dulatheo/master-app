@@ -104,6 +104,25 @@ class PaywallViewModelTest {
         assertNull(vm.busy)
     }
 
+    @Test fun theFreeMonthIsNotPromisedAgainAfterItStarted() = runBlocking {
+        // Google stops listing the trial offer once the account has taken it.
+        catalog.onStore = { repository.plan = running; catalog.freeTrial = false }
+        viewModel().apply { load(); purchase(null) }
+        assertFalse(store.offersTrial)
+        val reopened = viewModel()
+        reopened.load()
+        assertFalse(reopened.offersTrial)
+        assertEquals("paywall.ctaBuy", reopened.ctaKey)
+    }
+
+    @Test fun eachOpeningReadsTheStoresCurrentOffers() = runBlocking {
+        viewModel().load()
+        assertTrue(store.offersTrial)
+        catalog.freeTrial = false
+        viewModel().load()
+        assertFalse(store.offersTrial)
+    }
+
     @Test fun aPurchaseTheServerHasNotSeenWaits() = runBlocking {
         val vm = viewModel()
         vm.load()

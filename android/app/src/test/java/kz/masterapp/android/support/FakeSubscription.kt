@@ -42,7 +42,9 @@ class FakePremiumCatalog : PremiumCatalog {
 
     override suspend fun offers(): PremiumOffers {
         if (offersFail) throw IllegalStateException("offline")
-        return PremiumOffers(PremiumOffer(PremiumPeriod.Month, month, freeTrial, ::format), PremiumOffer(PremiumPeriod.Year, year, freeTrial, ::format))
+        // Like Google Play: only an eligible account is offered the free month.
+        val trial = freeTrial && eligible != false
+        return PremiumOffers(PremiumOffer(PremiumPeriod.Month, month, trial, ::format), PremiumOffer(PremiumPeriod.Year, year, trial, ::format))
     }
 
     override suspend fun trialEligibility(): Boolean? = eligible?.let { it && freeTrial }

@@ -64,7 +64,9 @@ class PaywallViewModel(
         if (offers == null) phase = Phase.Loading
         if (store.plan == null || store.trialEligibility == null) runCatching { store.loadNow() }.onFailure { if (it is CancellationException) throw it }
         try {
-            offers = store.catalog.offers()
+            val fresh = store.catalog.offers()
+            store.noteOffers(fresh)
+            offers = fresh
             phase = Phase.Ready
         } catch (e: CancellationException) {
             throw e
