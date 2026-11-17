@@ -82,12 +82,16 @@ function json(part: string): unknown {
   try { return JSON.parse(Buffer.from(part, 'base64url').toString('utf8')); } catch { throw invalid(); }
 }
 
+const signedSchema = z.object({ signedDate: z.number().int().nonnegative() }).passthrough();
+
 /**
  * Checks a JWS the App Store signed and returns its payload: the chain leads from a certificate carrying
- * Apple's App Store marker, through Apple's WWDR intermediate, to one of [roots], every certificate valid
- * [at]; and the signature is the leaf's. Anything else is refused.
+ * Apple's App Store marker, through Apple's WWDR intermediate, to one of [roots], and the signature is the
+ * leaf's. Every certificate must be valid [at], by default when Apple signed the payload (its `signedDate`),
+ * as Apple's own library checks offline: a purchase signed a year ago still counts after its certificate
+ * expires. Anything else is refused.
  */
-export function verifyAppleJws(jws: string, roots: Buffer[] = appleRootCertificates, at: Date = new Date()): unknown {
+export function verifyAppleJws(jws: string, roots: Buffer[] = appleRootCertificates, at?: Date): unknown {
   const parts = jws.split('.');
   if (parts.length !== 3 || parts.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) throw invalid();
   const header = headerSchema.safeParse(json(parts[0]!));
@@ -97,15 +101,18 @@ export function verifyAppleJws(jws: string, roots: Buffer[] = appleRootCertifica
   const [leaf, intermediate, root] = chain as [X509Certificate, X509Certificate, X509Certificate];
   // The last certificate must be a root kept here, byte for byte.
   if (!roots.some(trusted => trusted.equals(root.raw))) throw invalid();
-  for (const certificate of chain) {
-    if (new Date(certificate.validFrom) > at || new Date(certificate.validTo) < at) throw invalid();
-  }
   if (!leaf.verify(intermediate.publicKey) || !intermediate.verify(root.publicKey) || !leaf.checkIssued(intermediate) || !intermediate.checkIssued(root)) throw invalid();
   if (!intermediate.ca || !leaf.raw.includes(leafMarker) || !intermediate.raw.includes(intermediateMarker)) throw invalid();
   // ES256: the signature is r‖s (IEEE P1363), over "header.payload".
   const signature = Buffer.from(parts[2]!, 'base64url');
   if (signature.length !== 64 || !verify('sha256', Buffer.from(`${parts[0]}.${parts[1]}`), { key: leaf.publicKey, dsaEncoding: 'ieee-p1363' }, signature)) throw invalid();
-  return json(parts[1]!);
+  const payload = signedSchema.safeParse(json(parts[1]!));
+  if (!payload.success) throw invalid();
+  const when = at ?? new Date(payload.data.signedDate);
+  for (const certificate of chain) {
+    if (new Date(certificate.validFrom) > when || new Date(certificate.validTo) < when) throw invalid();
+  }
+  return payload.data;
 }
 
 /**

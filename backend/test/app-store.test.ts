@@ -14,6 +14,8 @@ import { testGoTrue } from './gotrue';
 
 const signer = testAppleSigner();
 const day = 86_400_000;
+/** Before anything the tests sign, after the test certificates start: what Apple signed earlier. */
+const earlier = Date.now();
 
 /** A StoreKit 2 transaction for the monthly plan, bought now; [fields] override. */
 function transaction(fields: Record<string, unknown> = {}) {
@@ -24,7 +26,7 @@ function transaction(fields: Record<string, unknown> = {}) {
 }
 
 test('App Store signatures: only a chain to the trusted root with Apple\'s markers counts', () => {
-  const payload = { hello: 'world' };
+  const payload = { hello: 'world', signedDate: Date.now() };
   assert.deepEqual(verifyAppleJws(signer.sign(payload), [signer.root]), payload);
   // Apple's real root does not trust the test chain.
   assert.throws(() => verifyAppleJws(signer.sign(payload), appleRootCertificates));
@@ -34,12 +36,15 @@ test('App Store signatures: only a chain to the trusted root with Apple\'s marke
   const unmarked = testAppleSigner(false);
   assert.throws(() => verifyAppleJws(unmarked.sign(payload), [unmarked.root]));
   const [head, , signature] = signer.sign(payload).split('.');
-  assert.throws(() => verifyAppleJws(`${head}.${Buffer.from('{"hello":"there"}').toString('base64url')}.${signature}`, [signer.root]));
+  assert.throws(() => verifyAppleJws(`${head}.${Buffer.from(JSON.stringify({ ...payload, hello: 'there' })).toString('base64url')}.${signature}`, [signer.root]));
   // Another key signing under the trusted chain's certificates.
   assert.throws(() => verifyAppleJws(other.sign(payload, signer.x5c), [signer.root]));
   assert.throws(() => verifyAppleJws('not.a.jws', [signer.root]));
   // After the certificates expire.
   assert.throws(() => verifyAppleJws(signer.sign(payload), [signer.root], new Date(Date.now() + 10 * day)));
+  // By default the certificates are checked when Apple signed: then, not now, and the date must be there.
+  assert.throws(() => verifyAppleJws(signer.sign({ ...payload, signedDate: Date.now() + 10 * day }), [signer.root]));
+  assert.throws(() => verifyAppleJws(signer.sign({ hello: 'world' }), [signer.root]));
 });
 
 test('App Store purchases and notifications grant Premium, against an isolated PostgreSQL schema', async t => {
@@ -124,11 +129,24 @@ test('App Store purchases and notifications grant Premium, against an isolated P
       plan = (await call('/subscription', 'GET', undefined, token)).body;
       assert.equal(new Date(plan.expiresAt).getTime(), later);
       assert.equal(plan.autoRenew, false);
+      // Renewal info signed before that, arriving late, does not turn renewal back on.
+      assert.equal((await purchase({ expiresDate: Date.now() + 5 * day }, token, { autoRenewStatus: 1, signedDate: earlier })).status, 200);
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.autoRenew, false);
     });
 
-    await t.test('a refund ends Premium', async () => {
-      assert.equal((await notify({ expiresDate: Date.now() + 60 * day, revocationDate: Date.now() }, undefined, 'REFUND')).status, 200);
+    await t.test('a refund ends Premium, and a purchase signed before it does not bring Premium back', async () => {
+      const period = Date.now() + 60 * day;
+      assert.equal((await notify({ expiresDate: period, revocationDate: Date.now() }, undefined, 'REFUND')).status, 200);
       assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'expired');
+      // The same period as the app saved it before the refund.
+      assert.equal((await purchase({ expiresDate: period, signedDate: earlier })).status, 200);
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'expired');
+      // Another subscription bought before the refund.
+      assert.equal((await purchase({ originalTransactionId: 'original-5', purchaseDate: Date.now() - 2 * day, expiresDate: Date.now() + 30 * day })).status, 200);
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'expired');
+      // Apple reversing the refund signs the period again, later.
+      assert.equal((await notify({ expiresDate: period, signedDate: Date.now() + 1000 }, undefined, 'REFUND_REVERSED')).status, 200);
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'premium');
     });
 
     await t.test('a notification for an unreported purchase finds the master by the account token', async () => {
@@ -146,6 +164,17 @@ test('App Store purchases and notifications grant Premium, against an isolated P
       const old = await call('/subscriptions/apple', 'POST', { signedTransaction: signer.sign(transaction({ originalTransactionId: 'original-4', appAccountToken: otherId, expiresDate: Date.now() - day })) }, other);
       assert.equal(old.status, 200);
       assert.deepEqual(old.body, running);
+    });
+
+    await t.test('a purchase and its notification arriving together keep the later period', async () => {
+      const third = await login('+77000000003');
+      const thirdId = (await db.pool.query("SELECT id FROM masters WHERE phone='+77000000003'")).rows[0].id as string;
+      const renewed = Date.now() + 60 * day;
+      await Promise.all([
+        purchase({ originalTransactionId: 'original-6', appAccountToken: thirdId }, third),
+        notify({ originalTransactionId: 'original-6', appAccountToken: thirdId, expiresDate: renewed }, undefined, 'SUBSCRIBED'),
+      ]);
+      assert.equal(new Date((await call('/subscription', 'GET', undefined, third)).body.expiresAt).getTime(), renewed);
     });
   } finally {
     await app?.close();
