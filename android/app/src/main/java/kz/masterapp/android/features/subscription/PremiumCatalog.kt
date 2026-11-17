@@ -14,10 +14,14 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kz.masterapp.core.ApiFailure
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Currency
@@ -33,18 +37,34 @@ enum class PremiumPurchaseResult {
     Cancelled,
 }
 
+/** Hands a store purchase token to the server; throws when the server did not take it. */
+typealias PurchaseDelivery = suspend (purchaseToken: String) -> Unit
+
+/** The server refused the purchase for good (a 4xx other than 401): the master sees why, and it is not reported again. */
+fun isRefusal(error: Throwable): Boolean = error is ApiFailure && error.status in 400..499 && error.status != 401
+
 /**
- * The store side of Premium: prices, whether the free month is offered, purchase and restore. The server still
- * decides whether the master has Premium.
+ * The store side of Premium: prices, whether the free month is offered, purchase and restore. The server decides
+ * whether the master has Premium, and acknowledges a purchase with Google once it has it: a purchase it never
+ * gets is refunded by Google after three days.
  */
 interface PremiumCatalog {
     suspend fun offers(): PremiumOffers
     /** Whether this store account still gets the free month: false when no plan offers it, null when the store cannot say. */
     suspend fun trialEligibility(): Boolean?
-    /** [account] ties the purchase to the master, so the server can match Google's reports to them. */
-    suspend fun purchase(period: PremiumPeriod, account: String?, activity: Activity?): PremiumPurchaseResult
-    /** Asks the store for the account's purchases again. */
-    suspend fun restore()
+    /**
+     * Buys [period] and hands the purchase to the server with [deliver]. Purchased once the server has it; a delivery
+     * that fails for now leaves it Pending (it is handed over again later), a refusal ([isRefusal]) is thrown.
+     * [account] ties the purchase to the master, so the server can match Google's reports to them.
+     */
+    suspend fun purchase(period: PremiumPeriod, account: String?, activity: Activity?, deliver: PurchaseDelivery): PremiumPurchaseResult
+    /** Hands the account's purchases to the server again. */
+    suspend fun restore(deliver: PurchaseDelivery)
+    /**
+     * Hands purchases the server has not acknowledged to [deliver] now, in [scope], and whenever one arrives outside
+     * a purchase (a pending payment that cleared). Replaces an earlier listener; null stops it.
+     */
+    fun listen(scope: CoroutineScope?, deliver: PurchaseDelivery?)
 }
 
 /** The store refused or failed; [code] is a `BillingClient.BillingResponseCode`. */
@@ -62,7 +82,7 @@ class PlayPremiumCatalog(context: Context) : PremiumCatalog, PurchasesUpdatedLis
     }
 
     private val context = context.applicationContext
-    /** Built on first use, so an app start that never opens Premium does not bind to Google Play. */
+    /** Built on first use: when the master's plan first loads, to hand over purchases the server has not got. */
     private val client by lazy {
         BillingClient.newBuilder(context)
             .setListener(this)
@@ -71,7 +91,9 @@ class PlayPremiumCatalog(context: Context) : PremiumCatalog, PurchasesUpdatedLis
             .build()
     }
     private val lock = Mutex()
-    @Volatile private var purchaseResult: CompletableDeferred<PremiumPurchaseResult>? = null
+    /** What the purchase flow ended with, and the token of the purchase it made. */
+    @Volatile private var purchaseResult: CompletableDeferred<Pair<PremiumPurchaseResult, String?>>? = null
+    @Volatile private var listener: Pair<CoroutineScope, PurchaseDelivery>? = null
 
     private suspend fun connect() {
         if (client.isReady) return
@@ -125,7 +147,7 @@ class PlayPremiumCatalog(context: Context) : PremiumCatalog, PurchasesUpdatedLis
         PremiumPeriod.entries.any { details.trial(it) != null }
     }
 
-    override suspend fun purchase(period: PremiumPeriod, account: String?, activity: Activity?): PremiumPurchaseResult {
+    override suspend fun purchase(period: PremiumPeriod, account: String?, activity: Activity?, deliver: PurchaseDelivery): PremiumPurchaseResult {
         requireNotNull(activity) { "A purchase needs the activity on screen." }
         val details = details()
         val offer = details.trial(period) ?: details.basePlan(period)
@@ -138,43 +160,79 @@ class PlayPremiumCatalog(context: Context) : PremiumCatalog, PurchasesUpdatedLis
                 .setOldPurchaseToken(running.purchaseToken)
                 .setSubscriptionReplacementMode(BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION).build())
         }
-        val result = CompletableDeferred<PremiumPurchaseResult>()
+        val result = CompletableDeferred<Pair<PremiumPurchaseResult, String?>>()
         purchaseResult = result
         val launched = client.launchBillingFlow(activity, builder.build())
-        when (launched.responseCode) {
-            BillingClient.BillingResponseCode.OK -> {}
-            BillingClient.BillingResponseCode.USER_CANCELED -> return PremiumPurchaseResult.Cancelled.also { purchaseResult = null }
-            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> return PremiumPurchaseResult.Purchased.also { purchaseResult = null }
+        val (outcome, token) = when (launched.responseCode) {
+            BillingClient.BillingResponseCode.OK -> result.await()
+            BillingClient.BillingResponseCode.USER_CANCELED -> { purchaseResult = null; return PremiumPurchaseResult.Cancelled }
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> { purchaseResult = null; PremiumPurchaseResult.Purchased to current()?.purchaseToken }
             else -> { purchaseResult = null; throw BillingFailure(launched.responseCode, launched.debugMessage) }
         }
-        return result.await()
+        if (outcome != PremiumPurchaseResult.Purchased || token == null) return outcome
+        return try {
+            deliver(token)
+            PremiumPurchaseResult.Purchased
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isRefusal(e)) throw e
+            // Google charged, the server has not got it yet: it is handed over again on the next start or restore.
+            PremiumPurchaseResult.Pending
+        }
+    }
+
+    /** The account's paid Premium purchases. */
+    private suspend fun owned(): List<Purchase> {
+        connect()
+        val answer = client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build())
+        return answer.purchasesList.filter { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
     }
 
     /** The account's running Premium purchase, if any. */
-    private suspend fun current(): Purchase? {
-        connect()
-        val answer = client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build())
-        return answer.purchasesList.firstOrNull { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
-    }
+    private suspend fun current(): Purchase? = owned().firstOrNull()
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
-        val waiting = purchaseResult ?: return
-        purchaseResult = null
         val ours = purchases.orEmpty().filter { PRODUCT_ID in it.products }
+        val paid = ours.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         // The purchase stays unacknowledged until the server has it; the server acknowledges it with Google.
+        val waiting = purchaseResult ?: run {
+            // Outside a purchase: a pending payment cleared while the app runs.
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) ours.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED && !it.isAcknowledged }.forEach(::handOver)
+            return
+        }
+        purchaseResult = null
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> waiting.complete(when {
-                ours.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } -> PremiumPurchaseResult.Purchased
-                ours.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> PremiumPurchaseResult.Pending
-                else -> PremiumPurchaseResult.Cancelled
+                paid != null -> PremiumPurchaseResult.Purchased to paid.purchaseToken
+                ours.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> PremiumPurchaseResult.Pending to null
+                else -> PremiumPurchaseResult.Cancelled to null
             })
-            BillingClient.BillingResponseCode.USER_CANCELED -> waiting.complete(PremiumPurchaseResult.Cancelled)
-            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> waiting.complete(PremiumPurchaseResult.Purchased)
+            BillingClient.BillingResponseCode.USER_CANCELED -> waiting.complete(PremiumPurchaseResult.Cancelled to null)
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> waiting.complete(PremiumPurchaseResult.Purchased to paid?.purchaseToken)
             else -> waiting.completeExceptionally(BillingFailure(result.responseCode, result.debugMessage))
         }
     }
 
-    override suspend fun restore() {
-        current()
+    /** Hands [purchase] to the listener in the background; a failure waits for the next start or restore. */
+    private fun handOver(purchase: Purchase) {
+        val (scope, deliver) = listener ?: return
+        scope.launch {
+            try { deliver(purchase.purchaseToken) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    override suspend fun restore(deliver: PurchaseDelivery) {
+        owned().forEach { deliver(it.purchaseToken) }
+    }
+
+    override fun listen(scope: CoroutineScope?, deliver: PurchaseDelivery?) {
+        listener = if (scope != null && deliver != null) scope to deliver else null
+        scope ?: return
+        // A purchase the server never got (the app closed, the network failed) is handed over at start, within Google's three days.
+        scope.launch {
+            val waiting = try { owned().filter { !it.isAcknowledged } } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            waiting.forEach(::handOver)
+        }
     }
 }

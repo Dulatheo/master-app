@@ -180,6 +180,9 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun report(month: String?): ReportMonth = read("GET", if (month == null) "reports/month" else "reports/month?month=$month")
     /** The master's Jazu Premium plan. */
     suspend fun subscription(): SubscriptionPlan = read("GET", "subscription")
+    /** Hands a Google Play purchase to the server, which checks it with Google and acknowledges it; returns the plan. */
+    suspend fun googlePurchase(purchaseToken: String): SubscriptionPlan =
+        read("POST", "subscriptions/google", buildJsonObject { put("purchaseToken", purchaseToken) }.toString())
     /** Creates ([id] null) or edits an expense; the answer has no month to occur in. */
     suspend fun saveExpense(id: String?, input: ExpenseInput): Expense =
         if (id == null) read("POST", "expenses", wireJson.encodeToString(input)) else read("PUT", "expenses/$id", wireJson.encodeToString(input))

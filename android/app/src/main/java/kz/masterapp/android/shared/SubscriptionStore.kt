@@ -6,8 +6,11 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import android.app.Activity
 import kz.masterapp.android.features.subscription.PremiumCatalog
 import kz.masterapp.android.features.subscription.PremiumOffers
+import kz.masterapp.android.features.subscription.PremiumPeriod
+import kz.masterapp.android.features.subscription.PremiumPurchaseResult
 import kz.masterapp.android.features.subscription.SubscriptionRepository
 import kz.masterapp.android.features.subscription.SubscriptionStatus
 import kz.masterapp.android.features.subscription.status
@@ -29,6 +32,8 @@ class SubscriptionStore(
     var phase by mutableStateOf("idle"); private set
     /** Whether the store account still gets the free month; null until the store answers. */
     var trialEligibility by mutableStateOf<Boolean?>(null); private set
+    /** Store purchases are handed to the server from the first load until sign-out. */
+    private var listening = false
 
     val status: SubscriptionStatus? get() = plan?.status
     /** The free month is offered: the store's answer, or, until it gives one, only to a master who never subscribed. */
@@ -41,6 +46,10 @@ class SubscriptionStore(
 
     suspend fun loadNow() {
         val repo = repository ?: return
+        if (!listening) {
+            listening = true
+            catalog.listen(requests.scope, ::deliver)
+        }
         if (plan == null) phase = "loading"
         try {
             plan = requests.read("subscription") { repo.plan() }
@@ -67,14 +76,27 @@ class SubscriptionStore(
         loadNow()
     }
 
-    /** Asks the store for this account's purchases, then reads the plan again. True when Premium runs. */
+    /** Hands a store purchase to the server; its answer is the plan. */
+    private suspend fun deliver(purchaseToken: String) {
+        val repo = repository ?: throw ApiFailure(key = "backend.requestFailed")
+        plan = repo.google(purchaseToken)
+        phase = "loaded"
+    }
+
+    /** Buys [period] in the store and hands the purchase to the server. */
+    suspend fun purchase(period: PremiumPeriod, activity: Activity?): PremiumPurchaseResult =
+        catalog.purchase(period, account(), activity, ::deliver)
+
+    /** Hands this account's store purchases to the server, then reads the plan again. True when Premium runs. */
     suspend fun restore(): Boolean {
-        catalog.restore()
+        catalog.restore(::deliver)
         refresh()
         return status?.isRunning == true
     }
 
     fun reset() {
+        if (listening) catalog.listen(null, null)
+        listening = false
         plan = null
         phase = "idle"
         trialEligibility = null

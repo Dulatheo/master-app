@@ -102,6 +102,38 @@ class PaywallViewModelTest {
         assertEquals("23900 ₸", success.price)
         assertEquals(16, success.until.dayOfMonth)
         assertNull(vm.busy)
+        assertEquals(listOf("token.yearly"), repository.reported)
+    }
+
+    @Test fun theServerDecidesWhatAPurchaseGrants() = runBlocking {
+        val vm = viewModel()
+        vm.load()
+        // Another master's purchase: the server's reason, and the purchase is not reported as pending.
+        repository.refusal = ApiFailure(409, "subscription.otherAccount")
+        assertNull(vm.purchase(null))
+        assertEquals("subscription.otherAccount", vm.errorKey)
+        // The server out of reach: the purchase waits to be handed over again.
+        vm.errorKey = null
+        repository.refusal = ApiFailure(503)
+        assertNull(vm.purchase(null))
+        assertEquals("paywall.pending", vm.errorKey)
+        // A lapsed session is not a refusal either.
+        vm.errorKey = null
+        repository.refusal = ApiFailure(401, "backend.sessionExpired")
+        assertNull(vm.purchase(null))
+        assertEquals("paywall.pending", vm.errorKey)
+        assertEquals(listOf("token.yearly", "token.yearly", "token.yearly"), repository.reported)
+    }
+
+    @Test fun storePurchasesReachTheServerFromLoadUntilSignOut() = runBlocking {
+        store.loadNow()
+        val listener = catalog.listener!!
+        repository.plan = running
+        listener("token.cleared")
+        assertEquals(listOf("token.cleared"), repository.reported)
+        assertEquals(SubscriptionStatus.Trial, store.status)
+        store.reset()
+        assertNull(catalog.listener)
     }
 
     @Test fun theFreeMonthIsNotPromisedAgainAfterItStarted() = runBlocking {
@@ -150,11 +182,17 @@ class PaywallViewModelTest {
         vm.load()
         assertEquals(PaywallViewModel.Outcome.Notice("paywall.nothingToRestore"), vm.restore())
         catalog.onStore = { repository.plan = running }
+        catalog.owned = listOf("token.old")
         assertEquals(PaywallViewModel.Outcome.Done("paywall.restored"), vm.restore())
+        assertEquals(listOf("token.old"), repository.reported)
+        repository.refusal = ApiFailure(409, "subscription.otherAccount")
+        assertNull(vm.restore())
+        assertEquals("subscription.otherAccount", vm.errorKey)
+        repository.refusal = null
         catalog.restoreFails = true
         assertNull(vm.restore())
         assertEquals("paywall.failed", vm.errorKey)
-        assertEquals(3, catalog.restores)
+        assertEquals(4, catalog.restores)
     }
 
     @Test fun storeResetForgetsThePlan() = runBlocking {

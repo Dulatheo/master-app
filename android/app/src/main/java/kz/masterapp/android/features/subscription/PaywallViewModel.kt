@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kz.masterapp.android.shared.SubscriptionStore
+import kz.masterapp.core.ApiFailure
 import java.time.ZonedDateTime
 
 /**
@@ -92,7 +93,7 @@ class PaywallViewModel(
         val period = selected
         busy = Busy.Buying
         try {
-            when (store.catalog.purchase(period, store.account(), activity)) {
+            when (store.purchase(period, activity)) {
                 PremiumPurchaseResult.Purchased -> {
                     store.refresh()
                     // Only the server grants Premium: until it reports the plan running, the purchase waits.
@@ -109,12 +110,16 @@ class PaywallViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorKey = "paywall.failed"
+            errorKey = failureKey(e)
         } finally {
             busy = null
         }
         return null
     }
+
+    /** A refusal from the server says why (another account's purchase); anything else is a failed purchase. */
+    private fun failureKey(error: Exception) = if (isRefusal(error)) (error as ApiFailure).key else "paywall.failed"
+
 
     /** Asks the store for earlier purchases; closes the paywall when Premium is back. */
     suspend fun restore(): Outcome? {
@@ -125,7 +130,7 @@ class PaywallViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorKey = "paywall.failed"
+            errorKey = failureKey(e)
             return null
         } finally {
             busy = null

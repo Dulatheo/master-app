@@ -6,19 +6,31 @@ import kz.masterapp.android.features.subscription.PremiumOffer
 import kz.masterapp.android.features.subscription.PremiumOffers
 import kz.masterapp.android.features.subscription.PremiumPeriod
 import kz.masterapp.android.features.subscription.PremiumPurchaseResult
+import kz.masterapp.android.features.subscription.PurchaseDelivery
+import kz.masterapp.android.features.subscription.isRefusal
+import kotlinx.coroutines.CoroutineScope
 import kz.masterapp.android.features.subscription.SubscriptionRepository
 import kz.masterapp.core.*
 import java.math.BigDecimal
 
-/** The server's plan, changed by the test; [afterPurchase] is what it reports once a purchase went through. */
+/** The server's plan, changed by the test, and the purchase tokens reported to it. */
 class FakeSubscriptionRepository : SubscriptionRepository {
     var plan = SubscriptionPlan()
     var fails = false
     var reads = 0
+    val reported = mutableListOf<String>()
+    /** What reporting a purchase fails with, as the server answers it. */
+    var refusal: ApiFailure? = null
 
     override suspend fun plan(): SubscriptionPlan {
         reads++
         if (fails) throw ApiFailure(status = 500)
+        return plan
+    }
+
+    override suspend fun google(purchaseToken: String): SubscriptionPlan {
+        reported += purchaseToken
+        refusal?.let { throw it }
         return plan
     }
 }
@@ -37,6 +49,9 @@ class FakePremiumCatalog : PremiumCatalog {
     var onStore: () -> Unit = {}
     val purchases = mutableListOf<Pair<PremiumPeriod, String?>>()
     var restores = 0
+    /** The account's purchase tokens, handed over on restore; a purchase hands over "token.<base plan>". */
+    var owned = listOf<String>()
+    var listener: PurchaseDelivery? = null
 
     private fun format(amount: BigDecimal) = "${amount.stripTrailingZeros().toPlainString()} ₸"
 
@@ -49,16 +64,29 @@ class FakePremiumCatalog : PremiumCatalog {
 
     override suspend fun trialEligibility(): Boolean? = eligible?.let { it && freeTrial }
 
-    override suspend fun purchase(period: PremiumPeriod, account: String?, activity: Activity?): PremiumPurchaseResult {
+    /** Like Google Play: a purchase counts once the server has it; a refusal is thrown, other failures leave it pending. */
+    override suspend fun purchase(period: PremiumPeriod, account: String?, activity: Activity?, deliver: PurchaseDelivery): PremiumPurchaseResult {
         purchases += period to account
         if (purchaseFails) throw IllegalStateException("store")
-        if (result == PremiumPurchaseResult.Purchased) onStore()
-        return result
+        if (result != PremiumPurchaseResult.Purchased) return result
+        onStore()
+        return try {
+            deliver("token.${period.basePlanId}")
+            result
+        } catch (e: Exception) {
+            if (isRefusal(e)) throw e
+            PremiumPurchaseResult.Pending
+        }
     }
 
-    override suspend fun restore() {
+    override suspend fun restore(deliver: PurchaseDelivery) {
         restores++
         if (restoreFails) throw IllegalStateException("store")
         onStore()
+        owned.forEach { deliver(it) }
+    }
+
+    override fun listen(scope: CoroutineScope?, deliver: PurchaseDelivery?) {
+        listener = deliver
     }
 }
