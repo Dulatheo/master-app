@@ -23,7 +23,7 @@ import { AuthGateway, SupabaseAuth } from './supabase-auth';
 import { configuration, isLocalPeer } from './config';
 import { supportContacts } from './support';
 import { AppUpdatesService } from './app-updates';
-import { SubscriptionsService } from './subscriptions';
+import { APPLE_ROOTS, appleRootsProvider, SubscriptionsService } from './subscriptions';
 
 const webDirectory = resolve(__dirname, '../../../web');
 
@@ -101,7 +101,9 @@ class ApiErrors implements ExceptionFilter {
 
 @Controller('v1')
 class PublicController {
-  constructor(private readonly auth: AuthService, private readonly db: Database, private readonly appUpdates: AppUpdatesService) {}
+  constructor(private readonly auth: AuthService, private readonly db: Database, private readonly appUpdates: AppUpdatesService, private readonly subscriptions: SubscriptionsService) {}
+  /** App Store Server Notifications V2 (App Store Connect → App Information). Apple signs them; nothing else is trusted. */
+  @Post('app-store/notifications') @HttpCode(200) async appStoreNotification(@Body() body: unknown) { await this.subscriptions.appleNotification(body); return {}; }
   @Get('app-config') appConfig(@Query() query: Record<string, unknown>) { return this.appUpdates.configuration(query); }
   @Get('health') async health() { await this.db.pool.query('SELECT 1'); await this.auth.health(); const config = configuration(); return { status: 'ok', database: 'connected', authDelivery: config.fixedTestAuth ? 'staging-fixed-code' : 'supabase', environment: config.environment }; }
   @Get('support') support() { return supportContacts(); }
@@ -119,6 +121,7 @@ class PrivateController {
   }
   @Put('booking-page') bookingPage(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.booking.setEnabled(req.masterId, body); }
   @Get('subscription') subscription(@Req() req: AuthenticatedRequest) { return this.subscriptions.plan(req.masterId); }
+  @Post('subscriptions/apple') @HttpCode(200) applePurchase(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.subscriptions.apple(req.masterId, body); }
   @Get('workspace') snapshot(@Req() req: AuthenticatedRequest) { return this.workspace.snapshot(req.masterId); }
   @Get('home') home(@Req() req: AuthenticatedRequest) { return this.workspace.home(req.masterId); }
   @Get('marked-days') markedDays(@Req() req: AuthenticatedRequest) { return this.workspace.markedDays(req.masterId); }
@@ -178,7 +181,7 @@ class PrivateController {
   @Post('account/delete') @HttpCode(200) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.accountDeletion.confirm(req.masterId, req.sessionHash, body); }
 }
 
-export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null } = {}) {
+export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null; appleRoots?: Buffer[] } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
@@ -187,6 +190,8 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     { provide: PUSH_TRANSPORTS, useFactory: () => options.pushTransports ?? transportsFromEnv() },
     // WhatsApp reminders to clients: off without WHATSAPP_REMINDER_TEMPLATE. Tests pass a fake sender.
     { provide: REMINDER_SENDER, useFactory: () => options.reminderSender !== undefined ? options.reminderSender : reminderSenderFromEnv() },
+    // Apple Root CA - G3; tests sign with their own root.
+    options.appleRoots ? { provide: APPLE_ROOTS, useValue: options.appleRoots } : appleRootsProvider,
     AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}

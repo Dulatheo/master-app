@@ -79,7 +79,7 @@ final class PaywallViewModel: ObservableObject {
         busy = .buying
         defer { busy = nil }
         do {
-            switch try await store.catalog.purchase(period, account: store.account()) {
+            switch try await store.purchase(period) {
             case .purchased:
                 await store.refresh()
                 // Only the server grants Premium: until it reports the plan running, the purchase waits.
@@ -97,9 +97,15 @@ final class PaywallViewModel: ObservableObject {
             }
         } catch is CancellationError {
         } catch {
-            errorMessage = Strings.Paywall.failed
+            errorMessage = Self.message(for: error)
         }
         return nil
+    }
+
+    /// The server's own reason when it refuses the purchase (another master's), else the general failure.
+    private static func message(for error: Error) -> String {
+        if case BackendError.server(409, let message) = error { return message }
+        return Strings.Paywall.failed
     }
 
     /// Asks the store for earlier purchases; closes the paywall when Premium is back.
@@ -112,7 +118,7 @@ final class PaywallViewModel: ObservableObject {
         } catch is CancellationError {
             return nil
         } catch {
-            errorMessage = Strings.Paywall.failed
+            errorMessage = Self.message(for: error)
             return nil
         }
         return .notice(Strings.Paywall.nothingToRestore)

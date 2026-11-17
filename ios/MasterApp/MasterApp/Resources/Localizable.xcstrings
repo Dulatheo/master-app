@@ -2048,6 +2048,29 @@
         }
       }
     },
+    "subscription.otherAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This purchase belongs to another Jazu account. Sign in to it to use Premium."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бұл сатып алу басқа Jazu аккаунтына байланған. Premium-ді пайдалану үшін соған кіріңіз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта покупка привязана к другому аккаунту Jazu. Войдите в него, чтобы пользоваться Premium."
+          }
+        }
+      }
+    },
     "subscription.pillActive" : {
       "extractionState" : "manual",
       "localizations" : {

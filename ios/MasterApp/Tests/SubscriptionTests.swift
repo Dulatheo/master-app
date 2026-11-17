@@ -98,9 +98,18 @@ struct SubscriptionTests {
         let expected = PremiumSuccess(trial: true, period: .month, price: Strings.Paywall.perMonth(offers.month.displayPrice), until: now.addingTimeInterval(30 * 86_400))
         check(await paywall.purchase() == .purchased(expected), "A purchase with the free month opens the success screen with the server's end date")
         check(store.status == .trial && store.plan?.period == .month && !store.offersTrial, "The plan is read again from the server after a purchase")
+        check(repository.reported.last == StorePurchase(signedTransaction: "mock.month", signedRenewalInfo: nil), "The purchase goes to the server")
+        repository.refusal = BackendError.server(409, "taken")
+        check(await paywall.purchase() == nil && paywall.errorMessage == "taken", "A purchase that is another master's shows the server's reason")
+        repository.refusal = nil
+        paywall.errorMessage = nil
 
         // Restore: nothing found keeps the paywall open; a running plan closes it.
-        check(await paywall.restore() == .done(Strings.Paywall.restored) && catalog.restoreCount == 1, "Restore finds the running plan")
+        let owned = StorePurchase(signedTransaction: "mock.owned", signedRenewalInfo: "mock.renewal")
+        catalog.owned = [owned]
+        check(await paywall.restore() == .done(Strings.Paywall.restored) && catalog.restoreCount == 1 && repository.reported.last == owned,
+              "Restore hands the store's purchases to the server and finds the running plan")
+        catalog.owned = []
         repository.current = .free
         let again = PaywallViewModel(store: store)
         await again.load()

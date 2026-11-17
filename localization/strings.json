@@ -65,6 +65,7 @@
   "paywall.nothingToRestore": {"ru": "Активных покупок не найдено", "en": "No active purchases found", "kk": "Белсенді сатып алулар табылмады"},
   "paywall.pending": {"ru": "Покупка ждёт подтверждения. Premium включится, когда её одобрят.", "en": "The purchase is waiting for approval. Premium turns on once it’s approved.", "kk": "Сатып алу растауды күтуде. Мақұлданғанда Premium қосылады."},
   "paywall.failed": {"ru": "Не удалось оформить подписку. Попробуйте ещё раз.", "en": "Couldn’t subscribe. Please try again.", "kk": "Жазылымды рәсімдеу мүмкін болмады. Қайталап көріңіз."},
+  "subscription.otherAccount": {"ru": "Эта покупка привязана к другому аккаунту Jazu. Войдите в него, чтобы пользоваться Premium.", "en": "This purchase belongs to another Jazu account. Sign in to it to use Premium.", "kk": "Бұл сатып алу басқа Jazu аккаунтына байланған. Premium-ді пайдалану үшін соған кіріңіз."},
   "subscription.title": {"ru": "Подписка", "en": "Subscription", "kk": "Жазылым"},
   "subscription.moreFree": {"ru": "Бесплатный", "en": "Free", "kk": "Тегін"},
   "subscription.moreTrial": {"ru": "Пробный · до %@", "en": "Trial · until %@", "kk": "Сынақ · %@ дейін"},
