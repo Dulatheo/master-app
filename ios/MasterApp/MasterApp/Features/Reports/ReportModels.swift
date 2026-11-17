@@ -46,6 +46,8 @@ struct ReportService: Codable, Hashable, Identifiable {
 struct ReportMonth: Codable {
     var month: String
     var today: String
+    /// Free: only the money figures come back; the details below them are Premium.
+    var locked: Bool
     var incomeMinor: Int
     var expensesMinor: Int
     var profitMinor: Int
@@ -56,6 +58,30 @@ struct ReportMonth: Codable {
     var load: ReportLoad
     var clients: ReportClients
     var topServices: [ReportService]
+}
+
+extension ReportMonth {
+    private enum CodingKeys: String, CodingKey {
+        case month, today, locked, incomeMinor, expensesMinor, profitMinor, previousIncomeMinor, trend, visits, load, clients, topServices
+    }
+
+    /// A locked month has no details: they decode as an empty month.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        month = try container.decode(String.self, forKey: .month)
+        today = try container.decode(String.self, forKey: .today)
+        locked = try container.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+        incomeMinor = try container.decode(Int.self, forKey: .incomeMinor)
+        expensesMinor = try container.decodeIfPresent(Int.self, forKey: .expensesMinor) ?? 0
+        profitMinor = try container.decodeIfPresent(Int.self, forKey: .profitMinor) ?? incomeMinor - expensesMinor
+        previousIncomeMinor = try container.decodeIfPresent(Int.self, forKey: .previousIncomeMinor) ?? 0
+        trend = try container.decodeIfPresent([ReportTrendPoint].self, forKey: .trend) ?? []
+        visits = try container.decodeIfPresent(ReportVisits.self, forKey: .visits)
+            ?? ReportVisits(done: 0, cancelled: 0, noShow: 0, averageMinor: 0, noShowLossMinor: 0)
+        load = try container.decodeIfPresent(ReportLoad.self, forKey: .load) ?? ReportLoad(weekdays: Array(repeating: 0, count: 7), busiest: nil)
+        clients = try container.decodeIfPresent(ReportClients.self, forKey: .clients) ?? ReportClients(new: 0, returning: 0, lapsed: nil)
+        topServices = try container.decodeIfPresent([ReportService].self, forKey: .topServices) ?? []
+    }
 }
 
 enum ReportFormat {

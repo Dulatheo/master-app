@@ -17,6 +17,7 @@ struct MoreView: View {
     @EnvironmentObject private var historyStore: HistoryStore
     @EnvironmentObject private var promotionsStore: PromotionsStore
     @EnvironmentObject private var clientsStore: ClientsStore
+    @EnvironmentObject private var subscription: SubscriptionStore
     @EnvironmentObject private var session: AuthSession
     @State private var showQRSheet = false
     @State private var destination: SettingsDestination?
@@ -24,6 +25,8 @@ struct MoreView: View {
     @State private var isSitePresented = false
     @State private var isTourPresented = false
     @State private var saveFailed = false
+    @State private var isPaywallPresented = false
+    @State private var isSubscriptionShown = false
 
     private var draft: RegistrationDraft { profile.draft }
 
@@ -70,6 +73,8 @@ struct MoreView: View {
                 // A pushed screen that hides the tab bar and presented a sheet can leave it hidden on the way back.
                 .toolbar(.visible, for: .tabBar)
                 .task { await bookingSettings.loadPage() }
+                .task { await subscription.load() }
+                .navigationDestination(isPresented: $isSubscriptionShown) { SubscriptionView(store: subscription) }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.light, for: .navigationBar)
         }
@@ -77,6 +82,9 @@ struct MoreView: View {
         .preferredColorScheme(.light)
         .sheet(item: $destination) { destination in
             SettingsDetailSheet(destination: destination, source: dependencies)
+        }
+        .fullScreenCover(isPresented: $isPaywallPresented) {
+            PaywallView(store: subscription, onShowSubscription: { isSubscriptionShown = true })
         }
         .fullScreenCover(isPresented: $isTourPresented) {
             OnboardingView { isTourPresented = false }
@@ -290,6 +298,8 @@ struct MoreView: View {
 
     private var settingsGroup1: some View {
         group {
+            subscriptionRow
+            rowDivider
             NavigationLink {
                 ReportsView(repository: dependencies.reportsRepository) { month in
                     AnyView(ExpensesView(repository: dependencies.expensesRepository, requests: session, month: month))
@@ -355,6 +365,42 @@ struct MoreView: View {
     private func settingsRow(_ target: SettingsDestination, value: String? = nil) -> some View {
         Button { destination = target } label: { rowLabel(target.title, value: value) }
             .buttonStyle(.plain)
+    }
+
+    /// Subscription: the plan at a glance. Without a running plan the tap goes straight to the paywall.
+    private var subscriptionRow: some View {
+        Button {
+            if subscription.status?.isRunning == true { isSubscriptionShown = true } else { isPaywallPresented = true }
+        } label: {
+            HStack(spacing: 9) {
+                Text(Strings.Subscription.title).font(.system(size: 14.5, weight: .medium)).foregroundColor(AppColor.ink)
+                Spacer(minLength: 8)
+                if subscription.plan == nil && subscription.phase != .failed {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(hex: 0xEEF1F0)).frame(width: 120, height: 14)
+                        .accessibilityHidden(true)
+                } else {
+                    let (value, color) = subscriptionValue
+                    Text(value).font(.system(size: 13)).foregroundColor(color).lineLimit(1)
+                }
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(AppColor.chevron)
+            }
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("more-subscription")
+    }
+
+    private var subscriptionValue: (String, Color) {
+        guard let plan = subscription.plan else { return (Strings.Subscription.moreFailed, Color(hex: 0xB0532F)) }
+        let until = plan.expiresAt.map { SubscriptionFormat.shortDate($0) } ?? ""
+        switch plan.status {
+        case .free: return (Strings.Subscription.moreFree, AppColor.textMuted)
+        case .trial: return (Strings.Subscription.moreTrial(until), AppColor.brandDark)
+        case .active: return (Strings.Subscription.morePremium(until), AppColor.brandDark)
+        case .canceled: return (Strings.Subscription.morePremium(until), AppColor.textMuted)
+        case .expired: return (Strings.Subscription.moreExpired, Color(hex: 0xB0532F))
+        }
     }
 
     private func rowLabel(_ title: String, value: String?, discountIcon: Bool = false, badge: String? = nil) -> some View {

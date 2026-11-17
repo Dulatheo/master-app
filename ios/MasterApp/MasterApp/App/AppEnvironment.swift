@@ -12,7 +12,7 @@ extension View {
             .environmentObject(dependencies.bookingsStore).environmentObject(dependencies.breaksStore)
             .environmentObject(dependencies.scheduleStore).environmentObject(dependencies.newAppointmentStore)
             .environmentObject(dependencies.bookingSettingsStore).environmentObject(dependencies.historyStore)
-            .environmentObject(dependencies.bookingRequestsStore)
+            .environmentObject(dependencies.bookingRequestsStore).environmentObject(dependencies.subscriptionStore)
             .environmentObject(dependencies.scheduleViewModel).environmentObject(dependencies.newAppointmentViewModel)
     }
 }

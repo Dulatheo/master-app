@@ -15,10 +15,13 @@ import { Database } from './database';
  * The server decides alone: the apps show what `plan` says and lock what the API refuses.
  */
 
-export type PlanTier = 'free' | 'trial' | 'premium';
+/** `expired`: the master had a subscription that ran out or was refunded; it is Free otherwise. */
+export type PlanTier = 'free' | 'trial' | 'premium' | 'expired';
 export interface Plan {
   tier: PlanTier;
-  /** When the paid or free period ends; null on Free. */
+  /** When the master first subscribed; null on Free. */
+  startedAt: Date | null;
+  /** When the paid or free period ends (or ended); null on Free. */
   expiresAt: Date | null;
   /** Whether the store will charge again at `expiresAt`. */
   autoRenew: boolean;
@@ -30,7 +33,7 @@ export interface Plan {
 export const premiumRequiredKey = 'premium.required';
 export const premiumRequired = () => new ForbiddenException({ message: 'Эта функция доступна в Jazu Premium.', key: premiumRequiredKey });
 
-const freePlan: Plan = { tier: 'free', expiresAt: null, autoRenew: false, store: null, productId: null };
+const freePlan: Plan = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null };
 
 @Injectable()
 export class SubscriptionsService {
@@ -38,10 +41,12 @@ export class SubscriptionsService {
 
   async plan(masterId: string, query: Pool | PoolClient = this.db.pool): Promise<Plan> {
     const row = (await query.query(
-      `SELECT store,product_id AS "productId",in_trial AS "inTrial",expires_at AS "expiresAt",auto_renew AS "autoRenew"
-       FROM subscriptions WHERE master_id=$1 AND revoked_at IS NULL AND expires_at>now()`, [masterId])).rows[0];
+      `SELECT store,product_id AS "productId",in_trial AS "inTrial",started_at AS "startedAt",expires_at AS "expiresAt",
+         auto_renew AS "autoRenew",(revoked_at IS NULL AND expires_at>now()) AS active
+       FROM subscriptions WHERE master_id=$1`, [masterId])).rows[0];
     if (!row) return freePlan;
-    return { tier: row.inTrial ? 'trial' : 'premium', expiresAt: row.expiresAt, autoRenew: row.autoRenew, store: row.store, productId: row.productId };
+    const tier: PlanTier = !row.active ? 'expired' : row.inTrial ? 'trial' : 'premium';
+    return { tier, startedAt: row.startedAt, expiresAt: row.expiresAt, autoRenew: row.active && row.autoRenew, store: row.store, productId: row.productId };
   }
 
   async isPremium(masterId: string, query: Pool | PoolClient = this.db.pool) {
