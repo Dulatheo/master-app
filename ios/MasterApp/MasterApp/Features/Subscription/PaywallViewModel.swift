@@ -27,7 +27,8 @@ final class PaywallViewModel: ObservableObject {
         self.now = now
     }
 
-    var offersTrial: Bool { store.offersTrial }
+    /// The chosen plan starts with the free month: the account is eligible and the plan has one.
+    var offersTrial: Bool { store.offersTrial && (offers?.offer(selected).hasFreeTrial ?? true) }
     var lead: String { store.status == .expired || store.status == .canceled ? Strings.Paywall.leadBack : Strings.Paywall.leadNew }
     var canBuy: Bool { phase == .ready && busy == nil }
 
@@ -81,11 +82,12 @@ final class PaywallViewModel: ObservableObject {
             switch try await store.catalog.purchase(period, account: store.account()) {
             case .purchased:
                 await store.refresh()
+                // Only the server grants Premium: until it reports the plan running, the purchase waits.
+                guard store.status?.isRunning == true, let until = store.plan?.expiresAt else {
+                    errorMessage = Strings.Paywall.pending
+                    return nil
+                }
                 let price = offers.offer(period).displayPrice
-                // The server's date once it has the purchase; until then the store's period from today.
-                let length = trial || period == .month ? DateComponents(month: 1) : DateComponents(year: 1)
-                let until = store.plan?.expiresAt.flatMap { store.status?.isRunning == true ? $0 : nil }
-                    ?? BookingCalendar.calendar.date(byAdding: length, to: now()) ?? now()
                 return .purchased(PremiumSuccess(trial: trial, period: period,
                                                  price: period == .year ? Strings.Paywall.perYear(price) : Strings.Paywall.perMonth(price), until: until))
             case .pending:

@@ -14,7 +14,7 @@ enum PremiumPurchaseResult: Equatable {
 @MainActor
 protocol PremiumCatalog: AnyObject {
     func offers() async throws -> PremiumOffers
-    /// Whether this store account still gets the free month; nil when the store cannot say.
+    /// Whether this store account still gets the free month: false when no plan has one, nil when the store cannot say.
     func trialEligibility() async -> Bool?
     /// [account] ties the purchase to the master, so the server can match the store's reports to them.
     func purchase(_ period: PremiumPeriod, account: UUID?) async throws -> PremiumPurchaseResult
@@ -44,14 +44,17 @@ final class StoreKitPremiumCatalog: PremiumCatalog {
         func offer(_ period: PremiumPeriod) -> PremiumOffer {
             let product = products[period]!
             let style = product.priceFormatStyle.precision(.fractionLength(0...2))
-            return PremiumOffer(period: period, price: product.price, format: { $0.formatted(style) })
+            return PremiumOffer(period: period, price: product.price, hasFreeTrial: product.subscription?.introductoryOffer?.paymentMode == .freeTrial,
+                                format: { $0.formatted(style) })
         }
         return PremiumOffers(month: offer(.month), year: offer(.year))
     }
 
     func trialEligibility() async -> Bool? {
-        guard let product = try? await load()[.year], let subscription = product.subscription,
-              subscription.introductoryOffer != nil else { return nil }
+        guard let products = try? await load() else { return nil }
+        // Both plans are one subscription group: the free month is offered once per Apple ID across it.
+        let withTrial = products.values.filter { $0.subscription?.introductoryOffer?.paymentMode == .freeTrial }
+        guard let subscription = withTrial.first?.subscription else { return false }
         return await subscription.isEligibleForIntroOffer
     }
 
@@ -90,12 +93,18 @@ final class MockPremiumCatalog: PremiumCatalog {
     }
 
     static let offers = PremiumOffers(
-        month: PremiumOffer(period: .month, price: 2_990, format: tenge),
-        year: PremiumOffer(period: .year, price: 23_900, format: tenge))
+        month: PremiumOffer(period: .month, price: 2_990, hasFreeTrial: true, format: tenge),
+        year: PremiumOffer(period: .year, price: 23_900, hasFreeTrial: true, format: tenge))
+
+    /// Which plans have the free month.
+    var freeTrial: Set<PremiumPeriod> = [.month, .year]
 
     func offers() async throws -> PremiumOffers {
         if fails { throw Unavailable() }
-        return Self.offers
+        var offers = Self.offers
+        offers.month.hasFreeTrial = freeTrial.contains(.month)
+        offers.year.hasFreeTrial = freeTrial.contains(.year)
+        return offers
     }
 
     func trialEligibility() async -> Bool? { eligible }

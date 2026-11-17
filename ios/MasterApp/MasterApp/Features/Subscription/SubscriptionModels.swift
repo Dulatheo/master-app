@@ -67,12 +67,14 @@ enum PremiumPeriod: String, CaseIterable, Identifiable {
 struct PremiumOffer: Equatable {
     var period: PremiumPeriod
     var price: Decimal
+    /// The store gives the first month free on this plan (an introductory free trial is set up for it).
+    var hasFreeTrial: Bool
     /// Formats an amount in the store's currency, without kopecks when there are none.
     var format: (Decimal) -> String
 
     var displayPrice: String { format(price) }
 
-    static func == (lhs: PremiumOffer, rhs: PremiumOffer) -> Bool { lhs.period == rhs.period && lhs.price == rhs.price }
+    static func == (lhs: PremiumOffer, rhs: PremiumOffer) -> Bool { lhs.period == rhs.period && lhs.price == rhs.price && lhs.hasFreeTrial == rhs.hasFreeTrial }
 }
 
 /// The paywall's prices: both plans, or nil while they load.

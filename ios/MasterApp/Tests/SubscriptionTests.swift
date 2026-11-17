@@ -70,12 +70,26 @@ struct SubscriptionTests {
         paywall.select(.month)
         check(paywall.terms == Strings.Paywall.termsTrial(from: firstCharge, price: Strings.Paywall.perMonth(offers.month.displayPrice)), "The terms follow the chosen plan")
 
+        // A plan without a free month set up in the store never promises one.
+        catalog.freeTrial = [.year]
+        let yearOnly = PaywallViewModel(store: store, now: { now })
+        await yearOnly.load()
+        check(yearOnly.offersTrial && yearOnly.ctaTitle == Strings.Paywall.ctaTrial, "The yearly plan keeps its free month")
+        yearOnly.select(.month)
+        check(!yearOnly.offersTrial && yearOnly.ctaTitle == Strings.Paywall.ctaBuy
+              && yearOnly.terms == Strings.Paywall.termsPaid(Strings.Paywall.perMonth(offers.month.displayPrice)), "The monthly plan without one charges today")
+        catalog.freeTrial = [.month, .year]
+
         catalog.result = .cancelled
         check(await paywall.purchase() == nil && paywall.errorMessage == nil, "A cancelled purchase keeps the paywall open, without an error")
         catalog.result = .pending
         check(await paywall.purchase() == nil && paywall.errorMessage == Strings.Paywall.pending, "A purchase awaiting approval says so")
         paywall.errorMessage = nil
         catalog.result = .purchased
+        // The store charged, but the server has not granted Premium: no success screen, the purchase waits.
+        check(await paywall.purchase() == nil && paywall.errorMessage == Strings.Paywall.pending && store.status == .free,
+              "A purchase the server has not confirmed shows no success")
+        paywall.errorMessage = nil
         catalog.onPurchase = { period in
             repository.current = SubscriptionPlan(tier: .trial, startedAt: now, expiresAt: now.addingTimeInterval(30 * 86_400), autoRenew: true,
                                                   store: .apple, productId: period.appleProductID)
