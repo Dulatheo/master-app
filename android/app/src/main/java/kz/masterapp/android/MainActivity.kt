@@ -44,6 +44,7 @@ import kz.masterapp.android.features.notifications.notificationsViewModel
 import kz.masterapp.android.features.schedule.ScheduleScreen
 import kz.masterapp.android.features.schedule.TimelineCreateOverlay
 import kz.masterapp.android.features.schedule.scheduleViewModel
+import kz.masterapp.android.features.subscription.PaywallScreen
 import kz.masterapp.core.*
 import java.time.Duration
 import java.time.Instant
@@ -147,6 +148,8 @@ class MainActivity : ComponentActivity() {
                 val push = dependencies.push
                 if (session.signedIn && session.workspace != null) push.openedVisit?.let { event -> AppointmentSheet(dependencies, event) { push.openedVisit = null } }
                 if (router.showBookingQr) BookingQr(dependencies)
+                // The Premium paywall covers the whole app, the tab bar too.
+                router.paywall?.let { route -> if (session.signedIn && session.workspace != null) PaywallScreen(dependencies, route) }
                 AddressChangeReview(dependencies)
                 if (session.error != null) {
                     val error = session.error!!
@@ -175,7 +178,7 @@ class MainActivity : ComponentActivity() {
     val icons = listOf(Icons.Rounded.Home, Icons.Rounded.CalendarMonth, Icons.Rounded.People, Icons.Rounded.Notifications, Icons.Rounded.MoreHoriz)
     Scaffold(containerColor = Soft, contentWindowInsets = WindowInsets(0,0,0,0), bottomBar = {
         // "Группы клиентов" keeps its Save button at the bottom, without the tab bar (design).
-        if (!(router.tab == 4 && (router.groupsScreen || router.promotionsScreen || router.expensesScreen || router.reportScreen))) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
+        if (!(router.tab == 4 && (router.groupsScreen || router.promotionsScreen || router.expensesScreen || router.reportScreen || router.subscriptionScreen))) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
             tabs.forEachIndexed { index, title ->
                 NavigationBarItem(
                     modifier = Modifier.testTag("navigation-$index"),

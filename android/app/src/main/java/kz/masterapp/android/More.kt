@@ -10,6 +10,10 @@ import kz.masterapp.android.features.history.HistoryScreen
 import kz.masterapp.android.features.notifications.NotificationSettingsScreen
 import kz.masterapp.android.features.expenses.ExpensesScreen
 import kz.masterapp.android.features.reports.ReportsScreen
+import kz.masterapp.android.features.subscription.SubscriptionFormat
+import kz.masterapp.android.features.subscription.SubscriptionScreen
+import kz.masterapp.android.features.subscription.SubscriptionStatus
+import kz.masterapp.android.features.subscription.status
 import kz.masterapp.android.features.promotions.PromotionsScreen
 import kz.masterapp.android.features.promotions.promotionsViewModel
 import kz.masterapp.android.features.registration.profileViewModel
@@ -77,6 +81,8 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     if (router.groupsScreen) { ClientGroupsScreen(dependencies); return }
     if (router.promotionsScreen) { PromotionsScreen(dependencies); return }
     if (router.expensesScreen) { ExpensesScreen(dependencies); return }
+    // Above the report: the paywall's "View subscription" opens it from there too.
+    if (router.subscriptionScreen) { SubscriptionScreen(dependencies); return }
     if (router.reportScreen) { ReportsScreen(dependencies); return }
     if (router.notificationSettingsScreen) { NotificationSettingsScreen(dependencies); return }
     val context = LocalContext.current
@@ -95,7 +101,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     val link = settings.link
     val locale = java.util.Locale.forLanguageTag(LocalLanguage.current)
     // "24 за октябрь": completed visits in the current calendar month.
-    LaunchedEffect(Unit) { settings.appear(); promotions.load() }
+    LaunchedEffect(Unit) { settings.appear(); promotions.load(); dependencies.subscription.load() }
     val monthVisits = bookings.monthDone
     val historyValue = monthVisits.takeIf { it > 0 }?.let {
         s("more.historyMonth", it, today().format(java.time.format.DateTimeFormatter.ofPattern("LLLL", locale)).lowercase(locale))
@@ -123,6 +129,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
             }
             if (link != null && pageEnabled) BookingLinkCard(dependencies, link)
             MoreGroup {
+                SubscriptionRow(dependencies); MoreDivider()
                 MoreRow(s("report.title"), badge = s("report.new")) { router.reportScreen = true }; MoreDivider()
                 MoreRow(s("history.title"), historyValue) { router.historyScreen = true }; MoreDivider()
                 MoreRow(s("more.myServices"), "${p.services.size}") { if (!session.busy) profile.openProfile(1) }; MoreDivider()
@@ -181,6 +188,36 @@ private val RowValue = Color(0xFF9AA2AA)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Chevron)
     }
 }
+
+/** Subscription: the plan at a glance. Without a running plan the tap goes straight to the paywall. */
+@Composable private fun SubscriptionRow(dependencies: AppDependencies) {
+    val store = dependencies.subscription
+    val router = dependencies.router
+    val plan = store.plan
+    val language = LocalLanguage.current
+    Row(Modifier.fillMaxWidth().clickable { if (store.status?.isRunning == true) router.subscriptionScreen = true else router.openPaywall() }
+        .padding(vertical = 14.dp).testTag("more-subscription"), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(s("subscription.title"), color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Spacer(Modifier.weight(1f))
+        if (plan == null && store.phase != "failed") {
+            Box(Modifier.size(120.dp, 14.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFFEEF1F0)))
+        } else {
+            val until = SubscriptionFormat.parse(plan?.expiresAt)?.let { SubscriptionFormat.shortDate(it, language) }.orEmpty()
+            val (value, color) = when (plan?.status) {
+                null -> s("subscription.moreFailed") to SubscriptionFailed
+                SubscriptionStatus.Free -> s("subscription.moreFree") to RowValue
+                SubscriptionStatus.Trial -> s("subscription.moreTrial", until) to SubscriptionRunning
+                SubscriptionStatus.Active -> s("subscription.morePremium", until) to SubscriptionRunning
+                SubscriptionStatus.Canceled -> s("subscription.morePremium", until) to RowValue
+                SubscriptionStatus.Expired -> s("subscription.moreExpired") to SubscriptionFailed
+            }
+            Text(value, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Chevron)
+    }
+}
+private val SubscriptionRunning = Color(0xFF0B7A58)
+private val SubscriptionFailed = Color(0xFFB0532F)
 
 /** "Клиенты записываются к вам сами": steps, the link with Copy, Share and QR. */
 @Composable private fun BookingLinkCard(dependencies: AppDependencies, link: String) {

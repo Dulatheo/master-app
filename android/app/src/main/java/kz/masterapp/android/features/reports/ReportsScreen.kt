@@ -24,7 +24,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.os.Build
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kz.masterapp.android.features.subscription.JazuFlower
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -122,6 +129,9 @@ private fun weekdayOf(index: Int) = LocalDate.of(2024, 1, 1 + index).dayOfWeek
     // Back from the month's expenses keeps that month on screen and picks up what changed there.
     LaunchedEffect(Unit) { if (router.expensesMonth != null) { router.expensesMonth = null; vm.load() } else vm.open() }
     val openExpenses = { router.expensesMonth = vm.shownMonth; router.expensesScreen = true }
+    // Premium bought or restored over the locked report: read the month again, now in full.
+    val premium = dependencies.subscription.status?.isRunning == true
+    LaunchedEffect(premium) { if (premium && vm.isLocked) vm.load() }
     Column(Modifier.fillMaxSize().background(Soft).testTag("report")) {
         PageTop(s("report.title"), { router.reportScreen = false })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
@@ -135,17 +145,68 @@ private fun weekdayOf(index: Int) = LocalDate.of(2024, 1, 1 + index).dayOfWeek
                 page != null -> {
                     if (vm.isCurrentMonth) PartialNote(page)
                     Hero(vm, page, openExpenses)
-                    Trend(vm, page)
-                    if (vm.hasVisits) Visits(page) else NoVisits()
-                    if (vm.hasDoneVisits) {
-                        Load(vm, page)
-                        Clients(page) { router.showLapsedClients() }
-                        TopServices(page)
+                    if (page.locked) Locked(vm, page, dependencies) else {
+                        Trend(vm, page)
+                        if (vm.hasVisits) Visits(page) else NoVisits()
+                        if (vm.hasDoneVisits) {
+                            Load(vm, page)
+                            Clients(page) { router.showLapsedClients() }
+                            TopServices(page)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** Free sees the money figures; the rest of the report shows blurred over sample data, under an offer of Premium. */
+@Composable private fun Locked(vm: ReportsViewModel, page: ReportMonth, dependencies: AppDependencies) {
+    val store = dependencies.subscription
+    LaunchedEffect(Unit) { if (store.plan == null) store.load() }
+    val sample = sampleReport(page.month, page.today)
+    Box(Modifier.fillMaxWidth()) {
+        // Blur needs Android 12; below it the sample only fades further.
+        Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).clipToBounds().blur(7.dp)
+            .alpha(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.75f else 0.3f).clearAndSetSemantics {},
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Trend(vm, sample)
+            Visits(sample)
+            Clients(sample) {}
+            TopServices(sample)
+        }
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 56.dp).fillMaxWidth()
+            .shadow(20.dp, RoundedCornerShape(24.dp), ambientColor = Ink.copy(alpha = 0.16f), spotColor = Ink.copy(alpha = 0.16f))
+            .clip(RoundedCornerShape(24.dp)).background(Color.White).padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp).testTag("report-locked"),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFFE7F5EF)), contentAlignment = Alignment.Center) {
+                JazuFlower(44.dp, dark = false)
+            }
+            Text(s("report.lockedTitle"), Modifier.padding(top = 14.dp), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(s("report.lockedText"), Modifier.padding(top = 6.dp), color = Secondary, fontSize = 13.5.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
+            Text(s(if (store.offersTrial) "paywall.ctaTrial" else "paywall.ctaBuy"), Modifier.padding(top = 16.dp).fillMaxWidth().clip(CircleShape).background(Green)
+                .clickable { dependencies.router.openPaywall(opensReport = true) }.padding(vertical = 15.dp).testTag("report-unlock"),
+                color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(s(if (store.offersTrial) "paywall.trialBadge" else "paywall.cancelAnytime"), Modifier.padding(top = 8.dp), color = Faint, fontSize = 12.sp)
+        }
+    }
+}
+
+/** A made-up busy month the locked report shows blurred. */
+@Composable private fun sampleReport(month: String, today: String): ReportMonth {
+    val income = listOf(410_000L, 465_000L, 498_000L, 521_000L, 540_000L, 612_000L)
+    val start = YearMonth.parse(month).minusMonths(5)
+    return ReportMonth(month, today, incomeMinor = 61_200_000, expensesMinor = 24_800_000, previousIncomeMinor = 54_000_000,
+        trend = income.mapIndexed { index, tenge -> ReportTrendPoint(start.plusMonths(index.toLong()).toString(), tenge * 100) },
+        visits = ReportVisits(78, 6, 3, 784_600, 2_400_000),
+        load = ReportLoad(listOf(9, 11, 12, 13, 16, 14, 3), ReportBusiestSlot(4, 16, 19)),
+        clients = ReportClients(9, 43, 14),
+        topServices = listOf(
+            ReportService(s("serviceCatalog.gelPolish"), "#BE185D", 41, 28_700_000),
+            ReportService(s("registrationMocks.servicePedicure"), "#2563EB", 18, 16_200_000),
+            ReportService(s("serviceCatalog.nailExtensions"), "#7C3AED", 9, 10_800_000),
+            ReportService(s("serviceCatalog.nailDesign"), "#B45309", 10, 7_100_000),
+        ))
 }
 
 @Composable private fun Card(content: @Composable ColumnScope.() -> Unit) {

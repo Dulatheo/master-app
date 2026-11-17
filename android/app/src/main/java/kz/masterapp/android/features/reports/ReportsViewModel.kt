@@ -41,8 +41,10 @@ class ReportsViewModel(private val repository: ReportsRepository?, private val r
     /** Any visit outcome at all: done, cancelled or missed. */
     val hasVisits: Boolean get() = page?.visits?.let { it.done + it.cancelled + it.noShow > 0 } ?: false
     val hasDoneVisits: Boolean get() = (page?.visits?.done ?: 0) > 0
-    /** Neither visits nor expenses: there is nothing to report. */
-    val isEmpty: Boolean get() = phase == "loaded" && !hasVisits && !hasExpenses
+    /** A Free month: only the money figures; the rest of the report is in Premium. */
+    val isLocked: Boolean get() = page?.locked == true
+    /** Neither visits nor expenses: there is nothing to report. A locked month always shows its lock. */
+    val isEmpty: Boolean get() = phase == "loaded" && !isLocked && !hasVisits && !hasExpenses
     /** Whole percent change of income against the previous month; null when that month earned nothing. */
     val comparisonPercent: Int? get() = page?.takeIf { it.previousIncomeMinor > 0 }?.let {
         ((it.incomeMinor - it.previousIncomeMinor).toDouble() / it.previousIncomeMinor * 100).roundToInt()

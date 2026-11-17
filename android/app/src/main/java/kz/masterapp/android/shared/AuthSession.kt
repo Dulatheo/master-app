@@ -20,6 +20,7 @@ class SessionStores(
     val bookingRequests: BookingRequestsStore,
     val schedule: ScheduleStore,
     val newAppointment: NewAppointmentStore,
+    val subscription: SubscriptionStore,
 )
 
 /**
@@ -249,6 +250,7 @@ class AuthSession(
         stores.history.reset()
         stores.bookings.reset()
         stores.bookingSettings.reset()
+        stores.subscription.reset()
     }
 
     /** Report a committed mutation separately from a failed subsequent refresh. */
