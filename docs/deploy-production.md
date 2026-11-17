@@ -333,6 +333,39 @@ REVIEW_TEST_OTP_VALID_UNTIL=2026-12-31T00:00:00Z
   access) give the number as the user name and the code as the password, with a note that sign-in
   normally uses a WhatsApp code.
 
+### 1.14 Store purchases (Jazu Premium)
+
+The server grants Premium only from what the stores report (`backend/src/subscriptions.ts`).
+
+**App Store.** App Store Connect → the app → App Information → App Store Server Notifications:
+version 2, `https://api.jazu.me/v1/app-store/notifications` for both Production and Sandbox.
+Nothing else: Apple signs the data, and the server checks it against Apple's root certificate.
+
+**Google Play.** The app sends the purchase token; the server reads the purchase from the Google
+Play Developer API and acknowledges it there (Google refunds a purchase left unacknowledged for
+three days). Without these values `POST /v1/subscriptions/google` answers 503 and Android purchases
+wait.
+
+1. Google Cloud (the project linked to Play Console): enable the *Google Play Android Developer
+   API*, create a service account and a JSON key for it.
+2. Play Console → Users and permissions → invite the service account's e-mail with, for this app,
+   *View financial data* and *Manage orders and subscriptions*.
+3. Real-time developer notifications: in Google Cloud create a Pub/Sub topic (for example
+   `play-notifications`) and give `google-play-developer-notifications@system.gserviceaccount.com`
+   the *Pub/Sub Publisher* role on it. Play Console → the app → Monetization setup → Real-time
+   developer notifications: that topic, *Subscriptions, voided purchases and all one-time
+   products*; *Send test notification* should arrive.
+4. On the topic, a **push** subscription to `https://api.jazu.me/v1/google-play/notifications` with
+   *Enable authentication*: a service account for Pub/Sub to sign as (it may be a separate one
+   without any role) and the audience `https://api.jazu.me/v1/google-play/notifications`. Pub/Sub's
+   own service agent needs *Service Account Token Creator* on that account.
+5. In `/opt/jazu/app/deploy/.env`: `GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64` (the JSON key from step 1,
+   base64 on one line as in 1.10), `GOOGLE_PLAY_PUSH_AUDIENCE` (the audience from step 4) and
+   `GOOGLE_PLAY_PUSH_EMAIL` (the account Pub/Sub signs as). Apply with `docker compose up -d`.
+
+Notifications without Google's token for that audience and account are refused with 401. License
+testers' purchases count like real ones, as Sandbox purchases do on iOS.
+
 ## 2. Updating
 
 **Mac**, after the change is merged into `main` and checked out:
