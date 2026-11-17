@@ -149,6 +149,15 @@ test('App Store purchases and notifications grant Premium, against an isolated P
       assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'premium');
     });
 
+    await t.test('the subscription\'s history outlives the account', async () => {
+      // Account deletion removes the master's subscription row; what Apple last signed stays.
+      const period = new Date((await call('/subscription', 'GET', undefined, token)).body.expiresAt).getTime();
+      await db.pool.query('DELETE FROM subscriptions WHERE master_id=$1', [masterId]);
+      assert.equal((await purchase({ expiresDate: period, signedDate: earlier })).body.tier, 'free');
+      // The transaction as Apple signs it today still counts.
+      assert.equal((await purchase({ expiresDate: period, signedDate: Date.now() + 2000 })).body.tier, 'premium');
+    });
+
     await t.test('a notification for an unreported purchase finds the master by the account token', async () => {
       assert.equal((await notify({ originalTransactionId: 'original-2', appAccountToken: otherId }, {}, 'SUBSCRIBED')).status, 200);
       assert.equal((await call('/subscription', 'GET', undefined, other)).body.tier, 'premium');
@@ -175,6 +184,53 @@ test('App Store purchases and notifications grant Premium, against an isolated P
         notify({ originalTransactionId: 'original-6', appAccountToken: thirdId, expiresDate: renewed }, undefined, 'SUBSCRIBED'),
       ]);
       assert.equal(new Date((await call('/subscription', 'GET', undefined, third)).body.expiresAt).getTime(), renewed);
+    });
+
+    await t.test('a refund after the account was deleted still counts', async () => {
+      // Bought on an account since deleted: the refund finds nobody, yet the saved purchase no longer counts.
+      const gone = randomUUID();
+      const period = Date.now() + 300 * day;
+      assert.equal((await notify({ originalTransactionId: 'original-7', appAccountToken: gone, expiresDate: period, revocationDate: Date.now() }, undefined, 'REFUND')).status, 200);
+      // It would outlast the second master's running subscription, had it not been refunded.
+      const running = (await call('/subscription', 'GET', undefined, other)).body;
+      const saved = await call('/subscriptions/apple', 'POST', { signedTransaction: signer.sign(transaction({ originalTransactionId: 'original-7', appAccountToken: gone,
+        expiresDate: period, signedDate: earlier })) }, other);
+      assert.equal(saved.status, 200);
+      assert.deepEqual(saved.body, running);
+    });
+
+    await t.test('a refund and a restore of the same purchase arriving together grant nothing', async () => {
+      const gone = randomUUID();
+      const period = Date.now() + 300 * day;
+      await Promise.all([
+        notify({ originalTransactionId: 'original-8', appAccountToken: gone, expiresDate: period, revocationDate: Date.now() }, undefined, 'REFUND'),
+        call('/subscriptions/apple', 'POST', { signedTransaction: signer.sign(transaction({ originalTransactionId: 'original-8', appAccountToken: gone,
+          expiresDate: period, signedDate: earlier })) }, other),
+      ]);
+      // Whichever comes first, the refunded purchase never stands as Premium.
+      assert.equal((await db.pool.query("SELECT 1 FROM subscriptions WHERE store_subscription_id='original-8' AND revoked_at IS NULL")).rowCount, 0);
+    });
+
+    await t.test('a refund and a restore waiting on the same purchase are written one after the other', async () => {
+      // The purchase is known; a transaction holds its record while a restore and then the refund arrive.
+      const gone = randomUUID();
+      const period = Date.now() + 300 * day;
+      await db.pool.query("INSERT INTO store_purchases VALUES ('apple','original-9',$1,$2)", [new Date(period), new Date(earlier - 1000)]);
+      const holder = await db.pool.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query("SELECT 1 FROM store_purchases WHERE store_subscription_id='original-9' FOR UPDATE");
+        // The restore queues first, so it is written first; the refund, which found no owner yet, comes after it.
+        const pause = () => new Promise(resolve => setTimeout(resolve, 150));
+        const restore = call('/subscriptions/apple', 'POST', { signedTransaction: signer.sign(transaction({ originalTransactionId: 'original-9', appAccountToken: gone,
+          expiresDate: period, signedDate: earlier })) }, other);
+        await pause();
+        const refund = notify({ originalTransactionId: 'original-9', appAccountToken: gone, expiresDate: period, revocationDate: Date.now() }, undefined, 'REFUND');
+        await pause();
+        await holder.query('COMMIT');
+        await Promise.all([restore, refund]);
+      } finally { holder.release(); }
+      assert.equal((await db.pool.query("SELECT 1 FROM subscriptions WHERE store_subscription_id='original-9' AND revoked_at IS NULL")).rowCount, 0);
     });
   } finally {
     await app?.close();

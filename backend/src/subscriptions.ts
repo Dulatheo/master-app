@@ -81,9 +81,7 @@ export class SubscriptionsService {
     const renewal = input.signedRenewalInfo ? appleRenewal(input.signedRenewalInfo, this.appleRoots) : undefined;
     const token = transaction.appAccountToken;
     if (token && token !== masterId && (await this.db.pool.query('SELECT 1 FROM masters WHERE id=$1', [token])).rowCount) throw otherAccount();
-    if (!await this.saveApple(masterId, transaction, renewal)) {
-      throw otherAccount();
-    }
+    if (!await this.saveApple(transaction, renewal, masterId)) throw otherAccount();
     return this.plan(masterId);
   }
 
@@ -100,53 +98,57 @@ export class SubscriptionsService {
     if (!data?.signedTransactionInfo || data.bundleId !== appleBundleId || !appleEnvironments.includes(data.environment)) return;
     const transaction = appleTransaction(data.signedTransactionInfo, this.appleRoots);
     const renewal = data.signedRenewalInfo ? appleRenewal(data.signedRenewalInfo, this.appleRoots) : undefined;
-    const owner = (await this.db.pool.query(
-      `SELECT master_id FROM subscriptions WHERE store='apple' AND store_subscription_id=$1
-       UNION ALL SELECT id FROM masters WHERE id=$2 LIMIT 1`, [transaction.originalTransactionId, transaction.appAccountToken ?? null])).rows[0];
-    if (!owner) return;
-    await this.saveApple(owner.master_id, transaction, renewal);
+    await this.saveApple(transaction, renewal);
   }
 
   /**
-   * Writes the master's subscription from a verified transaction. The same subscription takes the transaction of
-   * its latest period (a renewal, or that period's refund), and of one period the one Apple signed last, so a
-   * replayed purchase cannot undo its refund. Another subscription replaces it only when it runs longer, or the
-   * current one was refunded and this one was bought after that; so an old purchase restored late cannot cut a
-   * running one short or bring back Premium. [renewal] counts only when signed after the one stored.
-   * False when the purchase already belongs to another master.
+   * Writes the master's subscription from a verified transaction. First the subscription's own history, whoever
+   * holds it: a transaction of an earlier period, or of the same period signed before what Apple last said (a
+   * purchase saved before its refund), is stale and grants nothing, even after the account is deleted. Then the
+   * master's plan: the same subscription takes what is not stale; another one replaces it only when it runs
+   * longer, or the current one was refunded and this one was bought after that, so an old purchase restored late
+   * cannot cut a running one short. [renewal] counts only when signed after the one stored.
+   * [masterId] is who reported it; without it (a notification) the master who holds the subscription, or else the
+   * one whose account token it carries. Nobody's subscription still updates its history, so a refund after the
+   * account was deleted is not lost. False when the purchase already belongs to another master.
    */
-  private async saveApple(masterId: string, transaction: AppleTransaction, renewal: AppleRenewal | undefined): Promise<boolean> {
+  private async saveApple(transaction: AppleTransaction, renewal: AppleRenewal | undefined, masterId?: string): Promise<boolean> {
     const renewalInfo = renewal?.originalTransactionId === transaction.originalTransactionId ? renewal : undefined;
+    const expiresAt = transaction.expiresDate!;
+    const later = (date: Date, than: Date | null | undefined) => !than || date.getTime() > than.getTime();
     try {
       await this.db.transaction(async client => {
-        // Locks the master, so two first deliveries (the purchase and its notification) are written one after the other.
-        await client.query('SELECT 1 FROM masters WHERE id=$1 FOR NO KEY UPDATE', [masterId]);
+        // The subscription's lock first, then the master's, on every path: a purchase, its restore on another
+        // account and Apple's notification about it are written one after the other, the owner found under the lock.
+        const stale = await this.rememberApple(client, transaction);
+        const owner: string | undefined = masterId ?? (await client.query(
+          `SELECT master_id FROM subscriptions WHERE store='apple' AND store_subscription_id=$1
+           UNION ALL SELECT id FROM masters WHERE id=$2 LIMIT 1`, [transaction.originalTransactionId, transaction.appAccountToken ?? null])).rows[0]?.master_id;
+        if (!owner) return;
+        await client.query('SELECT 1 FROM masters WHERE id=$1 FOR NO KEY UPDATE', [owner]);
         const current = (await client.query(
           `SELECT store,store_subscription_id AS "id",expires_at AS "expiresAt",revoked_at AS "revokedAt",auto_renew AS "autoRenew",
-             signed_at AS "signedAt",renewal_signed_at AS "renewalSignedAt"
-           FROM subscriptions WHERE master_id=$1 FOR UPDATE`, [masterId])).rows[0] as
-          { store: string; id: string; expiresAt: Date; revokedAt: Date | null; autoRenew: boolean; signedAt: Date | null; renewalSignedAt: Date | null } | undefined;
-        const expiresAt = transaction.expiresDate!;
+             renewal_signed_at AS "renewalSignedAt"
+           FROM subscriptions WHERE master_id=$1 FOR UPDATE`, [owner])).rows[0] as
+          { store: string; id: string; expiresAt: Date; revokedAt: Date | null; autoRenew: boolean; renewalSignedAt: Date | null } | undefined;
         const same = current?.store === 'apple' && current.id === transaction.originalTransactionId ? current : undefined;
-        const later = (date: Date, than: Date | null | undefined) => !than || date.getTime() > than.getTime();
-        const fresh = !current || (same
-          ? later(expiresAt, same.expiresAt) || (expiresAt.getTime() === same.expiresAt.getTime() && later(transaction.signedDate, same.signedAt))
-          : !transaction.revocationDate && (current.revokedAt ? later(transaction.purchaseDate, current.revokedAt) : later(expiresAt, current.expiresAt)));
+        const fresh = !stale && (!current || !!same
+          || (!transaction.revocationDate && (current.revokedAt ? later(transaction.purchaseDate, current.revokedAt) : later(expiresAt, current.expiresAt))));
         const renewalNewer = renewalInfo && later(renewalInfo.signedDate, same?.renewalSignedAt);
         const autoRenew = renewalNewer ? renewalInfo.autoRenewStatus === 1 : same ? same.autoRenew : true;
         const renewalSignedAt = renewalNewer ? renewalInfo.signedDate : same?.renewalSignedAt ?? null;
         if (fresh) {
           await client.query(
-            `INSERT INTO subscriptions(master_id,store,product_id,store_subscription_id,in_trial,expires_at,auto_renew,revoked_at,started_at,signed_at,renewal_signed_at,updated_at)
-             VALUES ($1,'apple',$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+            `INSERT INTO subscriptions(master_id,store,product_id,store_subscription_id,in_trial,expires_at,auto_renew,revoked_at,started_at,renewal_signed_at,updated_at)
+             VALUES ($1,'apple',$2,$3,$4,$5,$6,$7,$8,$9,now())
              ON CONFLICT (master_id) DO UPDATE SET store=EXCLUDED.store,product_id=EXCLUDED.product_id,store_subscription_id=EXCLUDED.store_subscription_id,
                in_trial=EXCLUDED.in_trial,expires_at=EXCLUDED.expires_at,auto_renew=EXCLUDED.auto_renew,revoked_at=EXCLUDED.revoked_at,
-               started_at=EXCLUDED.started_at,signed_at=EXCLUDED.signed_at,renewal_signed_at=EXCLUDED.renewal_signed_at,updated_at=now()`,
-            [masterId, transaction.productId, transaction.originalTransactionId, isFreeTrial(transaction), expiresAt, autoRenew,
-              transaction.revocationDate ?? null, transaction.originalPurchaseDate, transaction.signedDate, renewalSignedAt]);
+               started_at=EXCLUDED.started_at,renewal_signed_at=EXCLUDED.renewal_signed_at,updated_at=now()`,
+            [owner, transaction.productId, transaction.originalTransactionId, isFreeTrial(transaction), expiresAt, autoRenew,
+              transaction.revocationDate ?? null, transaction.originalPurchaseDate, renewalSignedAt]);
         } else if (same && renewalNewer) {
           // An earlier period still tells whether the subscription renews.
-          await client.query('UPDATE subscriptions SET auto_renew=$2,renewal_signed_at=$3,updated_at=now() WHERE master_id=$1', [masterId, autoRenew, renewalSignedAt]);
+          await client.query('UPDATE subscriptions SET auto_renew=$2,renewal_signed_at=$3,updated_at=now() WHERE master_id=$1', [owner, autoRenew, renewalSignedAt]);
         }
       });
       return true;
@@ -154,6 +156,23 @@ export class SubscriptionsService {
       if ((error as { code?: string }).code === '23505') return false;
       throw error;
     }
+  }
+
+  /**
+   * Records a verified transaction in its subscription's history, whoever holds it. True when it is stale: of an
+   * earlier period, or of the same period signed before what Apple last said (a purchase saved before its refund).
+   * One upsert decides it and locks the record until the transaction ends: two deliveries of one subscription wait
+   * for each other there, and the one that finds a newer record writes nothing.
+   */
+  private async rememberApple(client: PoolClient, transaction: AppleTransaction): Promise<boolean> {
+    const written = await client.query(
+      `INSERT INTO store_purchases(store,store_subscription_id,expires_at,signed_at) VALUES ('apple',$1,$2,$3)
+       ON CONFLICT (store,store_subscription_id) DO UPDATE SET expires_at=EXCLUDED.expires_at,signed_at=EXCLUDED.signed_at
+       WHERE store_purchases.expires_at<EXCLUDED.expires_at
+         OR (store_purchases.expires_at=EXCLUDED.expires_at AND store_purchases.signed_at<=EXCLUDED.signed_at)
+       RETURNING 1`,
+      [transaction.originalTransactionId, transaction.expiresDate!, transaction.signedDate]);
+    return written.rowCount === 0;
   }
 
   /** Refuses with `premium.required` unless the master has Premium. */
