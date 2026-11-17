@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package kz.masterapp.android.features.newappointment
 
+import androidx.compose.material3.Switch
+import kz.masterapp.android.features.subscription.PremiumBadge
 import kz.masterapp.android.*
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -64,7 +66,8 @@ import java.time.LocalDate
     val fullCost = draft.services.sumOf { it.priceMinor }
     val dayPromotions = vm.promotionsOn(draft.day)
     LaunchedEffect(Unit) { vm.appear() }
-    val discount = draft.discountFor(if (draft.isNew) null else draft.client, dayPromotions)
+    val locked = dependencies.subscription.isLocked
+    val discount = draft.discountFor(if (draft.isNew) null else draft.client, dayPromotions, locked)
     val discountOff = discount?.discount?.amountOf(fullCost) ?: 0
     val validServices = draft.services.isNotEmpty() && draft.services.size <= 20 && minutes in 5..720
     val validTime = !slotLoading && !slotError && loadedFor == (draft.day to minutes) && draft.start != null && slots.any { instant(it) == instant(draft.start) }
@@ -131,7 +134,17 @@ import java.time.LocalDate
                 else -> slots.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { start -> FilterChip(draft.start?.let { instant(it) == instant(start) } == true, { vm.update { it.copy(start = start) } }, { Text(timeOf(start)) }) } } }
             }
             CardBlock(Modifier.fillMaxWidth()) {
-                Toggle(s("newAppointment.remindClient"), draft.remindClient) { value -> vm.update { it.copy(remindClient = value) } }
+                // Reminders are Premium: without it the switch stays off and opens the paywall.
+                Row(Modifier.fillMaxWidth().testTag("remind-client"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(s("newAppointment.remindClient"), Modifier.weight(1f, fill = false))
+                        if (locked) PremiumBadge()
+                    }
+                    Switch(draft.remindClient && !locked, { value ->
+                        // "View subscription" only closes the paywall: the booking being filled in stays.
+                        if (locked) dependencies.router.openPaywall(showsSubscription = false) else vm.update { it.copy(remindClient = value) }
+                    })
+                }
             }
             CardBlock(Modifier.fillMaxWidth()) {
                 Field(s("newAppointment.additionalInfoLabel"), draft.note, { value -> vm.update { it.copy(note = value) } }, multiline = true)
@@ -149,7 +162,7 @@ import java.time.LocalDate
                 val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !vm.busy) {
-                    vm.create(selected!!, discount?.takeIf { discountOff > 0 })
+                    vm.create(selected!!, discount?.takeIf { discountOff > 0 }, remindClient = draft.remindClient && !locked)
                 }
             }
         }
@@ -200,7 +213,9 @@ import java.time.LocalDate
         vm.addService(created) { picker = null }
     }
     adjusting?.let { service -> ServiceDialog(service, { adjusting = null }) { updated -> vm.update { it.copy(services = it.services.map { item -> if (item.id == updated.id) updated else item }, start = null) }; adjusting = null } }
-    if (editingDiscount) VisitDiscountSheet(draft.client?.takeIf { !draft.isNew }?.discount, fullCost, discount, { editingDiscount = false }, dayPromotions) { choice ->
+    if (editingDiscount) VisitDiscountSheet(draft.client?.takeIf { !draft.isNew }?.discount, fullCost, discount, { editingDiscount = false }, dayPromotions,
+        // The sheet is a window over the paywall: it closes first.
+        locked = locked, onLocked = { editingDiscount = false; dependencies.router.openPaywall(showsSubscription = false) }) { choice ->
         vm.update { it.copy(discountChoice = choice, discountTouched = true) }
     }
     if (discard) Confirm(s("newAppointment.discardTitle"), s("android.discardBody"), s("newAppointment.discardChanges"), { discard = false }) { vm.discard() }

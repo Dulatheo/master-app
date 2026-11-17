@@ -627,6 +627,10 @@ enum Strings {
         static var featuresLocked: String { L("subscription.featuresLocked") }
         static var loadFailed: String { L("subscription.loadFailed") }
         static var loadFailedHint: String { L("subscription.loadFailedHint") }
+        static var remindersTitle: String { L("subscription.remindersTitle") }
+        static func remindersUsed(_ used: Int, of limit: Int) -> String { String(format: L("subscription.remindersUsed"), used, limit) }
+        static var remindersFull: String { L("subscription.remindersFull") }
+        static var premiumBadge: String { L("premium.badge") }
     }
 
     enum Report {

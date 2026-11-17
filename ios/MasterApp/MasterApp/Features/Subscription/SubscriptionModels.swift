@@ -15,6 +15,9 @@ struct SubscriptionPlan: Decodable, Equatable {
     var autoRenew: Bool
     var store: Store?
     var productId: String?
+    /// Automatic WhatsApp reminders sent this calendar month against the monthly limit; nil from a server that
+    /// does not count them.
+    var reminders: ReminderUsage?
 
     static let free = SubscriptionPlan(tier: .free, startedAt: nil, expiresAt: nil, autoRenew: false, store: nil, productId: nil)
 
@@ -31,6 +34,16 @@ struct SubscriptionPlan: Decodable, Equatable {
 
     /// Month or year, read from the store product; nil when the product does not say.
     var period: PremiumPeriod? { productId.flatMap(PremiumPeriod.init(productId:)) }
+}
+
+/// Reminders counted this month (Kazakhstan time), as the server counts them against the limit.
+struct ReminderUsage: Decodable, Equatable {
+    var used: Int
+    var limit: Int
+
+    var isFull: Bool { used >= limit }
+    /// How far along the month's limit, from 0 to 1.
+    var fraction: Double { limit > 0 ? min(1, Double(used) / Double(limit)) : 0 }
 }
 
 /// What the Subscription screen and the More row show.

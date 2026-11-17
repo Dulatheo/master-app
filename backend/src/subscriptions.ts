@@ -3,6 +3,7 @@ import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { AppleRenewal, AppleTransaction, appleBundleId, appleEnvironments, appleNotificationSchema, appleRenewal, appleRootCertificates,
   appleTransaction, isFreeTrial, verifyAppleJws } from './app-store';
+import { limitMonthZone, monthlyMasterLimit } from './client-reminders';
 import { Database } from './database';
 import { GooglePlay, googlePackageName, googlePlayFromEnv, googleProductId, GoogleSubscription } from './google-play';
 
@@ -35,6 +36,8 @@ export interface Plan {
   autoRenew: boolean;
   store: 'apple' | 'google' | null;
   productId: string | null;
+  /** Automatic WhatsApp reminders this calendar month (Kazakhstan time) against the monthly limit. */
+  reminders: { used: number; limit: number };
 }
 
 /** Localization key the apps show (localization/strings.json); they open the paywall on it. */
@@ -69,7 +72,7 @@ const developerNotificationSchema = z.object({
 /** States in which Google bills or bills again: the purchase is the master's and must be acknowledged. */
 const googleOwnedStates = ['ACTIVE', 'CANCELED', 'IN_GRACE_PERIOD', 'ON_HOLD', 'PAUSED'];
 
-const freePlan: Plan = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null };
+const freePlan = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null } as const;
 
 @Injectable()
 export class SubscriptionsService {
@@ -81,9 +84,14 @@ export class SubscriptionsService {
       `SELECT store,product_id AS "productId",in_trial AS "inTrial",started_at AS "startedAt",expires_at AS "expiresAt",
          auto_renew AS "autoRenew",(revoked_at IS NULL AND expires_at>now()) AS active
        FROM subscriptions WHERE master_id=$1`, [masterId])).rows[0];
-    if (!row) return freePlan;
+    // Counted as the reminder job counts them against the limit: every claimed reminder but the skipped ones.
+    const used = Number((await query.query(
+      `SELECT count(*) AS used FROM client_reminders WHERE master_id=$1 AND status<>'skipped'
+         AND claimed_at >= date_trunc('month', now() AT TIME ZONE $2) AT TIME ZONE $2`, [masterId, limitMonthZone])).rows[0].used);
+    const reminders = { used, limit: monthlyMasterLimit };
+    if (!row) return { ...freePlan, reminders };
     const tier: PlanTier = !row.active ? 'expired' : row.inTrial ? 'trial' : 'premium';
-    return { tier, startedAt: row.startedAt, expiresAt: row.expiresAt, autoRenew: row.active && row.autoRenew, store: row.store, productId: row.productId };
+    return { tier, startedAt: row.startedAt, expiresAt: row.expiresAt, autoRenew: row.active && row.autoRenew, store: row.store, productId: row.productId, reminders };
   }
 
   async isPremium(masterId: string, query: Pool | PoolClient = this.db.pool) {

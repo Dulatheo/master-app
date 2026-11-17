@@ -171,6 +171,8 @@ class MainActivity : ComponentActivity() {
 }
 @Composable fun MainShell(dependencies: AppDependencies) {
     val router = dependencies.router
+    // The plan decides which features open the paywall, on every tab.
+    LaunchedEffect(Unit) { dependencies.subscription.load() }
     val schedule = scheduleViewModel(dependencies)
     val notifications = notificationsViewModel(dependencies)
     val tabs = listOf("tabBar.home", "tabBar.schedule", "tabBar.clients", "tabBar.notifications", "tabBar.more")

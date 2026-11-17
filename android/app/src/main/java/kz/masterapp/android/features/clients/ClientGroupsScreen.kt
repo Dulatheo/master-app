@@ -119,6 +119,7 @@ private val SaveOff = Color(0xFFC9D6D0)
         val enabled = value.valid && !vm.busy
         Text(s("clientGroups.save"), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp).fillMaxWidth().clip(CircleShape)
             .background(if (enabled) Green else SaveOff).clickable(enabled = enabled) {
+                if (dependencies.subscription.isLocked) { router.openPaywall(); return@clickable }
                 vm.saveGroups(value) { draft = null; scope.launch { reload() } }
             }.padding(vertical = 15.dp).testTag("groups-save"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }

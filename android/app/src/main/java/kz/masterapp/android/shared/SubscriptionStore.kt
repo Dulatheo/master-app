@@ -40,6 +40,11 @@ class SubscriptionStore(
     private var signOuts = 0
 
     val status: SubscriptionStatus? get() = plan?.status
+    /**
+     * Premium features are off, so their entry points open the paywall instead of a request the server refuses.
+     * A plan not loaded yet counts as open: the server still decides.
+     */
+    val isLocked: Boolean get() = status?.isLocked == true
     /** The free month is offered: the store's answer, or, until it gives one, only to a master who never subscribed. */
     val offersTrial: Boolean get() = trialEligibility ?: (status == SubscriptionStatus.Free)
 

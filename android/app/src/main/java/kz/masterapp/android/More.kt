@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package kz.masterapp.android
 
+import kz.masterapp.android.features.subscription.PremiumBadge
 import kz.masterapp.android.features.bookings.bookingsViewModel
 import kz.masterapp.android.features.bookingsettings.BookingSettingsScreen
 import kz.masterapp.android.features.bookingsettings.BookingSettingsViewModel
@@ -135,7 +136,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
                 MoreRow(s("more.myServices"), "${p.services.size}") { if (!session.busy) profile.openProfile(1) }; MoreDivider()
                 MoreRow(s("promotions.title"), promotions.activeCount.takeIf { it > 0 }?.toString(), icon = {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 15.dp) }
-                }) { router.promotionsScreen = true }; MoreDivider()
+                }, premium = dependencies.subscription.isLocked) { router.promotionsScreen = true }; MoreDivider()
                 MoreRow(s("expenses.title")) { router.expensesScreen = true }; MoreDivider()
                 MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!session.busy) profile.openProfile(2) }; MoreDivider()
                 MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!session.busy) profile.openProfile(3) }; MoreDivider()
@@ -144,7 +145,7 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
                 MoreRow(s("more.bookingPage")) {
                     if (pageEnabled && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
                 }; MoreDivider()
-                MoreRow(s("more.clientGroups")) { router.groupsScreen = true }
+                MoreRow(s("more.clientGroups"), premium = dependencies.subscription.isLocked) { router.groupsScreen = true }
             }
             MoreGroup { MoreRow(s("more.language"), when (appLanguage.current) { "kk" -> "Қазақша"; "en" -> "English"; else -> "Русский" }) { language = true } }
             MoreGroup {
@@ -178,12 +179,14 @@ private val RowValue = Color(0xFF9AA2AA)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 18.dp, vertical = 2.dp), content = content)
 }
 @Composable private fun MoreDivider() = HorizontalDivider(color = Color(0xFFF1F5F3))
-@Composable private fun MoreRow(label: String, value: String? = null, badge: String? = null, icon: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, action: () -> Unit) {
+@Composable private fun MoreRow(label: String, value: String? = null, badge: String? = null, icon: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier,
+                                premium: Boolean = false, action: () -> Unit) {
     Row(modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         icon?.invoke()
         // Label keeps its full width; the value takes what is left and ends with "…".
         Text(label, color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         if (badge != null) Text(badge, Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(Green).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+        if (premium) PremiumBadge()
         Text(value.orEmpty(), Modifier.weight(1f), color = RowValue, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Chevron)
     }

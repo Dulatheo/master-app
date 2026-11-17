@@ -35,6 +35,11 @@ struct SubscriptionTests {
         check(plan(#"{"tier":"expired","startedAt":null,"expiresAt":"2026-11-01T10:00:00Z","autoRenew":false,"store":"apple","productId":"me.jazu.app.premium.monthly"}"#).status == .expired,
               "An ended subscription is expired")
         check(PremiumPeriod(productId: "me.jazu.app.premium.monthly") == .month && PremiumPeriod.year.other == .month, "Periods come from the product id")
+        check(free.reminders == nil, "A server that does not count reminders still gives a plan")
+        let counted = plan(#"{"tier":"premium","startedAt":null,"expiresAt":"2026-12-16T10:00:00Z","autoRenew":true,"store":"apple","productId":null,"reminders":{"used":150,"limit":150}}"#)
+        check(counted.reminders == ReminderUsage(used: 150, limit: 150) && counted.reminders?.isFull == true && counted.reminders?.fraction == 1,
+              "The month's reminders come with the plan, and the limit is reached at 150")
+        check(ReminderUsage(used: 30, limit: 150).fraction == 0.2 && !ReminderUsage(used: 30, limit: 150).isFull, "30 of 150 is a fifth of the limit")
 
         // Prices: the yearly plan against twelve months.
         let offers = MockPremiumCatalog.offers
@@ -47,8 +52,10 @@ struct SubscriptionTests {
         let catalog = MockPremiumCatalog()
         let store = SubscriptionStore(repository: repository, catalog: catalog)
         check(store.offersTrial == false, "Nothing is offered before the plan loads")
+        check(!store.isLocked, "Before the plan loads nothing is locked: the server decides")
         await store.load()
         check(store.phase == .loaded && store.status == .free && store.offersTrial, "A Free master who never subscribed gets the free month")
+        check(store.isLocked, "Premium features open the paywall on Free")
 
         let now = BookingCalendar.calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12))!
         let paywall = PaywallViewModel(store: store, now: { now })

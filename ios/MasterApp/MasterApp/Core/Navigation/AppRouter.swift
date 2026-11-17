@@ -26,6 +26,8 @@ final class AppRouter: ObservableObject {
     @Published var openBookingSettings = false
     /// Set before opening Clients so its list shows the "long ago" group.
     @Published var openLapsedClients = false
+    /// Set before opening More so it shows the Subscription screen.
+    @Published var openSubscription = false
     /// Drives Auth's `navigationDestination(isPresented:)` so Get Code
     /// pushes verification as a native stack screen off phone entry.
     @Published var isVerificationCodePresented = false
@@ -40,6 +42,12 @@ final class AppRouter: ObservableObject {
         go(to: .clients)
     }
 
+    /// A feature paywall's "View subscription": More → Subscription.
+    func showSubscription() {
+        openSubscription = true
+        go(to: .more)
+    }
+
     func advanceAuthStep() {
         isVerificationCodePresented = true
     }
@@ -50,5 +58,6 @@ final class AppRouter: ObservableObject {
         isVerificationCodePresented = false
         openBookingSettings = false
         openLapsedClients = false
+        openSubscription = false
     }
 }

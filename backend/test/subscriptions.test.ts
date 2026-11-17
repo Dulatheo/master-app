@@ -67,7 +67,7 @@ test('Jazu Premium: Free limits and the plan, against an isolated PostgreSQL sch
       starts: [today.plus({ days: 2 }).set({ hour, minute: 0, second: 0, millisecond: 0 }).toISO()], note: '', remindClient: false, ...(discount ? { discount } : {}) });
 
     await t.test('a new master is on Free', async () => {
-      const free = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null };
+      const free = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null, reminders: { used: 0, limit: 150 } };
       assert.deepEqual((await call('/workspace', 'GET', undefined, token)).body.plan, free);
       assert.deepEqual((await call('/subscription', 'GET', undefined, token)).body, free);
       assert.equal((await call('/subscription')).status, 401);

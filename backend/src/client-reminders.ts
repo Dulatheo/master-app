@@ -39,7 +39,7 @@ export const dailyMasterLimit = 40;
 export const dailyClientLimit = 5;
 /** Per master in a calendar month, Kazakhstan time (`limitMonthZone`). */
 export const monthlyMasterLimit = 150;
-const limitMonthZone = 'Asia/Almaty';
+export const limitMonthZone = 'Asia/Almaty';
 const intervalMs = 60_000;
 
 /** Body parameters of the approved template, in order: {{1}} … {{5}}. */

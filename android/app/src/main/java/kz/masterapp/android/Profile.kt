@@ -75,7 +75,11 @@ import java.time.LocalDate
         }
         Surface(color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (vm.step == 2) Action(s("places.add"), !vm.busy && p.workplaces.orEmpty().size < 30) { addWorkplaceRequest++ }
+                if (vm.step == 2) Action(s("places.add"), !vm.busy && p.workplaces.orEmpty().size < 30) {
+                    // The server refuses more places than the master already has, beyond one, without Premium.
+                    if (workplaceSettings && dependencies.subscription.isLocked && p.workplaces.orEmpty().isNotEmpty()) dependencies.router.openPaywall()
+                    else addWorkplaceRequest++
+                }
                 if (workplaceSettings) { /* Address changes save as each edit is completed. */ }
                 else if (servicesSettings) Action(s("registration.addService"), !vm.busy && p.services.size < 100) { addServiceRequest++ }
                 else if (onboarding && vm.step < names.lastIndex) Action(s("registration.next"), !vm.busy && !vm.photoProcessing && ((vm.step != 0 || p.firstName.isNotBlank()) && (vm.step != 2 || !p.workplaces.isNullOrEmpty()))) { vm.step++ }

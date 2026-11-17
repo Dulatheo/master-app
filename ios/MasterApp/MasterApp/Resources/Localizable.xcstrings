@@ -1151,6 +1151,29 @@
         }
       }
     },
+    "premium.badge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium"
+          }
+        }
+      }
+    },
     "premium.feature.branding" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2228,6 +2251,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Годовой"
+          }
+        }
+      }
+    },
+    "subscription.remindersFull" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This month’s limit is used up. Reminders go out again from the 1st."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Осы айдың лимиті таусылды. Еске салулар келесі айдың 1-інен бастап қайта жіберіледі."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лимит на этот месяц исчерпан. Напоминания снова начнут уходить с 1-го числа."
+          }
+        }
+      }
+    },
+    "subscription.remindersTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp reminders"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp-тағы еске салулар"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминания в WhatsApp"
+          }
+        }
+      }
+    },
+    "subscription.remindersUsed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d of %2$d this month"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Осы айда %2$d ішінен %1$d"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$d из %2$d в этом месяце"
           }
         }
       }

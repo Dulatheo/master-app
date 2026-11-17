@@ -20,6 +20,7 @@ struct MainTabShell: View {
     @EnvironmentObject private var newAppointment: NewAppointmentStore
     @EnvironmentObject private var push: PushCenter
     @EnvironmentObject private var dependencies: AppDependencies
+    @EnvironmentObject private var subscription: SubscriptionStore
 
     var body: some View {
         TabBarView(selection: tabSelection) { tab in
@@ -39,6 +40,8 @@ struct MainTabShell: View {
         }
         .background(AppColor.screenBackground.ignoresSafeArea())
         .preferredColorScheme(.light)
+        // The plan decides which features open the paywall, on every tab.
+        .task { await subscription.load() }
         // Over the tab bar too: the timeline's quick-create sheet and its dim.
         .overlay { TimelineCreateOverlay() }
         .sheet(isPresented: $newAppointment.isPresented, onDismiss: {
