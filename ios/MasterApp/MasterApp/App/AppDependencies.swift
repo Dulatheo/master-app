@@ -87,7 +87,7 @@ final class AppDependencies: ObservableObject {
         expensesRepository = backend.map { BackendExpensesRepository(backend: $0, requests: session) } ?? MockExpensesRepository()
         reportsRepository = backend == nil ? MockReportsRepository() : BackendReportsRepository(requests: session)
         let subscription = backend.map { backend in
-            SubscriptionStore(repository: BackendSubscriptionRepository(requests: session), catalog: StoreKitPremiumCatalog(),
+            SubscriptionStore(repository: BackendSubscriptionRepository(backend: backend, requests: session), catalog: StoreKitPremiumCatalog(),
                               account: { [weak backend] in backend?.credential?.masterID })
         } ?? SubscriptionStore(repository: MockSubscriptionRepository(), catalog: MockPremiumCatalog())
         subscriptionStore = subscription

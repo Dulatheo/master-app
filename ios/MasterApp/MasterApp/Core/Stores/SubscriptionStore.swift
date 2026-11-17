@@ -15,11 +15,32 @@ final class SubscriptionStore: ObservableObject {
     private let repository: SubscriptionRepository
     /// The signed-in master, to tie a purchase to them.
     let account: () -> UUID?
+    private var listener: Task<Void, Never>?
 
     init(repository: SubscriptionRepository, catalog: PremiumCatalog, account: @escaping () -> UUID? = { nil }) {
         self.repository = repository
         self.catalog = catalog
         self.account = account
+    }
+
+    deinit { listener?.cancel() }
+
+    /// Hands the server what the store holds or sends later (renewals, approved purchases). Starts with the first
+    /// load of a session, when a master is signed in to deliver to.
+    private func startListening() {
+        guard listener == nil else { return }
+        listener = catalog.listen { [weak self] purchase in try await self?.deliver(purchase) }
+    }
+
+    /// The server checks a store purchase and answers with the plan it grants.
+    func deliver(_ purchase: StorePurchase) async throws {
+        plan = try await repository.apple(purchase)
+        phase = .loaded
+    }
+
+    /// Buys [period] on the store and hands the purchase to the server.
+    func purchase(_ period: PremiumPeriod) async throws -> PremiumPurchaseResult {
+        try await catalog.purchase(period, account: account()) { [weak self] purchase in try await self?.deliver(purchase) }
     }
 
     var status: SubscriptionStatus? { plan?.status }
@@ -28,6 +49,7 @@ final class SubscriptionStore: ObservableObject {
     var offersTrial: Bool { trialEligibility ?? (status == .free) }
 
     func load() async {
+        startListening()
         if plan == nil { phase = .loading }
         do {
             plan = try await repository.plan()
@@ -47,14 +69,17 @@ final class SubscriptionStore: ObservableObject {
         await load()
     }
 
-    /// Asks the store to resend this account's purchases, then reads the plan again. True when Premium runs.
+    /// Asks the store for this account's purchases and hands the running ones to the server, then reads the plan
+    /// again. True when Premium runs.
     func restore() async throws -> Bool {
-        try await catalog.restore()
+        try await catalog.restore { [weak self] purchase in try await self?.deliver(purchase) }
         await refresh()
         return status?.isRunning == true
     }
 
     func reset() {
+        listener?.cancel()
+        listener = nil
         plan = nil
         phase = .idle
         trialEligibility = nil
