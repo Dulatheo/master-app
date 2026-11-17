@@ -36,6 +36,8 @@ class SubscriptionStore(
     private var listening = false
     /** Counts plans the server returned for a delivered purchase: a read that started before one is stale. */
     private var deliveries = 0
+    /** Counts sign-outs: an answer for the account signed in before is dropped. */
+    private var signOuts = 0
 
     val status: SubscriptionStatus? get() = plan?.status
     /** The free month is offered: the store's answer, or, until it gives one, only to a master who never subscribed. */
@@ -84,7 +86,10 @@ class SubscriptionStore(
     /** Hands a store purchase to the server; its answer is the plan. */
     private suspend fun deliver(purchaseToken: String) {
         val repo = repository ?: throw ApiFailure(key = "backend.requestFailed")
-        plan = repo.google(purchaseToken)
+        val account = signOuts
+        val answer = repo.google(purchaseToken)
+        if (account != signOuts) return
+        plan = answer
         deliveries++
         phase = "loaded"
     }
@@ -101,6 +106,7 @@ class SubscriptionStore(
     }
 
     fun reset() {
+        signOuts++
         if (listening) catalog.listen(null, null)
         listening = false
         plan = null

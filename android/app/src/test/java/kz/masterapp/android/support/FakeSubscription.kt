@@ -33,10 +33,15 @@ class FakeSubscriptionRepository : SubscriptionRepository {
         return answer
     }
 
+    /** Runs inside a purchase report, before it answers. */
+    var beforeGoogle: suspend () -> Unit = {}
+
     override suspend fun google(purchaseToken: String): SubscriptionPlan {
         reported += purchaseToken
         refusal?.let { throw it }
-        return plan
+        val answer = plan
+        beforeGoogle()
+        return answer
     }
 }
 

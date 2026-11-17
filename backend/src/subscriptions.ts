@@ -260,7 +260,7 @@ export class SubscriptionsService {
    * a later paid renewal is a new order. [masterId] is who reported it; without it (a notification) the master who holds
    * this subscription or the one it replaced, or else the one whose account id it carries. The same subscription
    * (its token, or the one it replaced) takes Google's answer; another one replaces it only when it runs longer
-   * or the current one was refunded. 'nobody' when no master is found, 'taken' when another master holds it.
+   * or the current one was refunded. 'nobody' when no master is found, 'taken' when another master holds it or the subscription it replaced.
    */
   private async saveGoogle(token: string, purchase: GoogleSubscription, masterId?: string): Promise<'saved' | 'pending' | 'nobody' | 'taken'> {
     const expiresAt = purchase.expiresAt;
@@ -274,11 +274,21 @@ export class SubscriptionsService {
           ? (await client.query('SELECT voided_at AS "voidedAt" FROM google_voided_orders WHERE order_id=$1', [purchase.orderId])).rows[0] as { voidedAt: Date } | undefined
           : undefined;
         const voidedAt = voided?.voidedAt ?? null;
+        // Who holds this token, else who holds the one it replaced, else whose account id it carries.
         const owner: string | undefined = masterId ?? (await client.query(
-          `SELECT master_id FROM subscriptions WHERE store='google' AND store_subscription_id IN ($1,$2)
-           UNION ALL SELECT id FROM masters WHERE id=$3 LIMIT 1`, [token, purchase.linkedPurchaseToken ?? token, purchase.accountId])).rows[0]?.master_id;
+          `SELECT master_id FROM (
+             SELECT master_id, 0 AS rank FROM subscriptions WHERE store='google' AND store_subscription_id=$1
+             UNION ALL SELECT master_id, 1 FROM subscriptions WHERE store='google' AND store_subscription_id=$2
+             UNION ALL SELECT id, 2 FROM masters WHERE id=$3) owners ORDER BY rank LIMIT 1`,
+          [token, purchase.linkedPurchaseToken, purchase.accountId])).rows[0]?.master_id;
         if (!owner) return 'nobody' as const;
         await client.query('SELECT 1 FROM masters WHERE id=$1 FOR NO KEY UPDATE', [owner]);
+        // A replacement (a plan change on a shared Google account) of another master's subscription stays theirs.
+        if (purchase.linkedPurchaseToken) {
+          const holder = (await client.query(`SELECT master_id FROM subscriptions WHERE store='google' AND store_subscription_id=$1 FOR UPDATE`,
+            [purchase.linkedPurchaseToken])).rows[0]?.master_id as string | undefined;
+          if (holder && holder !== owner) return 'taken' as const;
+        }
         const current = (await client.query(
           `SELECT store,store_subscription_id AS "id",expires_at AS "expiresAt",revoked_at AS "revokedAt" FROM subscriptions WHERE master_id=$1 FOR UPDATE`,
           [owner])).rows[0] as { store: string; id: string; expiresAt: Date; revokedAt: Date | null } | undefined;

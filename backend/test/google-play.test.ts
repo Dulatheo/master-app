@@ -253,6 +253,17 @@ test('Google Play purchases and notifications grant Premium, against an isolated
       assert.equal(new Date(plan.expiresAt).getTime(), until);
     });
 
+    await t.test('a plan change bought over another master\'s subscription stays theirs', async () => {
+      // A shared Google account: the second master replaces the first master's subscription.
+      google.purchases.set('swapped', answer({ ...own(otherId), linkedPurchaseToken: 'second' }, { offerPhase: { basePrice: {} } }));
+      const taken = await report('swapped', other);
+      assert.equal(taken.status, 409);
+      assert.equal(taken.body.key, 'subscription.otherAccount');
+      assert.equal((await call('/subscription', 'GET', undefined, other)).body.tier, 'free');
+      assert.ok(!google.acknowledged.includes('swapped'));
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.productId, 'premium.monthly');
+    });
+
     await t.test('a refund ends the period it paid for, even reported again from another account', async () => {
       // A refund of an earlier order leaves the current period alone.
       assert.equal((await notify({ voidedPurchaseNotification: { purchaseToken: 'second', orderId: 'GPA.0', productType: 1, refundType: 1 } })).status, 200);

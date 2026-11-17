@@ -136,6 +136,16 @@ class PaywallViewModelTest {
         assertNull(catalog.listener)
     }
 
+    @Test fun aDeliveryAnsweredAfterSignOutShowsNothing() = runBlocking {
+        store.loadNow()
+        val listener = catalog.listener!!
+        repository.plan = running
+        repository.beforeGoogle = { store.reset() }
+        listener("token.late")
+        assertNull(store.plan)
+        assertEquals("idle", store.phase)
+    }
+
     @Test fun aReadThatStartedBeforeADeliveryKeepsTheDeliveredPlan() = runBlocking {
         store.loadNow()
         // The server answers the read with the plan before the purchase; the purchase is handed over meanwhile.
