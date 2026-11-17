@@ -1,15 +1,18 @@
-import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { AppleRenewal, AppleTransaction, appleBundleId, appleEnvironments, appleNotificationSchema, appleRenewal, appleRootCertificates,
   appleTransaction, isFreeTrial, verifyAppleJws } from './app-store';
 import { Database } from './database';
+import { GooglePlay, googlePackageName, googlePlayFromEnv, googleProductId, GoogleSubscription } from './google-play';
 
 /**
  * Jazu Premium. A master is on Free unless the `subscriptions` row says a store subscription is
  * running: Apple or Google bill it, and the server learns of it only from data the store signed. The app
  * sends the App Store transaction after a purchase or restore (`POST /v1/subscriptions/apple`), and App Store
- * Server Notifications report renewals, cancellations, refunds and expiry. Google lands in a later change.
+ * Server Notifications report renewals, cancellations, refunds and expiry. On Android it sends the Google Play
+ * purchase token (`POST /v1/subscriptions/google`); the server reads the purchase from Google, acknowledges it
+ * there, and Google's real-time developer notifications (Pub/Sub push) report every later change.
  * The free month is the store's introductory offer, reported as `trial`.
  *
  * Premium unlocks: automatic WhatsApp reminders, the full monthly report, promotions, personal
@@ -45,16 +48,33 @@ const otherAccount = () => new ConflictException({ message: 'Эта покупк
 /** The certificates App Store signatures must lead to; tests provide their own. */
 export const APPLE_ROOTS = Symbol('APPLE_ROOTS');
 export const appleRootsProvider = { provide: APPLE_ROOTS, useValue: appleRootCertificates };
+/** The Google Play Developer API, or null when it is not configured; tests provide a fake. */
+export const GOOGLE_PLAY = Symbol('GOOGLE_PLAY');
+export const googlePlayProvider = { provide: GOOGLE_PLAY, useFactory: googlePlayFromEnv };
 
 const signed = z.string().min(1).max(16_384);
 const applePurchaseSchema = z.object({ signedTransaction: signed, signedRenewalInfo: signed.optional() }).strict();
 const appleNotificationBodySchema = z.object({ signedPayload: z.string().min(1).max(65_536) }).strict();
+const purchaseToken = z.string().min(1).max(4096);
+const googlePurchaseSchema = z.object({ purchaseToken }).strict();
+/** A Pub/Sub push request; `data` is the base64 DeveloperNotification. */
+const pubSubPushSchema = z.object({ message: z.object({ data: z.string().max(16_384) }).passthrough(), subscription: z.string().max(512).optional() }).passthrough();
+const developerNotificationSchema = z.object({
+  packageName: z.string().max(200),
+  eventTimeMillis: z.union([z.string().regex(/^\d{1,16}$/), z.number().int().nonnegative()]).transform(value => new Date(Number(value))),
+  subscriptionNotification: z.object({ purchaseToken }).passthrough().optional(),
+  /** productType 1 is a subscription; orderId is the refunded order, one period of it. */
+  voidedPurchaseNotification: z.object({ purchaseToken, orderId: z.string().min(1).max(200), productType: z.number().int() }).passthrough().optional(),
+}).passthrough();
+/** States in which Google bills or bills again: the purchase is the master's and must be acknowledged. */
+const googleOwnedStates = ['ACTIVE', 'CANCELED', 'IN_GRACE_PERIOD', 'ON_HOLD', 'PAUSED'];
 
 const freePlan: Plan = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null };
 
 @Injectable()
 export class SubscriptionsService {
-  constructor(private readonly db: Database, @Inject(APPLE_ROOTS) private readonly appleRoots: Buffer[]) {}
+  constructor(private readonly db: Database, @Inject(APPLE_ROOTS) private readonly appleRoots: Buffer[],
+    @Inject(GOOGLE_PLAY) private readonly googlePlay: GooglePlay | null) {}
 
   async plan(masterId: string, query: Pool | PoolClient = this.db.pool): Promise<Plan> {
     const row = (await query.query(
@@ -173,6 +193,123 @@ export class SubscriptionsService {
        RETURNING 1`,
       [transaction.originalTransactionId, transaction.expiresDate!, transaction.signedDate]);
     return written.rowCount === 0;
+  }
+
+  private play(): GooglePlay {
+    if (!this.googlePlay) throw new ServiceUnavailableException('Google Play is not configured.');
+    return this.googlePlay;
+  }
+
+  /**
+   * The app reports a Google Play purchase or restore with its token. The server reads it from Google: only a
+   * purchase made on this master's account id, or on one no longer anyone's, counts. A purchase the master owns
+   * is acknowledged with Google after it is saved; if that fails the request fails, and the app reports it again.
+   */
+  async google(masterId: string, body: unknown): Promise<Plan> {
+    const { purchaseToken: token } = googlePurchaseSchema.parse(body);
+    const play = this.play();
+    const purchase = await play.subscription(token);
+    const account = purchase.accountId;
+    if (account && account !== masterId && (await this.db.pool.query('SELECT 1 FROM masters WHERE id=$1', [account])).rowCount) throw otherAccount();
+    const saved = await this.saveGoogle(token, purchase, masterId);
+    if (saved === 'taken') throw otherAccount();
+    if (saved === 'saved') await this.acknowledgeGoogle(play, token, purchase);
+    return this.plan(masterId);
+  }
+
+  /**
+   * Google Play real-time developer notifications, pushed by Pub/Sub with Google's token. They only say that
+   * something changed: the server reads the purchase from Google again. A voided order (a refund or a
+   * chargeback) is recorded first, because Google may still call the subscription active. A failure answers 5xx,
+   * and Pub/Sub delivers the notification again.
+   */
+  async googleNotification(authorization: string | undefined, body: unknown): Promise<void> {
+    const play = this.play();
+    if (!await play.verifyPush(authorization)) throw new UnauthorizedException();
+    const push = pubSubPushSchema.safeParse(body);
+    if (!push.success) return;
+    let decoded: unknown;
+    try { decoded = JSON.parse(Buffer.from(push.data.message.data, 'base64').toString('utf8')); } catch { return; }
+    const parsed = developerNotificationSchema.safeParse(decoded);
+    if (!parsed.success || parsed.data.packageName !== googlePackageName) return;
+    const { subscriptionNotification, voidedPurchaseNotification, eventTimeMillis } = parsed.data;
+    const voided = voidedPurchaseNotification?.productType === 1 ? voidedPurchaseNotification : undefined;
+    const token = subscriptionNotification?.purchaseToken ?? voided?.purchaseToken;
+    if (!token) return;
+    if (voided) {
+      await this.db.pool.query('INSERT INTO google_voided_orders(order_id,voided_at) VALUES ($1,$2) ON CONFLICT (order_id) DO NOTHING',
+        [voided.orderId, eventTimeMillis]);
+    }
+    let purchase: GoogleSubscription;
+    try { purchase = await play.subscription(token); } catch (error) {
+      // A token Google no longer knows, or another app's product: nothing to do.
+      if ((error as { getStatus?: () => number }).getStatus?.() === 400) return;
+      throw error;
+    }
+    if (await this.saveGoogle(token, purchase) === 'saved') await this.acknowledgeGoogle(play, token, purchase);
+  }
+
+  private async acknowledgeGoogle(play: GooglePlay, token: string, purchase: GoogleSubscription) {
+    if (!purchase.acknowledged && googleOwnedStates.includes(purchase.state)) await play.acknowledge(token);
+  }
+
+  /**
+   * Writes the master's subscription from what Google says now. A purchase still waiting for its payment is not
+   * saved. The subscription's record in `store_purchases` is locked first (as for Apple). While the order that
+   * paid for the current period is voided, the subscription counts as refunded, even after the account is deleted;
+   * a later paid renewal is a new order. [masterId] is who reported it; without it (a notification) the master who holds
+   * this subscription or the one it replaced, or else the one whose account id it carries. The same subscription
+   * (its token, or the one it replaced) takes Google's answer; another one replaces it only when it runs longer
+   * or the current one was refunded. 'nobody' when no master is found, 'taken' when another master holds it or the subscription it replaced.
+   */
+  private async saveGoogle(token: string, purchase: GoogleSubscription, masterId?: string): Promise<'saved' | 'pending' | 'nobody' | 'taken'> {
+    const expiresAt = purchase.expiresAt;
+    if (!expiresAt || !googleOwnedStates.concat('EXPIRED').includes(purchase.state)) return 'pending';
+    try {
+      return await this.db.transaction(async client => {
+        await client.query(
+          `INSERT INTO store_purchases(store,store_subscription_id,expires_at,signed_at) VALUES ('google',$1,$2,now())
+           ON CONFLICT (store,store_subscription_id) DO UPDATE SET expires_at=EXCLUDED.expires_at,signed_at=now()`, [token, expiresAt]);
+        const voided = purchase.orderId
+          ? (await client.query('SELECT voided_at AS "voidedAt" FROM google_voided_orders WHERE order_id=$1', [purchase.orderId])).rows[0] as { voidedAt: Date } | undefined
+          : undefined;
+        const voidedAt = voided?.voidedAt ?? null;
+        // Who holds this token, else who holds the one it replaced, else whose account id it carries.
+        const owner: string | undefined = masterId ?? (await client.query(
+          `SELECT master_id FROM (
+             SELECT master_id, 0 AS rank FROM subscriptions WHERE store='google' AND store_subscription_id=$1
+             UNION ALL SELECT master_id, 1 FROM subscriptions WHERE store='google' AND store_subscription_id=$2
+             UNION ALL SELECT id, 2 FROM masters WHERE id=$3) owners ORDER BY rank LIMIT 1`,
+          [token, purchase.linkedPurchaseToken, purchase.accountId])).rows[0]?.master_id;
+        if (!owner) return 'nobody' as const;
+        await client.query('SELECT 1 FROM masters WHERE id=$1 FOR NO KEY UPDATE', [owner]);
+        // A replacement (a plan change on a shared Google account) of another master's subscription stays theirs.
+        if (purchase.linkedPurchaseToken) {
+          const holder = (await client.query(`SELECT master_id FROM subscriptions WHERE store='google' AND store_subscription_id=$1 FOR UPDATE`,
+            [purchase.linkedPurchaseToken])).rows[0]?.master_id as string | undefined;
+          if (holder && holder !== owner) return 'taken' as const;
+        }
+        const current = (await client.query(
+          `SELECT store,store_subscription_id AS "id",expires_at AS "expiresAt",revoked_at AS "revokedAt" FROM subscriptions WHERE master_id=$1 FOR UPDATE`,
+          [owner])).rows[0] as { store: string; id: string; expiresAt: Date; revokedAt: Date | null } | undefined;
+        const same = current?.store === 'google' && (current.id === token || current.id === purchase.linkedPurchaseToken);
+        const fresh = !current || same || (!voidedAt && (current.revokedAt !== null || expiresAt.getTime() > current.expiresAt.getTime()));
+        if (fresh) {
+          await client.query(
+            `INSERT INTO subscriptions(master_id,store,product_id,store_subscription_id,in_trial,expires_at,auto_renew,revoked_at,started_at,renewal_signed_at,updated_at)
+             VALUES ($1,'google',$2,$3,$4,$5,$6,$7,$8,NULL,now())
+             ON CONFLICT (master_id) DO UPDATE SET store=EXCLUDED.store,product_id=EXCLUDED.product_id,store_subscription_id=EXCLUDED.store_subscription_id,
+               in_trial=EXCLUDED.in_trial,expires_at=EXCLUDED.expires_at,auto_renew=EXCLUDED.auto_renew,revoked_at=EXCLUDED.revoked_at,
+               started_at=EXCLUDED.started_at,renewal_signed_at=NULL,updated_at=now()`,
+            [owner, `${googleProductId}.${purchase.basePlanId}`, token, purchase.inTrial, expiresAt, purchase.autoRenew && purchase.state !== 'EXPIRED',
+              voidedAt, purchase.startedAt]);
+        }
+        return 'saved' as const;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') return 'taken';
+      throw error;
+    }
   }
 
   /** Refuses with `premium.required` unless the master has Premium. */

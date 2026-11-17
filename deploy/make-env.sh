@@ -55,6 +55,13 @@ APNS_KEY_ID_SANDBOX=
 APNS_PRIVATE_KEY_BASE64_SANDBOX=
 FCM_SERVICE_ACCOUNT_BASE64=
 
+# Jazu Premium on Google Play (docs/deploy-production.md, 1.14). Empty: Android purchases answer 503.
+# Fill all three together: push settings without the service account stop the API at start.
+# The audience is https://api.jazu.me/v1/google-play/notifications.
+GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64=
+GOOGLE_PLAY_PUSH_AUDIENCE=
+GOOGLE_PLAY_PUSH_EMAIL=
+
 # "Help & support" contacts in the apps (GET /v1/support). Empty: the defaults in backend/src/support.ts.
 SUPPORT_WHATSAPP=
 SUPPORT_EMAIL=
