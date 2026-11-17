@@ -88,6 +88,30 @@ In Android Studio: Build → Select Build Variant → `prod` for the `app` modul
 ./gradlew :app:bundleRelease
 ```
 
+### Release signing (Google Play upload key)
+
+Google Play accepts only a release bundle signed with the upload key. The keystore and its passwords never go into
+git or chat: keep the `.jks` file outside the repository (and backed up; losing it means asking Google to reset the
+upload key) and name it in `local.properties`:
+
+```properties
+MASTERAPP_UPLOAD_STORE_FILE=/Users/you/keys/jazu-upload.jks
+MASTERAPP_UPLOAD_STORE_PASSWORD=...
+MASTERAPP_UPLOAD_KEY_ALIAS=upload
+MASTERAPP_UPLOAD_KEY_PASSWORD=...
+MASTERAPP_VERSION_CODE=1   # raise it for every upload to Google Play
+```
+
+Create the keystore once (it asks for the passwords):
+
+```sh
+keytool -genkeypair -v -keystore ~/keys/jazu-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then `./gradlew :app:bundleRelease` writes `app/build/outputs/bundle/release/app-release.aab`, signed with that key.
+Enroll in Play App Signing when uploading: Google keeps the app signing key and the upload key only proves the
+upload is yours. Without these properties the release bundle is unsigned and Google Play rejects it.
+
 ### Push notifications (Firebase)
 
 Pushes come through Firebase Cloud Messaging, without `google-services.json` and the google-services plugin: the
@@ -107,4 +131,4 @@ MASTERAPP_FIREBASE_APP_ID_PROD=1:...:android:...   # me.jazu.app.prod
 A build without them works as before, only without pushes. The payload, the tap targets and the API are in
 `docs/push-notifications.md`.
 
-The three apps install side by side. Each keeps its own sign-in (the session is bound to the API address). Release signing/Play Console, the production API, an SMS provider, legal documents and account deletion are separate tasks before publishing. The debug APK can be tested now; it is not a finished Google Play release.
+The three apps install side by side. Each keeps its own sign-in (the session is bound to the API address). The production API, an SMS provider, legal documents and account deletion are separate tasks before publishing. The debug APK can be tested now; it is not a finished Google Play release.

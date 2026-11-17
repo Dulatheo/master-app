@@ -24,6 +24,9 @@ import kz.masterapp.android.features.promotions.ApiPromotionsRepository
 import kz.masterapp.android.features.registration.ApiProfileRepository
 import kz.masterapp.android.features.registration.RegistrationFlow
 import kz.masterapp.android.features.schedule.ApiScheduleRepository
+import kz.masterapp.android.features.subscription.ApiSubscriptionRepository
+import kz.masterapp.android.features.subscription.PlayPremiumCatalog
+import kz.masterapp.android.features.subscription.PremiumCatalog
 import kz.masterapp.android.shared.AppRouter
 import kz.masterapp.android.shared.AuthSession
 import kz.masterapp.android.shared.BookingRequestsStore
@@ -39,12 +42,14 @@ import kz.masterapp.android.shared.PromotionsStore
 import kz.masterapp.android.shared.ScheduleStore
 import kz.masterapp.android.shared.SessionHost
 import kz.masterapp.android.shared.SessionStores
+import kz.masterapp.android.shared.SubscriptionStore
 import kz.masterapp.core.*
 
 /**
  * Creates the session, the stores, the router and the registration flow once, in dependency order, and attaches
  * the stores and the host to the session. The ViewModel factories take their stores and the coordinator from
- * here. [scope] runs the session's coroutines. [host] is `AppSessionHost` unless a test passes its own.
+ * here. [scope] runs the session's coroutines. [host] is `AppSessionHost` unless a test passes its own. [catalog] is
+ * Google Play Billing unless a test passes its own store.
  */
 class AppDependencies(
     app: Application,
@@ -53,6 +58,7 @@ class AppDependencies(
     scope: CoroutineScope,
     host: SessionHost? = null,
     pushPlatform: PushPlatform = AndroidPushPlatform(app),
+    catalog: PremiumCatalog = PlayPremiumCatalog(app),
 ) {
     private val preferences = app.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     val session = AuthSession(storage, endpoint, scope, BuildConfig.DEBUG) { successHaptic(app) }
@@ -74,6 +80,8 @@ class AppDependencies(
     val schedule = ScheduleStore(session, api?.let(::ApiScheduleRepository), bookings, profile, PreferencesMarkedDays(preferences))
     val breaks = BreaksStore(session, api?.let(::ApiScheduleRepository), bookings)
     val newAppointment = NewAppointmentStore(session, api?.let(::ApiNewAppointmentRepository), profile)
+    /** Jazu Premium: the server's plan, and the store's prices and purchases. A purchase is tied to the signed-in master. */
+    val subscription = SubscriptionStore(session, api?.let(::ApiSubscriptionRepository), catalog) { session.api?.session?.masterId }
     /** Only the Expenses screen reads expenses, so there is no store: its ViewModel works over this. */
     val expensesRepository = api?.let(::ApiExpensesRepository)
     /** Only the Report screen reads the report, so there is no store either. */
@@ -91,7 +99,7 @@ class AppDependencies(
     val profileStore = ProfileStore(session, api?.let(::ApiProfileRepository), profile, session::updateMaster, { uri -> preparePhoto(app, uri) }, { session.error = it })
 
     init {
-        session.attach(SessionStores(clients, promotions, bookings, history, bookingSettings, bookingRequests, schedule, newAppointment),
+        session.attach(SessionStores(clients, promotions, bookings, history, bookingSettings, bookingRequests, schedule, newAppointment, subscription),
             host ?: AppSessionHost(router, registration, profileStore, push))
     }
 

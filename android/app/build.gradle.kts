@@ -32,6 +32,14 @@ val firebaseApiKey = firebaseValue("MASTERAPP_FIREBASE_API_KEY")
 val firebaseAppId = firebaseValue("MASTERAPP_FIREBASE_APP_ID")
 val firebaseDebugAppId = firebaseValue("MASTERAPP_FIREBASE_APP_ID_DEBUG")
 val firebaseProdAppId = firebaseValue("MASTERAPP_FIREBASE_APP_ID_PROD")
+// Google Play upload key: a keystore kept outside git (see android/README.md), named in local.properties or with -P.
+// Without it the release build is unsigned and Google Play refuses it; debug and prod builds do not need it.
+fun signingValue(name: String): String = providers.gradleProperty(name).orElse(localConfig.getProperty(name, "")).get()
+val uploadStoreFile = signingValue("MASTERAPP_UPLOAD_STORE_FILE")
+// Google Play needs a higher version code for every upload.
+val versionCodeOverride = signingValue("MASTERAPP_VERSION_CODE").takeIf { it.isNotBlank() }?.let {
+    requireNotNull(it.toIntOrNull()?.takeIf { code -> code > 0 }) { "MASTERAPP_VERSION_CODE must be a positive whole number." }
+}
 val parsedApiUrl = runCatching { URI(publicApiUrl) }.getOrNull()
 require((parsedApiUrl != null && parsedApiUrl.scheme == "https" &&
     !parsedApiUrl.host.isNullOrBlank() && parsedApiUrl.userInfo == null && parsedApiUrl.query == null &&
@@ -45,7 +53,7 @@ android {
         applicationId = "me.jazu.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = versionCodeOverride ?: 1
         versionName = "1.0.0"
         buildConfigField("String", "API_URL", "\"$publicApiUrl\"")
         buildConfigField("String", "BOOKING_URL", "\"$productionBookingUrl\"")
@@ -54,10 +62,21 @@ android {
         buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
     }
+    signingConfigs {
+        if (uploadStoreFile.isNotBlank()) create("upload") {
+            storeFile = file(uploadStoreFile)
+            storePassword = signingValue("MASTERAPP_UPLOAD_STORE_PASSWORD")
+            keyAlias = signingValue("MASTERAPP_UPLOAD_KEY_ALIAS")
+            keyPassword = signingValue("MASTERAPP_UPLOAD_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         debug { buildConfigField("String", "API_URL", "\"$debugApiUrl\""); buildConfigField("String", "BOOKING_URL", "\"\""); applicationIdSuffix = ".debug"; versionNameSuffix = "-debug"
             buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseDebugAppId\"") }
-        release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
+        release {
+            isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("upload")
+        }
         // A release build against production, signed with the debug key so it installs from
         // Android Studio next to the debug app. Not debuggable: no traffic log, no test hints.
         create("prod") {
@@ -94,6 +113,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    // Jazu Premium subscriptions through Google Play.
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
     testImplementation("junit:junit:4.13.2")

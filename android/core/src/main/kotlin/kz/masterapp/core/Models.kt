@@ -107,9 +107,20 @@ val expenseCategories = listOf("materials", "rent", "advertising", "education", 
 /** [lapsed] is a count as of today, so only the current month has it. */
 @Serializable data class ReportClients(val new: Int, val returning: Int, val lapsed: Int? = null)
 @Serializable data class ReportService(val name: String, val color: String? = null, val count: Int, val totalMinor: Long)
-/** One month ("YYYY-MM") of the report, with the master's today; [trend] is six months ending with this one. */
-@Serializable data class ReportMonth(val month: String, val today: String, val incomeMinor: Long, val expensesMinor: Long, val profitMinor: Long, val previousIncomeMinor: Long,
-    val trend: List<ReportTrendPoint>, val visits: ReportVisits, val load: ReportLoad, val clients: ReportClients, val topServices: List<ReportService>)
+/**
+ * One month ("YYYY-MM") of the report, with the master's today; [trend] is six months ending with this one.
+ * On Free the month is [locked]: only the money figures come back and the details decode as an empty month.
+ */
+@Serializable data class ReportMonth(val month: String, val today: String, val incomeMinor: Long, val expensesMinor: Long = 0, val profitMinor: Long = incomeMinor - expensesMinor,
+    val previousIncomeMinor: Long = 0, val trend: List<ReportTrendPoint> = emptyList(), val visits: ReportVisits = ReportVisits(0, 0, 0, 0, 0),
+    val load: ReportLoad = ReportLoad(List(7) { 0 }), val clients: ReportClients = ReportClients(0, 0), val topServices: List<ReportService> = emptyList(),
+    val locked: Boolean = false)
+/**
+ * The master's Jazu Premium plan as the server reports it (`GET /v1/subscription`): [tier] is "free", "trial", "premium"
+ * or "expired" (a subscription that ran out or was refunded). The server decides alone; the app shows this.
+ */
+@Serializable data class SubscriptionPlan(val tier: String = "free", val startedAt: String? = null, val expiresAt: String? = null,
+    val autoRenew: Boolean = false, val store: String? = null, val productId: String? = null)
 /** A save: [repeat] is "none", "monthly" (also resumes a stopped one) or "stopped" (keeps a monthly one stopped). */
 @Serializable data class ExpenseInput(val amountMinor: Long, val category: String, val spentOn: String, val note: String, val repeat: String)
 @Serializable data class PromotionInput(val name: String, val kind: String, val value: Long, val startsOn: String, val endsOn: String)
