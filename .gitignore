@@ -77,6 +77,9 @@ android/local.properties
 android/**/build/
 android/*.jks
 android/*.keystore
+# Signing keys anywhere in the tree (the Play upload key must never be committed).
+*.jks
+*.keystore
 
 # Production server secrets (generated on the server by deploy/make-env.sh)
 deploy/.env
