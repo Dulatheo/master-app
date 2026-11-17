@@ -337,6 +337,17 @@ REVIEW_TEST_OTP_VALID_UNTIL=2026-12-31T00:00:00Z
 
 The server grants Premium only from what the stores report (`backend/src/subscriptions.ts`).
 
+**Products and the free month.** Both plans get the first month free (site Terms, section 6). The
+apps show the free month, "Try for free" and the trial terms only for a plan whose store offer is a
+free trial, so set it up on each plan:
+
+- App Store Connect → the app → Subscriptions: one group with `me.jazu.app.premium.monthly` and
+  `me.jazu.app.premium.yearly`. On **each** product: Subscription Prices → Introductory Offers →
+  Free, 1 month, all countries. Apple gives it once per group.
+- Play Console → Monetization → Subscriptions → `premium`: base plans `monthly` and `yearly`. On
+  **each**, an offer with a free trial of 1 month for new customers (who never had this
+  subscription).
+
 **App Store.** App Store Connect → the app → App Information → App Store Server Notifications:
 version 2, `https://api.jazu.me/v1/app-store/notifications` for both Production and Sandbox.
 Nothing else: Apple signs the data, and the server checks it against Apple's root certificate.
