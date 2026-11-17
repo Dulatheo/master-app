@@ -43,13 +43,13 @@ export type FcmConfig = { projectId: string; clientEmail: string; key: KeyObject
 const apnsHosts: Record<ApnsEnvironment, string> = { sandbox: 'https://api.sandbox.push.apple.com', production: 'https://api.push.apple.com' };
 const requestTimeoutMs = 10_000;
 
-function decodeBase64(name: string, value: string): string {
+export function decodeBase64(name: string, value: string): string {
   const compact = value.trim();
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) throw new Error(`${name} must be base64 on one line (base64 -i file | tr -d '\\n').`);
   return Buffer.from(compact, 'base64').toString('utf8');
 }
 
-function privateKey(name: string, pem: string): KeyObject {
+export function privateKey(name: string, pem: string): KeyObject {
   try { return createPrivateKey(pem); } catch { throw new Error(`${name} does not contain a readable private key.`); }
 }
 
@@ -94,7 +94,7 @@ export function pushConfiguration(env: NodeJS.ProcessEnv = process.env): { apns:
 
 const base64url = (value: Buffer | string) => Buffer.from(value).toString('base64url');
 
-function jwt(header: Record<string, unknown>, claims: Record<string, unknown>, key: KeyObject, algorithm: 'ES256' | 'RS256') {
+export function jwt(header: Record<string, unknown>, claims: Record<string, unknown>, key: KeyObject, algorithm: 'ES256' | 'RS256') {
   const input = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(claims))}`;
   const signature = algorithm === 'ES256'
     ? sign('sha256', Buffer.from(input), { key, dsaEncoding: 'ieee-p1363' })
