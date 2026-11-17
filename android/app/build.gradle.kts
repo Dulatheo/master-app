@@ -90,6 +90,12 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isIncludeAndroidResources = true }
+    lint {
+        // Google Play Billing brings androidx.fragment 1.1.0 through play-services-base. The check guards against
+        // FragmentActivity before 1.3.0 mishandling activity results; MainActivity is a ComponentActivity and no
+        // FragmentActivity of ours asks for results, so it does not apply. Without this the release bundle fails lint.
+        disable += "InvalidFragmentVersionForActivityResult"
+    }
     buildFeatures { compose = true; buildConfig = true }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/sharedAssets"))
 }
