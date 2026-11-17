@@ -18,7 +18,7 @@ function answer(fields: Record<string, unknown> = {}, item: Record<string, unkno
   return {
     kind: 'androidpublisher#subscriptionPurchaseV2', subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE', acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
     startTime: new Date(Date.now() - day).toISOString(),
-    lineItems: [{ productId: 'premium', expiryTime: new Date(Date.now() + 30 * day).toISOString(), autoRenewingPlan: { autoRenewEnabled: true },
+    lineItems: [{ productId: 'premium', expiryTime: new Date(Date.now() + 30 * day).toISOString(), latestSuccessfulOrderId: 'GPA.1', autoRenewingPlan: { autoRenewEnabled: true },
       offerDetails: { basePlanId: 'yearly', offerId: 'free-month' }, offerPhase: { freeTrial: {} }, ...item }],
     ...fields,
   };
@@ -34,6 +34,7 @@ test('Google\'s answer: the plan, the free month, the account; another product i
   assert.equal(purchase.acknowledged, false);
   assert.equal(purchase.accountId, account);
   assert.equal(purchase.linkedPurchaseToken, 'old');
+  assert.equal(purchase.orderId, 'GPA.1');
   const paid = googleSubscription(answer({ acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' }, { offerPhase: { basePrice: {} }, autoRenewingPlan: { autoRenewEnabled: false } }));
   assert.equal(paid.inTrial, false);
   assert.equal(paid.autoRenew, false);
@@ -241,7 +242,7 @@ test('Google Play purchases and notifications grant Premium, against an isolated
     await t.test('a plan change moves to the new token, and the old one expiring later changes nothing', async () => {
       const until = Date.now() + 365 * day;
       google.purchases.set('second', answer({ ...own(masterId), linkedPurchaseToken: 'first' }, { expiryTime: new Date(until).toISOString(), offerPhase: { basePrice: {} },
-        offerDetails: { basePlanId: 'monthly' } }));
+        offerDetails: { basePlanId: 'monthly' }, latestSuccessfulOrderId: 'GPA.2' }));
       assert.equal((await changed('second', 4)).status, 200);
       assert.deepEqual(google.acknowledged, ['first', 'second']);
       google.purchases.set('first', answer({ ...own(masterId), subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED', acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' },
@@ -252,8 +253,11 @@ test('Google Play purchases and notifications grant Premium, against an isolated
       assert.equal(new Date(plan.expiresAt).getTime(), until);
     });
 
-    await t.test('a voided purchase ends Premium, even reported again from another account', async () => {
-      assert.equal((await notify({ voidedPurchaseNotification: { purchaseToken: 'second', orderId: 'GPA.1', productType: 1, refundType: 1 } })).status, 200);
+    await t.test('a refund ends the period it paid for, even reported again from another account', async () => {
+      // A refund of an earlier order leaves the current period alone.
+      assert.equal((await notify({ voidedPurchaseNotification: { purchaseToken: 'second', orderId: 'GPA.0', productType: 1, refundType: 1 } })).status, 200);
+      assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'premium');
+      assert.equal((await notify({ voidedPurchaseNotification: { purchaseToken: 'second', orderId: 'GPA.2', productType: 1, refundType: 1 } })).status, 200);
       assert.equal((await call('/subscription', 'GET', undefined, token)).body.tier, 'expired');
       // The account is deleted (its subscription row with it); Google still calls the purchase active.
       await db.pool.query('DELETE FROM subscriptions WHERE master_id=$1', [masterId]);
@@ -261,6 +265,12 @@ test('Google Play purchases and notifications grant Premium, against an isolated
       const again = await report('second', other);
       assert.equal(again.status, 200);
       assert.equal(again.body.tier, 'expired');
+      // The next renewal is a new, paid order: Premium is back.
+      const renewed = Date.now() + 400 * day;
+      google.purchases.set('second', answer({ acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' },
+        { expiryTime: new Date(renewed).toISOString(), offerPhase: { basePrice: {} }, offerDetails: { basePlanId: 'monthly' }, latestSuccessfulOrderId: 'GPA.2..1' }));
+      assert.equal((await changed('second', 2)).status, 200);
+      assert.equal((await call('/subscription', 'GET', undefined, other)).body.tier, 'premium');
     });
 
     await t.test('a purchase nobody owns is neither saved nor acknowledged', async () => {

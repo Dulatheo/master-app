@@ -22,10 +22,15 @@ class FakeSubscriptionRepository : SubscriptionRepository {
     /** What reporting a purchase fails with, as the server answers it. */
     var refusal: ApiFailure? = null
 
+    /** Runs inside a read, before it answers. */
+    var beforeRead: suspend () -> Unit = {}
+
     override suspend fun plan(): SubscriptionPlan {
         reads++
         if (fails) throw ApiFailure(status = 500)
-        return plan
+        val answer = plan
+        beforeRead()
+        return answer
     }
 
     override suspend fun google(purchaseToken: String): SubscriptionPlan {

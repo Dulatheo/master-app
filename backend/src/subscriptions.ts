@@ -63,8 +63,8 @@ const developerNotificationSchema = z.object({
   packageName: z.string().max(200),
   eventTimeMillis: z.union([z.string().regex(/^\d{1,16}$/), z.number().int().nonnegative()]).transform(value => new Date(Number(value))),
   subscriptionNotification: z.object({ purchaseToken }).passthrough().optional(),
-  /** productType 1 is a subscription. */
-  voidedPurchaseNotification: z.object({ purchaseToken, productType: z.number().int() }).passthrough().optional(),
+  /** productType 1 is a subscription; orderId is the refunded order, one period of it. */
+  voidedPurchaseNotification: z.object({ purchaseToken, orderId: z.string().min(1).max(200), productType: z.number().int() }).passthrough().optional(),
 }).passthrough();
 /** States in which Google bills or bills again: the purchase is the master's and must be acknowledged. */
 const googleOwnedStates = ['ACTIVE', 'CANCELED', 'IN_GRACE_PERIOD', 'ON_HOLD', 'PAUSED'];
@@ -219,9 +219,9 @@ export class SubscriptionsService {
 
   /**
    * Google Play real-time developer notifications, pushed by Pub/Sub with Google's token. They only say that
-   * something changed: the server reads the purchase from Google again. A voided purchase (a refund or a
-   * chargeback) is recorded first, because Google may still call it active. A failure answers 5xx, and Pub/Sub
-   * delivers the notification again.
+   * something changed: the server reads the purchase from Google again. A voided order (a refund or a
+   * chargeback) is recorded first, because Google may still call the subscription active. A failure answers 5xx,
+   * and Pub/Sub delivers the notification again.
    */
   async googleNotification(authorization: string | undefined, body: unknown): Promise<void> {
     const play = this.play();
@@ -233,14 +233,12 @@ export class SubscriptionsService {
     const parsed = developerNotificationSchema.safeParse(decoded);
     if (!parsed.success || parsed.data.packageName !== googlePackageName) return;
     const { subscriptionNotification, voidedPurchaseNotification, eventTimeMillis } = parsed.data;
-    const voided = voidedPurchaseNotification?.productType === 1 ? voidedPurchaseNotification.purchaseToken : undefined;
-    const token = subscriptionNotification?.purchaseToken ?? voided;
+    const voided = voidedPurchaseNotification?.productType === 1 ? voidedPurchaseNotification : undefined;
+    const token = subscriptionNotification?.purchaseToken ?? voided?.purchaseToken;
     if (!token) return;
     if (voided) {
-      await this.db.pool.query(
-        `INSERT INTO store_purchases(store,store_subscription_id,expires_at,signed_at,voided_at) VALUES ('google',$1,$2,$2,$2)
-         ON CONFLICT (store,store_subscription_id) DO UPDATE SET voided_at=COALESCE(store_purchases.voided_at,EXCLUDED.voided_at)`,
-        [voided, eventTimeMillis]);
+      await this.db.pool.query('INSERT INTO google_voided_orders(order_id,voided_at) VALUES ($1,$2) ON CONFLICT (order_id) DO NOTHING',
+        [voided.orderId, eventTimeMillis]);
     }
     let purchase: GoogleSubscription;
     try { purchase = await play.subscription(token); } catch (error) {
@@ -257,8 +255,9 @@ export class SubscriptionsService {
 
   /**
    * Writes the master's subscription from what Google says now. A purchase still waiting for its payment is not
-   * saved. The subscription's record in `store_purchases` is locked first (as for Apple) and keeps a refund even
-   * after the account is deleted. [masterId] is who reported it; without it (a notification) the master who holds
+   * saved. The subscription's record in `store_purchases` is locked first (as for Apple). While the order that
+   * paid for the current period is voided, the subscription counts as refunded, even after the account is deleted;
+   * a later paid renewal is a new order. [masterId] is who reported it; without it (a notification) the master who holds
    * this subscription or the one it replaced, or else the one whose account id it carries. The same subscription
    * (its token, or the one it replaced) takes Google's answer; another one replaces it only when it runs longer
    * or the current one was refunded. 'nobody' when no master is found, 'taken' when another master holds it.
@@ -268,10 +267,13 @@ export class SubscriptionsService {
     if (!expiresAt || !googleOwnedStates.concat('EXPIRED').includes(purchase.state)) return 'pending';
     try {
       return await this.db.transaction(async client => {
-        const record = (await client.query(
+        await client.query(
           `INSERT INTO store_purchases(store,store_subscription_id,expires_at,signed_at) VALUES ('google',$1,$2,now())
-           ON CONFLICT (store,store_subscription_id) DO UPDATE SET expires_at=EXCLUDED.expires_at,signed_at=now()
-           RETURNING voided_at AS "voidedAt"`, [token, expiresAt])).rows[0] as { voidedAt: Date | null };
+           ON CONFLICT (store,store_subscription_id) DO UPDATE SET expires_at=EXCLUDED.expires_at,signed_at=now()`, [token, expiresAt]);
+        const voided = purchase.orderId
+          ? (await client.query('SELECT voided_at AS "voidedAt" FROM google_voided_orders WHERE order_id=$1', [purchase.orderId])).rows[0] as { voidedAt: Date } | undefined
+          : undefined;
+        const voidedAt = voided?.voidedAt ?? null;
         const owner: string | undefined = masterId ?? (await client.query(
           `SELECT master_id FROM subscriptions WHERE store='google' AND store_subscription_id IN ($1,$2)
            UNION ALL SELECT id FROM masters WHERE id=$3 LIMIT 1`, [token, purchase.linkedPurchaseToken ?? token, purchase.accountId])).rows[0]?.master_id;
@@ -281,7 +283,7 @@ export class SubscriptionsService {
           `SELECT store,store_subscription_id AS "id",expires_at AS "expiresAt",revoked_at AS "revokedAt" FROM subscriptions WHERE master_id=$1 FOR UPDATE`,
           [owner])).rows[0] as { store: string; id: string; expiresAt: Date; revokedAt: Date | null } | undefined;
         const same = current?.store === 'google' && (current.id === token || current.id === purchase.linkedPurchaseToken);
-        const fresh = !current || same || (!record.voidedAt && (current.revokedAt !== null || expiresAt.getTime() > current.expiresAt.getTime()));
+        const fresh = !current || same || (!voidedAt && (current.revokedAt !== null || expiresAt.getTime() > current.expiresAt.getTime()));
         if (fresh) {
           await client.query(
             `INSERT INTO subscriptions(master_id,store,product_id,store_subscription_id,in_trial,expires_at,auto_renew,revoked_at,started_at,renewal_signed_at,updated_at)
@@ -290,7 +292,7 @@ export class SubscriptionsService {
                in_trial=EXCLUDED.in_trial,expires_at=EXCLUDED.expires_at,auto_renew=EXCLUDED.auto_renew,revoked_at=EXCLUDED.revoked_at,
                started_at=EXCLUDED.started_at,renewal_signed_at=NULL,updated_at=now()`,
             [owner, `${googleProductId}.${purchase.basePlanId}`, token, purchase.inTrial, expiresAt, purchase.autoRenew && purchase.state !== 'EXPIRED',
-              record.voidedAt, purchase.startedAt]);
+              voidedAt, purchase.startedAt]);
         }
         return 'saved' as const;
       });

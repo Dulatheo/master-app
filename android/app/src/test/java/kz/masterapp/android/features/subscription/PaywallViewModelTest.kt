@@ -136,6 +136,19 @@ class PaywallViewModelTest {
         assertNull(catalog.listener)
     }
 
+    @Test fun aReadThatStartedBeforeADeliveryKeepsTheDeliveredPlan() = runBlocking {
+        store.loadNow()
+        // The server answers the read with the plan before the purchase; the purchase is handed over meanwhile.
+        repository.beforeRead = {
+            repository.beforeRead = {}
+            repository.plan = running
+            catalog.listener!!("token.cleared")
+            repository.plan = SubscriptionPlan()
+        }
+        store.loadNow()
+        assertEquals(SubscriptionStatus.Trial, store.status)
+    }
+
     @Test fun theFreeMonthIsNotPromisedAgainAfterItStarted() = runBlocking {
         // Google stops listing the trial offer once the account has taken it.
         catalog.onStore = { repository.plan = running; catalog.freeTrial = false }

@@ -34,6 +34,8 @@ class SubscriptionStore(
     var trialEligibility by mutableStateOf<Boolean?>(null); private set
     /** Store purchases are handed to the server from the first load until sign-out. */
     private var listening = false
+    /** Counts plans the server returned for a delivered purchase: a read that started before one is stale. */
+    private var deliveries = 0
 
     val status: SubscriptionStatus? get() = plan?.status
     /** The free month is offered: the store's answer, or, until it gives one, only to a master who never subscribed. */
@@ -52,7 +54,10 @@ class SubscriptionStore(
         }
         if (plan == null) phase = "loading"
         try {
-            plan = requests.read("subscription") { repo.plan() }
+            val seen = deliveries
+            val read = requests.read("subscription") { repo.plan() }
+            // A purchase handed over meanwhile (at start, in the background) brought a newer plan.
+            if (deliveries == seen) plan = read
             phase = "loaded"
         } catch (e: CancellationException) {
             if (plan == null) phase = "idle"
@@ -80,6 +85,7 @@ class SubscriptionStore(
     private suspend fun deliver(purchaseToken: String) {
         val repo = repository ?: throw ApiFailure(key = "backend.requestFailed")
         plan = repo.google(purchaseToken)
+        deliveries++
         phase = "loaded"
     }
 

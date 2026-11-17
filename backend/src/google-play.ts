@@ -31,6 +31,8 @@ export interface GoogleSubscription {
   linkedPurchaseToken: string | null;
   /** The master id the app passed as the obfuscated account id. */
   accountId: string | null;
+  /** The order that paid for the current period; every renewal is a new order. */
+  orderId: string | null;
 }
 
 export interface GooglePlay {
@@ -81,6 +83,7 @@ const purchaseSchema = z.object({
   lineItems: z.array(z.object({
     productId: z.string().max(200),
     expiryTime: time.optional(),
+    latestSuccessfulOrderId: z.string().max(200).optional(),
     autoRenewingPlan: z.object({ autoRenewEnabled: z.boolean().optional() }).passthrough().optional(),
     offerDetails: z.object({ basePlanId: z.string().max(200).optional(), offerId: z.string().max(200).optional() }).passthrough().optional(),
     offerPhase: z.object({ freeTrial: z.object({}).passthrough().optional() }).passthrough().optional(),
@@ -109,6 +112,7 @@ export function googleSubscription(answer: unknown): GoogleSubscription {
     inTrial: item.offerPhase?.freeTrial !== undefined,
     linkedPurchaseToken: purchase.linkedPurchaseToken ?? null,
     accountId: account && z.string().uuid().safeParse(account).success ? account : null,
+    orderId: item.latestSuccessfulOrderId || null,
   };
 }
 
