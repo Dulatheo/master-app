@@ -45,6 +45,10 @@ final class SubscriptionStore: ObservableObject {
 
     var status: SubscriptionStatus? { plan?.status }
 
+    /// Premium features are off, so their entry points open the paywall instead of a request the server refuses.
+    /// A plan not loaded yet counts as open: the server still decides.
+    var isLocked: Bool { status?.isLocked == true }
+
     /// The paywall offers the free month: the store's answer, or, until it gives one, only to a master who never subscribed.
     var offersTrial: Bool { trialEligibility ?? (status == .free) }
 

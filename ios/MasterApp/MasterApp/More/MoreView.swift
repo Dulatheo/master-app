@@ -314,7 +314,8 @@ struct MoreView: View {
             settingsRow(.services, value: "\(draft.services.count)")
             rowDivider
             NavigationLink { PromotionsView(store: promotionsStore) } label: {
-                rowLabel(L("promotions.title"), value: promotionsStore.activeCount > 0 ? "\(promotionsStore.activeCount)" : nil, discountIcon: true)
+                rowLabel(L("promotions.title"), value: promotionsStore.activeCount > 0 ? "\(promotionsStore.activeCount)" : nil, discountIcon: true,
+                         premium: subscription.isLocked)
             }
             .buttonStyle(.plain)
             .task { await promotionsStore.load() }
@@ -335,7 +336,7 @@ struct MoreView: View {
             rowDivider
             settingsRow(.bookingPage)
             rowDivider
-            NavigationLink { ClientGroupsView(store: clientsStore) } label: { rowLabel(L("more.clientGroups"), value: nil) }
+            NavigationLink { ClientGroupsView(store: clientsStore) } label: { rowLabel(L("more.clientGroups"), value: nil, premium: subscription.isLocked) }
                 .buttonStyle(.plain)
         }
     }
@@ -403,7 +404,7 @@ struct MoreView: View {
         }
     }
 
-    private func rowLabel(_ title: String, value: String?, discountIcon: Bool = false, badge: String? = nil) -> some View {
+    private func rowLabel(_ title: String, value: String?, discountIcon: Bool = false, badge: String? = nil, premium: Bool = false) -> some View {
         HStack(spacing: 9) {
             if discountIcon {
                 PriceTagIcon(size: 15, color: DiscountStyle.text)
@@ -421,6 +422,7 @@ struct MoreView: View {
                     .padding(.vertical, 2)
                     .background(Capsule().fill(AppColor.brand))
             }
+            if premium { PremiumBadge() }
             Spacer(minLength: 8)
             if let value {
                 Text(value)
@@ -487,6 +489,7 @@ private struct SettingsDetailSheet: View {
     @State private var addServiceRequest = 0
     @State private var addWorkplaceRequest = 0
     @State private var savingWorkplace = false
+    @State private var isPaywallPresented = false
     @State private var showAddressClients = false
     @State private var confirmDeleteAccount = false
     @State private var deletion: AccountDeletionViewModel?
@@ -570,7 +573,12 @@ private struct SettingsDetailSheet: View {
                         .background(.bar)
                     } else if destination == .workplace {
                         PrimaryButton(title: L("places.add"), style: (editedDraft.workplaces ?? []).count < 30 ? .brand : .disabled) {
-                            addWorkplaceRequest += 1
+                            // The server refuses more places than the master already has, beyond one, without Premium.
+                            if source.subscriptionStore.isLocked && !(editedDraft.workplaces ?? []).isEmpty {
+                                isPaywallPresented = true
+                            } else {
+                                addWorkplaceRequest += 1
+                            }
                         }.padding(Spacing.lg).background(.bar)
                     } else if destination.isEditable {
                         VStack(spacing: 8) {
@@ -603,6 +611,7 @@ private struct SettingsDetailSheet: View {
         .preferredColorScheme(.light)
         .tint(AppColor.brand)
         .interactiveDismissDisabled(hasChanges || source.session.isBusy || savingWorkplace)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: source.subscriptionStore)
         .onChange(of: editedDraft.services) { services in
             guard destination == .services, services != source.profile.draft.services else { return }
             Task {

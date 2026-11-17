@@ -119,8 +119,15 @@ val expenseCategories = listOf("materials", "rent", "advertising", "education", 
  * The master's Jazu Premium plan as the server reports it (`GET /v1/subscription`): [tier] is "free", "trial", "premium"
  * or "expired" (a subscription that ran out or was refunded). The server decides alone; the app shows this.
  */
+/** [reminders] is null from a server that does not count them. */
 @Serializable data class SubscriptionPlan(val tier: String = "free", val startedAt: String? = null, val expiresAt: String? = null,
-    val autoRenew: Boolean = false, val store: String? = null, val productId: String? = null)
+    val autoRenew: Boolean = false, val store: String? = null, val productId: String? = null, val reminders: ReminderUsage? = null)
+/** Automatic WhatsApp reminders this calendar month (Kazakhstan time), as the server counts them against the limit. */
+@Serializable data class ReminderUsage(val used: Int, val limit: Int) {
+    val isFull: Boolean get() = used >= limit
+    /** How far along the month's limit, from 0 to 1. */
+    val fraction: Float get() = if (limit > 0) minOf(1f, used.toFloat() / limit) else 0f
+}
 /** A save: [repeat] is "none", "monthly" (also resumes a stopped one) or "stopped" (keeps a monthly one stopped). */
 @Serializable data class ExpenseInput(val amountMinor: Long, val category: String, val spentOn: String, val note: String, val repeat: String)
 @Serializable data class PromotionInput(val name: String, val kind: String, val value: Long, val startsOn: String, val endsOn: String)

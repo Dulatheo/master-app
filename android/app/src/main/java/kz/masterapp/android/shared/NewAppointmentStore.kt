@@ -16,10 +16,13 @@ data class BookingDraft(
     val discountChoice: VisitDiscount? = null, val discountTouched: Boolean = false,
 ) {
     /** Until the master picks one, the best of the client's discount and the promotions on the visit day. */
-    fun discountFor(client: Client?, promotions: List<Promotion>): VisitDiscount? {
+    fun discountFor(client: Client?, promotions: List<Promotion>, locked: Boolean = false): VisitDiscount? {
         // A promotion the master picked stops being valid when the day leaves its period: back to the best one.
         val stale = discountChoice?.promotion?.let { picked -> promotions.none { it.id == picked.id } } == true
-        return if (discountTouched && !stale) discountChoice else VisitDiscount.best(client?.discount, promotions, services.sumOf { it.priceMinor })
+        // Without Premium only a one-off discount applies: a client's own one or a promotion picked before is dropped.
+        val premiumChoice = discountChoice != null && discountChoice?.source != "custom"
+        if (discountTouched && !stale && !(locked && premiumChoice)) return discountChoice
+        return if (locked) null else VisitDiscount.best(client?.discount, promotions, services.sumOf { it.priceMinor })
     }
 }
 

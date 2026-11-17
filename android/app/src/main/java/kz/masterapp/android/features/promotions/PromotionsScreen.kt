@@ -74,9 +74,13 @@ private val Faint = Color(0xFF9AA2AA)
     var creating by remember { mutableStateOf(false) }
     var showFinished by remember { mutableStateOf(false) }
     val today = vm.today
+    val subscription = dependencies.subscription
+    fun create() { if (subscription.isLocked) router.openPaywall() else creating = true }
+    // The editor is a dialog over the paywall's window: it closes first.
+    val locked = { creating = false; editing = null; router.openPaywall() }
     Column(Modifier.fillMaxSize().background(Soft).testTag("promotions")) {
         PageTop(s("promotions.title"), { router.promotionsScreen = false }) {
-            ToolbarAction(Icons.Rounded.Add, s("promotions.new")) { creating = true }
+            ToolbarAction(Icons.Rounded.Add, s("promotions.new")) { create() }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -86,7 +90,7 @@ private val Faint = Color(0xFF9AA2AA)
                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(DiscountFill), contentAlignment = Alignment.Center) { PriceTagIcon(size = 26.dp) }
                 Text(s("promotions.emptyTitle"), Modifier.padding(top = 6.dp), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(s("promotions.emptyHint"), color = Secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
-                Text(s("promotions.create"), Modifier.padding(top = 10.dp).clip(CircleShape).background(Mint).clickable { creating = true }
+                Text(s("promotions.create"), Modifier.padding(top = 10.dp).clip(CircleShape).background(Mint).clickable { create() }
                     .padding(horizontal = 16.dp, vertical = 10.dp), color = Color(0xFF0B7A58), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             } else {
                 Section(s("promotions.active"), vm.items("active"), today) { editing = it }
@@ -103,8 +107,8 @@ private val Faint = Color(0xFF9AA2AA)
             }
         }
     }
-    if (creating) PromotionEditor(vm, null) { creating = false }
-    editing?.let { PromotionEditor(vm, it) { editing = null } }
+    if (creating) PromotionEditor(vm, null, subscription.isLocked, locked) { creating = false }
+    editing?.let { PromotionEditor(vm, it, subscription.isLocked, locked) { editing = null } }
 }
 
 @Composable private fun Section(title: String, items: List<Promotion>, today: String, open: (Promotion) -> Unit) {
@@ -142,7 +146,7 @@ private val Faint = Color(0xFF9AA2AA)
 }
 
 /** "Новая акция" / "Акция": name, discount, period and audience; editing adds "Завершить" and "Удалить". */
-@Composable private fun PromotionEditor(vm: PromotionsViewModel, promotion: Promotion?, onDismiss: () -> Unit) {
+@Composable private fun PromotionEditor(vm: PromotionsViewModel, promotion: Promotion?, locked: Boolean, onLocked: () -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(promotion?.name ?: "") }
     var isPercent by remember { mutableStateOf(promotion?.kind != "amount") }
     var percent by remember { mutableStateOf<Int?>(if (promotion?.kind == "percent") promotion.value.toInt() else 15) }
@@ -205,7 +209,7 @@ private val Faint = Color(0xFF9AA2AA)
                 Surface(color = Color.White) {
                     Box(Modifier.padding(16.dp).testTag("promotion-save")) {
                         Action(s("promotions.save"), input != null && !vm.busy) {
-                            vm.save(promotion?.id, input!!, onDismiss)
+                            if (locked) onLocked() else vm.save(promotion?.id, input!!, onDismiss)
                         }
                     }
                 }

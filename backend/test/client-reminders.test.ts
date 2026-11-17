@@ -147,6 +147,13 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
       assert.deepEqual(await runBefore(10, 60), { sent: 0, failed: 0 });
       assert.deepEqual(await statuses(), [{ event_id: id, status: 'sent', error_code: null }]);
       assert.equal((await db.pool.query('SELECT provider_message_id FROM client_reminders')).rows[0].provider_message_id, 'wamid.TEST');
+      // The master sees the month's count against the limit; another master's reminders are not theirs.
+      assert.deepEqual((await call('/subscription', 'GET', undefined, master)).body.reminders, { used: 1, limit: 150 });
+      assert.deepEqual((await call('/subscription', 'GET', undefined, otherMaster)).body.reminders, { used: 0, limit: 150 });
+      // A skipped reminder does not count, as it does not count against the limit.
+      await db.pool.query("UPDATE client_reminders SET status='skipped' WHERE event_id=$1", [id]);
+      assert.deepEqual((await call('/subscription', 'GET', undefined, master)).body.reminders, { used: 0, limit: 150 });
+      await db.pool.query("UPDATE client_reminders SET status='sent' WHERE event_id=$1", [id]);
     });
 
     await t.test('web bookings are always reminded at the verified number, once the master confirms them', async () => {

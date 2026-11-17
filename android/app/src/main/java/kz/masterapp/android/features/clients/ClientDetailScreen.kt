@@ -127,7 +127,11 @@ private val Faint = Color(0xFF9AA2AA)
         confirmDelete = false; vm.delete(client) { onBack() }
     }
     if (editing) ClientEditDialog(vm, client) { editing = false }
-    if (editingDiscount) ClientDiscountSheet(client, vm.busy, { discount -> vm.saveDiscount(client, discount) { editingDiscount = false } }) { editingDiscount = false }
+    if (editingDiscount) ClientDiscountSheet(client, vm.busy, { discount ->
+        // The sheet is a window over the paywall: it closes first.
+        if (discount != null && dependencies.subscription.isLocked) { editingDiscount = false; dependencies.router.openPaywall() }
+        else vm.saveDiscount(client, discount) { editingDiscount = false }
+    }) { editingDiscount = false }
     events.firstOrNull { it.id == detail }?.let { event -> AppointmentSheet(dependencies, event) { detail = null } }
 }
 

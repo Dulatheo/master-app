@@ -1,5 +1,6 @@
 package kz.masterapp.android.features.subscription
 
+import kz.masterapp.core.ReminderUsage
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -145,6 +146,7 @@ private val CardShape = RoundedCornerShape(22.dp)
     val price = plan.period?.takeIf { plan.store == "google" }?.let { offers?.offer(it)?.displayPrice }
     Hero(plan, status, until)
     if (status != SubscriptionStatus.Free) Details(plan, status, until, price)
+    if (status.isRunning) plan.reminders?.let { RemindersCard(it) }
     val note = when (status) {
         SubscriptionStatus.Trial -> s("subscription.noteTrial", until)
         SubscriptionStatus.Canceled -> s("subscription.noteCanceled", until)
@@ -252,6 +254,23 @@ private val CardShape = RoundedCornerShape(22.dp)
             }
             if (index < rows.lastIndex) HorizontalDivider(color = RowDivider)
         }
+    }
+}
+
+/** "Напоминания в WhatsApp · 12 из 150 в этом месяце" with a bar; a note once the month's limit is reached (iOS `remindersCard`). */
+@Composable private fun RemindersCard(reminders: ReminderUsage) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White).padding(horizontal = 18.dp, vertical = 14.dp).testTag("subscription-reminders"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(s("subscription.remindersTitle"), color = Muted, fontSize = 13.5.sp)
+            Text(s("subscription.remindersUsed", reminders.used, reminders.limit), Modifier.weight(1f), color = if (reminders.isFull) WarnText else Ink,
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+        }
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Soft)) {
+            if (reminders.used > 0) Box(Modifier.fillMaxWidth(reminders.fraction).widthIn(min = 6.dp).fillMaxHeight().clip(CircleShape)
+                .background(if (reminders.isFull) CanceledPill else Green))
+        }
+        if (reminders.isFull) Text(s("subscription.remindersFull"), color = WarnText, fontSize = 12.5.sp, lineHeight = 18.sp)
     }
 }
 

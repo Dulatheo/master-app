@@ -159,6 +159,8 @@ struct DiscountValueEditor: View {
 /// "Персональная скидка": create, edit or remove the client's discount.
 struct ClientDiscountSheet: View {
     @EnvironmentObject private var session: AuthSession
+    @EnvironmentObject private var subscription: SubscriptionStore
+    @State private var isPaywallPresented = false
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ClientDetailViewModel
     private var client: Client { viewModel.client }
@@ -246,9 +248,11 @@ struct ClientDiscountSheet: View {
         .alert(L("backend.errorTitle"), isPresented: $saveFailed) {
             Button(Strings.Registration.done, role: .cancel) {}
         } message: { Text(session.lastError ?? L("backend.requestFailed")) }
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
     }
 
     private func save(_ discount: ClientDiscount?) {
+        if discount != nil && subscription.isLocked { isPaywallPresented = true; return }
         Task {
             if await viewModel.saveDiscount(discount) {
                 dismiss()
@@ -280,6 +284,9 @@ struct VisitDiscountSheet: View {
     var promotions: [Promotion] = []
     let total: Int
     let current: BookingDiscountChoice?
+    /// Without Premium the client's own discount and promotions are shown locked and open the paywall.
+    var locked = false
+    var onLocked: () -> Void = {}
     let onApply: (BookingDiscountChoice?) -> Void
 
     private enum Option: Hashable { case personal, promotion(UUID), none, custom }
@@ -288,8 +295,10 @@ struct VisitDiscountSheet: View {
     @State private var percent: Int?
     @State private var amountText: String
 
-    init(personal: ClientDiscount?, promotions: [Promotion] = [], total: Int, current: BookingDiscountChoice?, onApply: @escaping (BookingDiscountChoice?) -> Void) {
-        self.personal = personal; self.promotions = promotions; self.total = total; self.current = current; self.onApply = onApply
+    init(personal: ClientDiscount?, promotions: [Promotion] = [], total: Int, current: BookingDiscountChoice?,
+         locked: Bool = false, onLocked: @escaping () -> Void = {}, onApply: @escaping (BookingDiscountChoice?) -> Void) {
+        self.personal = personal; self.promotions = promotions; self.total = total; self.current = current
+        self.locked = locked; self.onLocked = onLocked; self.onApply = onApply
         switch current {
         case .personal: _option = State(initialValue: .personal)
         case .promotion(let promotion): _option = State(initialValue: .promotion(promotion.id))
@@ -334,11 +343,12 @@ struct VisitDiscountSheet: View {
                         row(.promotion(promotion.id), title: String(format: L("promotions.option"), promotion.discount.badge),
                             subtitle: String(format: L("promotions.optionHint"), promotion.name, PromotionFormat.day(promotion.end)),
                             amount: "−" + BookingCalendar.money(promotion.discount.amount(of: total)),
-                            better: best == .promotion(promotion) && personal != nil)
+                            better: !locked && best == .promotion(promotion) && personal != nil, premium: locked)
                     }
                     if let personal {
                         row(.personal, title: String(format: L("discount.personalOption"), personal.badge),
-                            subtitle: personal.note?.isEmpty == false ? personal.note : nil, amount: "−" + BookingCalendar.money(personal.amount(of: total)))
+                            subtitle: personal.note?.isEmpty == false ? personal.note : nil, amount: "−" + BookingCalendar.money(personal.amount(of: total)),
+                            premium: locked)
                     }
                     row(.none, title: L("discount.noDiscount"), subtitle: nil, amount: BookingCalendar.money(0))
                     row(.custom, title: L("discount.custom"),
@@ -380,9 +390,9 @@ struct VisitDiscountSheet: View {
         .preferredColorScheme(.light)
     }
 
-    private func row(_ value: Option, title: String, subtitle: String?, amount: String?, better: Bool = false) -> some View {
+    private func row(_ value: Option, title: String, subtitle: String?, amount: String?, better: Bool = false, premium: Bool = false) -> some View {
         let selected = option == value
-        return Button { option = value } label: {
+        return Button { if premium { onLocked() } else { option = value } } label: {
             HStack(spacing: 12) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .font(.system(size: 20))
@@ -398,7 +408,9 @@ struct VisitDiscountSheet: View {
                     if let subtitle { Text(subtitle).font(.system(size: 12.5)).foregroundColor(Color(hex: 0x7B848D)) }
                 }
                 Spacer(minLength: 8)
-                if let amount {
+                if premium {
+                    PremiumBadge()
+                } else if let amount {
                     Text(amount).font(.system(size: 14, weight: .semibold)).monospacedDigit()
                         .foregroundColor(value == .none ? Color(hex: 0x7B848D) : DiscountStyle.text)
                 }

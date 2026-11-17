@@ -3,6 +3,8 @@ import SwiftUI
 /// "Акции" (More → Акции): running, planned and finished promotions; "+" opens the editor.
 struct PromotionsView: View {
     @EnvironmentObject private var dependencies: AppDependencies
+    @EnvironmentObject private var subscription: SubscriptionStore
+    @State private var isPaywallPresented = false
     @StateObject private var viewModel: PromotionsViewModel
     @State private var editing: Promotion?
     @State private var creating = false
@@ -46,13 +48,18 @@ struct PromotionsView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { creating = true } label: { Image(systemName: "plus") }.accessibilityLabel(L("promotions.new"))
+                Button { create() } label: { Image(systemName: "plus") }.accessibilityLabel(L("promotions.new"))
             }
         }
         .task { await viewModel.load() }
         .refreshable { await viewModel.load() }
         .sheet(isPresented: $creating) { PromotionEditor(promotion: nil, viewModel: viewModel).appEnvironment(dependencies) }
         .sheet(item: $editing) { PromotionEditor(promotion: $0, viewModel: viewModel).appEnvironment(dependencies) }
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
+    }
+
+    private func create() {
+        if subscription.isLocked { isPaywallPresented = true } else { creating = true }
     }
 
     private var empty: some View {
@@ -63,7 +70,7 @@ struct PromotionsView: View {
                 .padding(.bottom, 6)
             Text(L("promotions.emptyTitle")).font(.system(size: 15, weight: .semibold)).foregroundColor(AppColor.ink)
             Text(L("promotions.emptyHint")).font(.system(size: 13)).foregroundColor(AppColor.textSecondary).multilineTextAlignment(.center)
-            Button(L("promotions.create")) { creating = true }
+            Button(L("promotions.create")) { create() }
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(Color(hex: 0x0B7A58))
                 .padding(.horizontal, 16)
@@ -156,6 +163,8 @@ enum PromotionFormat {
 /// "Новая акция" / "Акция": name, discount, period and audience; editing adds "Завершить" and "Удалить".
 struct PromotionEditor: View {
     @EnvironmentObject private var session: AuthSession
+    @EnvironmentObject private var subscription: SubscriptionStore
+    @State private var isPaywallPresented = false
     @Environment(\.dismiss) private var dismiss
     let promotion: Promotion?
     @ObservedObject var viewModel: PromotionsViewModel
@@ -299,6 +308,7 @@ struct PromotionEditor: View {
         }
         .tint(AppColor.brand)
         .preferredColorScheme(.light)
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
     }
 
     private func title(_ text: String) -> some View {
@@ -307,6 +317,7 @@ struct PromotionEditor: View {
 
     private func save() {
         guard let input else { return }
+        if subscription.isLocked { isPaywallPresented = true; return }
         run(banner: "banner.promotionSaved") { await viewModel.save(id: promotion?.id, input) }
     }
 

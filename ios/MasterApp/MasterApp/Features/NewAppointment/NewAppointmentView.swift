@@ -6,6 +6,9 @@ struct NewAppointmentView: View {
     @EnvironmentObject private var profile: ProfileStore
     @EnvironmentObject private var session: AuthSession
     @EnvironmentObject private var model: NewAppointmentViewModel
+    @EnvironmentObject private var subscription: SubscriptionStore
+    @State private var isPaywallPresented = false
+    @State private var isDiscountPaywallPresented = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isEditing: Bool
@@ -54,11 +57,17 @@ struct NewAppointmentView: View {
     private var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
     private var discountAmount: Int { discount?.discount.amount(of: fullPrice) ?? 0 }
     private var datePromotions: [Promotion] { model.promotions(on: selectedDate) }
-    /// Until the master picks one, the best of the client's discount and the promotions on the visit date.
+    /// Until the master picks one, the best of the client's discount and the promotions on the visit date. Both are
+    /// Premium: without it the visit has no discount unless the master gives a one-off one.
     private var autoDiscount: BookingDiscountChoice? {
-        BookingDiscountChoice.best(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice)
+        if subscription.isLocked { return nil }
+        return BookingDiscountChoice.best(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice)
     }
     private func refreshDiscount() {
+        // A plan that ran out takes back a client's discount or a promotion the master picked.
+        if discountTouched, subscription.isLocked, let discount {
+            if case .custom = discount {} else { discountTouched = false }
+        }
         // A promotion the master picked stops being valid when the date leaves its period: go back to the best one.
         if discountTouched, case .promotion(let promotion) = discount, !datePromotions.contains(where: { $0.id == promotion.id }) {
             discountTouched = false
@@ -213,14 +222,22 @@ struct NewAppointmentView: View {
         .onChange(of: services) { _ in refreshDiscount() }
         .onChange(of: selectedDate) { _ in refreshDiscount() }
         .onChange(of: model.allPromotions) { _ in refreshDiscount() }
+        .onChange(of: subscription.isLocked) { locked in
+            refreshDiscount()
+            if locked { remindClient = false }
+        }
         .onAppear { refreshDiscount() }
         .task { await model.loadPromotions() }
         .sheet(isPresented: $editingDiscount) {
-            VisitDiscountSheet(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice, current: discount) { choice in
+            VisitDiscountSheet(personal: selectedClient?.discount, promotions: datePromotions, total: fullPrice, current: discount,
+                               locked: subscription.isLocked, onLocked: { isDiscountPaywallPresented = true }) { choice in
                 discount = choice
                 discountTouched = true
             }
+            // Over the discount sheet, which a cover from the form cannot open over.
+            .premiumPaywall(isPresented: $isDiscountPaywallPresented, store: subscription)
         }
+        .premiumPaywall(isPresented: $isPaywallPresented, store: subscription)
         .onChange(of: scenePhase) { phase in
             if phase == .active { revalidateTime() }
         }
@@ -525,14 +542,22 @@ struct NewAppointmentView: View {
         }
     }
 
-    /// The whole row toggles: a bare Toggle in this scrolling sheet only reacted to drags, not taps.
+    /// The whole row toggles: a bare Toggle in this scrolling sheet only reacted to drags, not taps. Reminders are
+    /// Premium: without it the row stays off and opens the paywall.
     private var reminderSection: some View {
-        Button { remindClient.toggle() } label: {
+        Button {
+            if subscription.isLocked { isPaywallPresented = true } else { remindClient.toggle() }
+        } label: {
             Card {
-                Toggle(Strings.NewAppointment.remindClient, isOn: $remindClient)
-                    .font(.subheadline)
-                    .foregroundColor(AppColor.ink)
-                    .allowsHitTesting(false)
+                Toggle(isOn: $remindClient) {
+                    HStack(spacing: 8) {
+                        Text(Strings.NewAppointment.remindClient)
+                        if subscription.isLocked { PremiumBadge() }
+                    }
+                }
+                .font(.subheadline)
+                .foregroundColor(AppColor.ink)
+                .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
         }
@@ -684,7 +709,7 @@ struct NewAppointmentView: View {
         isCreating = true
         Task {
             if await model.create(client: selectedClient, services: services, start: selectedStart,
-                                  note: note, remindClient: remindClient, bufferMinutes: bufferMinutes,
+                                  note: note, remindClient: remindClient && !subscription.isLocked, bufferMinutes: bufferMinutes,
                                   discount: discountAmount > 0 ? discount : nil) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()

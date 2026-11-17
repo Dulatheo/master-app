@@ -63,12 +63,12 @@ class NewAppointmentViewModel(
         return slots
     }
 
-    /** Saves the booking for [selected] with [discount] (the one that takes something off, or null). */
-    fun create(selected: Client, discount: VisitDiscount?) {
+    /** Saves the booking for [selected] with [discount] (the one that takes something off, or null); [remindClient] off without Premium. */
+    fun create(selected: Client, discount: VisitDiscount?, remindClient: Boolean = newAppointment.draft.remindClient) {
         val draft = newAppointment.draft
         newAppointment.create({
             val minutes = draft.services.sumOf { it.minutes }
-            BookingRequest(selected, draft.services, listOf(draft.start!!), draft.note, draft.remindClient,
+            BookingRequest(selected, draft.services, listOf(draft.start!!), draft.note, remindClient,
                 listOf(draft.start).map { start -> profileOf()?.workplaceAt(start, minutes) }, draft.bufferMinutes, discount)
         }) { id ->
             schedule.markForRefresh(draft.day)

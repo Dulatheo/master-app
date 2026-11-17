@@ -81,6 +81,7 @@ struct SubscriptionView: View {
         let status = plan.status
         hero(plan, status: status)
         if status != .free { details(plan, status: status) }
+        if status.isRunning, let reminders = plan.reminders { remindersCard(reminders) }
         if let note = note(plan, status: status) {
             let warn = status == .canceled || status == .expired
             Text(note).font(.system(size: 13)).lineSpacing(2).foregroundColor(warn ? Self.warnText : AppColor.brandTintText)
@@ -216,6 +217,37 @@ struct SubscriptionView: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(AppColor.cardBackground))
+    }
+
+    /// "Напоминания в WhatsApp · 12 из 150 в этом месяце" with a bar; a note once the month's limit is reached.
+    private func remindersCard(_ reminders: ReminderUsage) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(Strings.Subscription.remindersTitle).font(.system(size: 13.5)).foregroundColor(AppColor.textSecondary)
+                Spacer(minLength: 0)
+                Text(Strings.Subscription.remindersUsed(reminders.used, of: reminders.limit))
+                    .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                    .foregroundColor(reminders.isFull ? Self.warnText : AppColor.ink)
+                    .multilineTextAlignment(.trailing)
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(AppColor.screenBackground)
+                    Capsule().fill(reminders.isFull ? Self.canceledPill : AppColor.brand)
+                        .frame(width: max(reminders.used > 0 ? 6 : 0, proxy.size.width * reminders.fraction))
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+            if reminders.isFull {
+                Text(Strings.Subscription.remindersFull).font(.system(size: 12.5)).foregroundColor(Self.warnText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(AppColor.cardBackground))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("subscription-reminders")
     }
 
     private func note(_ plan: SubscriptionPlan, status: SubscriptionStatus) -> String? {

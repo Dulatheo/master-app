@@ -1,5 +1,6 @@
 package kz.masterapp.android
 
+import kz.masterapp.android.features.subscription.PremiumBadge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -198,7 +199,10 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
 
 /** "Скидка для визита": the client's discount, none, or a one-off one for this booking only. */
 @Composable fun VisitDiscountSheet(personal: ClientDiscount?, totalMinor: Long, current: VisitDiscount?, onDismiss: () -> Unit,
-                                   promotions: List<kz.masterapp.core.Promotion> = emptyList(), onApply: (VisitDiscount?) -> Unit) {
+                                   promotions: List<kz.masterapp.core.Promotion> = emptyList(),
+                                   /** Without Premium the client's own discount and promotions are shown locked and call [onLocked]. */
+                                   locked: Boolean = false, onLocked: () -> Unit = {},
+                                   onApply: (VisitDiscount?) -> Unit) {
     // "promotion:<id>" for a promotion.
     var option by remember { mutableStateOf(current?.let { if (it.source == "promotion") "promotion:${it.promotion!!.id}" else it.source } ?: "none") }
     val custom = current?.takeIf { it.source == "custom" }?.discount
@@ -223,9 +227,11 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
             promotions.forEach { promotion ->
                 val key = "promotion:${promotion.id}"
                 OptionRow(key, option, s("promotions.option", promotion.discount.badge()), s("promotions.optionHint", promotion.name, promotionDay(promotion.endsOn)),
-                    "−" + money(promotion.discount.amountOf(totalMinor)), better = personal != null && best?.promotion?.id == promotion.id) { option = key }
+                    "−" + money(promotion.discount.amountOf(totalMinor)), better = !locked && personal != null && best?.promotion?.id == promotion.id,
+                    premium = locked) { if (locked) onLocked() else option = key }
             }
-            personal?.let { OptionRow("personal", option, s("discount.personalOption", it.badge()), it.note.takeIf(String::isNotBlank), "−" + money(it.amountOf(totalMinor))) { option = "personal" } }
+            personal?.let { OptionRow("personal", option, s("discount.personalOption", it.badge()), it.note.takeIf(String::isNotBlank), "−" + money(it.amountOf(totalMinor)),
+                premium = locked) { if (locked) onLocked() else option = "personal" } }
             OptionRow("none", option, s("discount.noDiscount"), null, money(0)) { option = "none" }
             OptionRow("custom", option, s("discount.custom"), if (option == "custom") null else s("discount.customHint"),
                 if (option == "custom") customDiscount?.let { "−" + money(it.amountOf(totalMinor)) } else null) { option = "custom" }
@@ -243,7 +249,8 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
     }
 }
 
-@Composable private fun OptionRow(value: String, selected: String, title: String, subtitle: String?, amount: String?, better: Boolean = false, onClick: () -> Unit) {
+@Composable private fun OptionRow(value: String, selected: String, title: String, subtitle: String?, amount: String?, better: Boolean = false,
+                                   premium: Boolean = false, onClick: () -> Unit) {
     val on = value == selected
     val shape = RoundedCornerShape(16.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(if (on) Color(0xFFF2FAF6) else Soft).border(1.5.dp, if (on) Green else Color.Transparent, shape)
@@ -258,7 +265,8 @@ private fun amountMinor(text: String) = text.filter(Char::isDigit).toLongOrNull(
             subtitle?.let { Text(it, color = Secondary, fontSize = 12.5.sp) }
         }
         Spacer(Modifier.size(8.dp))
-        amount?.let { Text(it, Modifier.padding(end = 8.dp), color = if (value == "none") Secondary else DiscountText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        if (premium) PremiumBadge(Modifier.padding(end = 8.dp))
+        else amount?.let { Text(it, Modifier.padding(end = 8.dp), color = if (value == "none") Secondary else DiscountText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
