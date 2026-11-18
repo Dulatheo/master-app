@@ -106,7 +106,7 @@
   "subscription.noteExpired": {"ru": "Premium-функции отключены. Акции, скидки и группы сохранены — они снова заработают после оформления подписки.", "en": "Premium features are off. Promotions, discounts and groups are kept and will work again once you subscribe.", "kk": "Premium мүмкіндіктері өшірілген. Акциялар, жеңілдіктер мен топтар сақталған — жазылымды рәсімдегеннен кейін қайта жұмыс істейді."},
   "subscription.noteOtherStore": {"ru": "Подписка оформлена на другом устройстве. Изменить или отменить её можно только там, где она оформлена.", "en": "This subscription was bought on another device. You can change or cancel it only where it was bought.", "kk": "Жазылым басқа құрылғыда рәсімделген. Оны тек рәсімделген жерде өзгертуге немесе тоқтатуға болады."},
   "subscription.resume": {"ru": "Возобновить подписку", "en": "Resume subscription", "kk": "Жазылымды жаңарту"},
-  "subscription.manageApple": {"ru": "Управлять в App Store", "en": "Manage in App Store", "kk": "App Store-да басқару"},
+  "subscription.manage": {"ru": "Управлять подпиской", "en": "Manage subscription", "kk": "Жазылымды басқару"},
   "subscription.toYear": {"ru": "Перейти на годовой — выгоднее на %d%%", "en": "Switch to yearly and save %d%%", "kk": "Жылдыққа ауысу — %d%% тиімдірек"},
   "subscription.toMonth": {"ru": "Перейти на месячный", "en": "Switch to monthly", "kk": "Айлыққа ауысу"},
   "subscription.remindersTitle": {"ru": "Напоминания в WhatsApp", "en": "WhatsApp reminders", "kk": "WhatsApp-тағы еске салулар"},

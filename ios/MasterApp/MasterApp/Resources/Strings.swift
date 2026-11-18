@@ -618,7 +618,7 @@ enum Strings {
         static var noteExpired: String { L("subscription.noteExpired") }
         static var noteOtherStore: String { L("subscription.noteOtherStore") }
         static var resume: String { L("subscription.resume") }
-        static var manageApple: String { L("subscription.manageApple") }
+        static var manage: String { L("subscription.manage") }
         static func toYear(_ percent: Int) -> String { String(format: L("subscription.toYear"), percent) }
         static var toMonth: String { L("subscription.toMonth") }
         static var featuresIncluded: String { L("subscription.featuresIncluded") }
