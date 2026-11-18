@@ -23,6 +23,12 @@ STRINGS_JSON = os.path.join(REPO_ROOT, "localization", "strings.json")
 OUT_PATH = os.path.join(
     REPO_ROOT, "ios", "MasterApp", "MasterApp", "Resources", "Localizable.xcstrings"
 )
+# Keys "infoPlist.<Key>" localize Info.plist values (the permission prompts) and go to
+# InfoPlist.xcstrings under their Info.plist key instead of Localizable.xcstrings.
+INFO_PLIST_PREFIX = "infoPlist."
+INFO_PLIST_OUT_PATH = os.path.join(
+    REPO_ROOT, "ios", "MasterApp", "MasterApp", "Resources", "InfoPlist.xcstrings"
+)
 
 SOURCE_LANGUAGE = "en"
 LANGUAGES = ["en", "ru", "kk"]
@@ -58,18 +64,15 @@ def build_catalog(entries, existing=None):
     }
 
 
-def main():
-    with open(STRINGS_JSON, encoding="utf-8") as f:
-        entries = json.load(f)
-
+def write_catalog(path, entries):
     existing = None
-    if os.path.exists(OUT_PATH):
-        with open(OUT_PATH, encoding="utf-8") as f:
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
             existing = json.load(f)
     catalog = build_catalog(entries, existing)
 
-    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    with open(OUT_PATH, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
         # Match Xcode's spacing to keep translation changes reviewable.
         text = json.dumps(catalog, ensure_ascii=False, indent=2, separators=(",", " : "))
         text = re.sub(r'^(\s*)([^\n]*): \{\}(,?)$',
@@ -79,10 +82,20 @@ def main():
 
     # Round-trip check: this is the exact file Xcode will parse, so make
     # sure it's valid JSON before anything gets committed.
-    with open(OUT_PATH, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         json.load(f)
 
-    print(f"Wrote {len(entries)} keys x {len(LANGUAGES)} languages to {OUT_PATH}")
+    print(f"Wrote {len(entries)} keys x {len(LANGUAGES)} languages to {path}")
+
+
+def main():
+    with open(STRINGS_JSON, encoding="utf-8") as f:
+        entries = json.load(f)
+
+    info_plist = {key[len(INFO_PLIST_PREFIX):]: value for key, value in entries.items() if key.startswith(INFO_PLIST_PREFIX)}
+    ui = {key: value for key, value in entries.items() if not key.startswith(INFO_PLIST_PREFIX)}
+    write_catalog(OUT_PATH, ui)
+    write_catalog(INFO_PLIST_OUT_PATH, info_plist)
 
 
 if __name__ == "__main__":

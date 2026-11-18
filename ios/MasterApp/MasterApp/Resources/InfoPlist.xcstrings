@@ -1,0 +1,75 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used to take a profile photo that clients see on your booking page."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттер жазылу бетіңізде көретін профиль фотосын түсіру үшін."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы сделать фото профиля, которое клиенты видят на вашей странице записи."
+          }
+        }
+      }
+    },
+    "NSContactsUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контактілерден нөмір таңдап, клиенттің аты мен телефонын толтыру үшін. Мекенжай кітапшаңыз жүктелмейді."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы выбрать номер из контактов и заполнить имя и телефон клиента. Ваша адресная книга не загружается."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used once to suggest your city or region for the workplace address."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жұмыс орнының мекенжайы үшін қала немесе өңірді ұсыну үшін бір рет қолданылады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Используется один раз, чтобы подсказать город или регион для адреса места работы."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -41,6 +41,8 @@
 		458F6020606E905C69E53DB7 /* AuthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FF605F9605777098AC6AD2 /* AuthView.swift */; };
 		48AB35A7635DB2AD4C2AD396 /* BookingShareButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C6C0924EDF5C7D660781F7 /* BookingShareButtons.swift */; };
 		4A00DEBD1675D01E77FBE7B0 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 839D58791E72E0F3F1FAB08F /* Localizable.xcstrings */; };
+		46EEA53781BD4628185A74D3 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B024280E5551553F8B5BCAC3 /* InfoPlist.xcstrings */; };
+		C2913F870929D3CD7EF049CD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 19B816BFEBFFF33E04C7F6BE /* PrivacyInfo.xcprivacy */; };
 		4AD3CF855C31ECE532411057 /* NotificationMocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA090502A2A5AF6AA888EFFE /* NotificationMocks.swift */; };
 		52909962734164E9BAE15B01 /* RegistrationDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250DEBDDC3C0E28349B1BDE3 /* RegistrationDraft.swift */; };
 		590D01580F4348B3B7E2F4E8 /* ClientGroupModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF079EBEFFBC458CB9649747 /* ClientGroupModels.swift */; };
@@ -264,6 +266,8 @@
 		7C010000000000000000000D /* AppSessionHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSessionHost.swift; sourceTree = "<group>"; };
 		7C010000000000000000000F /* SettingsEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsEditor.swift; sourceTree = "<group>"; };
 		80E667ABF5C687BFB8A474FE /* Strings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strings.swift; sourceTree = "<group>"; };
+		19B816BFEBFFF33E04C7F6BE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B024280E5551553F8B5BCAC3 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		839D58791E72E0F3F1FAB08F /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		85C5AF7D0EC3C5929B141BBC /* WorkplaceStepView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkplaceStepView.swift; sourceTree = "<group>"; };
 		89B6501797E81085009E1190 /* ClientPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientPickerView.swift; sourceTree = "<group>"; };
@@ -425,6 +429,8 @@
 			children = (
 				CED3541D4B0558808B64BBD6 /* locations.json */,
 				839D58791E72E0F3F1FAB08F /* Localizable.xcstrings */,
+				B024280E5551553F8B5BCAC3 /* InfoPlist.xcstrings */,
+				19B816BFEBFFF33E04C7F6BE /* PrivacyInfo.xcprivacy */,
 				80E667ABF5C687BFB8A474FE /* Strings.swift */,
 			);
 			path = Resources;
@@ -867,6 +873,8 @@
 				7C311CF67E7A516844193AF0 /* locations.json in Resources */,
 				2C6B553E56AAB1AB7966B952 /* Assets.xcassets in Resources */,
 				4A00DEBD1675D01E77FBE7B0 /* Localizable.xcstrings in Resources */,
+				46EEA53781BD4628185A74D3 /* InfoPlist.xcstrings in Resources */,
+				C2913F870929D3CD7EF049CD /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1064,7 +1072,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Debug.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Jazu;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take a profile photo that clients see on your booking page.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -1093,7 +1102,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MasterApp/App/Info-Release.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Jazu;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take photos for your work portfolio.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Used to take a profile photo that clients see on your booking page.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Choose a phone number from your contacts to fill in a client’s name and phone. Your address book is not uploaded.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Used once to suggest your city or region for the workplace address.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

@@ -1841,29 +1841,6 @@
         }
       }
     },
-    "subscription.manageGoogle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Google Play"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Google Play ашу"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открыть Google Play"
-          }
-        }
-      }
-    },
     "subscription.moreExpired" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2025,25 +2002,25 @@
         }
       }
     },
-    "subscription.noteGoogle" : {
+    "subscription.noteOtherStore" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The subscription was bought in Google Play. You can change or cancel it only there, from the same Google account."
+            "value" : "This subscription was bought on another device. You can change or cancel it only where it was bought."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жазылым Google Play-де рәсімделген. Оны тек сол жерде, сол Google аккаунтынан өзгертуге немесе тоқтатуға болады."
+            "value" : "Жазылым басқа құрылғыда рәсімделген. Оны тек рәсімделген жерде өзгертуге немесе тоқтатуға болады."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подписка оформлена в Google Play. Изменить или отменить её можно только там, с того же аккаунта Google."
+            "value" : "Подписка оформлена на другом устройстве. Изменить или отменить её можно только там, где она оформлена."
           }
         }
       }
@@ -2665,29 +2642,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App Store"
-          }
-        }
-      }
-    },
-    "subscription.storeGoogle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Google Play"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Google Play"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Google Play"
           }
         }
       }

@@ -97,9 +97,10 @@ struct SubscriptionView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("subscription-cta")
         }
-        if status.isRunning {
-            Button { manage(plan) } label: {
-                Text(plan.store == .google ? Strings.Subscription.manageGoogle : Strings.Subscription.manageApple)
+        // A subscription from another store is managed only there: the note says so, and no button leads out.
+        if status.isRunning, plan.store != .google {
+            Button { manage() } label: {
+                Text(Strings.Subscription.manageApple)
                     .font(.system(size: 15, weight: .semibold)).foregroundColor(AppColor.ink)
                     .frame(maxWidth: .infinity).padding(.vertical, 15).background(Capsule().fill(AppColor.cardBackground))
             }
@@ -195,7 +196,7 @@ struct SubscriptionView: View {
         }
         rows.append((Strings.Subscription.rowStatus, statusText))
         if let started = plan.startedAt { rows.append((Strings.Subscription.rowStarted, SubscriptionFormat.date(started))) }
-        if let store = plan.store { rows.append((Strings.Subscription.rowStore, store == .apple ? Strings.Subscription.storeApple : Strings.Subscription.storeGoogle)) }
+        if plan.store == .apple { rows.append((Strings.Subscription.rowStore, Strings.Subscription.storeApple)) }
         let charge = [until(plan), price(plan)].compactMap { $0 }.joined(separator: " · ")
         switch status {
         case .trial: rows.append((Strings.Subscription.rowFirstCharge, charge))
@@ -252,10 +253,10 @@ struct SubscriptionView: View {
 
     private func note(_ plan: SubscriptionPlan, status: SubscriptionStatus) -> String? {
         switch status {
-        case .trial: return Strings.Subscription.noteTrial(until(plan))
+        case .trial: return plan.store == .google ? Strings.Subscription.noteOtherStore : Strings.Subscription.noteTrial(until(plan))
         case .canceled: return Strings.Subscription.noteCanceled(until(plan))
         case .expired: return Strings.Subscription.noteExpired
-        case .active: return plan.store == .google ? Strings.Subscription.noteGoogle : nil
+        case .active: return plan.store == .google ? Strings.Subscription.noteOtherStore : nil
         case .free: return nil
         }
     }
@@ -296,11 +297,7 @@ struct SubscriptionView: View {
 
     // MARK: Actions
 
-    private func manage(_ plan: SubscriptionPlan) {
-        if plan.store == .google {
-            if let url = URL(string: "https://play.google.com/store/account/subscriptions") { UIApplication.shared.open(url) }
-            return
-        }
+    private func manage() {
         guard let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }
         Task {
             try? await AppStore.showManageSubscriptions(in: scene)
