@@ -148,10 +148,14 @@ private val CardShape = RoundedCornerShape(22.dp)
     if (status != SubscriptionStatus.Free) Details(plan, status, until, price)
     if (status.isRunning) plan.reminders?.let { RemindersCard(it) }
     val note = when (status) {
-        SubscriptionStatus.Trial -> s("subscription.noteTrial", until)
+        SubscriptionStatus.Trial -> if (plan.store == "apple") s("subscription.noteOtherStore") else s("subscription.noteTrial", until)
         SubscriptionStatus.Canceled -> s("subscription.noteCanceled", until)
         SubscriptionStatus.Expired -> s("subscription.noteExpired")
-        SubscriptionStatus.Active -> if (plan.store == "google") s("subscription.noteGoogle") else null
+        SubscriptionStatus.Active -> when (plan.store) {
+            "apple" -> s("subscription.noteOtherStore")
+            "google" -> s("subscription.noteGoogle")
+            else -> null
+        }
         SubscriptionStatus.Free -> null
     }
     if (note != null) {
@@ -170,9 +174,10 @@ private val CardShape = RoundedCornerShape(22.dp)
             .clickable { router.openPaywall(plan.period ?: PremiumPeriod.Year, showsSubscription = false) }.padding(vertical = 16.dp).testTag("subscription-cta"),
             color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
-    if (status.isRunning) {
-        Text(s(if (plan.store == "apple") "subscription.manageApple" else "subscription.manageGoogle"), Modifier.fillMaxWidth().clip(CircleShape).background(Color.White)
-            .clickable { manage(context, plan) }.padding(vertical = 15.dp).testTag("subscription-manage"),
+    // A subscription from another store is managed only there: the note says so, and no button leads out (as on iOS).
+    if (status.isRunning && plan.store != "apple") {
+        Text(s("subscription.manage"), Modifier.fillMaxWidth().clip(CircleShape).background(Color.White)
+            .clickable { manage(context) }.padding(vertical = 15.dp).testTag("subscription-manage"),
             color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     // Only a plan bought in Google Play can change period here; one from the App Store changes there.
@@ -291,9 +296,8 @@ private val CardShape = RoundedCornerShape(22.dp)
     }
 }
 
-/** Google Play's subscription page for this app, or the App Store's account page for a plan bought on iPhone. */
-private fun manage(context: android.content.Context, plan: SubscriptionPlan) {
-    val url = if (plan.store == "apple") "https://apps.apple.com/account/subscriptions"
-    else "https://play.google.com/store/account/subscriptions?sku=${PlayPremiumCatalog.PRODUCT_ID}&package=${BuildConfig.APPLICATION_ID}"
+/** Google Play's subscription page for this app. */
+private fun manage(context: android.content.Context) {
+    val url = "https://play.google.com/store/account/subscriptions?sku=${PlayPremiumCatalog.PRODUCT_ID}&package=${BuildConfig.APPLICATION_ID}"
     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) {}
 }

@@ -1818,25 +1818,25 @@
         }
       }
     },
-    "subscription.manageApple" : {
+    "subscription.manage" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Manage in App Store"
+            "value" : "Manage subscription"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App Store-да басқару"
+            "value" : "Жазылымды басқару"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Управлять в App Store"
+            "value" : "Управлять подпиской"
           }
         }
       }

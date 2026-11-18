@@ -100,7 +100,7 @@ struct SubscriptionView: View {
         // A subscription from another store is managed only there: the note says so, and no button leads out.
         if status.isRunning, plan.store != .google {
             Button { manage() } label: {
-                Text(Strings.Subscription.manageApple)
+                Text(Strings.Subscription.manage)
                     .font(.system(size: 15, weight: .semibold)).foregroundColor(AppColor.ink)
                     .frame(maxWidth: .infinity).padding(.vertical, 15).background(Capsule().fill(AppColor.cardBackground))
             }

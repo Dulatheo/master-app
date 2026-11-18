@@ -173,10 +173,5 @@
     "ru": "Подписка оформлена в Google Play. Изменить или отменить её можно только там, с того же аккаунта Google.",
     "en": "The subscription was bought in Google Play. You can change or cancel it only there, from the same Google account.",
     "kk": "Жазылым Google Play-де рәсімделген. Оны тек сол жерде, сол Google аккаунтынан өзгертуге немесе тоқтатуға болады."
-  },
-  "subscription.manageGoogle": {
-    "ru": "Открыть Google Play",
-    "en": "Open Google Play",
-    "kk": "Google Play ашу"
   }
 }
