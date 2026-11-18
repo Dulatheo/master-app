@@ -613,14 +613,12 @@ enum Strings {
         static var autoRenewOn: String { L("subscription.autoRenewOn") }
         static var autoRenewOff: String { L("subscription.autoRenewOff") }
         static var storeApple: String { L("subscription.storeApple") }
-        static var storeGoogle: String { L("subscription.storeGoogle") }
         static func noteTrial(_ date: String) -> String { String(format: L("subscription.noteTrial"), date) }
         static func noteCanceled(_ date: String) -> String { String(format: L("subscription.noteCanceled"), date) }
         static var noteExpired: String { L("subscription.noteExpired") }
-        static var noteGoogle: String { L("subscription.noteGoogle") }
+        static var noteOtherStore: String { L("subscription.noteOtherStore") }
         static var resume: String { L("subscription.resume") }
         static var manageApple: String { L("subscription.manageApple") }
-        static var manageGoogle: String { L("subscription.manageGoogle") }
         static func toYear(_ percent: Int) -> String { String(format: L("subscription.toYear"), percent) }
         static var toMonth: String { L("subscription.toMonth") }
         static var featuresIncluded: String { L("subscription.featuresIncluded") }
