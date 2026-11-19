@@ -340,13 +340,6 @@ struct MoreView: View {
             rowDivider
             settingsRow(.notifications)
             rowDivider
-            // The reminders' "Write to the master" button; reminders themselves are Premium.
-            NavigationLink {
-                ClientContactView(repository: dependencies.clientContactRepository, requests: session)
-            } label: { rowLabel(Strings.ClientContact.title, value: nil, premium: subscription.isLocked) }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("more-client-contact")
-            rowDivider
             settingsRow(.bookingSettings)
             rowDivider
             settingsRow(.bookingPage)
@@ -749,9 +742,13 @@ private struct SettingsDetailSheet: View {
             }
         case .bookingSettings:
             ScrollView {
-                Card {
-                    // The editor copy is in the environment; the saves and their errors belong to `source`.
-                    BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), session: source.session)
+                VStack(spacing: 10) {
+                    Card {
+                        // The editor copy is in the environment; the saves and their errors belong to `source`.
+                        BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), session: source.session)
+                    }
+                    // The reminders' "Write to the master" button, with its own saves.
+                    Card { ClientContactSection(repository: source.clientContactRepository, session: source.session) }
                 }.padding(Spacing.lg)
             }
         case .bookingPage:

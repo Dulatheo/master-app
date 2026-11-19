@@ -321,7 +321,7 @@ live. After approval:
 WHATSAPP_REMINDER_CONTACT_TEMPLATE=jazu_visit_reminder_2_contact
 ```
 
-Masters turn the button on in the app (More → "Write to me" button) and give the number clients
+Masters turn the button on in the app (More → Booking settings → "Write to the master" in reminders) and give the number clients
 may write to; the API then sends their reminders with this template. The link carries a random
 code per master, not the number: `/c/<code>` redirects to `https://wa.me/<number>` while the
 master keeps the button on, and otherwise shows a short "not taking messages" page in the

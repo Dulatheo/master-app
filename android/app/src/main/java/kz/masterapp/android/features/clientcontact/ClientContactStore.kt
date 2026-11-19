@@ -22,7 +22,7 @@ class ApiClientContactRepository(private val api: Api) : ClientContactRepository
     override suspend fun save(contact: ClientContact): ClientContact = api.saveClientContact(contact)
 }
 
-/** The server's setting for More → "Message me" button; null until it arrives. */
+/** The server's setting for Booking settings → "Write to the master" in reminders; null until it arrives. */
 class ClientContactStore(private val session: AuthSession, private val repository: ClientContactRepository?) {
     var contact by mutableStateOf<ClientContact?>(null)
         private set
@@ -38,10 +38,10 @@ class ClientContactStore(private val session: AuthSession, private val repositor
         }
     }
 
-    /** Saves with the UI held busy; a failure shows in the shared error dialog. */
-    fun save(next: ClientContact, onSaved: () -> Unit) {
+    /** Saves with the UI held busy; a failure shows in the shared error dialog. [banner]: "Saved" after a new number. */
+    fun save(next: ClientContact, banner: Boolean) {
         val repo = repository ?: return
-        session.save { contact = repo.save(next); session.showBanner("clientContact.saved"); onSaved() }
+        session.save { contact = repo.save(next); if (banner) session.showBanner("clientContact.saved") }
     }
 
     fun reset() { contact = null }

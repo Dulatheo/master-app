@@ -472,10 +472,11 @@ enum Strings {
     }
 
     enum ClientContact {
-        static var title: String { L("clientContact.title") }
         static var toggle: String { L("clientContact.toggle") }
-        static var phoneLabel: String { L("clientContact.phoneLabel") }
         static var hint: String { L("clientContact.hint") }
+        static var phoneLabel: String { L("clientContact.phoneLabel") }
+        static var phoneHint: String { L("clientContact.phoneHint") }
+        static var savePhone: String { L("clientContact.savePhone") }
         static var saved: String { L("clientContact.saved") }
     }
 

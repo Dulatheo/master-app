@@ -1,7 +1,6 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package kz.masterapp.android
 
-import kz.masterapp.android.features.clientcontact.ClientContactScreen
 import kz.masterapp.android.features.subscription.PremiumBadge
 import kz.masterapp.android.features.bookings.bookingsViewModel
 import kz.masterapp.android.features.bookingsettings.BookingSettingsScreen
@@ -87,7 +86,6 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
     if (router.subscriptionScreen) { SubscriptionScreen(dependencies); return }
     if (router.reportScreen) { ReportsScreen(dependencies); return }
     if (router.notificationSettingsScreen) { NotificationSettingsScreen(dependencies); return }
-    if (router.clientContactScreen) { ClientContactScreen(dependencies); return }
     val context = LocalContext.current
     val settings = bookingSettingsViewModel(dependencies)
     val promotions = promotionsViewModel(dependencies)
@@ -143,8 +141,6 @@ fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
                 MoreRow(s("places.title"), if (p.workplaces.orEmpty().size > 1) p.workplaces!!.size.toString() else p.workplaces?.firstOrNull()?.address ?: p.address) { if (!session.busy) profile.openProfile(2) }; MoreDivider()
                 MoreRow(s("more.workSchedule"), if (p.hours.days.isNotEmpty()) s("more.hoursVaries") else "${minuteLabel(p.hours.start)} – ${minuteLabel(p.hours.end)}") { if (!session.busy) profile.openProfile(3) }; MoreDivider()
                 MoreRow(s("more.notifications")) { router.notificationSettingsScreen = true }; MoreDivider()
-                // The reminders' "Write to the master" button; reminders themselves are Premium.
-                MoreRow(s("clientContact.title"), modifier = Modifier.testTag("more-client-contact"), premium = dependencies.subscription.isLocked) { router.clientContactScreen = true }; MoreDivider()
                 MoreRow(s("more.bookingSettings")) { router.bookingSettingsScreen = true }; MoreDivider()
                 MoreRow(s("more.bookingPage")) {
                     if (pageEnabled && link != null) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) else publish = true
