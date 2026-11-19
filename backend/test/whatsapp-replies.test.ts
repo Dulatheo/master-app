@@ -10,7 +10,7 @@ import { ClientRemindersService, ReminderParams, ReminderSender } from '../src/c
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
 import { NotificationsService } from '../src/notifications';
-import { replyTexts, TextSender, WhatsAppRepliesService } from '../src/whatsapp-replies';
+import { replyLanguage, replyText, TextSender, WhatsAppRepliesService } from '../src/whatsapp-replies';
 import { WhatsAppWebhookConfig } from '../src/whatsapp-webhook';
 
 const webhook: WhatsAppWebhookConfig = { verifyToken: 'a'.repeat(64), appSecret: 'test'.repeat(8) };
@@ -25,10 +25,21 @@ class FakeSender implements ReminderSender {
 }
 
 class FakeTexts implements TextSender {
+  readonly language = 'ru';
   readonly texts: Array<{ phone: string; text: string }> = [];
   async sendText(phone: string, text: string) { this.texts.push({ phone, text }); return true; }
   get last() { return this.texts.at(-1)?.text; }
 }
+
+test('answers come from localization/strings.json in the template\'s language', () => {
+  const visit = { starts_at: new Date('2026-11-18T11:00:00Z'), timezone: 'Asia/Almaty' };
+  assert.equal(replyText('ru', 'confirmed', visit), 'Спасибо! Запись подтверждена, мастер ждёт вас 18 ноября в 16:00.');
+  assert.equal(replyText('en', 'cancelled', visit), 'Your visit on 18 November at 16:00 is cancelled. The master has been notified.');
+  assert.match(replyText('kk_KZ', 'confirmed', visit), /^Рақмет! .*16:00\.$/);
+  assert.equal(replyLanguage('ru_RU'), 'ru');
+  assert.equal(replyLanguage('de'), 'ru');
+  for (const language of ['ru', 'kk', 'en']) assert.doesNotMatch(replyText(language, 'cancelled', visit), /%\d\$@/);
+});
 
 test('reminder buttons and answers against an isolated PostgreSQL schema', async t => {
   process.env.NODE_ENV = 'test';
@@ -111,10 +122,10 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
 
     await t.test('a token from another number does nothing', async () => {
       await tap('77099999999', `cancel:${token('+77022222222')}`);
-      assert.equal(texts.last, replyTexts.notFound);
+      assert.equal(texts.last, replyText('ru', 'notFound'));
       assert.equal(await status(b.id), 'scheduled');
       await tap('77033333333', `confirm:${'0'.repeat(32)}`);
-      assert.equal(texts.last, replyTexts.notFound);
+      assert.equal(texts.last, replyText('ru', 'notFound'));
     });
 
     await t.test('"Cancel" frees the slot and tells the master, as a web cancellation does', async () => {
@@ -125,7 +136,7 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
       assert.deepEqual((await db.pool.query('SELECT kind FROM notifications WHERE master_id=$1 AND event_id=$2', [master, b.id])).rows, [{ kind: 'booking_cancelled' }]);
       assert.match(texts.last ?? '', /^Запись на \d+ \S+ в \d\d:00 отменена\. Мастер получил уведомление\.$/);
       await tap('77022222222', `confirm:${token('+77022222222')}`);
-      assert.equal(texts.last, replyTexts.alreadyCancelled);
+      assert.equal(texts.last, replyText('ru', 'alreadyCancelled'));
       // A confirmed visit can still be cancelled.
       await tap('77011111111', `cancel:${token('+77011111111')}`);
       assert.equal(await status(a.id), 'cancelled');
@@ -134,13 +145,30 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
     await t.test('a moved or started visit does not take the tap', async () => {
       await db.pool.query("UPDATE calendar_events SET starts_at=starts_at+interval '30 minutes', ends_at=ends_at+interval '30 minutes' WHERE id=$1", [c.id]);
       await tap('77033333333', `confirm:${token('+77033333333')}`);
-      assert.equal(texts.last, replyTexts.changed);
+      assert.equal(texts.last, replyText('ru', 'changed'));
       assert.equal((await reminder(c.id)).client_reply, null);
       await db.pool.query("UPDATE calendar_events SET starts_at=starts_at-interval '30 minutes', ends_at=ends_at-interval '30 minutes' WHERE id=$1", [c.id]);
       await replies.handle([{ field: 'messages', value: { messages: [{ from: '77033333333', id: 'wamid.late', type: 'button',
         button: { payload: `cancel:${token('+77033333333')}` } }] } }], new Date(c.at.getTime() + 60_000));
-      assert.equal(texts.last, replyTexts.started);
+      assert.equal(texts.last, replyText('ru', 'started'));
       assert.equal(await status(c.id), 'scheduled');
+    });
+
+    await t.test('a visit the master cancels between the first check and the lock is not confirmed', async () => {
+      const raced = await visit('+77066666666', 8);
+      await reminders.runOnce(new Date(raced.at.getTime() - 100 * 60_000));
+      const service = replies as unknown as { tapped: (...args: unknown[]) => Promise<unknown> };
+      const original = service.tapped.bind(replies);
+      service.tapped = async (...args: unknown[]) => {
+        const row = await original(...args);
+        // The first, unlocked read: the master cancels right after it.
+        if (args.length === 2) await db.pool.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [master, raced.id]);
+        return row;
+      };
+      try { await tap('77066666666', `confirm:${token('+77066666666')}`); } finally { service.tapped = original; }
+      assert.equal(texts.last, replyText('ru', 'alreadyCancelled'));
+      assert.equal((await reminder(raced.id)).client_reply, null);
+      assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM notifications WHERE master_id=$1 AND event_id=$2', [master, raced.id])).rows[0].n, 0);
     });
 
     await t.test('free text gets the automatic answer once per number; duplicates and reactions get nothing', async () => {
@@ -152,7 +180,7 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
       await update('wamid.t2', 'text');
       await update('wamid.t3', 'reaction');
       assert.equal(texts.texts.length, before + 1);
-      assert.equal(texts.last, replyTexts.automatic);
+      assert.equal(texts.last, replyText('ru', 'automatic'));
       await update('wamid.t4', 'text', new Date(Date.now() + 7 * 3_600_000));
       assert.equal(texts.texts.length, before + 2);
       // Delivery statuses and malformed messages are ignored.

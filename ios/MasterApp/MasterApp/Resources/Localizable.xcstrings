@@ -208,6 +208,29 @@
         }
       }
     },
+    "more.notifyConfirmationsToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client confirmations"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттердің растаулары"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтверждения клиентов"
+          }
+        }
+      }
+    },
     "notifications.bookingConfirmed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2780,6 +2803,167 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перейти на годовой — выгоднее на %d%%"
+          }
+        }
+      }
+    },
+    "whatsapp.reply.alreadyCancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This visit is already cancelled."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бұл жазылу әлдеқашан болдырылмады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта запись уже отменена."
+          }
+        }
+      }
+    },
+    "whatsapp.reply.automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is an automated number and messages here are not read. To confirm or cancel your visit, use the buttons in the reminder."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бұл автоматты нөмір, мұндағы хабарламалар оқылмайды. Жазылуды растау немесе болдырмау үшін еске салудағы батырмаларды басыңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это автоматический номер, сообщения здесь не читаются. Чтобы подтвердить или отменить запись, используйте кнопки в напоминании."
+          }
+        }
+      }
+    },
+    "whatsapp.reply.cancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your visit on %1$@ at %2$@ is cancelled. The master has been notified."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ жазылуы болдырылмады. Шеберге хабарланды."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись на %1$@ в %2$@ отменена. Мастер получил уведомление."
+          }
+        }
+      }
+    },
+    "whatsapp.reply.changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The time of this visit has changed. Please check the details with the master."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бұл жазылудың уақыты өзгерді. Толығырақ шебермен нақтылаңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время этой записи изменилось. Уточните детали у мастера."
+          }
+        }
+      }
+    },
+    "whatsapp.reply.confirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thank you! Your visit is confirmed. The master expects you on %1$@ at %2$@."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рақмет! Жазылу расталды. Шебер сізді күтеді: %1$@, %2$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спасибо! Запись подтверждена, мастер ждёт вас %1$@ в %2$@."
+          }
+        }
+      }
+    },
+    "whatsapp.reply.notFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn't find this visit. Please contact the master directly."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бұл жазылу табылмады. Шебермен тікелей байланысыңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось найти эту запись. Свяжитесь с мастером напрямую."
+          }
+        }
+      }
+    },
+    "whatsapp.reply.started" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The visit has already started. Please contact the master with any questions."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Визит басталып кетті. Сұрақтар бойынша шебермен байланысыңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Визит уже начался. По вопросам свяжитесь с мастером."
           }
         }
       }

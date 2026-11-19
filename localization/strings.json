@@ -776,11 +776,11 @@
     "kk": "Хабарландырулар"
   },
   "more.notifyBookingRequestsToggle": {
-  "more.notifyConfirmationsToggle": {"ru": "Подтверждения клиентов", "en": "Client confirmations", "kk": "Клиенттердің растаулары"},
     "en": "New booking requests",
     "ru": "Новые заявки на запись",
     "kk": "Жазылуға жаңа өтінімдер"
   },
+  "more.notifyConfirmationsToggle": {"ru": "Подтверждения клиентов", "en": "Client confirmations", "kk": "Клиенттердің растаулары"},
   "more.profile": {
     "en": "Profile",
     "ru": "Профиль",
@@ -2457,6 +2457,13 @@
   "push.requestCancelled.title": {"ru": "Заявка отменена", "en": "Request cancelled", "kk": "Өтінім болдырылмады"},
   "push.bookingCancelled.title": {"ru": "Запись отменена", "en": "Booking cancelled", "kk": "Жазба болдырылмады"},
   "push.bookingConfirmed.title": {"ru": "Клиент подтвердил запись", "en": "Client confirmed the visit", "kk": "Клиент жазылуды растады"},
+  "whatsapp.reply.confirmed": {"ru": "Спасибо! Запись подтверждена, мастер ждёт вас %1$@ в %2$@.", "en": "Thank you! Your visit is confirmed. The master expects you on %1$@ at %2$@.", "kk": "Рақмет! Жазылу расталды. Шебер сізді күтеді: %1$@, %2$@."},
+  "whatsapp.reply.cancelled": {"ru": "Запись на %1$@ в %2$@ отменена. Мастер получил уведомление.", "en": "Your visit on %1$@ at %2$@ is cancelled. The master has been notified.", "kk": "%1$@, %2$@ жазылуы болдырылмады. Шеберге хабарланды."},
+  "whatsapp.reply.alreadyCancelled": {"ru": "Эта запись уже отменена.", "en": "This visit is already cancelled.", "kk": "Бұл жазылу әлдеқашан болдырылмады."},
+  "whatsapp.reply.changed": {"ru": "Время этой записи изменилось. Уточните детали у мастера.", "en": "The time of this visit has changed. Please check the details with the master.", "kk": "Бұл жазылудың уақыты өзгерді. Толығырақ шебермен нақтылаңыз."},
+  "whatsapp.reply.started": {"ru": "Визит уже начался. По вопросам свяжитесь с мастером.", "en": "The visit has already started. Please contact the master with any questions.", "kk": "Визит басталып кетті. Сұрақтар бойынша шебермен байланысыңыз."},
+  "whatsapp.reply.notFound": {"ru": "Не удалось найти эту запись. Свяжитесь с мастером напрямую.", "en": "We couldn't find this visit. Please contact the master directly.", "kk": "Бұл жазылу табылмады. Шебермен тікелей байланысыңыз."},
+  "whatsapp.reply.automatic": {"ru": "Это автоматический номер, сообщения здесь не читаются. Чтобы подтвердить или отменить запись, используйте кнопки в напоминании.", "en": "This is an automated number and messages here are not read. To confirm or cancel your visit, use the buttons in the reminder.", "kk": "Бұл автоматты нөмір, мұндағы хабарламалар оқылмайды. Жазылуды растау немесе болдырмау үшін еске салудағы батырмаларды басыңыз."},
   "push.body": {"ru": "%1$@, %2$@, %3$@", "en": "%1$@, %2$@, %3$@", "kk": "%1$@, %2$@, %3$@"},
   "push.channelName": {"ru": "Записи и отмены", "en": "Bookings and cancellations", "kk": "Жазбалар мен бас тартулар"},
   "push.banner.title": {"ru": "У вас отключены пуш‑уведомления", "en": "Push notifications are off", "kk": "Пуш‑хабарландырулар өшірулі"},

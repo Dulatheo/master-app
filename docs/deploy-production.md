@@ -301,7 +301,9 @@ Change both together: buttons with a template that has none, or the reverse, mak
 every reminder. "Confirm" records the client's answer (`client_reminders.client_reply`), and the
 master gets a "client confirmed" notification and push (app versions that know it); "Cancel"
 cancels the visit at once, like a cancellation on the web page, and the master gets the
-cancellation notification and push. The client gets a short answer to each tap, and an automatic
+cancellation notification and push. The client gets a short answer to each tap (in the template's
+language, `WHATSAPP_REMINDER_TEMPLATE_LANGUAGE`: `whatsapp.reply.*` in `localization/strings.json`,
+which the image copies), and an automatic
 "nobody reads this number" answer to anything they type (once in 6 hours per number). These are
 plain messages inside the 24-hour window the client opened: Meta does not charge for them. A tap
 works only from the number the reminder went to, only until the visit starts, and only while the

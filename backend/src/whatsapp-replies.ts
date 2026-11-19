@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DateTime } from 'luxon';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { reminderButtons, reminderConfiguration, WhatsAppReminderConfig } from './client-reminders';
@@ -19,20 +21,25 @@ import type { WebhookChange } from './whatsapp-webhook';
  *   `autoReplyEvery` per number.
  *
  * A button's payload carries the reminder's random token (`client_reminders.button_token`); the
- * tap must also come from the number the reminder went to. Every answer is a plain text message
- * inside the 24-hour window the client's own message opened, which Meta does not charge for.
+ * tap must also come from the number the reminder went to, and the visit is checked again under
+ * the master's lock before anything changes. Every answer is a plain text message inside the
+ * 24-hour window the client's own message opened, which Meta does not charge for. Answers are in
+ * the reminder template's language (`localization/strings.json`, `whatsapp.reply.*`).
  * Phone numbers and message texts are never logged.
  */
 
 export const WHATSAPP_TEXT_SENDER = Symbol('WHATSAPP_TEXT_SENDER');
 
 export interface TextSender {
+  /** The reminder template's language code ("ru", "kk", "en", or with a region such as "ru_RU"). */
+  readonly language: string;
   /** Sends a plain text message; false when WhatsApp did not take it. */
   sendText(phone: string, text: string): Promise<boolean>;
 }
 
 export class WhatsAppTextSender implements TextSender {
   constructor(private readonly config: WhatsAppReminderConfig) {}
+  get language() { return this.config.language; }
 
   async sendText(phone: string, text: string) {
     try {
@@ -62,19 +69,45 @@ export function textSenderFromEnv(): TextSender | null {
 /** How often one number gets the automatic "nobody reads this number" answer. */
 export const autoReplyEvery = { hours: 6 } as const;
 
-/**
- * The answers, in Russian like the reminder template. `{date}` and `{time}` are the visit's, in
- * the master's time zone.
- */
-export const replyTexts = {
-  confirmed: 'Спасибо! Запись подтверждена, мастер ждёт вас {date} в {time}.',
-  cancelled: 'Запись на {date} в {time} отменена. Мастер получил уведомление.',
-  alreadyCancelled: 'Эта запись уже отменена.',
-  changed: 'Время этой записи изменилось. Уточните детали у мастера.',
-  started: 'Визит уже начался. По вопросам свяжитесь с мастером.',
-  notFound: 'Не удалось найти эту запись. Свяжитесь с мастером напрямую.',
-  automatic: 'Это автоматический номер, сообщения здесь не читаются. Чтобы подтвердить или отменить запись, используйте кнопки в напоминании.',
-} as const;
+/** The answers: `whatsapp.reply.<key>` in localization/strings.json. `%1$@` is the visit's date, `%2$@` its time. */
+export const replyKeys = ['confirmed', 'cancelled', 'alreadyCancelled', 'changed', 'started', 'notFound', 'automatic'] as const;
+export type ReplyKey = (typeof replyKeys)[number];
+const replyLanguages = ['ru', 'kk', 'en'] as const;
+type ReplyLanguage = (typeof replyLanguages)[number];
+type Visit = { starts_at: Date; timezone: string | null };
+
+/** The repository's copy source; the image has it at /app/localization (deploy/Dockerfile). */
+const stringsPath = resolve(__dirname, '../../../localization/strings.json');
+let replies: Record<ReplyKey, Record<ReplyLanguage, string>> | null = null;
+
+/** Every answer in every language, read once. A missing one throws, so startup stops instead of a client getting nothing. */
+export function replyTexts() {
+  if (replies) return replies;
+  const strings = JSON.parse(readFileSync(stringsPath, 'utf8')) as Record<string, Partial<Record<ReplyLanguage, unknown>>>;
+  const read = (key: ReplyKey) => Object.fromEntries(replyLanguages.map(language => {
+    const text = strings[`whatsapp.reply.${key}`]?.[language];
+    if (typeof text !== 'string' || !text.trim()) throw new Error(`localization/strings.json has no whatsapp.reply.${key} in ${language}.`);
+    return [language, text];
+  })) as Record<ReplyLanguage, string>;
+  return replies = Object.fromEntries(replyKeys.map(key => [key, read(key)])) as Record<ReplyKey, Record<ReplyLanguage, string>>;
+}
+
+/** "ru_RU" → "ru"; a language without the answers gets Russian. */
+export function replyLanguage(code: string): ReplyLanguage {
+  const base = code.split('_')[0]!.toLowerCase();
+  return (replyLanguages as readonly string[]).includes(base) ? base as ReplyLanguage : 'ru';
+}
+
+/** One answer in [language], with the visit's date and time in the master's time zone. */
+export function replyText(language: string, key: ReplyKey, visit?: Visit) {
+  const lang = replyLanguage(language);
+  const text = replyTexts()[key][lang];
+  if (!visit) return text;
+  const start = DateTime.fromJSDate(visit.starts_at).setZone(visit.timezone || 'Asia/Almaty').setLocale(lang);
+  return text.replace('%1$@', start.toFormat('d MMMM')).replace('%2$@', start.toFormat('HH:mm'));
+}
+
+type Answer = { key: ReplyKey; visit?: Visit };
 
 // One message of a `messages` change. Only what is used is checked; the rest is ignored.
 const messageSchema = z.object({
@@ -107,7 +140,9 @@ export class WhatsAppRepliesService {
     private readonly notifications: NotificationsService,
     private readonly push: PushService,
     @Inject(WHATSAPP_TEXT_SENDER) private readonly sender: TextSender | null,
-  ) {}
+  ) {
+    replyTexts(); // A missing answer stops startup.
+  }
 
   /** Handles a webhook update's changes. Answers are sent in the background. */
   async handle(changes: WebhookChange[], now = new Date()) {
@@ -120,20 +155,20 @@ export class WhatsAppRepliesService {
         if (!message.success || this.answered.has(message.data.id)) continue;
         const answer = await this.answer(message.data, now);
         this.remember(this.answered, message.data.id, now);
-        if (answer && this.sender) void this.sender.sendText(message.data.from, answer);
+        if (answer && this.sender) void this.sender.sendText(message.data.from, replyText(this.sender.language, answer.key, answer.visit));
       }
     }
   }
 
-  private async answer(message: z.infer<typeof messageSchema>, now: Date): Promise<string | null> {
+  private async answer(message: z.infer<typeof messageSchema>, now: Date): Promise<Answer | null> {
     const tap = message.type === 'button' ? tapPayload.exec(message.button?.payload ?? '') : null;
     if (tap) return tap[1] === 'confirm' ? this.confirm(tap[2]!, message.from, now) : this.cancel(tap[2]!, message.from, now);
-    if (message.type === 'button') return replyTexts.notFound; // A button of another template, or an old token format.
+    if (message.type === 'button') return { key: 'notFound' }; // A button of another template, or an old token format.
     if (silentTypes.has(message.type)) return null;
     const last = this.autoReplied.get(message.from);
     if (last !== undefined && now.getTime() - last < DateTime.fromMillis(0).plus(autoReplyEvery).toMillis()) return null;
     this.remember(this.autoReplied, message.from, now);
-    return replyTexts.automatic;
+    return { key: 'automatic' };
   }
 
   /** The reminder the token names, its visit as it is now, and the number the reminder went to. */
@@ -151,49 +186,56 @@ export class WhatsAppRepliesService {
   }
 
   /** The answer when the visit cannot take the tap any more, or null when it can. */
-  private refusal(row: Tapped | null, now: Date) {
-    if (!row) return replyTexts.notFound;
-    if (row.status === 'cancelled') return replyTexts.alreadyCancelled;
-    if (row.starts_at.getTime() !== row.reminded_start.getTime()) return replyTexts.changed;
-    if (row.status !== 'scheduled' || row.starts_at.getTime() <= now.getTime()) return replyTexts.started;
+  private refusal(row: Tapped | null, now: Date): Answer | null {
+    if (!row) return { key: 'notFound' };
+    if (row.status === 'cancelled') return { key: 'alreadyCancelled' };
+    if (row.starts_at.getTime() !== row.reminded_start.getTime()) return { key: 'changed' };
+    if (row.status !== 'scheduled' || row.starts_at.getTime() <= now.getTime()) return { key: 'started' };
     return null;
   }
 
-  private async confirm(token: string, from: string, now: Date) {
-    const row = await this.tapped(token, from);
-    const refusal = this.refusal(row, now);
-    if (refusal) return refusal;
-    const recorded = await this.db.transaction(async client => {
-      const updated = await client.query(`UPDATE client_reminders SET client_reply='confirmed', client_replied_at=now()
-        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS NULL`, [row!.master_id, row!.event_id, row!.reminded_start]);
-      // The master hears about the first tap only.
-      if (updated.rowCount) await this.notifications.record(client, row!.master_id, row!.event_id, 'booking_confirmed');
-      return Boolean(updated.rowCount);
+  /**
+   * Runs [change] with the visit checked again under the master's lock (the lock every other way to
+   * book, move and cancel takes first) and its row locked, so a move or cancellation by the master
+   * cannot slip in between the check and the change. Returns the refusal, or null after [change].
+   */
+  private async whileValid(token: string, from: string, now: Date, change: (client: PoolClient, row: Tapped) => Promise<void>) {
+    const found = await this.tapped(token, from);
+    if (!found) return { refusal: { key: 'notFound' } as Answer, row: null };
+    return this.db.transaction(async client => {
+      await client.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [found.master_id]);
+      const row = await this.tapped(token, from, true, client);
+      const refusal = this.refusal(row, now);
+      if (!refusal) await change(client, row!);
+      return { refusal, row };
     });
-    if (recorded) this.push.dispatch(row!.master_id);
-    return visitText(replyTexts.confirmed, row!);
   }
 
-  private async cancel(token: string, from: string, now: Date) {
-    const found = await this.tapped(token, from);
-    if (!found) return replyTexts.notFound;
-    let row: Tapped | null = null;
-    const refusal = await this.db.transaction(async client => {
-      // The same lock as the other ways to book and cancel: the master's row first.
-      await client.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [found.master_id]);
-      row = await this.tapped(token, from, true, client);
-      const refused = this.refusal(row, now);
-      if (refused) return refused;
-      await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [found.master_id, found.event_id]);
-      await client.query('DELETE FROM calendar_events WHERE master_id=$1 AND parent_id=$2', [found.master_id, found.event_id]); // The master's break after it too.
-      await client.query(`UPDATE client_reminders SET client_reply='cancelled', client_replied_at=now()
-        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [found.master_id, found.event_id, row!.reminded_start]);
-      await this.notifications.record(client, found.master_id, found.event_id, 'booking_cancelled');
-      return null;
+  private async confirm(token: string, from: string, now: Date): Promise<Answer> {
+    let recorded = false;
+    const { refusal, row } = await this.whileValid(token, from, now, async (client, row) => {
+      const updated = await client.query(`UPDATE client_reminders SET client_reply='confirmed', client_replied_at=now()
+        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS NULL`, [row.master_id, row.event_id, row.reminded_start]);
+      // The master hears about the first tap only.
+      recorded = Boolean(updated.rowCount);
+      if (recorded) await this.notifications.record(client, row.master_id, row.event_id, 'booking_confirmed');
     });
     if (refusal) return refusal;
-    this.push.dispatch(found.master_id);
-    return visitText(replyTexts.cancelled, row!);
+    if (recorded) this.push.dispatch(row!.master_id);
+    return { key: 'confirmed', visit: row! };
+  }
+
+  private async cancel(token: string, from: string, now: Date): Promise<Answer> {
+    const { refusal, row } = await this.whileValid(token, from, now, async (client, row) => {
+      await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [row.master_id, row.event_id]);
+      await client.query('DELETE FROM calendar_events WHERE master_id=$1 AND parent_id=$2', [row.master_id, row.event_id]); // The master's break after it too.
+      await client.query(`UPDATE client_reminders SET client_reply='cancelled', client_replied_at=now()
+        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [row.master_id, row.event_id, row.reminded_start]);
+      await this.notifications.record(client, row.master_id, row.event_id, 'booking_cancelled');
+    });
+    if (refusal) return refusal;
+    this.push.dispatch(row!.master_id);
+    return { key: 'cancelled', visit: row! };
   }
 
   /** Keeps a bounded map: entries older than a day go first. */
@@ -204,9 +246,4 @@ export class WhatsAppRepliesService {
     }
     map.set(key, now.getTime());
   }
-}
-
-function visitText(text: string, row: Pick<Tapped, 'starts_at' | 'timezone'>) {
-  const start = DateTime.fromJSDate(row.starts_at).setZone(row.timezone || 'Asia/Almaty').setLocale('ru');
-  return text.replace('{date}', start.toFormat('d MMMM')).replace('{time}', start.toFormat('HH:mm'));
 }
