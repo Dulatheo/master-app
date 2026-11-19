@@ -23,7 +23,7 @@ struct NewAppointmentView: View {
     @State private var note = ""
     // Off by default: the master turns the WhatsApp reminder on per visit.
     @State private var remindClient = false
-    /// The reminder time picked for this booking; nil: the master's default.
+    /// The reminder time picked for this booking; nil: the master's default, as shown.
     @State private var reminderLead: ReminderLead?
     /// "Перерыв после услуги": minutes kept free after the visit.
     @State private var bufferMinutes = 0
@@ -725,7 +725,9 @@ struct NewAppointmentView: View {
         Task {
             if await model.create(client: selectedClient, services: services, start: selectedStart,
                                   note: note, remindClient: remindClient && !subscription.isLocked, bufferMinutes: bufferMinutes,
-                                  discount: discountAmount > 0 ? discount : nil, reminderLead: reminderLead) {
+                                  discount: discountAmount > 0 ? discount : nil,
+                                  // The time the sheet shows, so what the master saw is what is saved.
+                                  reminderLead: reminderLead ?? dependencies.reminderSettings.lead) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {

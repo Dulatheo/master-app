@@ -169,7 +169,9 @@ import java.time.LocalDate
                 val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !vm.busy) {
-                    vm.create(selected!!, discount?.takeIf { discountOff > 0 }, remindClient = draft.remindClient && !locked)
+                    vm.create(selected!!, discount?.takeIf { discountOff > 0 }, remindClient = draft.remindClient && !locked,
+                        // The time the form shows, so what the master saw is what is saved.
+                        reminderLead = draft.reminderLead ?: dependencies.reminderSettings.lead)
                 }
             }
         }

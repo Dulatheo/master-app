@@ -34,9 +34,10 @@ import kz.masterapp.android.s
     // Read afresh on every open, so nothing of an earlier session (another master) is shown or saved.
     LaunchedEffect(Unit) { store.reset(); store.load() }
     val saved = store.contact
-    // Reminders are Premium: without it the switch stays off and opens the paywall, as in a new booking.
+    // Reminders are Premium: without it turning the button on opens the paywall. The switch still shows the
+    // saved state and can always be turned off: the link works while it is on.
     val locked = dependencies.subscription.isLocked
-    val isOn = saved?.enabled == true && !locked
+    val isOn = saved?.enabled == true
     var number by remember(saved) { mutableStateOf(nationalPhone(saved?.phone ?: "")) }
     Column(Modifier.testTag("client-contact"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -46,7 +47,7 @@ import kz.masterapp.android.s
                     if (locked) PremiumBadge()
                 }
                 Switch(isOn, { on ->
-                    if (locked) dependencies.router.openPaywall() else saved?.let { store.save(it.copy(enabled = on), banner = false) }
+                    if (on && locked) dependencies.router.openPaywall() else saved?.let { store.save(it.copy(enabled = on), banner = false) }
                 }, enabled = !session.busy && saved != null)
             }
             Text(s("clientContact.hint"), color = Muted, style = MaterialTheme.typography.bodySmall)

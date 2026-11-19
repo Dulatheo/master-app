@@ -52,8 +52,11 @@ final class ReminderSettingsStore: ObservableObject {
         self.requests = requests
     }
 
-    /// Reads the server's value afresh, so a value of an earlier session is never kept.
+    /// Reads the server's value afresh. The previous value is dropped first, so one of an earlier session
+    /// (another master) is never shown or edited, even when this read fails.
     func load() async {
+        lead = .hours2
+        isLoaded = false
         guard let loaded = try? await repository.load() else { return }
         lead = loaded.lead
         isLoaded = true

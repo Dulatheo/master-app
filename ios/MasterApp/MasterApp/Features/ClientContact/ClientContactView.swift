@@ -53,7 +53,8 @@ struct ClientContactSection: View {
     @StateObject private var viewModel: ClientContactViewModel
     /// The session that runs the saves: `isBusy` and `lastError` only, as in `BookingSettingsView`.
     @ObservedObject var session: AuthSession
-    /// Reminders are Premium: without it the switch stays off and a tap calls [onLocked] (the paywall).
+    /// Reminders are Premium: without it turning the button on calls [onLocked] (the paywall). The switch
+    /// still shows the saved state and can always be turned off: the link works while it is on.
     @ObservedObject var subscription: SubscriptionStore
     let onLocked: () -> Void
     @State private var saveFailed = false
@@ -65,15 +66,14 @@ struct ClientContactSection: View {
         self.onLocked = onLocked
     }
 
-    private var isOn: Bool { viewModel.enabled && !subscription.isLocked }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(isOn: Binding(
-                    get: { isOn },
+                    get: { viewModel.enabled },
                     set: { on in
-                        if subscription.isLocked { onLocked(); return }
+                        if on && subscription.isLocked { onLocked(); return }
                         Task { if !(await viewModel.setEnabled(on)) { saveFailed = true } }
                     }
                 )) {
@@ -90,7 +90,7 @@ struct ClientContactSection: View {
                     .foregroundColor(AppColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if isOn {
+            if viewModel.enabled {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(Strings.ClientContact.phoneLabel)
                         .font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.textSecondary)

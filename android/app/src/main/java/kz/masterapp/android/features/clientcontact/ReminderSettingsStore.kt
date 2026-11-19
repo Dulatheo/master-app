@@ -30,8 +30,12 @@ class ReminderSettingsStore(private val session: AuthSession, private val reposi
     var loaded by mutableStateOf(false)
         private set
 
-    /** Read afresh each time, so a value of an earlier session (another master) is never kept. */
+    /**
+     * Read afresh each time. The previous value is dropped first, so one of an earlier session (another master)
+     * is never shown or edited, even when this read fails.
+     */
     fun load() {
+        lead = "hours2"; loaded = false
         val repo = repository ?: return
         session.scope.launch {
             val settings = try { session.read("reminder-settings") { repo.load() } }
