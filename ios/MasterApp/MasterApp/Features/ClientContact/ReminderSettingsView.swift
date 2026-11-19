@@ -8,17 +8,23 @@ struct ReminderLeadPicker: View {
     var onLocked: () -> Void = {}
 
     var body: some View {
-        Picker(selection: Binding(get: { selection }, set: { value in if locked { onLocked() } else { selection = value } })) {
-            ForEach(ReminderLead.allCases) { lead in Text(lead.title).tag(lead) }
-        } label: {
+        // Outside a Form or List a menu picker shows only the selected value, not its label:
+        // the title is drawn above it, so long choices ("Вечером накануне (19:00)") keep one line.
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(title)
                 if locked { PremiumBadge() }
             }
+            Picker(title, selection: Binding(get: { selection }, set: { value in if locked { onLocked() } else { selection = value } })) {
+                ForEach(ReminderLead.allCases) { lead in Text(lead.title).tag(lead) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(AppColor.brand)
+            .accessibilityLabel(locked ? title + ", " + Strings.Subscription.premiumBadge : title)
+            .accessibilityIdentifier("reminder-lead")
         }
-        .pickerStyle(.menu)
-        .tint(AppColor.brand)
-        .accessibilityIdentifier("reminder-lead")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
