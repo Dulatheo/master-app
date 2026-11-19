@@ -1,9 +1,11 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
+import { longestLead, remindAtSql } from './reminder-settings';
 
 /**
- * WhatsApp reminders to a master's clients, two hours before a confirmed visit.
+ * WhatsApp reminders to a master's clients before a confirmed visit, at the time the master chose
+ * for it (`reminder-settings.ts`: by default two hours before).
  *
  * A visit is reminded when `remind_client` is on: always for visits the client booked on the web
  * page, and when the master turned the switch on for visits the master booked. The job runs every
@@ -22,8 +24,6 @@ import { Database } from './database';
 
 export const REMINDER_SENDER = Symbol('REMINDER_SENDER');
 
-/** How long before the visit the reminder goes out. Matches the switch's copy in the apps. */
-export const reminderLead = { hours: 2 } as const;
 /** A visit closer than this when the job gets to it is not reminded any more (the API was down). */
 const latestBeforeStart = { minutes: 30 } as const;
 const batchSize = 50;
@@ -175,6 +175,8 @@ export function reminderSenderFromEnv(): ReminderSender | null {
  * number of the customer who booked on the web page, else the client card's number.
  */
 const recipient = 'COALESCE(cu.phone, cl.phone)';
+/** When a visit's reminder is due (SQL over `e` calendar_events, `rs` reminder_settings, `tm` masters). */
+const remindAt = remindAtSql("COALESCE(e.reminder_lead, rs.lead, 'hours2')", "COALESCE(NULLIF(tm.profile->>'timezone', ''), 'Asia/Almaty')");
 
 type Workplace = { city?: string; address?: string } | null;
 type DueReminder = {
@@ -280,9 +282,10 @@ export class ClientRemindersService implements OnModuleDestroy {
   }
 
   /**
-   * Takes up to one batch of due reminders: Premium masters' confirmed visits with the switch on that start within
-   * the next two hours (and not in the next half hour), were booked before the reminder time, and
-   * have no reminder for this start yet. Every visit, web-booked or not, counts against the limits:
+   * Takes up to one batch of due reminders: Premium masters' confirmed visits with the switch on
+   * whose reminder time has come (`remindAtSql`; not in the last half hour before the visit), and
+   * that have no reminder for this start yet. A visit booked after its reminder time is due at once
+   * if it is still more than an hour away; one booked later than that gets none. Every visit, web-booked or not, counts against the limits:
    * per client card in the last 24 hours, then per master in the last 24 hours and in this calendar
    * month (several instances at once may overshoot them by a batch). A reminder over a limit is not
    * claimed. Reminders marked skipped do not count. Concurrent claims of the same visit insert one
@@ -290,16 +293,23 @@ export class ClientRemindersService implements OnModuleDestroy {
    */
   private async claim(now: Date): Promise<DueReminder[]> {
     const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
-    const until = DateTime.fromJSDate(now).plus(reminderLead).toJSDate();
+    const until = DateTime.fromJSDate(now).plus(longestLead).toJSDate();
     const { rows } = await this.db.pool.query<DueReminder>(`
-      WITH candidates AS (
-        SELECT e.master_id, e.id, e.starts_at, e.client_id,
-          row_number() OVER (PARTITION BY e.master_id, e.client_id ORDER BY e.starts_at) AS client_n
+      WITH timed AS (
+        SELECT e.master_id, e.id, e.starts_at, e.client_id, e.created_at,
+          ${remindAt} AS remind_at
         FROM calendar_events e
+        JOIN masters tm ON tm.id=e.master_id
+        LEFT JOIN reminder_settings rs ON rs.master_id=e.master_id
         WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
           AND e.starts_at > $1 AND e.starts_at <= $2 AND e.master_id IN (SELECT master_id FROM subscriptions WHERE revoked_at IS NULL AND expires_at>now())
-          AND e.created_at <= e.starts_at - make_interval(hours => $3)
           AND NOT EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at)
+      ), candidates AS (
+        SELECT t.master_id, t.id, t.starts_at, t.client_id,
+          row_number() OVER (PARTITION BY t.master_id, t.client_id ORDER BY t.starts_at) AS client_n
+        FROM timed t
+        WHERE GREATEST(t.remind_at, t.created_at) <= $3
+          AND (t.created_at <= t.remind_at OR t.starts_at - t.created_at > interval '1 hour')
       ), within_client_limit AS (
         -- Ranked per master only after the client limit, so a client over it takes no master's place.
         SELECT c.master_id, c.id, c.starts_at,
@@ -335,7 +345,7 @@ export class ClientRemindersService implements OnModuleDestroy {
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
       LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
       JOIN masters m ON m.id=c.master_id
-      LEFT JOIN client_contact cc ON cc.master_id=c.master_id AND cc.enabled`, [from, until, reminderLead.hours, batchSize, this.dailyLimitPerMaster,
+      LEFT JOIN client_contact cc ON cc.master_id=c.master_id AND cc.enabled`, [from, until, now, batchSize, this.dailyLimitPerMaster,
         this.dailyLimitPerClient, limitMonthZone, this.monthlyLimitPerMaster]);
     return rows;
   }

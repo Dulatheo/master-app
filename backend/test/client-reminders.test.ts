@@ -209,6 +209,26 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
       assert.deepEqual(await runBefore(16, 50), { sent: 0, failed: 0 });
     });
 
+    await t.test('the reminder goes out at the time chosen for the visit, else at the master\'s default', async () => {
+      // Next day, at hours no other test uses. A visit booked with "an hour before".
+      const created = await call('/bookings', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Айгерим', phone: '+77000000090', note: '' },
+        services: [service], starts: [at(36).toISO()], note: '', remindClient: true, reminderLead: 'hours1' }, master);
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      assert.deepEqual(await runBefore(36), { sent: 0, failed: 0 }); // 110 minutes before: not yet.
+      assert.deepEqual(await runBefore(36, 55), { sent: 1, failed: 0 });
+      assert.equal((await call('/bookings', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Айгерим', phone: '+77000000091', note: '' },
+        services: [service], starts: [at(36).toISO()], note: '', remindClient: true, reminderLead: 'weekly' }, master)).status, 400);
+      // The master's default: three hours before, for a visit without its own choice.
+      assert.deepEqual((await call('/reminder-settings', 'GET', undefined, master)).body, { lead: 'hours2' });
+      assert.deepEqual((await call('/reminder-settings', 'PUT', { lead: 'hours3' }, master)).body, { lead: 'hours3' });
+      assert.equal((await call('/reminder-settings', 'PUT', { lead: 'sometimes' }, master)).status, 400);
+      assert.deepEqual((await call('/reminder-settings', 'GET', undefined, otherMaster)).body, { lead: 'hours2' });
+      await book(master, 43, true);
+      assert.deepEqual(await reminders.runOnce(at(43).minus({ minutes: 185 }).toJSDate()), { sent: 0, failed: 0 });
+      assert.deepEqual(await reminders.runOnce(at(43).minus({ minutes: 175 }).toJSDate()), { sent: 1, failed: 0 });
+      assert.equal((await call('/reminder-settings', 'PUT', { lead: 'hours2' }, master)).status, 200);
+    });
+
     await t.test('a visit moved to another time is reminded again for the new time', async () => {
       const id = await book(master, 18, true);
       assert.deepEqual(await runBefore(18), { sent: 1, failed: 0 });

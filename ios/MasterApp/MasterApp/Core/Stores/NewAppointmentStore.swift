@@ -111,7 +111,7 @@ final class NewAppointmentStore: ObservableObject {
 
     @discardableResult
     func saveBookings(client: Client, services: [BookingService], starts: [Date], note: String, remindClient: Bool, bufferMinutes: Int = 0,
-                      discount: BookingDiscountChoice? = nil) async -> Bool {
+                      discount: BookingDiscountChoice? = nil, reminderLead: ReminderLead? = nil) async -> Bool {
         guard isRemote else {
             return createBookings(client: client, services: services, starts: starts, note: note, remindClient: remindClient, bufferMinutes: bufferMinutes,
                                   discount: discount)
@@ -123,7 +123,7 @@ final class NewAppointmentStore: ObservableObject {
             let draft = profile.draft
             let ids = try await bookings.create(CreateBookingsRequest(expectedWorkplaces: starts.map { draft.workplace(at: $0, minutes: services.reduce(0) { $0 + $1.minutes }) }, client: contact,
                 services: services.map(BackendService.init), starts: starts.map(BackendDate.string), note: note, remindClient: remindClient,
-                bufferMinutes: bufferMinutes, discount: discount?.request))
+                reminderLead: remindClient ? reminderLead : nil, bufferMinutes: bufferMinutes, discount: discount?.request))
             guard ids.count == starts.count else { throw BackendError.invalidResponse }
             clients.insert(contact.client())
             for (id, start) in zip(ids, starts) {

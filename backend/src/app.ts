@@ -26,6 +26,7 @@ import { AppUpdatesService } from './app-updates';
 import { GooglePlay } from './google-play';
 import { APPLE_ROOTS, appleRootsProvider, GOOGLE_PLAY, googlePlayProvider, SubscriptionsService } from './subscriptions';
 import { ClientContactService, clientContactPath } from './client-contact';
+import { ReminderSettingsService } from './reminder-settings';
 import { TextSender, textSenderFromEnv, WHATSAPP_TEXT_SENDER, WhatsAppRepliesService } from './whatsapp-replies';
 import { WHATSAPP_WEBHOOK, WhatsAppWebhookConfig, whatsappWebhookConfiguration, whatsappWebhookPath, WhatsAppWebhookService } from './whatsapp-webhook';
 
@@ -147,7 +148,7 @@ class WhatsAppWebhookController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService, private readonly push: PushService, private readonly subscriptions: SubscriptionsService, private readonly contacts: ClientContactService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService, private readonly push: PushService, private readonly subscriptions: SubscriptionsService, private readonly contacts: ClientContactService, private readonly reminderDefaults: ReminderSettingsService) {}
   @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
     const bytes = await this.photos.get(req.masterId, id);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
@@ -208,6 +209,9 @@ class PrivateController {
   @Put('push-devices/current') registerPushDevice(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.push.registerDevice(req.masterId, req.sessionHash, body); }
   @Delete('push-devices/current') removePushDevice(@Req() req: AuthenticatedRequest) { return this.push.removeDevice(req.masterId, req.sessionHash); }
   /** The "Write to the master" button in WhatsApp reminders (`client-contact.ts`). */
+  /** When reminders go out by default (`reminder-settings.ts`). */
+  @Get('reminder-settings') reminderSettings(@Req() req: AuthenticatedRequest) { return this.reminderDefaults.get(req.masterId); }
+  @Put('reminder-settings') saveReminderSettings(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.reminderDefaults.save(req.masterId, body); }
   @Get('client-contact') clientContact(@Req() req: AuthenticatedRequest) { return this.contacts.get(req.masterId); }
   @Put('client-contact') saveClientContact(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.contacts.save(req.masterId, body); }
   @Get('push-settings') pushSettings(@Req() req: AuthenticatedRequest) { return this.push.settings(req.masterId); }
@@ -235,7 +239,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     { provide: WHATSAPP_WEBHOOK, useFactory: () => options.whatsappWebhook !== undefined ? options.whatsappWebhook : whatsappWebhookConfiguration() },
     // Answers to clients on WhatsApp: off while reminders are off; tests pass a fake.
     { provide: WHATSAPP_TEXT_SENDER, useFactory: () => options.whatsappTextSender !== undefined ? options.whatsappTextSender : textSenderFromEnv() },
-    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, WhatsAppWebhookService, WhatsAppRepliesService, ClientContactService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, WhatsAppWebhookService, WhatsAppRepliesService, ClientContactService, ReminderSettingsService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   supportContacts(); // A wrong SUPPORT_* setting stops startup instead of failing on the first request.

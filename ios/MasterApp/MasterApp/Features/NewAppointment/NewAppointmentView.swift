@@ -23,6 +23,8 @@ struct NewAppointmentView: View {
     @State private var note = ""
     // Off by default: the master turns the WhatsApp reminder on per visit.
     @State private var remindClient = false
+    /// The reminder time picked for this booking; nil: the master's default.
+    @State private var reminderLead: ReminderLead?
     /// "Перерыв после услуги": minutes kept free after the visit.
     @State private var bufferMinutes = 0
     /// The client's discount by default; the master can change it for this visit only.
@@ -80,7 +82,7 @@ struct NewAppointmentView: View {
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
-            || selectedStart != initialStart || !note.isEmpty || remindClient || bufferMinutes != 0 || discountTouched
+            || selectedStart != initialStart || !note.isEmpty || remindClient || reminderLead != nil || bufferMinutes != 0 || discountTouched
     }
     private var validationMessage: String? {
         // A successful save occupies this slot before the sheet finishes dismissing.
@@ -125,6 +127,9 @@ struct NewAppointmentView: View {
                         .font(AppFont.body)
                     timeSection
                     reminderSection
+                    if remindClient && !subscription.isLocked {
+                        Card { ReminderLeadChoice(store: dependencies.reminderSettings, choice: $reminderLead) }
+                    }
                     detailsSection
                 }
                 .padding(Spacing.lg)
@@ -720,7 +725,7 @@ struct NewAppointmentView: View {
         Task {
             if await model.create(client: selectedClient, services: services, start: selectedStart,
                                   note: note, remindClient: remindClient && !subscription.isLocked, bufferMinutes: bufferMinutes,
-                                  discount: discountAmount > 0 ? discount : nil) {
+                                  discount: discountAmount > 0 ? discount : nil, reminderLead: reminderLead) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {

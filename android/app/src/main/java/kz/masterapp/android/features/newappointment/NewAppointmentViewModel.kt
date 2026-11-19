@@ -69,7 +69,8 @@ class NewAppointmentViewModel(
         newAppointment.create({
             val minutes = draft.services.sumOf { it.minutes }
             BookingRequest(selected, draft.services, listOf(draft.start!!), draft.note, remindClient,
-                listOf(draft.start).map { start -> profileOf()?.workplaceAt(start, minutes) }, draft.bufferMinutes, discount)
+                listOf(draft.start).map { start -> profileOf()?.workplaceAt(start, minutes) }, draft.bufferMinutes, discount,
+                draft.reminderLead.takeIf { remindClient })
         }) { id ->
             schedule.markForRefresh(draft.day)
             router.closeToMain()

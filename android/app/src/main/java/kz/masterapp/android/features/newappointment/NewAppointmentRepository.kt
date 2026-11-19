@@ -9,7 +9,7 @@ interface NewAppointmentRepository {
     /** Creates the booking and returns the id of the first created visit. */
     suspend fun createBooking(
         client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean,
-        expectedWorkplaces: List<Workplace?>?, bufferMinutes: Int, discount: VisitDiscount?,
+        expectedWorkplaces: List<Workplace?>?, bufferMinutes: Int, discount: VisitDiscount?, reminderLead: String?,
     ): String?
 }
 
@@ -17,6 +17,6 @@ class ApiNewAppointmentRepository(private val api: Api) : NewAppointmentReposito
     override suspend fun availability(day: String, minutes: Int, buffer: Int): List<String> = api.availability(day, minutes, buffer)
     override suspend fun createBooking(
         client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean,
-        expectedWorkplaces: List<Workplace?>?, bufferMinutes: Int, discount: VisitDiscount?,
-    ): String? = api.createBooking(client, services, starts, note, remindClient, expectedWorkplaces, bufferMinutes, discount).ids.firstOrNull()
+        expectedWorkplaces: List<Workplace?>?, bufferMinutes: Int, discount: VisitDiscount?, reminderLead: String?,
+    ): String? = api.createBooking(client, services, starts, note, remindClient, expectedWorkplaces, bufferMinutes, discount, reminderLead).ids.firstOrNull()
 }

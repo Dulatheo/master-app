@@ -245,7 +245,9 @@ into chats.
 
 ### 1.11 WhatsApp reminders to clients
 
-The API reminds clients on WhatsApp two hours before a confirmed visit
+The API reminds clients on WhatsApp before a confirmed visit, at the time the master chose (1, 2
+or 3 hours before, 9:00 on the visit day, 19:00 the day before or 24 hours before; by default two
+hours, `backend/src/reminder-settings.ts`)
 (`backend/src/client-reminders.ts`): always for visits booked on the web page, and for visits the
 master booked when the master turned the switch on. It uses the same `WHATSAPP_PHONE_NUMBER_ID` and
 `WHATSAPP_ACCESS_TOKEN` as the sign-in codes and its own template. Without

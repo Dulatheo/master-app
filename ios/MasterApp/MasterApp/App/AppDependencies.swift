@@ -26,6 +26,7 @@ final class AppDependencies: ObservableObject {
     /// Expenses are read by their own screen only, so there is no store: each open screen gets a ViewModel over this.
     let expensesRepository: ExpensesRepository
     let clientContactRepository: ClientContactRepository
+    let reminderSettings: ReminderSettingsStore
     let reportsRepository: ReportsRepository
     let subscriptionStore: SubscriptionStore
     /// It lives as long as the app does, so the quick-create draft survives a rebuild of the views.
@@ -87,6 +88,7 @@ final class AppDependencies: ObservableObject {
 
         expensesRepository = backend.map { BackendExpensesRepository(backend: $0, requests: session) } ?? MockExpensesRepository()
         clientContactRepository = backend.map { BackendClientContactRepository(backend: $0, requests: session) } ?? MockClientContactRepository()
+        reminderSettings = ReminderSettingsStore(repository: backend.map { BackendReminderSettingsRepository(backend: $0, requests: session) } ?? MockReminderSettingsRepository(), requests: session)
         reportsRepository = backend == nil ? MockReportsRepository() : BackendReportsRepository(requests: session)
         let subscription = backend.map { backend in
             SubscriptionStore(repository: BackendSubscriptionRepository(backend: backend, requests: session), catalog: StoreKitPremiumCatalog(),

@@ -748,9 +748,14 @@ private struct SettingsDetailSheet: View {
                         BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), session: source.session)
                     }
                     // The reminders' "Write to the master" button, with its own saves.
+                    // Reminders to clients: when they go out by default, and the "Write to the master" button.
                     Card {
-                        ClientContactSection(repository: source.clientContactRepository, session: source.session,
-                                             subscription: source.subscriptionStore) { isPaywallPresented = true }
+                        VStack(alignment: .leading, spacing: 18) {
+                            ReminderDefaultSection(store: source.reminderSettings, session: source.session,
+                                                   subscription: source.subscriptionStore) { isPaywallPresented = true }
+                            ClientContactSection(repository: source.clientContactRepository, session: source.session,
+                                                 subscription: source.subscriptionStore) { isPaywallPresented = true }
+                        }
                     }
                 }.padding(Spacing.lg)
             }

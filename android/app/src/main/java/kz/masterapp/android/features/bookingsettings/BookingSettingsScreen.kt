@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import kz.masterapp.android.*
 import kz.masterapp.android.features.clientcontact.ClientContactSection
+import kz.masterapp.android.features.clientcontact.ReminderDefaultSection
 
 @Composable fun BookingSettingsScreen(dependencies: AppDependencies) {
     val vm = bookingSettingsViewModel(dependencies)
@@ -45,8 +46,11 @@ import kz.masterapp.android.features.clientcontact.ClientContactSection
                 }
             }
             Spacer(Modifier.height(10.dp))
-            // The reminders' "Write to the master" button, with its own saves.
-            CardBlock { ClientContactSection(dependencies) }
+            // Reminders to clients: when they go out by default, and the "Write to the master" button.
+            CardBlock(spacing = 18) {
+                ReminderDefaultSection(dependencies)
+                ClientContactSection(dependencies)
+            }
         }
     }
     if (publish) Confirm(s("bookingPage.enabled"), s("bookingPage.publicInfo"), s("registration.done"), { publish = false }) { publish = false; vm.setEnabled(true) }

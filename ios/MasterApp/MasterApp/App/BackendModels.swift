@@ -292,6 +292,8 @@ struct CreateBookingsRequest: Encodable {
     var starts: [String]
     var note: String
     var remindClient: Bool
+    /// When the reminder goes out; nil: the master's default at that time.
+    var reminderLead: ReminderLead? = nil
     /// "Перерыв после услуги" in minutes; 0 for none.
     var bufferMinutes = 0
     /// Omitted: no discount.

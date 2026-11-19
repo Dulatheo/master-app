@@ -10,6 +10,8 @@ data class BookingDraft(
     val client: Client? = null, val newClient: Client = Client(), val isNew: Boolean = false,
     val services: List<Service> = emptyList(), val day: String = today().toString(), val start: String? = null,
     val note: String = "", val remindClient: Boolean = false,
+    /** The reminder time picked for this visit; null: the master's default. */
+    val reminderLead: String? = null,
     /** "Перерыв после услуги": minutes kept free after the visit. */
     val bufferMinutes: Int = 0,
     /** The master's choice for this visit; until made, the client's own discount applies. */
@@ -30,6 +32,7 @@ data class BookingDraft(
 class BookingRequest(
     val client: Client, val services: List<Service>, val starts: List<String>, val note: String, val remindClient: Boolean,
     val expectedWorkplaces: List<Workplace?>?, val bufferMinutes: Int = 0, val discount: VisitDiscount? = null,
+    val reminderLead: String? = null,
 )
 
 /**
@@ -73,7 +76,7 @@ class NewAppointmentStore(
         var id: String? = null
         requests.write({
             val r = request()
-            id = connected.createBooking(r.client, r.services, r.starts, r.note, r.remindClient, r.expectedWorkplaces, r.bufferMinutes, r.discount)
+            id = connected.createBooking(r.client, r.services, r.starts, r.note, r.remindClient, r.expectedWorkplaces, r.bufferMinutes, r.discount, r.reminderLead)
         }, { onCreated(id) })
     }
 }

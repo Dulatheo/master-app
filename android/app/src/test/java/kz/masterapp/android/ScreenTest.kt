@@ -1805,7 +1805,7 @@ class ScreenTest {
         compose.onNodeWithText("Создать запись").assertIsEnabled()
         // Reminder shows right away (no "Дополнительные параметры"), above the note.
         compose.onNodeWithText("Дополнительные параметры").assertDoesNotExist()
-        compose.onNodeWithText("Напомнить клиенту в WhatsApp за 2 часа").assertExists()
+        compose.onNodeWithText("Напомнить клиенту в WhatsApp").assertExists()
         compose.onNodeWithTag("booking-address").assertTextContains("Адрес:", substring = true)
         capture("07-booking-filled")
         // A break after the visit asks for times where it fits, and is sent with the booking.

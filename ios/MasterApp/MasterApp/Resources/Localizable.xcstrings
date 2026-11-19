@@ -1594,19 +1594,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clients get a reminder 2 hours before the visit, up to 150 a month. Fewer no-shows, and no messages to write by hand."
+            "value" : "Clients get a reminder before the visit at the time you choose, up to 150 a month. Fewer no-shows, and no messages to write by hand."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Келуге 2 сағат қалғанда клиент өзі еске салу алады, айына 150-ге дейін. Келмей қалу азаяды, қолмен жазудың қажеті жоқ."
+            "value" : "Келер алдында клиент сіз таңдаған уақытта еске салу алады, айына 150-ге дейін. Келмей қалу азаяды, қолмен жазудың қажеті жоқ."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "За 2 часа до визита клиент сам получает напоминание, до 150 в месяц. Меньше неявок, и писать вручную не нужно."
+            "value" : "Перед визитом клиент сам получает напоминание в удобное вам время, до 150 в месяц. Меньше неявок, и писать вручную не нужно."
           }
         }
       }
@@ -1745,6 +1745,213 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Клиент подтвердил запись"
+          }
+        }
+      }
+    },
+    "reminderLead.bookingTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When to remind"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қашан еске салу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда напомнить"
+          }
+        }
+      }
+    },
+    "reminderLead.day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 hours before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бір тәулік бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За сутки"
+          }
+        }
+      }
+    },
+    "reminderLead.evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The evening before (19:00)"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Алдыңғы күні кешке (19:00)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вечером накануне (19:00)"
+          }
+        }
+      }
+    },
+    "reminderLead.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The default for new bookings. You can change it when booking."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жаңа жазбаларға арналған әдепкі уақыт. Жазба жасағанда оны өзгертуге болады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время по умолчанию для новых записей. При создании записи его можно поменять."
+          }
+        }
+      }
+    },
+    "reminderLead.hours1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 hour before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 сағат бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За 1 час"
+          }
+        }
+      }
+    },
+    "reminderLead.hours2" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 hours before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 сағат бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За 2 часа"
+          }
+        }
+      }
+    },
+    "reminderLead.hours3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 hours before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 сағат бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За 3 часа"
+          }
+        }
+      }
+    },
+    "reminderLead.morning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morning of the visit (9:00)"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келу күні таңертең (9:00)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Утром в день визита (9:00)"
+          }
+        }
+      }
+    },
+    "reminderLead.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When to send the reminder"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Еске салуды қашан жіберу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда отправлять напоминание"
           }
         }
       }
@@ -15082,19 +15289,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remind the client on WhatsApp 2 hours before"
+            "value" : "Remind the client on WhatsApp"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиентке WhatsApp арқылы 2 сағат бұрын еске салу"
+            "value" : "Клиентке WhatsApp арқылы еске салу"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Напомнить клиенту в WhatsApp за 2 часа"
+            "value" : "Напомнить клиенту в WhatsApp"
           }
         }
       }

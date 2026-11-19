@@ -151,6 +151,8 @@
 		E7A5E1D00000000000000005 /* ExpensesRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D00000000000000004 /* ExpensesRepository.swift */; };
 		C11E0C0A0000000000000003 /* ClientContactRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11E0C0A0000000000000002 /* ClientContactRepository.swift */; };
 		C11E0C0A0000000000000005 /* ClientContactView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11E0C0A0000000000000004 /* ClientContactView.swift */; };
+		C11E0C0A0000000000000007 /* ReminderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11E0C0A0000000000000006 /* ReminderSettingsView.swift */; };
+		C11E0C0A0000000000000009 /* ReminderSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11E0C0A0000000000000008 /* ReminderSettingsStore.swift */; };
 		E7A5E1D00000000000000007 /* MockExpensesRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D00000000000000006 /* MockExpensesRepository.swift */; };
 		E7A5E1D00000000000000009 /* ExpensesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D00000000000000008 /* ExpensesViewModel.swift */; };
 		E7A5E1D0000000000000000B /* ExpensesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A5E1D0000000000000000A /* ExpensesView.swift */; };
@@ -326,6 +328,8 @@
 		E7A5E1D00000000000000004 /* ExpensesRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpensesRepository.swift; sourceTree = "<group>"; };
 		C11E0C0A0000000000000002 /* ClientContactRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientContactRepository.swift; sourceTree = "<group>"; };
 		C11E0C0A0000000000000004 /* ClientContactView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientContactView.swift; sourceTree = "<group>"; };
+		C11E0C0A0000000000000006 /* ReminderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderSettingsView.swift; sourceTree = "<group>"; };
+		C11E0C0A0000000000000008 /* ReminderSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderSettingsStore.swift; sourceTree = "<group>"; };
 		E7A5E1D00000000000000006 /* MockExpensesRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockExpensesRepository.swift; sourceTree = "<group>"; };
 		E7A5E1D00000000000000008 /* ExpensesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpensesViewModel.swift; sourceTree = "<group>"; };
 		E7A5E1D0000000000000000A /* ExpensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpensesView.swift; sourceTree = "<group>"; };
@@ -700,6 +704,8 @@
 			children = (
 				C11E0C0A0000000000000002 /* ClientContactRepository.swift */,
 				C11E0C0A0000000000000004 /* ClientContactView.swift */,
+				C11E0C0A0000000000000006 /* ReminderSettingsView.swift */,
+				C11E0C0A0000000000000008 /* ReminderSettingsStore.swift */,
 			);
 			path = ClientContact;
 			sourceTree = "<group>";
@@ -987,6 +993,8 @@
 				E7A5E1D0000000000000000B /* ExpensesView.swift in Sources */,
 				C11E0C0A0000000000000003 /* ClientContactRepository.swift in Sources */,
 				C11E0C0A0000000000000005 /* ClientContactView.swift in Sources */,
+				C11E0C0A0000000000000007 /* ReminderSettingsView.swift in Sources */,
+				C11E0C0A0000000000000009 /* ReminderSettingsStore.swift in Sources */,
 				E7A5E1D0000000000000000D /* ExpenseEditor.swift in Sources */,
 				E7A5E1D10000000000000003 /* ReportModels.swift in Sources */,
 				E7A5E1D10000000000000005 /* ReportsRepository.swift in Sources */,
