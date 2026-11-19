@@ -53,28 +53,44 @@ struct ClientContactSection: View {
     @StateObject private var viewModel: ClientContactViewModel
     /// The session that runs the saves: `isBusy` and `lastError` only, as in `BookingSettingsView`.
     @ObservedObject var session: AuthSession
+    /// Reminders are Premium: without it the switch stays off and a tap calls [onLocked] (the paywall).
+    @ObservedObject var subscription: SubscriptionStore
+    let onLocked: () -> Void
     @State private var saveFailed = false
 
-    init(repository: ClientContactRepository, session: AuthSession) {
+    init(repository: ClientContactRepository, session: AuthSession, subscription: SubscriptionStore, onLocked: @escaping () -> Void) {
         _viewModel = StateObject(wrappedValue: ClientContactViewModel(repository: repository, requests: session))
         self.session = session
+        self.subscription = subscription
+        self.onLocked = onLocked
     }
+
+    private var isOn: Bool { viewModel.enabled && !subscription.isLocked }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(Strings.ClientContact.toggle, isOn: Binding(
-                    get: { viewModel.enabled },
-                    set: { on in Task { if !(await viewModel.setEnabled(on)) { saveFailed = true } } }
-                ))
+                Toggle(isOn: Binding(
+                    get: { isOn },
+                    set: { on in
+                        if subscription.isLocked { onLocked(); return }
+                        Task { if !(await viewModel.setEnabled(on)) { saveFailed = true } }
+                    }
+                )) {
+                    HStack(spacing: 8) {
+                        Text(Strings.ClientContact.toggle)
+                        if subscription.isLocked { PremiumBadge() }
+                    }
+                }
                 .disabled(session.isBusy || viewModel.saved == nil)
+                .accessibilityLabel(subscription.isLocked ? Strings.ClientContact.toggle + ", " + Strings.Subscription.premiumBadge : Strings.ClientContact.toggle)
                 .accessibilityIdentifier("client-contact-toggle")
                 Text(Strings.ClientContact.hint)
                     .font(AppFont.bodySmall)
                     .foregroundColor(AppColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if viewModel.enabled {
+            if isOn {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(Strings.ClientContact.phoneLabel)
                         .font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.textSecondary)

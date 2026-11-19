@@ -748,7 +748,10 @@ private struct SettingsDetailSheet: View {
                         BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), session: source.session)
                     }
                     // The reminders' "Write to the master" button, with its own saves.
-                    Card { ClientContactSection(repository: source.clientContactRepository, session: source.session) }
+                    Card {
+                        ClientContactSection(repository: source.clientContactRepository, session: source.session,
+                                             subscription: source.subscriptionStore) { isPaywallPresented = true }
+                    }
                 }.padding(Spacing.lg)
             }
         case .bookingPage:

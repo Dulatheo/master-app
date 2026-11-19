@@ -191,19 +191,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Before a visit, the client gets a WhatsApp reminder. Turn this on and the reminder gets a \"Message the master\" button: one tap opens a WhatsApp chat with your number. It makes it easy for clients to say they are running late, ask a question or arrange a new time.\n\nYour number is not shown in the reminder text: the button opens a jazu.me link that leads to the chat. If you turn the button off or change the number, this applies at once to reminders already sent too: the client reaches the new number or sees that you are not taking messages right now.\n\nReminders to clients are part of Jazu Premium."
+            "value" : "Before a visit, the client gets a WhatsApp reminder. Turn this on and the reminder gets a \"Message the master\" button: one tap opens a WhatsApp chat with your number. It makes it easy for clients to say they are running late, ask a question or arrange a new time."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Келер алдында клиент WhatsApp-та еске салу алады. Бұл баптауды қоссаңыз, еске салуда «Шеберге жазу» батырмасы пайда болады — басқанда клиентке сіздің нөміріңізбен WhatsApp чаты бірден ашылады. Осылайша клиентке кешігетінін ескерту, сұрақ қою немесе уақытты ауыстыру туралы келісу оңай болады.\n\nНөміріңіз еске салу мәтінінде көрінбейді: батырма чатты ашатын jazu.me сілтемесіне апарады. Батырманы өшірсеңіз немесе нөмірді өзгертсеңіз, бұл бұрын жіберілген еске салуларға да бірден қолданылады — клиент жаңа нөмірге түседі немесе шебердің қазір хабарлама қабылдамайтынын көреді.\n\nКлиенттерге еске салу Jazu Premium-да қолжетімді."
+            "value" : "Келер алдында клиент WhatsApp-та еске салу алады. Бұл баптауды қоссаңыз, еске салуда «Шеберге жазу» батырмасы пайда болады — басқанда клиентке сіздің нөміріңізбен WhatsApp чаты бірден ашылады. Осылайша клиентке кешігетінін ескерту, сұрақ қою немесе уақытты ауыстыру туралы келісу оңай болады."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перед визитом клиент получает напоминание в WhatsApp. Если включить эту настройку, в напоминании появится кнопка «Написать мастеру» — по нажатию у клиента сразу откроется чат WhatsApp с вашим номером. Так клиенту проще предупредить об опоздании, задать вопрос или договориться о переносе.\n\nВаш номер не виден в тексте напоминания: кнопка ведёт по ссылке jazu.me, которая открывает чат. Если выключить кнопку или сменить номер, это сразу сработает и в уже отправленных напоминаниях — клиент попадёт на новый номер или увидит, что мастер сейчас не принимает сообщения.\n\nНапоминания клиентам доступны в Jazu Premium."
+            "value" : "Перед визитом клиент получает напоминание в WhatsApp. Если включить эту настройку, в напоминании появится кнопка «Написать мастеру» — по нажатию у клиента сразу откроется чат WhatsApp с вашим номером. Так клиенту проще предупредить об опоздании, задать вопрос или договориться о переносе."
           }
         }
       }

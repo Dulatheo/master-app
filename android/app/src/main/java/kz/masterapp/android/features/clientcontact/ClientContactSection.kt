@@ -2,8 +2,12 @@ package kz.masterapp.android.features.clientcontact
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -13,8 +17,9 @@ import androidx.compose.ui.unit.sp
 import kz.masterapp.android.Action
 import kz.masterapp.android.AppDependencies
 import kz.masterapp.android.AuthPhoneField
+import kz.masterapp.android.Ink
 import kz.masterapp.android.Muted
-import kz.masterapp.android.Toggle
+import kz.masterapp.android.features.subscription.PremiumBadge
 import kz.masterapp.android.nationalPhone
 import kz.masterapp.android.s
 
@@ -29,15 +34,24 @@ import kz.masterapp.android.s
     // Read afresh on every open, so nothing of an earlier session (another master) is shown or saved.
     LaunchedEffect(Unit) { store.reset(); store.load() }
     val saved = store.contact
+    // Reminders are Premium: without it the switch stays off and opens the paywall, as in a new booking.
+    val locked = dependencies.subscription.isLocked
+    val isOn = saved?.enabled == true && !locked
     var number by remember(saved) { mutableStateOf(nationalPhone(saved?.phone ?: "")) }
     Column(Modifier.testTag("client-contact"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Toggle(s("clientContact.toggle"), saved?.enabled == true, !session.busy && saved != null) { on ->
-                saved?.let { store.save(it.copy(enabled = on), banner = false) }
+            Row(Modifier.fillMaxWidth().testTag("client-contact-toggle"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(s("clientContact.toggle"), Modifier.weight(1f, fill = false), color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                    if (locked) PremiumBadge()
+                }
+                Switch(isOn, { on ->
+                    if (locked) dependencies.router.openPaywall() else saved?.let { store.save(it.copy(enabled = on), banner = false) }
+                }, enabled = !session.busy && saved != null)
             }
             Text(s("clientContact.hint"), color = Muted, style = MaterialTheme.typography.bodySmall)
         }
-        if (saved?.enabled == true) {
+        if (isOn && saved != null) {
             Column(Modifier.testTag("client-contact-phone"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(s("clientContact.phoneLabel"), color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 AuthPhoneField(number) { number = nationalPhone(it) }
