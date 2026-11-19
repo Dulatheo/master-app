@@ -8,7 +8,7 @@ import { validWebhookSignature, WhatsAppWebhookConfig, whatsappWebhookConfigurat
 
 // Fake values built at run time, so no secret-shaped literal sits in the repository.
 const config: WhatsAppWebhookConfig = { verifyToken: 'a'.repeat(64), appSecret: 'test'.repeat(8) };
-const sign = (body: string, secret = config.appSecret) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+const sign = (body: string, secret = config.appSecret) => 'sha256=' + createHmac('sha256', secret).update(body).digest('hex');
 /** A button tap as Meta sends it; the number and names are test data. */
 const update = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '102290129340398', changes: [{ field: 'messages', value: {
   messaging_product: 'whatsapp', metadata: { display_phone_number: '77000000000', phone_number_id: '123456789012345' },
