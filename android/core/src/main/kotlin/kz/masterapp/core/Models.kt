@@ -209,6 +209,8 @@ data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?,
 /** [confirmations]: the client confirmed a visit from the WhatsApp reminder; a server without it means on. */
 @Serializable data class PushSettings(val bookingRequests: Boolean = true, val cancellations: Boolean = true, val confirmations: Boolean = true)
 /** The phone a session runs on, kept on the server's session row. */
+/** The "Message me" button in the clients' WhatsApp reminders; [phone] is "+7…", by default the sign-in number. */
+@Serializable data class ClientContact(val enabled: Boolean = false, val phone: String = "")
 @Serializable data class DeviceInfo(val deviceModel: String, val osVersion: String, val appVersion: String)
 @Serializable data class UnreadCount(val unreadCount: Int = 0)
 @Serializable data class RequestCode(val phone: String)

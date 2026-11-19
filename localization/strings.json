@@ -781,6 +781,11 @@
     "kk": "Жазылуға жаңа өтінімдер"
   },
   "more.notifyConfirmationsToggle": {"ru": "Подтверждения клиентов", "en": "Client confirmations", "kk": "Клиенттердің растаулары"},
+  "clientContact.title": {"ru": "Кнопка «Написать мне»", "en": "\"Message me\" button", "kk": "«Маған жазу» батырмасы"},
+  "clientContact.toggle": {"ru": "Показывать в напоминаниях", "en": "Show in reminders", "kk": "Еске салуларда көрсету"},
+  "clientContact.phoneLabel": {"ru": "Номер WhatsApp для клиентов", "en": "WhatsApp number for clients", "kk": "Клиенттерге арналған WhatsApp нөмірі"},
+  "clientContact.hint": {"ru": "В напоминании в WhatsApp у клиента появится кнопка «Написать мастеру» — она откроет чат с этим номером. Если выключить кнопку или сменить номер, это сработает и для уже отправленных напоминаний.", "en": "The client's WhatsApp reminder will have a \"Message the master\" button that opens a chat with this number. Turning the button off or changing the number also applies to reminders already sent.", "kk": "Клиенттің WhatsApp-тағы еске салуында «Шеберге жазу» батырмасы пайда болады — ол осы нөмірмен чат ашады. Батырманы өшірсеңіз немесе нөмірді өзгертсеңіз, бұл бұрын жіберілген еске салуларға да қолданылады."},
+  "clientContact.saved": {"ru": "Сохранено", "en": "Saved", "kk": "Сақталды"},
   "more.profile": {
     "en": "Profile",
     "ru": "Профиль",

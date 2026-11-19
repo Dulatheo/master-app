@@ -27,6 +27,12 @@ class CoreTest {
         assertEquals(false, wireJson.decodeFromString<PushSettings>("""{"bookingRequests":true,"cancellations":true,"confirmations":false}""").confirmations)
     }
 
+    @Test fun clientContactRoundTripsWithTheServerShape() {
+        val contact = wireJson.decodeFromString<ClientContact>("""{"enabled":true,"phone":"+77017778899"}""")
+        assertEquals(ClientContact(true, "+77017778899"), contact)
+        assertEquals("""{"enabled":true,"phone":"+77017778899"}""", wireJson.encodeToString(ClientContact.serializer(), contact))
+    }
+
     @Test fun serverPolicyRejectsPublicCleartextAndCredentials() {
         for (url in listOf("http://10.0.2.2:3000/v1", "http://MacBook-Pro-Dulat.local:3000/v1", "http://192.168.1.5:3000/v1",
             "http://example.com/v1", "http://172.32.0.1/v1", "http://mac.local.evil/v1", "https://user:secret@example.com/v1", "https://example.com/v1?token=x", "https://example.com/v1#x", "https://example.com")) assertNull(validApiUrl(url, true), url)

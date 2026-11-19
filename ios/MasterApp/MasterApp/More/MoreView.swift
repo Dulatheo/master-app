@@ -340,6 +340,13 @@ struct MoreView: View {
             rowDivider
             settingsRow(.notifications)
             rowDivider
+            // The reminders' "Write to the master" button; reminders themselves are Premium.
+            NavigationLink {
+                ClientContactView(repository: dependencies.clientContactRepository, requests: session)
+            } label: { rowLabel(Strings.ClientContact.title, value: nil, premium: subscription.isLocked) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("more-client-contact")
+            rowDivider
             settingsRow(.bookingSettings)
             rowDivider
             settingsRow(.bookingPage)

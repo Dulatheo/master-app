@@ -209,6 +209,9 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         read("PUT", "push-devices/current", buildJsonObject { put("platform", "android"); put("token", token); put("confirmations", true) }.toString())
     /** Stops pushes to this session's phone. */
     suspend fun removePushDevice(): OkResult = read("DELETE", "push-devices/current")
+    /** The reminders' "Message me" button: whether it shows and the number it opens. */
+    suspend fun clientContact(): ClientContact = read("GET", "client-contact")
+    suspend fun saveClientContact(contact: ClientContact): ClientContact = read("PUT", "client-contact", wireJson.encodeToString(contact))
     suspend fun pushSettings(): PushSettings = read("GET", "push-settings")
     suspend fun savePushSettings(settings: PushSettings): PushSettings = read("PUT", "push-settings", wireJson.encodeToString(settings))
     /** Marks one notification read; the answer is how many stay unread. */

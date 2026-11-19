@@ -97,7 +97,7 @@ struct PhoneEntryStepView: View {
     }
 
     /// Formats raw digits as a Kazakhstan number: `(XXX) XXX - XX - XX`.
-    private static func formatKazakhPhone(digits: String) -> String {
+    static func formatKazakhPhone(digits: String) -> String {
         let chars = Array(digits)
         guard !chars.isEmpty else { return "" }
 
