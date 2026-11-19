@@ -48,14 +48,25 @@ export type SendResult = { outcome: 'sent'; messageId: string | null } | { outco
 
 export interface ReminderSender {
   readonly language: string;
-  send(phone: string, params: ReminderParams): Promise<SendResult>;
+  /** `buttonToken` names this reminder in the payloads of the "Confirm" and "Cancel" buttons. */
+  send(phone: string, params: ReminderParams, buttonToken: string): Promise<SendResult>;
 }
 
-export type WhatsAppReminderConfig = { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string };
+/**
+ * `buttons`: the template has two quick reply buttons, "Confirm" then "Cancel"
+ * (docs/deploy-production.md, 1.11); their taps come to the webhook (`whatsapp-replies.ts`).
+ */
+export type WhatsAppReminderConfig = { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string; buttons: boolean };
+
+/** The quick reply buttons in the template's order, and the payload each tap brings back. */
+export const reminderButtons = ['confirm', 'cancel'] as const;
+export type ReminderButton = (typeof reminderButtons)[number];
+export const buttonPayload = (button: ReminderButton, token: string) => `${button}:${token}`;
 
 /**
  * Reads the reminder settings from env. Reminders are optional: without WHATSAPP_REMINDER_TEMPLATE
- * they are off. A template without the WhatsApp number and token stops startup.
+ * they are off. A template without the WhatsApp number and token stops startup, and so do buttons
+ * without the webhook that receives their taps.
  */
 export function reminderConfiguration(env: NodeJS.ProcessEnv = process.env): WhatsAppReminderConfig | null {
   const value = (name: string) => env[name]?.trim() ?? '';
@@ -72,7 +83,17 @@ export function reminderConfiguration(env: NodeJS.ProcessEnv = process.env): Wha
     accessToken: required('WHATSAPP_ACCESS_TOKEN', /^[A-Za-z0-9_-]{20,1024}$/, 'must be set for WhatsApp reminders.'),
     language: value('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE') ? required('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE', /^[a-z]{2,3}(_[A-Z]{2})?$/, 'must be a template language code such as ru.') : 'ru',
     graphVersion: value('WHATSAPP_GRAPH_VERSION') ? required('WHATSAPP_GRAPH_VERSION', /^v\d{1,3}\.\d$/, 'must look like v23.0.') : 'v23.0',
+    buttons: reminderButtonsEnabled(env),
   };
+}
+
+function reminderButtonsEnabled(env: NodeJS.ProcessEnv) {
+  const value = env.WHATSAPP_REMINDER_BUTTONS?.trim() ?? '';
+  if (!['', 'true', 'false'].includes(value)) throw new Error('WHATSAPP_REMINDER_BUTTONS must be true or false.');
+  if (value === 'true' && !env.WHATSAPP_APP_SECRET?.trim()) {
+    throw new Error('WHATSAPP_REMINDER_BUTTONS needs the WhatsApp webhook (WHATSAPP_APP_SECRET), or the taps go nowhere.');
+  }
+  return value === 'true';
 }
 
 // Links and bare domains ("https://…", "www.…", "t.me/…", "pay.kz"). The texts come from the
@@ -90,12 +111,15 @@ export function templateText(value: string, fallback = '—', max = 200) {
   return chars.length <= max ? flat : chars.slice(0, max - 1).join('') + '…';
 }
 
-export function reminderMessage(config: Pick<WhatsAppReminderConfig, 'template' | 'language'>, phone: string, params: ReminderParams) {
+export function reminderMessage(config: Pick<WhatsAppReminderConfig, 'template' | 'language'> & { buttons?: boolean }, phone: string, params: ReminderParams, buttonToken = '') {
+  const body = { type: 'body', parameters: [params.clientName, params.masterName, params.date, params.time, params.address].map(text => ({ type: 'text', text })) };
+  // Each quick reply button carries this reminder's token; the template must have exactly these buttons.
+  const buttons = config.buttons ? reminderButtons.map((button, index) => ({
+    type: 'button', sub_type: 'quick_reply', index: String(index), parameters: [{ type: 'payload', payload: buttonPayload(button, buttonToken) }],
+  })) : [];
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to: phone.replace(/^\+/, ''), type: 'template',
-    template: { name: config.template, language: { code: config.language }, components: [
-      { type: 'body', parameters: [params.clientName, params.masterName, params.date, params.time, params.address].map(text => ({ type: 'text', text })) },
-    ] },
+    template: { name: config.template, language: { code: config.language }, components: [body, ...buttons] },
   };
 }
 
@@ -103,13 +127,13 @@ export class WhatsAppReminderSender implements ReminderSender {
   constructor(private readonly config: WhatsAppReminderConfig) {}
   get language() { return this.config.language; }
 
-  async send(phone: string, params: ReminderParams): Promise<SendResult> {
+  async send(phone: string, params: ReminderParams, buttonToken: string): Promise<SendResult> {
     let response: Response;
     try {
       response = await fetch(`https://graph.facebook.com/${this.config.graphVersion}/${this.config.phoneNumberId}/messages`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${this.config.accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(reminderMessage(this.config, phone, params)),
+        body: JSON.stringify(reminderMessage(this.config, phone, params, buttonToken)),
       });
     } catch { return { outcome: 'failed', errorCode: 'network' }; }
     // Keep only Meta's numeric error code and the message id: the body may echo the recipient.
@@ -133,7 +157,7 @@ const recipient = 'COALESCE(cu.phone, cl.phone)';
 
 type Workplace = { city?: string; address?: string } | null;
 type DueReminder = {
-  master_id: string; event_id: string; starts_at: Date; phone: string; client_name: string;
+  master_id: string; event_id: string; starts_at: Date; button_token: string; phone: string; client_name: string;
   first_name: string | null; last_name: string | null; timezone: string | null;
   workplace: Workplace; city: string | null; address: string | null;
 };
@@ -206,7 +230,7 @@ export class ClientRemindersService implements OnModuleDestroy {
             [row.master_id, row.event_id, row.starts_at]);
           continue;
         }
-        const result = await this.sender.send(phone, reminderParams(row, this.sender.language));
+        const result = await this.sender.send(phone, reminderParams(row, this.sender.language), row.button_token);
         if (result.outcome === 'sent') sent++; else failed++;
         await this.db.pool.query(`UPDATE client_reminders SET status=$4, provider_message_id=$5, error_code=$6, finished_at=now()
           WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [row.master_id, row.event_id, row.starts_at, result.outcome,
@@ -280,9 +304,9 @@ export class ClientRemindersService implements OnModuleDestroy {
         INSERT INTO client_reminders(master_id, event_id, starts_at)
         SELECT master_id, id, starts_at FROM due
         ON CONFLICT DO NOTHING
-        RETURNING master_id, event_id, starts_at
+        RETURNING master_id, event_id, starts_at, button_token
       )
-      SELECT c.master_id, c.event_id, c.starts_at, ${recipient} AS phone, cl.name AS client_name,
+      SELECT c.master_id, c.event_id, c.starts_at, c.button_token, ${recipient} AS phone, cl.name AS client_name,
         m.profile->>'firstName' AS first_name, m.profile->>'lastName' AS last_name, m.profile->>'timezone' AS timezone,
         e.workplace, m.profile->>'city' AS city, m.profile->>'address' AS address
       FROM claimed c

@@ -121,7 +121,7 @@ private fun notificationPrefetchIndex(count: Int) = if (count >= 12) ((count - 1
 @Composable private fun NotificationCard(item: MasterNotification, vm: NotificationsViewModel, auto: Boolean) {
     var declining by remember { mutableStateOf(false) }
     val style = notificationStyle(item, auto)
-    val strike = item.kind != "booking_request"
+    val strike = item.kind == "request_cancelled" || item.kind == "booking_cancelled"
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 16.dp, vertical = 15.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -187,6 +187,7 @@ private data class NotificationStyle(
 private fun notificationStyle(item: MasterNotification, auto: Boolean): NotificationStyle = when (item.kind) {
     "request_cancelled" -> NotificationStyle("notifications.requestCancelled", When, NeutralTint, When, true, false, null, Soft, When)
     "booking_cancelled" -> NotificationStyle("notifications.bookingCancelled", CancelTitle, CancelTint, CancelIcon, true, false, "notifications.slotFreed", Soft, When)
+    "booking_confirmed" -> NotificationStyle("notifications.bookingConfirmed", DeepGreen, Mint, Green, false, false, null, Mint, DeepGreen)
     else -> {
         val confirmed = item.event.status != "pending" && item.event.status != "cancelled"
         val declined = item.event.status == "cancelled"

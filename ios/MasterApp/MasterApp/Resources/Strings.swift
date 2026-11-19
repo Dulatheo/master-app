@@ -275,6 +275,7 @@ enum Strings {
     }
 
     enum Appointment {
+        static var clientConfirmed: String { L("appointment.clientConfirmed") }
         static var additionalInfo: String { L("appointment.additionalInfo") }
         static var more: String { L("appointment.more") }
     }
@@ -527,6 +528,7 @@ enum Strings {
         static var saveChanges: String { L("more.saveChanges") }
         static var profileSectionLabel: String { L("more.profileSectionLabel") }
         static var notifyBookingRequestsToggle: String { L("more.notifyBookingRequestsToggle") }
+        static var notifyConfirmationsToggle: String { L("more.notifyConfirmationsToggle") }
         static var notificationsHint: String { L("more.notificationsHint") }
         static var bookingPagePreviewTitle: String { L("more.bookingPagePreviewTitle") }
         static var bookingPagePreviewNote: String { L("more.bookingPagePreviewNote") }

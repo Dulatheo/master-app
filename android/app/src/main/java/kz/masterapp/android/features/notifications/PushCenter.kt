@@ -19,14 +19,14 @@ import java.time.ZoneId
 
 /** A tapped push, from the extras `PushMessagingService` put on its intent (docs/push-notifications.md). */
 data class PushTap(val type: String, val notificationId: String?, val eventId: String?) {
-    /** Cancellations open the visit; a new booking or request opens Home. */
+    /** Cancellations and confirmations open the visit; a new booking or request opens Home. */
     val opensVisit: Boolean get() = type != "booking_request"
 
     companion object {
         const val TYPE = "push.type"
         const val NOTIFICATION = "push.notificationId"
         const val EVENT = "push.eventId"
-        private val types = setOf("booking_request", "request_cancelled", "booking_cancelled")
+        private val types = setOf("booking_request", "request_cancelled", "booking_cancelled", "booking_confirmed")
         private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
         /** Ids that are not UUIDs are dropped, so nothing else reaches a request path. */

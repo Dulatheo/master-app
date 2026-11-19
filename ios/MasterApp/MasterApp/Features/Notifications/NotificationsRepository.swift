@@ -10,6 +10,7 @@ protocol NotificationsRepository: AnyObject {
     /// Confirms one request. Callers wrap it in `RequestCoordinator.write`.
     func confirm(_ id: UUID) async throws
     /// One page of the feed; [filter] is "all", "requests" or "cancellations", [cursor] the previous page's `nextCursor`.
+    /// The feed includes `booking_confirmed` (the client confirmed from the WhatsApp reminder).
     func feed(filter: String, cursor: String?) async throws -> NotificationPage
     /// Confirms or declines a request from the feed, with no busy lock.
     func decide(_ id: UUID, confirm: Bool) async throws
@@ -36,9 +37,10 @@ final class BackendNotificationsRepository: NotificationsRepository {
     }
 
     func feed(filter: String, cursor: String?) async throws -> NotificationPage {
-        guard let cursor else { return try await backend.get("notifications?filter=\(filter)&limit=20") }
+        let path = "notifications?filter=\(filter)&limit=20&confirmations=1"
+        guard let cursor else { return try await backend.get(path) }
         let encoded = cursor.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cursor
-        return try await backend.get("notifications?filter=\(filter)&limit=20&cursor=\(encoded)")
+        return try await backend.get("\(path)&cursor=\(encoded)")
     }
 
     func decide(_ id: UUID, confirm: Bool) async throws {

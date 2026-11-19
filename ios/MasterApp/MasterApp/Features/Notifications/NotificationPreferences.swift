@@ -1,11 +1,12 @@
 import Foundation
 
 /// The notification toggles of the settings sheet: which events push to the master's phones.
-/// The server keeps them (`push-settings`); both are on until the master turns one off.
+/// The server keeps them (`push-settings`); all are on until the master turns one off.
 @MainActor
 final class NotificationPreferences: ObservableObject {
     @Published var notifyBookingRequests = true
     @Published var notifyCancellations = true
+    @Published var notifyConfirmations = true
     /// True once the server's values arrived for this session.
     @Published private(set) var isLoaded = false
     private let repository: PushRepository
@@ -17,7 +18,7 @@ final class NotificationPreferences: ObservableObject {
     }
 
     var settings: PushSettings {
-        PushSettings(bookingRequests: notifyBookingRequests, cancellations: notifyCancellations)
+        PushSettings(bookingRequests: notifyBookingRequests, cancellations: notifyCancellations, confirmations: notifyConfirmations)
     }
 
     /// Reads the server's values. A failure keeps the current ones; the sheet still opens.
@@ -26,7 +27,7 @@ final class NotificationPreferences: ObservableObject {
         apply(loaded)
     }
 
-    /// Saves both toggles. False when the save failed; the error is in the shared alert.
+    /// Saves the toggles. False when the save failed; the error is in the shared alert.
     func save(_ settings: PushSettings) async -> Bool {
         await requests.write {
             let saved = try await self.repository.saveSettings(settings)
@@ -38,18 +39,21 @@ final class NotificationPreferences: ObservableObject {
     func adopt(from source: NotificationPreferences) {
         notifyBookingRequests = source.notifyBookingRequests
         notifyCancellations = source.notifyCancellations
+        notifyConfirmations = source.notifyConfirmations
         isLoaded = source.isLoaded
     }
 
     func reset() {
         notifyBookingRequests = true
         notifyCancellations = true
+        notifyConfirmations = true
         isLoaded = false
     }
 
     private func apply(_ settings: PushSettings) {
         notifyBookingRequests = settings.bookingRequests
         notifyCancellations = settings.cancellations
+        notifyConfirmations = settings.confirmations
         isLoaded = true
     }
 }

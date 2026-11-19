@@ -21,6 +21,8 @@ COPY backend/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY backend/scripts/app-updates.mjs ./scripts/app-updates.mjs
 # The API serves the booking page from ../../../web relative to dist/src.
 COPY web /app/web
+# The WhatsApp answers to clients are read from ../../../localization/strings.json.
+COPY localization/strings.json /app/localization/strings.json
 USER node
 EXPOSE 3000
 CMD ["node", "dist/src/main.js"]

@@ -188,7 +188,7 @@ Routes available after sign-in:
 - `GET /v1/history?period=week|month|all&filter=all|done|cancelled|no_show&limit=20&cursor=...` — past visits in pages (1–50, default 20), `nextCursor`, `monthDone` and `stats` for the whole period: `done`, `cancelled` (including no-shows), `revenue` in minor currency units. Sorted by visit time and ID, descending. `GET /v1/booking-page` — the booking page and `monthDone`. `GET /v1/custom-services` and `GET /v1/closed-days` — when the corresponding screen opens.
 - `GET /v1/booking-requests` — only requests still awaiting the master's decision. Home requests them separately. Response: `{ items }`, with the same event fields as `workspace.events`, by visit time.
 - `GET /v1/availability` computes free time from the selected day's bookings, not the whole calendar.
-- `GET /v1/notifications?filter=all|requests|cancellations&limit=20&cursor=` — the feed of client actions: a request, a request cancellation, a booking cancellation. Pages go by event time. `nextCursor` is empty on the last page. `unreadCount` is the number of unread items for this master. `pendingCount` is the number of requests still awaiting a decision. The first response returns new rows as unread and then marks them read: a repeated request already returns `readAt`.
+- `GET /v1/notifications?filter=all|requests|cancellations&limit=20&cursor=` — the feed of client actions: a request, a request cancellation, a booking cancellation, and with `confirmations=1` (apps that know it) a confirmation from the WhatsApp reminder (`booking_confirmed`; `filter=confirmations` shows only those). Without `confirmations=1` these are left out of the feed and of `unreadCount`. Events carry `clientConfirmedAt` when the client confirmed the visit at its current time. Pages go by event time. `nextCursor` is empty on the last page. `unreadCount` is the number of unread items for this master. `pendingCount` is the number of requests still awaiting a decision. The first response returns new rows as unread and then marks them read: a repeated request already returns `readAt`.
 - `PUT /v1/profile` — save the profile text fields, services and schedule.
 - `GET /v1/photos/:id` — get the current master's photo after sign-in.
 - `POST /v1/clients` — create a client.
@@ -210,7 +210,7 @@ A transaction is several changes saved together. For example, if one visit of a 
 
 Cancellation keeps the event with status `cancelled` and frees the time. Closing a day forbids new bookings while keeping already created events. Viewing free time does not reserve a slot: on creation the server checks availability again.
 
-`remindClient` turns on the WhatsApp reminder two hours before the visit (`src/client-reminders.ts`; off by default in the apps, always on for web bookings, and nothing is sent until `WHATSAPP_REMINDER_TEMPLATE` is set, see `docs/deploy-production.md` 1.11). A past booking does not yet mean a confirmed visit or a received payment.
+`remindClient` turns on the WhatsApp reminder two hours before the visit (`src/client-reminders.ts`; off by default in the apps, always on for web bookings, and nothing is sent until `WHATSAPP_REMINDER_TEMPLATE` is set, see `docs/deploy-production.md` 1.11). With `WHATSAPP_REMINDER_BUTTONS=true` the reminder has "Confirm" and "Cancel" buttons; their taps come to `/v1/whatsapp/webhook` (`src/whatsapp-replies.ts`): "Cancel" cancels the visit like a web cancellation. A past booking does not yet mean a confirmed visit or a received payment.
 
 ### Photos
 

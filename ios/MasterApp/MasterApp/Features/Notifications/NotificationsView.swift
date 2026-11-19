@@ -185,7 +185,7 @@ struct NotificationsView: View {
 
     private func notificationCard(_ item: BackendNotification) -> some View {
         let style = notificationStyle(item)
-        let strike = item.kind != "booking_request"
+        let strike = item.kind == "request_cancelled" || item.kind == "booking_cancelled"
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 calendarGlyph(cancel: style.cancelIcon, background: style.iconBackground, foreground: style.iconForeground)
@@ -295,6 +295,8 @@ struct NotificationsView: View {
         switch item.kind {
         case "request_cancelled":
             return NotificationVisual(title: "notifications.requestCancelled", titleColor: neutral, iconBackground: Color(hex: 0xEEF1F0), iconForeground: neutral, cancelIcon: true, actions: false, status: nil, statusBackground: AppColor.screenBackground, statusForeground: neutral)
+        case "booking_confirmed":
+            return NotificationVisual(title: "notifications.bookingConfirmed", titleColor: AppColor.brandDark, iconBackground: AppColor.brandTint, iconForeground: AppColor.brand, cancelIcon: false, actions: false, status: nil, statusBackground: AppColor.brandTint, statusForeground: AppColor.brandDark)
         case "booking_cancelled":
             return NotificationVisual(title: "notifications.bookingCancelled", titleColor: Color(hex: 0xB0532F), iconBackground: Color(hex: 0xFBEAE3), iconForeground: Color(hex: 0xC0603A), cancelIcon: true, actions: false, status: "notifications.slotFreed", statusBackground: AppColor.screenBackground, statusForeground: neutral)
         default:

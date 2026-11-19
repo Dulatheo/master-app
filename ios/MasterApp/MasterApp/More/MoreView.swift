@@ -523,6 +523,7 @@ private struct SettingsDetailSheet: View {
         case .notifications:
             return editedNotifications.notifyBookingRequests != source.notificationPreferences.notifyBookingRequests
                 || editedNotifications.notifyCancellations != source.notificationPreferences.notifyCancellations
+                || editedNotifications.notifyConfirmations != source.notificationPreferences.notifyConfirmations
         case .profile, .hours:
             return editedDraft != source.profile.draft
         default:
@@ -725,6 +726,8 @@ private struct SettingsDetailSheet: View {
                             get: { editedNotifications.notifyBookingRequests }, set: { editedNotifications.notifyBookingRequests = $0 }))
                         Toggle(Strings.Notifications.filterCancellations, isOn: Binding(
                             get: { editedNotifications.notifyCancellations }, set: { editedNotifications.notifyCancellations = $0 }))
+                        Toggle(Strings.More.notifyConfirmationsToggle, isOn: Binding(
+                            get: { editedNotifications.notifyConfirmations }, set: { editedNotifications.notifyConfirmations = $0 }))
                         Text(Strings.More.notificationsHint)
                             .font(AppFont.body).foregroundColor(AppColor.textSecondary)
                     }

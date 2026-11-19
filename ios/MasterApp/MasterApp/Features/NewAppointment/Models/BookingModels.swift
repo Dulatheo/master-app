@@ -34,6 +34,8 @@ struct Booking: Identifiable {
     var bufferMinutes = 0
     /// What the booking was given; later changes to the client's discount never rewrite it.
     var discount: BookingDiscount? = nil
+    /// The client confirmed this visit from the WhatsApp reminder (the server's `clientConfirmedAt`).
+    var clientConfirmed = false
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     /// Before the discount.

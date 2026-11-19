@@ -25,6 +25,7 @@ import { supportContacts } from './support';
 import { AppUpdatesService } from './app-updates';
 import { GooglePlay } from './google-play';
 import { APPLE_ROOTS, appleRootsProvider, GOOGLE_PLAY, googlePlayProvider, SubscriptionsService } from './subscriptions';
+import { TextSender, textSenderFromEnv, WHATSAPP_TEXT_SENDER, WhatsAppRepliesService } from './whatsapp-replies';
 import { WHATSAPP_WEBHOOK, WhatsAppWebhookConfig, whatsappWebhookConfiguration, whatsappWebhookPath, WhatsAppWebhookService } from './whatsapp-webhook';
 
 const webDirectory = resolve(__dirname, '../../../web');
@@ -122,10 +123,10 @@ type RawBodyRequest = Request & { rawBody?: Buffer };
 
 @Controller(whatsappWebhookPath.slice(1))
 class WhatsAppWebhookController {
-  constructor(private readonly webhook: WhatsAppWebhookService) {}
+  constructor(private readonly webhook: WhatsAppWebhookService, private readonly replies: WhatsAppRepliesService) {}
   @Get() verify(@Query() query: Record<string, unknown>, @Res() res: Response) { res.type('text/plain').send(this.webhook.challenge(query)); }
-  @Post() @HttpCode(200) receive(@Headers('x-hub-signature-256') signature: string | undefined, @Req() req: RawBodyRequest) {
-    this.webhook.receive(signature, req.rawBody);
+  @Post() @HttpCode(200) async receive(@Headers('x-hub-signature-256') signature: string | undefined, @Req() req: RawBodyRequest) {
+    await this.replies.handle(this.webhook.receive(signature, req.rawBody));
     return {};
   }
 }
@@ -157,10 +158,10 @@ class PrivateController {
   @Get('custom-services') customServices(@Req() req: AuthenticatedRequest) { return this.workspace.listCustomServices(req.masterId); }
   @Get('closed-days') closedDays(@Req() req: AuthenticatedRequest) { return this.workspace.listClosedDays(req.masterId); }
   @Get('booking-requests') pendingRequests(@Req() req: AuthenticatedRequest) { return this.workspace.pendingRequests(req.masterId); }
-  @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
-    return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
+  @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string, @Query('confirmations') confirmations?: string) {
+    return this.notificationFeed.feed(req.masterId, { filter, limit, cursor, confirmations });
   }
-  @Put('notifications/:id/read') markNotificationRead(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.notificationFeed.markRead(req.masterId, id); }
+  @Put('notifications/:id/read') markNotificationRead(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Query('confirmations') confirmations?: string) { return this.notificationFeed.markRead(req.masterId, id, confirmations); }
   @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
   @Get('promotions') promotions(@Req() req: AuthenticatedRequest) { return this.workspace.promotions(req.masterId); }
@@ -201,7 +202,7 @@ class PrivateController {
   @Post('account/delete') @HttpCode(200) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.accountDeletion.confirm(req.masterId, req.sessionHash, body); }
 }
 
-export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null; appleRoots?: Buffer[]; googlePlay?: GooglePlay | null; whatsappWebhook?: WhatsAppWebhookConfig | null } = {}) {
+export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null; appleRoots?: Buffer[]; googlePlay?: GooglePlay | null; whatsappWebhook?: WhatsAppWebhookConfig | null; whatsappTextSender?: TextSender | null } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
   @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController, WhatsAppWebhookController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
@@ -216,7 +217,9 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     options.googlePlay !== undefined ? { provide: GOOGLE_PLAY, useValue: options.googlePlay } : googlePlayProvider,
     // Off without WHATSAPP_APP_SECRET; tests pass their own settings.
     { provide: WHATSAPP_WEBHOOK, useFactory: () => options.whatsappWebhook !== undefined ? options.whatsappWebhook : whatsappWebhookConfiguration() },
-    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, WhatsAppWebhookService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    // Answers to clients on WhatsApp: off while reminders are off; tests pass a fake.
+    { provide: WHATSAPP_TEXT_SENDER, useFactory: () => options.whatsappTextSender !== undefined ? options.whatsappTextSender : textSenderFromEnv() },
+    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, WhatsAppWebhookService, WhatsAppRepliesService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   supportContacts(); // A wrong SUPPORT_* setting stops startup instead of failing on the first request.

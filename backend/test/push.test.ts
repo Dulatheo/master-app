@@ -167,11 +167,11 @@ test('Push devices, settings and delivery against an isolated PostgreSQL schema'
     });
 
     await t.test('settings default on and are per master', async () => {
-      assert.deepEqual((await call('/push-settings', 'GET', undefined, master)).body, { bookingRequests: true, cancellations: true });
+      assert.deepEqual((await call('/push-settings', 'GET', undefined, master)).body, { bookingRequests: true, cancellations: true, confirmations: true });
       assert.equal((await call('/push-settings', 'PUT', { bookingRequests: true }, master)).status, 400);
       assert.equal((await call('/push-settings', 'PUT', { bookingRequests: true, cancellations: 'no' }, master)).status, 400);
       assert.equal((await call('/push-settings', 'PUT', { bookingRequests: false, cancellations: false }, otherMaster)).status, 200);
-      assert.deepEqual((await call('/push-settings', 'GET', undefined, master)).body, { bookingRequests: true, cancellations: true });
+      assert.deepEqual((await call('/push-settings', 'GET', undefined, master)).body, { bookingRequests: true, cancellations: true, confirmations: true });
     });
 
     await db.pool.query("UPDATE auth_challenges SET created_at=now()-interval '61 seconds'");

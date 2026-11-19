@@ -12,6 +12,7 @@ HTTP v1. Setup of the keys: `docs/deploy-production.md`, 1.10.
 | `booking_request` | A client booked online. The visit is `pending` (a request to confirm) or, with auto-confirm, `scheduled` | `push.bookingRequest.title` (pending) or `push.newBooking.title` (scheduled) | The home screen |
 | `request_cancelled` | The client cancelled a request that was still pending | `push.requestCancelled.title` | The visit `eventId` (the visit sheet) |
 | `booking_cancelled` | The client cancelled a confirmed visit | `push.bookingCancelled.title` | The visit `eventId` (the visit sheet) |
+| `booking_confirmed` | The client tapped "Confirm" in the WhatsApp reminder | `push.bookingConfirmed.title` | The visit `eventId` (the visit sheet). Only to installs registered with `"confirmations":true` |
 
 The body key is always `push.body` with three arguments, always in this order:
 
@@ -51,7 +52,7 @@ iOS (APNs, `apns-push-type: alert`, `apns-collapse-id` = `notificationId`):
 }
 ```
 
-`badge` is the master's unread inbox count. `thread-id` is `requests` or `cancellations`.
+`badge` is the master's unread inbox count. `thread-id` is `requests`, `cancellations` or `confirmations`. An install registered without `"confirmations":true` (app versions before client confirmations) never gets `booking_confirmed`, and its badge leaves those out.
 
 Android (FCM data message, high priority, no `collapse_key`: FCM keeps at most four different
 keys for an offline phone, and every push is a distinct event). There is no
@@ -78,13 +79,13 @@ background. Every value is a string:
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| `PUT` | `/v1/push-devices/current` | `{"platform":"ios","token":"<hex>","apnsEnvironment":"sandbox"\|"production"}` or `{"platform":"android","token":"<FCM token>"}` | Registers this install for the current session. Call it after sign-in, on every launch and when the token changes. A session has one device: a new token replaces the old one. A token signed in elsewhere moves to this master |
+| `PUT` | `/v1/push-devices/current` | `{"platform":"ios","token":"<hex>","apnsEnvironment":"sandbox"\|"production"}` or `{"platform":"android","token":"<FCM token>"}`, both with an optional `"confirmations":true` from apps that show `booking_confirmed` | Registers this install for the current session. Call it after sign-in, on every launch and when the token changes. A session has one device: a new token replaces the old one. A token signed in elsewhere moves to this master |
 | `DELETE` | `/v1/push-devices/current` | — | This install stops getting pushes (notifications turned off in the system settings) |
 | `GET` | `/v1/bookings/:id` | — | One visit in any status (cancelled too), in the same shape as `GET /v1/days/:day` events. The tap on a cancellation push loads it, puts it into the bookings store and opens the visit sheet. 404 when it is not this master's visit |
-| `PUT` | `/v1/notifications/:id/read` | — | Marks the push's `notificationId` read when the master taps it; repeating is harmless. Returns `{"unreadCount":n}` for the app icon badge. 404 when it is not this master's |
+| `PUT` | `/v1/notifications/:id/read` | — | Marks the push's `notificationId` read when the master taps it; repeating is harmless. Returns `{"unreadCount":n}` for the app icon badge; with `?confirmations=1` the count includes `booking_confirmed`. 404 when it is not this master's |
 | `PUT` | `/v1/auth/session/device` | `{"deviceModel":"iPhone15,2","osVersion":"iOS 18.1","appVersion":"1.4.0 (52)"}` | Not push-specific: every signed-in app reports its phone, OS and app version after sign-in and on every launch, whether or not pushes are allowed. Stored on the session (`sessions.device_model`, `os_version`, `app_version`) for support |
-| `GET` | `/v1/push-settings` | — | `{"bookingRequests":true,"cancellations":true}`; both default to `true` |
-| `PUT` | `/v1/push-settings` | `{"bookingRequests":bool,"cancellations":bool}` | Per master, for all their devices |
+| `GET` | `/v1/push-settings` | — | `{"bookingRequests":true,"cancellations":true,"confirmations":true}`; all default to `true` |
+| `PUT` | `/v1/push-settings` | `{"bookingRequests":bool,"cancellations":bool,"confirmations":bool}` | Per master, for all their devices. `confirmations` is optional: a body without it (older apps) keeps the saved value |
 
 Signing out (`DELETE /v1/auth/session`) and account deletion remove the session's devices on
 the server; the apps need no extra call. An install whose session expired gets no pushes.
