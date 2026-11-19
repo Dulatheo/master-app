@@ -290,6 +290,39 @@ cannot use the company's number for spam.
 
 Until Meta verifies the business, the test number reaches only the recipients listed in API Setup.
 
+#### 1.11.1 WhatsApp webhook
+
+Meta sends incoming messages and button taps to `https://api.jazu.me/v1/whatsapp/webhook`
+(`backend/src/whatsapp-webhook.ts`). For now the API checks and accepts them and does nothing
+else; the reminder buttons will use them. Without `WHATSAPP_APP_SECRET` the webhook answers 404.
+
+1. In `/opt/jazu/app/deploy/.env`:
+   - `WHATSAPP_APP_SECRET`: Meta for Developers → your app → App settings → Basic → App secret.
+   - `WHATSAPP_WEBHOOK_VERIFY_TOKEN`: a random string you make yourself, at least 32 letters or
+     digits (`openssl rand -hex 32`). `make-env.sh` fills one in on a new server.
+
+   Keep both in the password manager. Run `docker compose up -d`;
+   `docker compose logs api | grep -i webhook` prints `WhatsApp webhook: on.`
+2. Check it from anywhere before going to Meta (it must print `12345`):
+
+   ```bash
+   curl "https://api.jazu.me/v1/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=<token>&hub.challenge=12345"
+   ```
+
+3. Meta for Developers → your app → WhatsApp → Configuration → Webhook: Callback URL
+   `https://api.jazu.me/v1/whatsapp/webhook`, Verify token: the same string → **Verify and save**.
+4. Under **Webhook fields**, subscribe to `messages`.
+5. If no updates arrive after that, subscribe the app to the WhatsApp Business Account once
+   (the WABA id is on WhatsApp → API Setup):
+
+   ```bash
+   curl -X POST "https://graph.facebook.com/v23.0/<WABA id>/subscribed_apps" -H "Authorization: Bearer <WHATSAPP_ACCESS_TOKEN>"
+   ```
+
+Every update must carry Meta's `X-Hub-Signature-256`, computed with the app secret; anything else
+is refused with 401. If the token or the secret leaks, make a new one, change it in `.env` and in
+Meta, and press **Verify and save** again.
+
 ### 1.12 Support contacts
 
 The apps' "Help & support" screen (also on the sign-in and registration screens) reads its

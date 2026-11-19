@@ -45,6 +45,10 @@ WHATSAPP_GRAPH_VERSION=v23.0
 # Empty: reminders are off.
 WHATSAPP_REMINDER_TEMPLATE=
 WHATSAPP_REMINDER_TEMPLATE_LANGUAGE=ru
+# WhatsApp webhook (docs/deploy-production.md, 1.11.1): Meta for Developers → App settings → Basic → App secret.
+# Empty: the webhook is off. The verify token below goes into the webhook settings in Meta as is.
+WHATSAPP_APP_SECRET=
+WHATSAPP_WEBHOOK_VERIFY_TOKEN=$(hex)
 
 # Push notifications (docs/deploy-production.md, 1.10). Keys are base64 on one line.
 APNS_TEAM_ID=J99F52W3Q9
