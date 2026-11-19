@@ -456,6 +456,12 @@ struct AppointmentDetailSheet: View {
                         .font(.system(size: 13))
                         .foregroundColor(AppColor.textMuted)
                 }
+                if booking.clientConfirmed && (status == .upcoming || status == .pending) {
+                    Label(Strings.Appointment.clientConfirmed, systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(Self.darkGreen)
+                        .padding(.top, 3)
+                }
             }
             Spacer(minLength: 0)
             AppointmentStatusPill(status: status, large: true)

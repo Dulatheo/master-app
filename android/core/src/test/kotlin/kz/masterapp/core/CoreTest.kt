@@ -18,6 +18,15 @@ class CoreTest {
         assertEquals("#BE185D", selected.resolvedColor)
     }
 
+    @Test fun clientConfirmationsReadFromTheServerAndDefaultOnForAnOlderOne() {
+        val event = wireJson.decodeFromString<Event>("""{"id":"e","kind":"booking","start":"2026-11-18T11:00:00.000Z","end":"2026-11-18T12:00:00.000Z","clientConfirmedAt":"2026-11-18T09:05:00.000Z"}""")
+        assertEquals("2026-11-18T09:05:00.000Z", event.clientConfirmedAt)
+        assertNull(wireJson.decodeFromString<Event>("""{"id":"e","kind":"booking","start":"2026-11-18T11:00:00.000Z","end":"2026-11-18T12:00:00.000Z"}""").clientConfirmedAt)
+        assertEquals(PushSettings(bookingRequests = true, cancellations = false, confirmations = true),
+            wireJson.decodeFromString<PushSettings>("""{"bookingRequests":true,"cancellations":false}"""))
+        assertEquals(false, wireJson.decodeFromString<PushSettings>("""{"bookingRequests":true,"cancellations":true,"confirmations":false}""").confirmations)
+    }
+
     @Test fun serverPolicyRejectsPublicCleartextAndCredentials() {
         for (url in listOf("http://10.0.2.2:3000/v1", "http://MacBook-Pro-Dulat.local:3000/v1", "http://192.168.1.5:3000/v1",
             "http://example.com/v1", "http://172.32.0.1/v1", "http://mac.local.evil/v1", "https://user:secret@example.com/v1", "https://example.com/v1?token=x", "https://example.com/v1#x", "https://example.com")) assertNull(validApiUrl(url, true), url)

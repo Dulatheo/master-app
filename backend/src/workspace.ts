@@ -16,6 +16,8 @@ import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
   e.starts_at AS start,e.ends_at AS end,e.services,e.note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
   e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote",e.parent_id AS "parentId",
+  (SELECT r.client_replied_at FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at
+    AND r.client_reply='confirmed') AS "clientConfirmedAt",
   CASE WHEN e.discount_minor>0 THEN json_strip_nulls(json_build_object('kind',e.discount_kind,'value',e.discount_value,'source',e.discount_source,
     'amountMinor',e.discount_minor,'label',e.discount_label)) END AS discount`;
 

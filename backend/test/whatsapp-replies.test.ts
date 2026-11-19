@@ -9,6 +9,7 @@ import { createApp } from '../src/app';
 import { ClientRemindersService, ReminderParams, ReminderSender } from '../src/client-reminders';
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
+import { NotificationsService } from '../src/notifications';
 import { replyTexts, TextSender, WhatsAppRepliesService } from '../src/whatsapp-replies';
 import { WhatsAppWebhookConfig } from '../src/whatsapp-webhook';
 
@@ -98,6 +99,14 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
       assert.equal(texts.texts.at(-1)!.phone, '77011111111');
       await tap('77011111111', `confirm:${token('+77011111111')}`);
       assert.deepEqual((await reminder(a.id)).client_replied_at, first.client_replied_at);
+      // One notification for the master, shown only to apps that know the kind.
+      assert.deepEqual((await db.pool.query('SELECT kind FROM notifications WHERE master_id=$1 AND event_id=$2', [master, a.id])).rows, [{ kind: 'booking_confirmed' }]);
+      const feed = app!.get(NotificationsService);
+      const legacy = await feed.feed(master, {});
+      assert.deepEqual([legacy.items.length, legacy.unreadCount], [0, 0]);
+      const current = await feed.feed(master, { confirmations: '1' });
+      assert.deepEqual(current.items.map(item => item.kind), ['booking_confirmed']);
+      assert.ok((current.items[0]!.event as { clientConfirmedAt: unknown }).clientConfirmedAt instanceof Date);
     });
 
     await t.test('a token from another number does nothing', async () => {

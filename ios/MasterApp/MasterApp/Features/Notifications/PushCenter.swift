@@ -6,7 +6,10 @@ import UserNotifications
 
 /// A tapped push, parsed from its payload (see `docs/push-notifications.md`).
 struct PushTap: Equatable {
-    enum Kind: String { case bookingRequest = "booking_request", requestCancelled = "request_cancelled", bookingCancelled = "booking_cancelled" }
+    enum Kind: String {
+        case bookingRequest = "booking_request", requestCancelled = "request_cancelled", bookingCancelled = "booking_cancelled"
+        case bookingConfirmed = "booking_confirmed"
+    }
     var kind: Kind
     var notificationID: UUID?
     var eventID: UUID?
@@ -18,7 +21,7 @@ struct PushTap: Equatable {
         eventID = (userInfo["eventId"] as? String).flatMap(UUID.init(uuidString:))
     }
 
-    /// Cancellations open the visit; a new booking or request opens Home.
+    /// Cancellations and confirmations open the visit; a new booking or request opens Home.
     var opensVisit: Bool { kind != .bookingRequest }
 }
 

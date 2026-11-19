@@ -48,6 +48,9 @@ struct PushCenterTests {
               && cancelled?.opensVisit == true, "A cancellation opens its visit")
         check(PushTap(userInfo: ["type": "request_cancelled", "eventId": event.uuidString])?.opensVisit == true, "A cancelled request opens its visit")
         check(PushTap(userInfo: ["type": "booking_request", "eventId": event.uuidString])?.opensVisit == false, "A new booking opens Home")
+        check(PushTap(userInfo: ["type": "booking_confirmed", "eventId": event.uuidString])?.opensVisit == true, "A client's confirmation opens its visit")
+        let older = try? JSONDecoder().decode(PushSettings.self, from: Data(#"{"bookingRequests":true,"cancellations":false}"#.utf8))
+        check(older == PushSettings(bookingRequests: true, cancellations: false, confirmations: true), "Settings from a server without confirmations keep them on")
         check(PushTap(userInfo: ["type": "something_else"]) == nil && PushTap(userInfo: [:]) == nil, "Unknown pushes are ignored")
 
         // The banner: shown while the permission is off, ✕ hides it for a month, then it comes back.

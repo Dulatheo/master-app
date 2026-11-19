@@ -298,7 +298,8 @@ WHATSAPP_REMINDER_BUTTONS=true
 ```
 
 Change both together: buttons with a template that has none, or the reverse, make Meta refuse
-every reminder. "Confirm" records the client's answer (`client_reminders.client_reply`); "Cancel"
+every reminder. "Confirm" records the client's answer (`client_reminders.client_reply`), and the
+master gets a "client confirmed" notification and push (app versions that know it); "Cancel"
 cancels the visit at once, like a cancellation on the web page, and the master gets the
 cancellation notification and push. The client gets a short answer to each tap, and an automatic
 "nobody reads this number" answer to anything they type (once in 6 hours per number). These are

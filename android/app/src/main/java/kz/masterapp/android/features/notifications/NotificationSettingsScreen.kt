@@ -46,6 +46,8 @@ import kz.masterapp.android.s
                 ToggleRow(s("more.notifyBookingRequestsToggle"), shown.bookingRequests, "push-requests") { draft = shown.copy(bookingRequests = it) }
                 HorizontalDivider(color = Color(0xFFF1F5F3))
                 ToggleRow(s("notifications.filterCancellations"), shown.cancellations, "push-cancellations") { draft = shown.copy(cancellations = it) }
+                HorizontalDivider(color = Color(0xFFF1F5F3))
+                ToggleRow(s("more.notifyConfirmationsToggle"), shown.confirmations, "push-confirmations") { draft = shown.copy(confirmations = it) }
             }
             Text(s("more.notificationsHint"), Modifier.padding(horizontal = 4.dp), color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
         }

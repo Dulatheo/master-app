@@ -71,7 +71,7 @@ class PushCenterTest {
                     path == "/v1/booking-requests" -> "{\"items\":[]}"
                     path == "/v1/push-settings" && request.method == "GET" -> "{\"bookingRequests\":false,\"cancellations\":true}"
                     path == "/v1/push-settings" -> request.body.let { "{\"bookingRequests\":true,\"cancellations\":false}" }
-                    path == "/v1/notifications/$notification/read" -> "{\"unreadCount\":3}"
+                    path == "/v1/notifications/$notification/read?confirmations=1" -> "{\"unreadCount\":3}"
                     path == "/v1/bookings/$missing" -> wireJson.encodeToString(requestEvent(missing, status = "cancelled"))
                     path.startsWith("/v1/days/") -> wireJson.encodeToString(DayPage(path.substringAfterLast('/')))
                     path == "/v1/push-devices/current" || path == "/v1/auth/session/device" || path == "/v1/auth/session" -> "{\"ok\":true}"

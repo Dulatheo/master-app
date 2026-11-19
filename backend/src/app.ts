@@ -158,10 +158,10 @@ class PrivateController {
   @Get('custom-services') customServices(@Req() req: AuthenticatedRequest) { return this.workspace.listCustomServices(req.masterId); }
   @Get('closed-days') closedDays(@Req() req: AuthenticatedRequest) { return this.workspace.listClosedDays(req.masterId); }
   @Get('booking-requests') pendingRequests(@Req() req: AuthenticatedRequest) { return this.workspace.pendingRequests(req.masterId); }
-  @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
-    return this.notificationFeed.feed(req.masterId, { filter, limit, cursor });
+  @Get('notifications') notifications(@Req() req: AuthenticatedRequest, @Query('filter') filter?: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string, @Query('confirmations') confirmations?: string) {
+    return this.notificationFeed.feed(req.masterId, { filter, limit, cursor, confirmations });
   }
-  @Put('notifications/:id/read') markNotificationRead(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.notificationFeed.markRead(req.masterId, id); }
+  @Put('notifications/:id/read') markNotificationRead(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Query('confirmations') confirmations?: string) { return this.notificationFeed.markRead(req.masterId, id, confirmations); }
   @Post('profile/preview') previewProfile(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.previewProfile(req.masterId, body); }
   @Put('profile') profile(@Req() req: AuthenticatedRequest, @Body() body: unknown, @Query('confirmationToken') token?: string) { return this.workspace.saveProfile(req.masterId, body, token); }
   @Get('promotions') promotions(@Req() req: AuthenticatedRequest) { return this.workspace.promotions(req.masterId); }

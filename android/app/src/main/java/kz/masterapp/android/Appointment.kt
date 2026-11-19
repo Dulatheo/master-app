@@ -18,6 +18,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Edit
@@ -68,6 +69,9 @@ val OffBorder = Color(0xFFD5DDD9)
 val OffBar = Color(0xFFC3CBC7)
 
 /** Where an appointment stands right now: status pill, row styling and the one action the sheet offers. */
+/** "Клиент подтвердил" in the visit sheet; the same green as iOS. */
+private val ConfirmedGreen = Color(0xFF0B7A58)
+
 enum class AppointmentStatus(val key: String, val foreground: Color, val background: Color) {
     PENDING("bookingPage.pending", Color(0xFF2F6FBF), Color(0xFFE6EFFB)),
     UPCOMING("appointment.statusUpcoming", Color(0xFF2F6FBF), Color(0xFFE6EFFB)),
@@ -184,6 +188,12 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(event.clientName, color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
                 if (event.clientPhone.isNotBlank()) Text("+7 " + KazakhstanPhoneMask().filter(AnnotatedString(nationalPhone(event.clientPhone))).text.text, color = Faint, fontSize = 13.sp)
+                if (event.clientConfirmedAt != null && (status == AppointmentStatus.UPCOMING || status == AppointmentStatus.PENDING)) {
+                    Row(Modifier.padding(top = 3.dp).testTag("client-confirmed"), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.CheckCircle, null, Modifier.size(15.dp), tint = ConfirmedGreen)
+                        Text(s("appointment.clientConfirmed"), color = ConfirmedGreen, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
             AppointmentStatusPill(status, large = true)
         }

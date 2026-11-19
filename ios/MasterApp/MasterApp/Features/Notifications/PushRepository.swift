@@ -4,6 +4,18 @@ import Foundation
 struct PushSettings: Codable, Equatable {
     var bookingRequests: Bool
     var cancellations: Bool
+    /// The client confirmed a visit from the WhatsApp reminder.
+    var confirmations: Bool = true
+}
+
+extension PushSettings {
+    /// A server from before client confirmations sends no `confirmations`: on, as the server's default.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        bookingRequests = try values.decode(Bool.self, forKey: .bookingRequests)
+        cancellations = try values.decode(Bool.self, forKey: .cancellations)
+        confirmations = try values.decodeIfPresent(Bool.self, forKey: .confirmations) ?? true
+    }
 }
 
 /// The phone this session runs on, kept on the server's session row.
@@ -34,6 +46,8 @@ private struct DeviceRegistration: Encodable {
     var platform = "ios"
     var token: String
     var apnsEnvironment: String
+    /// This app shows `booking_confirmed` pushes; older versions do not send it and never get them.
+    var confirmations = true
 }
 
 private struct UnreadCount: Decodable { var unreadCount: Int }
@@ -62,7 +76,7 @@ final class BackendPushRepository: PushRepository {
     }
 
     func markRead(_ notificationID: UUID) async throws -> Int {
-        let result: UnreadCount = try await backend.send("notifications/\(notificationID.uuidString.lowercased())/read",
+        let result: UnreadCount = try await backend.send("notifications/\(notificationID.uuidString.lowercased())/read?confirmations=1",
             method: "PUT", body: [String: String]())
         return result.unreadCount
     }

@@ -343,6 +343,7 @@
     "ru": "Новый клиент",
     "kk": "Жаңа клиент"
   },
+  "appointment.clientConfirmed": {"ru": "Клиент подтвердил", "en": "Client confirmed", "kk": "Клиент растады"},
   "appointment.additionalInfo": {
     "en": "Additional info",
     "ru": "Дополнительная информация",
@@ -775,6 +776,7 @@
     "kk": "Хабарландырулар"
   },
   "more.notifyBookingRequestsToggle": {
+  "more.notifyConfirmationsToggle": {"ru": "Подтверждения клиентов", "en": "Client confirmations", "kk": "Клиенттердің растаулары"},
     "en": "New booking requests",
     "ru": "Новые заявки на запись",
     "kk": "Жазылуға жаңа өтінімдер"
@@ -1941,6 +1943,7 @@
   "notifications.clientBooked": {"ru": "Новая запись", "en": "New booking", "kk": "Жаңа жазба"},
   "notifications.requestCancelled": {"ru": "Клиент отменил запрос", "en": "Client cancelled the request", "kk": "Клиент өтінімді болдырмады"},
   "notifications.bookingCancelled": {"ru": "Клиент отменил запись", "en": "Client cancelled the visit", "kk": "Клиент жазылуды болдырмады"},
+  "notifications.bookingConfirmed": {"ru": "Клиент подтвердил запись", "en": "Client confirmed the visit", "kk": "Клиент жазылуды растады"},
   "notifications.readAll": {"ru": "Прочитать все", "en": "Mark all read", "kk": "Барлығын оқу"},
   "notifications.filterBookings": {"ru": "Записи", "en": "Bookings", "kk": "Жазбалар"},
   "notifications.confirmed": {"ru": "Подтверждено", "en": "Confirmed", "kk": "Расталды"},
@@ -2453,6 +2456,7 @@
   "push.newBooking.title": {"ru": "Новая запись", "en": "New booking", "kk": "Жаңа жазба"},
   "push.requestCancelled.title": {"ru": "Заявка отменена", "en": "Request cancelled", "kk": "Өтінім болдырылмады"},
   "push.bookingCancelled.title": {"ru": "Запись отменена", "en": "Booking cancelled", "kk": "Жазба болдырылмады"},
+  "push.bookingConfirmed.title": {"ru": "Клиент подтвердил запись", "en": "Client confirmed the visit", "kk": "Клиент жазылуды растады"},
   "push.body": {"ru": "%1$@, %2$@, %3$@", "en": "%1$@, %2$@, %3$@", "kk": "%1$@, %2$@, %3$@"},
   "push.channelName": {"ru": "Записи и отмены", "en": "Bookings and cancellations", "kk": "Жазбалар мен бас тартулар"},
   "push.banner.title": {"ru": "У вас отключены пуш‑уведомления", "en": "Push notifications are off", "kk": "Пуш‑хабарландырулар өшірулі"},

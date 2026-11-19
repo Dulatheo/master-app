@@ -124,10 +124,10 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun closedDays(): List<String> = read<ClosedDayPage>("GET", "closed-days").days
     /** Bookings still waiting for the master. Home asks for these apart from the full snapshot. */
     suspend fun bookingRequests(): List<Event> = read<BookingRequestPage>("GET", "booking-requests").items
-    /** Pending requests and cancellations, newest appointment start first. */
+    /** Requests, cancellations and the clients' confirmations (`confirmations=1`: this app knows them), newest first. */
     suspend fun notifications(filter: String, cursor: String? = null, limit: Int = 20): NotificationPage {
         val cursorQuery = cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, Charsets.UTF_8) } ?: ""
-        return read("GET", "notifications?filter=$filter&limit=$limit$cursorQuery")
+        return read("GET", "notifications?filter=$filter&limit=$limit&confirmations=1$cursorQuery")
     }
     /** Free starts; with [buffer], the break after the visit has to be free too. */
     suspend fun availability(day: String, minutes: Int, buffer: Int = 0): List<String> =
@@ -204,15 +204,15 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     suspend fun createBreak(start: String, minutes: Int): IdResult = create("breaks", buildJsonObject { put("start", start); put("minutes", minutes) })
     suspend fun createCustomService(name: String): CustomService = create("custom-services", buildJsonObject { put("name", name) })
     suspend fun deleteCustomService(id: String): OkResult = read("DELETE", "custom-services/$id")
-    /** Registers this session's FCM token; a new token replaces the old one. */
+    /** Registers this session's FCM token; a new token replaces the old one. `confirmations`: this app shows `booking_confirmed` pushes. */
     suspend fun registerPushDevice(token: String): OkResult =
-        read("PUT", "push-devices/current", buildJsonObject { put("platform", "android"); put("token", token) }.toString())
+        read("PUT", "push-devices/current", buildJsonObject { put("platform", "android"); put("token", token); put("confirmations", true) }.toString())
     /** Stops pushes to this session's phone. */
     suspend fun removePushDevice(): OkResult = read("DELETE", "push-devices/current")
     suspend fun pushSettings(): PushSettings = read("GET", "push-settings")
     suspend fun savePushSettings(settings: PushSettings): PushSettings = read("PUT", "push-settings", wireJson.encodeToString(settings))
     /** Marks one notification read; the answer is how many stay unread. */
-    suspend fun markNotificationRead(id: String): Int = read<UnreadCount>("PUT", "notifications/$id/read").unreadCount
+    suspend fun markNotificationRead(id: String): Int = read<UnreadCount>("PUT", "notifications/$id/read?confirmations=1").unreadCount
     /** One visit in any status, for a push about a visit the app has not loaded. */
     suspend fun booking(id: String): Event = read("GET", "bookings/$id")
     suspend fun reportDevice(info: DeviceInfo): OkResult = read("PUT", "auth/session/device", wireJson.encodeToString(info))

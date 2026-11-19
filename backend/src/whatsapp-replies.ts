@@ -11,7 +11,8 @@ import type { WebhookChange } from './whatsapp-webhook';
 /**
  * What the API does with the messages clients send to the company's WhatsApp number.
  *
- * - A tap on "Confirm" in a reminder records that the client is coming to that visit.
+ * - A tap on "Confirm" in a reminder records that the client is coming to that visit; the master
+ *   gets a `booking_confirmed` notification and push (only apps that know the kind show it).
  * - A tap on "Cancel" cancels the visit at once, as a cancellation on the web page does: the slot
  *   is freed, the master's break after it is removed, the master gets the notification and push.
  * - Anything else gets an automatic answer that nobody reads this number, at most once in
@@ -162,8 +163,14 @@ export class WhatsAppRepliesService {
     const row = await this.tapped(token, from);
     const refusal = this.refusal(row, now);
     if (refusal) return refusal;
-    await this.db.pool.query(`UPDATE client_reminders SET client_reply='confirmed', client_replied_at=now()
-      WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS NULL`, [row!.master_id, row!.event_id, row!.reminded_start]);
+    const recorded = await this.db.transaction(async client => {
+      const updated = await client.query(`UPDATE client_reminders SET client_reply='confirmed', client_replied_at=now()
+        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS NULL`, [row!.master_id, row!.event_id, row!.reminded_start]);
+      // The master hears about the first tap only.
+      if (updated.rowCount) await this.notifications.record(client, row!.master_id, row!.event_id, 'booking_confirmed');
+      return Boolean(updated.rowCount);
+    });
+    if (recorded) this.push.dispatch(row!.master_id);
     return visitText(replyTexts.confirmed, row!);
   }
 

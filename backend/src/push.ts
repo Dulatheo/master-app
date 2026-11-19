@@ -2,12 +2,14 @@ import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { Database } from './database';
-import type { NotificationKind } from './notifications';
+import { legacyNotificationKinds, NotificationKind } from './notifications';
 import { ApnsEnvironment, PushDevice, PushMessage, PushTransport } from './push-delivery';
 
 /**
  * Push notifications to the master's devices for the client's actions in the inbox
- * (`notifications.ts`): a new booking (request) and the two kinds of cancellation.
+ * (`notifications.ts`): a new booking (request), the two kinds of cancellation, and a client's
+ * confirmation from the WhatsApp reminder. Confirmations go only to installs that registered with
+ * `confirmations: true`: older app versions do not know them.
  *
  * A notification is pushed once, after the transaction that recorded it has committed: the
  * caller runs `dispatch(masterId)`, which claims the master's unpushed notifications
@@ -32,16 +34,19 @@ const shorten = (text: string) => {
 
 const deviceSchema = z.discriminatedUnion('platform', [
   // An APNs device token is hex (32 bytes today; Apple says the length may grow).
-  z.object({ platform: z.literal('ios'), token: z.string().regex(/^[0-9a-fA-F]{64,200}$/), apnsEnvironment: z.enum(['sandbox', 'production']) }).strict(),
-  z.object({ platform: z.literal('android'), token: z.string().min(32).max(4096).regex(/^[A-Za-z0-9_:-]+$/) }).strict(),
+  z.object({ platform: z.literal('ios'), token: z.string().regex(/^[0-9a-fA-F]{64,200}$/), apnsEnvironment: z.enum(['sandbox', 'production']),
+    confirmations: z.boolean().optional() }).strict(),
+  z.object({ platform: z.literal('android'), token: z.string().min(32).max(4096).regex(/^[A-Za-z0-9_:-]+$/), confirmations: z.boolean().optional() }).strict(),
 ]);
 
-export const pushSettingsSchema = z.object({ bookingRequests: z.boolean(), cancellations: z.boolean() }).strict();
-export type PushSettings = z.infer<typeof pushSettingsSchema>;
+/** `confirmations` is optional: app versions without that switch save the other two and keep it. */
+export const pushSettingsSchema = z.object({ bookingRequests: z.boolean(), cancellations: z.boolean(), confirmations: z.boolean().optional() }).strict();
+export type PushSettings = { bookingRequests: boolean; cancellations: boolean; confirmations: boolean };
+type Device = PushDevice & { confirmations: boolean };
 
 /**
  * `kind` is the message `type` and the tap target in the apps: `booking_request` opens the
- * home screen, `booking_cancelled` and `request_cancelled` open the visit `eventId`.
+ * home screen, the others open the visit `eventId`.
  */
 export type PushNotification = {
   id: string; kind: NotificationKind; eventId: string; status: string;
@@ -60,6 +65,7 @@ export function pushMessage(notification: PushNotification, unreadCount: number)
   const start = DateTime.fromJSDate(notification.startsAt).setZone(zone);
   const titleKey = notification.kind === 'booking_cancelled' ? 'push.bookingCancelled.title'
     : notification.kind === 'request_cancelled' ? 'push.requestCancelled.title'
+    : notification.kind === 'booking_confirmed' ? 'push.bookingConfirmed.title'
     // A page with auto-confirm books straight away: that is a new visit, not a request to confirm.
     : notification.status === 'pending' ? 'push.bookingRequest.title' : 'push.newBooking.title';
   const bodyKey = 'push.body';
@@ -72,7 +78,7 @@ export function pushMessage(notification: PushNotification, unreadCount: number)
         alert: { 'title-loc-key': titleKey, 'loc-key': bodyKey, 'loc-args': [args.serviceName, args.clientName, args.eventDateTime] },
         badge: unreadCount,
         sound: 'default',
-        'thread-id': notification.kind === 'booking_request' ? 'requests' : 'cancellations',
+        'thread-id': notification.kind === 'booking_request' ? 'requests' : notification.kind === 'booking_confirmed' ? 'confirmations' : 'cancellations',
       },
       ...custom,
     },
@@ -97,9 +103,10 @@ export class PushService implements OnModuleDestroy {
       await client.query('SELECT 1 FROM sessions WHERE master_id=$1 AND token_hash=$2 FOR UPDATE', [masterId, sessionHash]);
       // One device per session: a refreshed token replaces the old one.
       await client.query('DELETE FROM push_devices WHERE master_id=$1 AND session_hash=$2 AND NOT (platform=$3 AND token=$4)', [masterId, sessionHash, input.platform, token]);
-      await client.query(`INSERT INTO push_devices(platform,token,master_id,session_hash,apns_environment) VALUES($1,$2,$3,$4,$5)
+      await client.query(`INSERT INTO push_devices(platform,token,master_id,session_hash,apns_environment,confirmations) VALUES($1,$2,$3,$4,$5,$6)
         ON CONFLICT (platform,token) DO UPDATE SET master_id=EXCLUDED.master_id, session_hash=EXCLUDED.session_hash,
-          apns_environment=EXCLUDED.apns_environment, updated_at=now()`, [input.platform, token, masterId, sessionHash, environment]);
+          apns_environment=EXCLUDED.apns_environment, confirmations=EXCLUDED.confirmations, updated_at=now()`,
+        [input.platform, token, masterId, sessionHash, environment, input.confirmations ?? false]);
     });
     return { ok: true };
   }
@@ -111,16 +118,17 @@ export class PushService implements OnModuleDestroy {
   }
 
   async settings(masterId: string): Promise<PushSettings> {
-    const row = (await this.db.pool.query('SELECT booking_requests AS "bookingRequests", cancellations FROM push_settings WHERE master_id=$1', [masterId])).rows[0];
-    return row ?? { bookingRequests: true, cancellations: true };
+    const row = (await this.db.pool.query('SELECT booking_requests AS "bookingRequests", cancellations, confirmations FROM push_settings WHERE master_id=$1', [masterId])).rows[0];
+    return row ?? { bookingRequests: true, cancellations: true, confirmations: true };
   }
 
   async saveSettings(masterId: string, body: unknown): Promise<PushSettings> {
     const input = pushSettingsSchema.parse(body);
-    await this.db.pool.query(`INSERT INTO push_settings(master_id,booking_requests,cancellations) VALUES($1,$2,$3)
-      ON CONFLICT (master_id) DO UPDATE SET booking_requests=EXCLUDED.booking_requests, cancellations=EXCLUDED.cancellations, updated_at=now()`,
-      [masterId, input.bookingRequests, input.cancellations]);
-    return input;
+    await this.db.pool.query(`INSERT INTO push_settings(master_id,booking_requests,cancellations,confirmations) VALUES($1,$2,$3,coalesce($4,true))
+      ON CONFLICT (master_id) DO UPDATE SET booking_requests=EXCLUDED.booking_requests, cancellations=EXCLUDED.cancellations,
+        confirmations=coalesce($4,push_settings.confirmations), updated_at=now()`,
+      [masterId, input.bookingRequests, input.cancellations, input.confirmations ?? null]);
+    return this.settings(masterId);
   }
 
   /** Pushes the master's new notifications in the background. Call it after the transaction that recorded them. */
@@ -151,21 +159,25 @@ export class PushService implements OnModuleDestroy {
       ORDER BY c.created_at, c.id`, [masterId, staleAfterMinutes])).rows as Array<PushNotification & { fresh: boolean }>;
     if (!claimed.length || !this.transports.length) return;
     const settings = await this.settings(masterId);
-    const wanted = claimed.filter(n => n.fresh && (n.kind === 'booking_request' ? settings.bookingRequests : settings.cancellations));
+    const wanted = claimed.filter(n => n.fresh && (n.kind === 'booking_request' ? settings.bookingRequests
+      : n.kind === 'booking_confirmed' ? settings.confirmations : settings.cancellations));
     if (!wanted.length) return;
     // Only installs whose session is still valid: an expired session is signed out on that phone.
-    const devices = (await this.db.pool.query(`SELECT d.platform, d.token, d.apns_environment AS "apnsEnvironment"
+    const devices = (await this.db.pool.query(`SELECT d.platform, d.token, d.apns_environment AS "apnsEnvironment", d.confirmations
       FROM push_devices d JOIN sessions s ON s.token_hash=d.session_hash AND s.master_id=d.master_id
-      WHERE d.master_id=$1 AND s.expires_at > now()`, [masterId])).rows as PushDevice[];
+      WHERE d.master_id=$1 AND s.expires_at > now()`, [masterId])).rows as Device[];
     if (!devices.length) return;
-    const unread = Number((await this.db.pool.query('SELECT count(*) FROM notifications WHERE master_id=$1 AND read_at IS NULL', [masterId])).rows[0].count);
+    // The badge counts what the app on that install shows (NotificationsService.unreadCount).
+    const unread = (await this.db.pool.query(`SELECT count(*) AS "all", count(*) FILTER (WHERE kind = ANY($2::text[])) AS legacy
+      FROM notifications WHERE master_id=$1 AND read_at IS NULL`, [masterId, legacyNotificationKinds])).rows[0] as { all: string; legacy: string };
     for (const notification of wanted) {
-      const message = pushMessage(notification, unread);
-      await Promise.all(devices.map(device => this.send(masterId, device, message)));
+      const targets = notification.kind === 'booking_confirmed' ? devices.filter(device => device.confirmations) : devices;
+      const messages = { all: pushMessage(notification, Number(unread.all)), legacy: pushMessage(notification, Number(unread.legacy)) };
+      await Promise.all(targets.map(device => this.send(masterId, device, device.confirmations ? messages.all : messages.legacy)));
     }
   }
 
-  private async send(masterId: string, device: PushDevice, message: PushMessage) {
+  private async send(masterId: string, device: Device, message: PushMessage) {
     const transport = this.transports.find(t => t.platforms.includes(device.platform));
     if (!transport || !device.token) return;
     const result = await transport.send(device, message).catch(() => ({ outcome: 'failed' as const, environment: undefined }));

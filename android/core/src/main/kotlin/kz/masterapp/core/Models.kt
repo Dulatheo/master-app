@@ -166,6 +166,8 @@ data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?,
     /** When the booking or the client's request was made ("5 мин назад"), and what the client wrote. */
     val createdAt: String? = null, val customerNote: String? = null,
     val discount: BookingDiscount? = null,
+    /** When the client tapped "Confirm" in the WhatsApp reminder for this visit's current time; null otherwise. */
+    val clientConfirmedAt: String? = null,
 ) {
     /** Before the discount. */
     val fullCost: Long get() = services.sumOf { it.priceMinor }
@@ -204,7 +206,8 @@ data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?,
 @Serializable data class ProfileResult(val profile: Profile, val profileComplete: Boolean)
 @Serializable data class OkResult(val ok: Boolean = true)
 /** Which events push to the master's phones; the server keeps them, both on until turned off. */
-@Serializable data class PushSettings(val bookingRequests: Boolean = true, val cancellations: Boolean = true)
+/** [confirmations]: the client confirmed a visit from the WhatsApp reminder; a server without it means on. */
+@Serializable data class PushSettings(val bookingRequests: Boolean = true, val cancellations: Boolean = true, val confirmations: Boolean = true)
 /** The phone a session runs on, kept on the server's session row. */
 @Serializable data class DeviceInfo(val deviceModel: String, val osVersion: String, val appVersion: String)
 @Serializable data class UnreadCount(val unreadCount: Int = 0)
