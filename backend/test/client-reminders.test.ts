@@ -27,7 +27,7 @@ test('reminder configuration: off without a template, complete otherwise', () =>
     assert.throws(() => reminderConfiguration({ ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder', [key]: value }), new RegExp(key));
   }
   // Buttons need the webhook that receives their taps.
-  const withTemplate = { ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder_v2' };
+  const withTemplate = { ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder_2' };
   assert.equal(reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'true', WHATSAPP_APP_SECRET: 'test'.repeat(8) })?.buttons, true);
   assert.equal(reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'false' })?.buttons, false);
   assert.throws(() => reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'true' }), /WHATSAPP_APP_SECRET/);
@@ -37,7 +37,7 @@ test('reminder configuration: off without a template, complete otherwise', () =>
 test('reminder message with buttons: "Confirm" then "Cancel", each with the reminder\'s token', () => {
   const params = { clientName: 'Асем', masterName: 'Дулат Есилбаев', date: '18 ноября', time: '16:00', address: 'Алматы, Сатпаева 55' };
   const token = 'a'.repeat(32);
-  const message = reminderMessage({ template: 'jazu_visit_reminder_v2', language: 'ru', buttons: true }, '+77000000002', params, token);
+  const message = reminderMessage({ template: 'jazu_visit_reminder_2', language: 'ru', buttons: true }, '+77000000002', params, token);
   assert.deepEqual(message.template.components.slice(1), [
     { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `confirm:${token}` }] },
     { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: `cancel:${token}` }] },

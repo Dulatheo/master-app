@@ -279,7 +279,7 @@ WHATSAPP_REMINDER_TEMPLATE_LANGUAGE=ru
 and run `docker compose up -d`.
 
 **With the "Confirm" and "Cancel" buttons.** A second template, for example
-`jazu_visit_reminder_v2`, same category, language and variables, with this body and two
+`jazu_visit_reminder_2`, same category, language and variables, with this body and two
 **Quick reply** buttons, in this order: `Подтвердить`, `Отменить` (the API fills each button's
 payload when it sends):
 
@@ -293,7 +293,7 @@ payload when it sends):
 The taps come to the webhook (1.11.1), so set that up first. After approval:
 
 ```
-WHATSAPP_REMINDER_TEMPLATE=jazu_visit_reminder_v2
+WHATSAPP_REMINDER_TEMPLATE=jazu_visit_reminder_2
 WHATSAPP_REMINDER_BUTTONS=true
 ```
 
