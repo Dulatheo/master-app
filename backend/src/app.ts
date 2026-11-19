@@ -25,6 +25,7 @@ import { supportContacts } from './support';
 import { AppUpdatesService } from './app-updates';
 import { GooglePlay } from './google-play';
 import { APPLE_ROOTS, appleRootsProvider, GOOGLE_PLAY, googlePlayProvider, SubscriptionsService } from './subscriptions';
+import { WHATSAPP_WEBHOOK, WhatsAppWebhookConfig, whatsappWebhookConfiguration, whatsappWebhookPath, WhatsAppWebhookService } from './whatsapp-webhook';
 
 const webDirectory = resolve(__dirname, '../../../web');
 
@@ -116,6 +117,19 @@ class PublicController {
   @Post('auth/verify') @HttpCode(200) verify(@Body() body: unknown) { return this.auth.verify(body); }
 }
 
+/** The request body exactly as received: the WhatsApp webhook signature is computed over it. */
+type RawBodyRequest = Request & { rawBody?: Buffer };
+
+@Controller(whatsappWebhookPath.slice(1))
+class WhatsAppWebhookController {
+  constructor(private readonly webhook: WhatsAppWebhookService) {}
+  @Get() verify(@Query() query: Record<string, unknown>, @Res() res: Response) { res.type('text/plain').send(this.webhook.challenge(query)); }
+  @Post() @HttpCode(200) receive(@Headers('x-hub-signature-256') signature: string | undefined, @Req() req: RawBodyRequest) {
+    this.webhook.receive(signature, req.rawBody);
+    return {};
+  }
+}
+
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
@@ -187,9 +201,9 @@ class PrivateController {
   @Post('account/delete') @HttpCode(200) deleteAccount(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.accountDeletion.confirm(req.masterId, req.sessionHash, body); }
 }
 
-export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null; appleRoots?: Buffer[]; googlePlay?: GooglePlay | null } = {}) {
+export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null; appleRoots?: Buffer[]; googlePlay?: GooglePlay | null; whatsappWebhook?: WhatsAppWebhookConfig | null } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
-  @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController], providers: [
+  @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController, WhatsAppWebhookController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
     // Tests pass fake transports; otherwise the env decides (none when push is not configured).
@@ -200,7 +214,9 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     options.appleRoots ? { provide: APPLE_ROOTS, useValue: options.appleRoots } : appleRootsProvider,
     // Off without GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64; tests pass a fake.
     options.googlePlay !== undefined ? { provide: GOOGLE_PLAY, useValue: options.googlePlay } : googlePlayProvider,
-    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    // Off without WHATSAPP_APP_SECRET; tests pass their own settings.
+    { provide: WHATSAPP_WEBHOOK, useFactory: () => options.whatsappWebhook !== undefined ? options.whatsappWebhook : whatsappWebhookConfiguration() },
+    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, WhatsAppWebhookService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   supportContacts(); // A wrong SUPPORT_* setting stops startup instead of failing on the first request.
@@ -219,6 +235,8 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
   app.use('/booking-assets', serveStatic(webDirectory, { index: false, dotfiles: 'deny' }));
   app.use('/v1', (_req: Request, res: Response, next: () => void) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use('/v1/profile', json({ limit: '10mb' }));
+  // Meta signs the exact bytes, so keep them next to the parsed body.
+  app.use(whatsappWebhookPath, json({ limit: '1mb', verify: (req, _res, buffer) => { (req as RawBodyRequest).rawBody = buffer; } }));
   app.use(json({ limit: '128kb' }));
   app.useGlobalFilters(new ApiErrors());
   app.enableShutdownHooks();

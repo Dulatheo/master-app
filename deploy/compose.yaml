@@ -35,6 +35,9 @@ x-api-env: &api-env
   WHATSAPP_REMINDER_TEMPLATE: ${WHATSAPP_REMINDER_TEMPLATE:-}
   WHATSAPP_REMINDER_TEMPLATE_LANGUAGE: ${WHATSAPP_REMINDER_TEMPLATE_LANGUAGE:-ru}
   WHATSAPP_GRAPH_VERSION: ${WHATSAPP_GRAPH_VERSION:-v23.0}
+  # WhatsApp webhook (docs/deploy-production.md, 1.11.1). Off while the app secret is empty.
+  WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
   # "Help & support" contacts in the apps (GET /v1/support). Empty values use the defaults in backend/src/support.ts.
   SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
   SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
