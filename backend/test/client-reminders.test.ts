@@ -20,12 +20,29 @@ test('reminder configuration: off without a template, complete otherwise', () =>
   assert.equal(reminderConfiguration(whatsappEnv), null);
   const config = reminderConfiguration({ ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder' });
   assert.deepEqual(config, { ...{ phoneNumberId: whatsappEnv.WHATSAPP_PHONE_NUMBER_ID, accessToken: whatsappEnv.WHATSAPP_ACCESS_TOKEN },
-    template: 'jazu_visit_reminder', language: 'ru', graphVersion: 'v23.0' });
+    template: 'jazu_visit_reminder', language: 'ru', graphVersion: 'v23.0', buttons: false });
   assert.equal(reminderConfiguration({ ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder', WHATSAPP_REMINDER_TEMPLATE_LANGUAGE: 'kk' })?.language, 'kk');
   for (const [key, value] of Object.entries({ WHATSAPP_REMINDER_TEMPLATE: 'Bad Name', WHATSAPP_PHONE_NUMBER_ID: '', WHATSAPP_ACCESS_TOKEN: 'short',
     WHATSAPP_REMINDER_TEMPLATE_LANGUAGE: 'russian', WHATSAPP_GRAPH_VERSION: 'latest' })) {
     assert.throws(() => reminderConfiguration({ ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder', [key]: value }), new RegExp(key));
   }
+  // Buttons need the webhook that receives their taps.
+  const withTemplate = { ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder_v2' };
+  assert.equal(reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'true', WHATSAPP_APP_SECRET: 'test'.repeat(8) })?.buttons, true);
+  assert.equal(reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'false' })?.buttons, false);
+  assert.throws(() => reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'true' }), /WHATSAPP_APP_SECRET/);
+  assert.throws(() => reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'yes' }), /WHATSAPP_REMINDER_BUTTONS/);
+});
+
+test('reminder message with buttons: "Confirm" then "Cancel", each with the reminder\'s token', () => {
+  const params = { clientName: 'Асем', masterName: 'Дулат Есилбаев', date: '18 ноября', time: '16:00', address: 'Алматы, Сатпаева 55' };
+  const token = 'a'.repeat(32);
+  const message = reminderMessage({ template: 'jazu_visit_reminder_v2', language: 'ru', buttons: true }, '+77000000002', params, token);
+  assert.deepEqual(message.template.components.slice(1), [
+    { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `confirm:${token}` }] },
+    { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: `cancel:${token}` }] },
+  ]);
+  assert.equal(reminderMessage({ template: 'jazu_visit_reminder', language: 'ru', buttons: false }, '+77000000002', params, token).template.components.length, 1);
 });
 
 test('reminder message: five body parameters in order, Kazakhstan time, flat text', () => {

@@ -276,7 +276,37 @@ WHATSAPP_REMINDER_TEMPLATE=jazu_visit_reminder
 WHATSAPP_REMINDER_TEMPLATE_LANGUAGE=ru
 ```
 
-and run `docker compose up -d`. Check `docker compose logs api | grep -i reminder`: it prints
+and run `docker compose up -d`.
+
+**With the "Confirm" and "Cancel" buttons.** A second template, for example
+`jazu_visit_reminder_v2`, same category, language and variables, with this body and two
+**Quick reply** buttons, in this order: `Подтвердить`, `Отменить` (the API fills each button's
+payload when it sends):
+
+```
+Здравствуйте, {{1}}! Напоминаем о записи {{3}} в {{4}}.
+Мастер: {{2}}
+Адрес: {{5}}
+Пожалуйста, подтвердите или отмените запись кнопкой ниже.
+```
+
+The taps come to the webhook (1.11.1), so set that up first. After approval:
+
+```
+WHATSAPP_REMINDER_TEMPLATE=jazu_visit_reminder_v2
+WHATSAPP_REMINDER_BUTTONS=true
+```
+
+Change both together: buttons with a template that has none, or the reverse, make Meta refuse
+every reminder. "Confirm" records the client's answer (`client_reminders.client_reply`); "Cancel"
+cancels the visit at once, like a cancellation on the web page, and the master gets the
+cancellation notification and push. The client gets a short answer to each tap, and an automatic
+"nobody reads this number" answer to anything they type (once in 6 hours per number). These are
+plain messages inside the 24-hour window the client opened: Meta does not charge for them. A tap
+works only from the number the reminder went to, only until the visit starts, and only while the
+visit is at the time the reminder named.
+
+Check `docker compose logs api | grep -i reminder`: it prints
 `WhatsApp reminders to clients: on.` and later `client reminders: sent N, failed M.` A failure
 shows only Meta's error code (for example 131026: the number is not on WhatsApp). Each reminder is
 recorded in the `client_reminders` table and goes out at most once.
@@ -293,8 +323,8 @@ Until Meta verifies the business, the test number reaches only the recipients li
 #### 1.11.1 WhatsApp webhook
 
 Meta sends incoming messages and button taps to `https://api.jazu.me/v1/whatsapp/webhook`
-(`backend/src/whatsapp-webhook.ts`). For now the API checks and accepts them and does nothing
-else; the reminder buttons will use them. Without `WHATSAPP_APP_SECRET` the webhook answers 404.
+(`backend/src/whatsapp-webhook.ts`): the reminder buttons' taps and anything clients type
+(`backend/src/whatsapp-replies.ts`, see 1.11). Without `WHATSAPP_APP_SECRET` the webhook answers 404.
 
 1. In `/opt/jazu/app/deploy/.env`:
    - `WHATSAPP_APP_SECRET`: Meta for Developers → your app → App settings → Basic → App secret.

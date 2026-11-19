@@ -210,7 +210,7 @@ A transaction is several changes saved together. For example, if one visit of a 
 
 Cancellation keeps the event with status `cancelled` and frees the time. Closing a day forbids new bookings while keeping already created events. Viewing free time does not reserve a slot: on creation the server checks availability again.
 
-`remindClient` turns on the WhatsApp reminder two hours before the visit (`src/client-reminders.ts`; off by default in the apps, always on for web bookings, and nothing is sent until `WHATSAPP_REMINDER_TEMPLATE` is set, see `docs/deploy-production.md` 1.11). A past booking does not yet mean a confirmed visit or a received payment.
+`remindClient` turns on the WhatsApp reminder two hours before the visit (`src/client-reminders.ts`; off by default in the apps, always on for web bookings, and nothing is sent until `WHATSAPP_REMINDER_TEMPLATE` is set, see `docs/deploy-production.md` 1.11). With `WHATSAPP_REMINDER_BUTTONS=true` the reminder has "Confirm" and "Cancel" buttons; their taps come to `/v1/whatsapp/webhook` (`src/whatsapp-replies.ts`): "Cancel" cancels the visit like a web cancellation. A past booking does not yet mean a confirmed visit or a received payment.
 
 ### Photos
 
