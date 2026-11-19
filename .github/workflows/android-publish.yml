@@ -1,0 +1,103 @@
+name: Android publish
+
+# Publishes to Google Play only from release branches; nothing is published from main.
+#   release/<version>, release-android/<version> → production track, as a draft (roll it out in Play Console)
+#   staging/<version>, staging-android/<version> → closed testing track (vars.PLAY_STAGING_TRACK, default alpha)
+# <version> becomes versionName (1.2 or 1.2.3); versionCode is the highest uploaded one plus one.
+# iOS builds from the same branches in Xcode Cloud (ios/MasterApp/ci_scripts). See docs/releases.md.
+on:
+  push:
+    branches:
+      - 'release/**'
+      - 'release-android/**'
+      - 'staging/**'
+      - 'staging-android/**'
+
+concurrency:
+  group: android-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PLAY_PACKAGE_NAME: me.jazu.app
+
+jobs:
+  publish:
+    name: Publish to Google Play
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Read the version from the branch name
+        id: target
+        env:
+          BRANCH: ${{ github.ref_name }}
+          STAGING_TRACK: ${{ vars.PLAY_STAGING_TRACK }}
+        run: |
+          case "$BRANCH" in
+            release/*|release-android/*) track=production; status=draft ;;
+            staging/*|staging-android/*) track="${STAGING_TRACK:-alpha}"; status=completed ;;
+            *) echo "::error::$BRANCH is not a release or staging branch."; exit 1 ;;
+          esac
+          version="${BRANCH#*/}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::The branch must end in a version like 1.2 or 1.2.3, got \"$version\"."
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "track=$track"
+            echo "status=$status"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $version → $track ($status)"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The app targets JVM 17; core/ compiles with a JDK 21 toolchain.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew :core:test :app:testDebugUnitTest
+      - name: Next versionCode
+        id: code
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: echo "code=$(node tools/release/play.mjs next-version-code)" >> "$GITHUB_OUTPUT"
+      - name: Build the signed release bundle
+        working-directory: android
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          # Gradle reads ORG_GRADLE_PROJECT_<name> as the -P<name> property, so no secret is on a command line.
+          ORG_GRADLE_PROJECT_MASTERAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_MASTERAPP_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_MASTERAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_MASTERAPP_VERSION_NAME: ${{ steps.target.outputs.version }}
+          ORG_GRADLE_PROJECT_MASTERAPP_VERSION_CODE: ${{ steps.code.outputs.code }}
+          ORG_GRADLE_PROJECT_MASTERAPP_FIREBASE_PROJECT_ID: ${{ vars.MASTERAPP_FIREBASE_PROJECT_ID }}
+          ORG_GRADLE_PROJECT_MASTERAPP_FIREBASE_SENDER_ID: ${{ vars.MASTERAPP_FIREBASE_SENDER_ID }}
+          ORG_GRADLE_PROJECT_MASTERAPP_FIREBASE_API_KEY: ${{ vars.MASTERAPP_FIREBASE_API_KEY }}
+          ORG_GRADLE_PROJECT_MASTERAPP_FIREBASE_APP_ID: ${{ vars.MASTERAPP_FIREBASE_APP_ID }}
+        run: |
+          if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then echo "::error::ANDROID_UPLOAD_KEYSTORE_BASE64 is not set."; exit 1; fi
+          keystore="$RUNNER_TEMP/upload.jks"
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          ORG_GRADLE_PROJECT_MASTERAPP_UPLOAD_STORE_FILE="$keystore" ./gradlew :app:bundleRelease
+          rm -f "$keystore"
+      - name: Upload to Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ steps.target.outputs.track }}
+          STATUS: ${{ steps.target.outputs.status }}
+          RELEASE_NAME: ${{ steps.target.outputs.version }} (${{ steps.code.outputs.code }})
+        run: >-
+          node tools/release/play.mjs upload
+          android/app/build/outputs/bundle/release/app-release.aab
+          "$TRACK" "$STATUS" "$RELEASE_NAME"
