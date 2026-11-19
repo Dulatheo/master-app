@@ -48,15 +48,21 @@ export type SendResult = { outcome: 'sent'; messageId: string | null } | { outco
 
 export interface ReminderSender {
   readonly language: string;
-  /** `buttonToken` names this reminder in the payloads of the "Confirm" and "Cancel" buttons. */
-  send(phone: string, params: ReminderParams, buttonToken: string): Promise<SendResult>;
+  /**
+   * `buttonToken` names this reminder in the payloads of the "Confirm" and "Cancel" buttons;
+   * `contactCode`, when the master turned on "Write to the master", goes into the link button.
+   */
+  send(phone: string, params: ReminderParams, buttonToken: string, contactCode?: string | null): Promise<SendResult>;
 }
 
 /**
  * `buttons`: the template has two quick reply buttons, "Confirm" then "Cancel"
  * (docs/deploy-production.md, 1.11); their taps come to the webhook (`whatsapp-replies.ts`).
+ * `contactTemplate`: the same template with a third, link button "Write to the master"
+ * (`https://jazu.me/c/{{1}}`), used for masters who turned it on (`client-contact.ts`); null: none.
  */
-export type WhatsAppReminderConfig = { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string; buttons: boolean };
+export type WhatsAppReminderConfig = { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string; buttons: boolean;
+  contactTemplate: string | null };
 
 /** The quick reply buttons in the template's order, and the payload each tap brings back. */
 export const reminderButtons = ['confirm', 'cancel'] as const;
@@ -84,6 +90,7 @@ export function reminderConfiguration(env: NodeJS.ProcessEnv = process.env): Wha
     language: value('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE') ? required('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE', /^[a-z]{2,3}(_[A-Z]{2})?$/, 'must be a template language code such as ru.') : 'ru',
     graphVersion: value('WHATSAPP_GRAPH_VERSION') ? required('WHATSAPP_GRAPH_VERSION', /^v\d{1,3}\.\d$/, 'must look like v23.0.') : 'v23.0',
     buttons: reminderButtonsEnabled(env),
+    contactTemplate: contactTemplate(env),
   };
 }
 
@@ -94,6 +101,16 @@ function reminderButtonsEnabled(env: NodeJS.ProcessEnv) {
     throw new Error('WHATSAPP_REMINDER_BUTTONS needs the WhatsApp webhook (WHATSAPP_APP_SECRET), or the taps go nowhere.');
   }
   return value === 'true';
+}
+
+function contactTemplate(env: NodeJS.ProcessEnv) {
+  const value = env.WHATSAPP_REMINDER_CONTACT_TEMPLATE?.trim() ?? '';
+  if (!value) return null;
+  if (!/^[a-z0-9_]{1,512}$/.test(value)) throw new Error('WHATSAPP_REMINDER_CONTACT_TEMPLATE must be the template name: lowercase letters, digits and _.');
+  if (env.WHATSAPP_REMINDER_BUTTONS?.trim() !== 'true') {
+    throw new Error('WHATSAPP_REMINDER_CONTACT_TEMPLATE needs WHATSAPP_REMINDER_BUTTONS=true: it has the same two buttons and a third.');
+  }
+  return value;
 }
 
 // Links and bare domains ("https://…", "www.…", "t.me/…", "pay.kz"). The texts come from the
@@ -111,15 +128,19 @@ export function templateText(value: string, fallback = '—', max = 200) {
   return chars.length <= max ? flat : chars.slice(0, max - 1).join('') + '…';
 }
 
-export function reminderMessage(config: Pick<WhatsAppReminderConfig, 'template' | 'language'> & { buttons?: boolean }, phone: string, params: ReminderParams, buttonToken = '') {
+export function reminderMessage(config: Pick<WhatsAppReminderConfig, 'template' | 'language'> & { buttons?: boolean; contactTemplate?: string | null },
+  phone: string, params: ReminderParams, buttonToken = '', contactCode: string | null = null) {
+  // The link button exists only in the contact template, and only for a master who turned it on.
+  const contact = config.buttons && config.contactTemplate && contactCode ? contactCode : null;
   const body = { type: 'body', parameters: [params.clientName, params.masterName, params.date, params.time, params.address].map(text => ({ type: 'text', text })) };
   // Each quick reply button carries this reminder's token; the template must have exactly these buttons.
   const buttons = config.buttons ? reminderButtons.map((button, index) => ({
     type: 'button', sub_type: 'quick_reply', index: String(index), parameters: [{ type: 'payload', payload: buttonPayload(button, buttonToken) }],
   })) : [];
+  const link = contact ? [{ type: 'button', sub_type: 'url', index: String(reminderButtons.length), parameters: [{ type: 'text', text: contact }] }] : [];
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to: phone.replace(/^\+/, ''), type: 'template',
-    template: { name: config.template, language: { code: config.language }, components: [body, ...buttons] },
+    template: { name: contact ? config.contactTemplate! : config.template, language: { code: config.language }, components: [body, ...buttons, ...link] },
   };
 }
 
@@ -127,13 +148,13 @@ export class WhatsAppReminderSender implements ReminderSender {
   constructor(private readonly config: WhatsAppReminderConfig) {}
   get language() { return this.config.language; }
 
-  async send(phone: string, params: ReminderParams, buttonToken: string): Promise<SendResult> {
+  async send(phone: string, params: ReminderParams, buttonToken: string, contactCode: string | null = null): Promise<SendResult> {
     let response: Response;
     try {
       response = await fetch(`https://graph.facebook.com/${this.config.graphVersion}/${this.config.phoneNumberId}/messages`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${this.config.accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(reminderMessage(this.config, phone, params, buttonToken)),
+        body: JSON.stringify(reminderMessage(this.config, phone, params, buttonToken, contactCode)),
       });
     } catch { return { outcome: 'failed', errorCode: 'network' }; }
     // Keep only Meta's numeric error code and the message id: the body may echo the recipient.
@@ -157,7 +178,7 @@ const recipient = 'COALESCE(cu.phone, cl.phone)';
 
 type Workplace = { city?: string; address?: string } | null;
 type DueReminder = {
-  master_id: string; event_id: string; starts_at: Date; button_token: string; phone: string; client_name: string;
+  master_id: string; event_id: string; starts_at: Date; button_token: string; contact_code: string | null; phone: string; client_name: string;
   first_name: string | null; last_name: string | null; timezone: string | null;
   workplace: Workplace; city: string | null; address: string | null;
 };
@@ -230,7 +251,7 @@ export class ClientRemindersService implements OnModuleDestroy {
             [row.master_id, row.event_id, row.starts_at]);
           continue;
         }
-        const result = await this.sender.send(phone, reminderParams(row, this.sender.language), row.button_token);
+        const result = await this.sender.send(phone, reminderParams(row, this.sender.language), row.button_token, row.contact_code);
         if (result.outcome === 'sent') sent++; else failed++;
         await this.db.pool.query(`UPDATE client_reminders SET status=$4, provider_message_id=$5, error_code=$6, finished_at=now()
           WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [row.master_id, row.event_id, row.starts_at, result.outcome,
@@ -306,14 +327,15 @@ export class ClientRemindersService implements OnModuleDestroy {
         ON CONFLICT DO NOTHING
         RETURNING master_id, event_id, starts_at, button_token
       )
-      SELECT c.master_id, c.event_id, c.starts_at, c.button_token, ${recipient} AS phone, cl.name AS client_name,
+      SELECT c.master_id, c.event_id, c.starts_at, c.button_token, cc.code AS contact_code, ${recipient} AS phone, cl.name AS client_name,
         m.profile->>'firstName' AS first_name, m.profile->>'lastName' AS last_name, m.profile->>'timezone' AS timezone,
         e.workplace, m.profile->>'city' AS city, m.profile->>'address' AS address
       FROM claimed c
       JOIN calendar_events e ON e.master_id=c.master_id AND e.id=c.event_id
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
       LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
-      JOIN masters m ON m.id=c.master_id`, [from, until, reminderLead.hours, batchSize, this.dailyLimitPerMaster,
+      JOIN masters m ON m.id=c.master_id
+      LEFT JOIN client_contact cc ON cc.master_id=c.master_id AND cc.enabled`, [from, until, reminderLead.hours, batchSize, this.dailyLimitPerMaster,
         this.dailyLimitPerClient, limitMonthZone, this.monthlyLimitPerMaster]);
     return rows;
   }

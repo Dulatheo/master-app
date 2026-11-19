@@ -2922,6 +2922,29 @@
         }
       }
     },
+    "whatsapp.reply.contactUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The master is not taking messages through this link right now. Please contact them another way."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шебер қазір бұл сілтеме арқылы хабарлама қабылдамайды. Онымен басқа жолмен байланысыңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мастер сейчас не принимает сообщения по этой ссылке. Свяжитесь с ним другим способом."
+          }
+        }
+      }
+    },
     "whatsapp.reply.notFound" : {
       "extractionState" : "manual",
       "localizations" : {

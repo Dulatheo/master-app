@@ -25,10 +25,23 @@ import { supportContacts } from './support';
 import { AppUpdatesService } from './app-updates';
 import { GooglePlay } from './google-play';
 import { APPLE_ROOTS, appleRootsProvider, GOOGLE_PLAY, googlePlayProvider, SubscriptionsService } from './subscriptions';
+import { ClientContactService, clientContactPath } from './client-contact';
 import { TextSender, textSenderFromEnv, WHATSAPP_TEXT_SENDER, WhatsAppRepliesService } from './whatsapp-replies';
 import { WHATSAPP_WEBHOOK, WhatsAppWebhookConfig, whatsappWebhookConfiguration, whatsappWebhookPath, WhatsAppWebhookService } from './whatsapp-webhook';
 
 const webDirectory = resolve(__dirname, '../../../web');
+
+@Controller(clientContactPath)
+class ClientContactLinkController {
+  constructor(private readonly contact: ClientContactService) {}
+  /** The "Write to the master" button of a WhatsApp reminder: on to the master's WhatsApp, or a short page. */
+  @Get(':code') async open(@Param('code') code: string, @Res() res: Response) {
+    const target = await this.contact.target(code);
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    if (target) { res.redirect(302, target); return; }
+    res.status(404).type('html').send(this.contact.unavailablePage());
+  }
+}
 
 @Controller()
 class BookingWebController {
@@ -134,7 +147,7 @@ class WhatsAppWebhookController {
 @Controller('v1')
 @UseGuards(SessionGuard)
 class PrivateController {
-  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService, private readonly push: PushService, private readonly subscriptions: SubscriptionsService) {}
+  constructor(private readonly workspace: WorkspaceService, private readonly notificationFeed: NotificationsService, private readonly auth: AuthService, private readonly photos: PhotoService, private readonly booking: CustomerBookingService, private readonly expenses: ExpensesService, private readonly reports: ReportsService, private readonly accountDeletion: AccountDeletionService, private readonly push: PushService, private readonly subscriptions: SubscriptionsService, private readonly contacts: ClientContactService) {}
   @Get('photos/:id') async photo(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Res() res: Response) {
     const bytes = await this.photos.get(req.masterId, id);
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
@@ -194,6 +207,9 @@ class PrivateController {
   @Get('availability') availability(@Req() req: AuthenticatedRequest, @Query('day') day: string, @Query('minutes') minutes: string, @Query('buffer') buffer?: string) { return this.workspace.availability(req.masterId, day, minutes, buffer); }
   @Put('push-devices/current') registerPushDevice(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.push.registerDevice(req.masterId, req.sessionHash, body); }
   @Delete('push-devices/current') removePushDevice(@Req() req: AuthenticatedRequest) { return this.push.removeDevice(req.masterId, req.sessionHash); }
+  /** The "Write to the master" button in WhatsApp reminders (`client-contact.ts`). */
+  @Get('client-contact') clientContact(@Req() req: AuthenticatedRequest) { return this.contacts.get(req.masterId); }
+  @Put('client-contact') saveClientContact(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.contacts.save(req.masterId, body); }
   @Get('push-settings') pushSettings(@Req() req: AuthenticatedRequest) { return this.push.settings(req.masterId); }
   @Put('push-settings') savePushSettings(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.push.saveSettings(req.masterId, body); }
   @Put('auth/session/device') reportDevice(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.auth.reportDevice(req.masterId, req.sessionHash, body); }
@@ -204,7 +220,7 @@ class PrivateController {
 
 export async function createApp(options: { auth?: AuthGateway; database?: Database; quiet?: boolean; pushTransports?: PushTransport[]; reminderSender?: ReminderSender | null; appleRoots?: Buffer[]; googlePlay?: GooglePlay | null; whatsappWebhook?: WhatsAppWebhookConfig | null; whatsappTextSender?: TextSender | null } = {}) {
   // Test overrides use the same controllers, guards and HTTP stack as the app.
-  @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController, WhatsAppWebhookController], providers: [
+  @Module({ controllers: [PublicController, PrivateController, BookingWebController, BookingPublicController, CustomerAuthController, CustomerController, WhatsAppWebhookController, ClientContactLinkController], providers: [
     options.database ? { provide: Database, useValue: options.database } : Database,
     options.auth ? { provide: SupabaseAuth, useValue: options.auth } : SupabaseAuth,
     // Tests pass fake transports; otherwise the env decides (none when push is not configured).
@@ -219,7 +235,7 @@ export async function createApp(options: { auth?: AuthGateway; database?: Databa
     { provide: WHATSAPP_WEBHOOK, useFactory: () => options.whatsappWebhook !== undefined ? options.whatsappWebhook : whatsappWebhookConfiguration() },
     // Answers to clients on WhatsApp: off while reminders are off; tests pass a fake.
     { provide: WHATSAPP_TEXT_SENDER, useFactory: () => options.whatsappTextSender !== undefined ? options.whatsappTextSender : textSenderFromEnv() },
-    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, WhatsAppWebhookService, WhatsAppRepliesService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
+    AppUpdatesService, AuthService, AccountDeletionService, SessionGuard, WorkspaceService, ExpensesService, ReportsService, NotificationsService, PhotoService, PushService, ClientRemindersService, SubscriptionsService, WhatsAppWebhookService, WhatsAppRepliesService, ClientContactService, CustomerBookingService, CustomerOriginGuard, OptionalCustomerSessionGuard, CustomerSessionGuard,
   ] })
   class RuntimeModule {}
   supportContacts(); // A wrong SUPPORT_* setting stops startup instead of failing on the first request.

@@ -70,7 +70,7 @@ export function textSenderFromEnv(): TextSender | null {
 export const autoReplyEvery = { hours: 6 } as const;
 
 /** The answers: `whatsapp.reply.<key>` in localization/strings.json. `%1$@` is the visit's date, `%2$@` its time. */
-export const replyKeys = ['confirmed', 'cancelled', 'alreadyCancelled', 'changed', 'started', 'notFound', 'automatic'] as const;
+export const replyKeys = ['confirmed', 'cancelled', 'alreadyCancelled', 'changed', 'started', 'notFound', 'automatic', 'contactUnavailable'] as const;
 export type ReplyKey = (typeof replyKeys)[number];
 const replyLanguages = ['ru', 'kk', 'en'] as const;
 type ReplyLanguage = (typeof replyLanguages)[number];

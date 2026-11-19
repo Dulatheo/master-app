@@ -309,6 +309,25 @@ plain messages inside the 24-hour window the client opened: Meta does not charge
 works only from the number the reminder went to, only until the visit starts, and only while the
 visit is at the time the reminder named.
 
+**With "Write to the master" as well.** A third template, `jazu_visit_reminder_2_contact`: the
+same body variables, the same two Quick reply buttons in the same order, then a **Visit website**
+button `Написать мастеру`, URL type **Dynamic**, `https://jazu.me/c/{{1}}` (sample
+`https://jazu.me/c/AbCdEf123456`). The body may end with "Если есть вопросы — напишите мастеру."
+Submit it only once `https://jazu.me/c/AbCdEf123456` answers (it shows the "not taking messages"
+page), that is after this API version and the Caddy route for `/c/*` (`deploy/jazu.me.caddy`) are
+live. After approval:
+
+```
+WHATSAPP_REMINDER_CONTACT_TEMPLATE=jazu_visit_reminder_2_contact
+```
+
+Masters turn the button on in the app (More → "Write to me" button) and give the number clients
+may write to; the API then sends their reminders with this template. The link carries a random
+code per master, not the number: `/c/<code>` redirects to `https://wa.me/<number>` while the
+master keeps the button on, and otherwise shows a short "not taking messages" page in the
+template's language. Turning it off or changing the number also applies to reminders already
+sent.
+
 Check `docker compose logs api | grep -i reminder`: it prints
 `WhatsApp reminders to clients: on.` and later `client reminders: sent N, failed M.` A failure
 shows only Meta's error code (for example 131026: the number is not on WhatsApp). Each reminder is

@@ -47,6 +47,8 @@ WHATSAPP_REMINDER_TEMPLATE=
 WHATSAPP_REMINDER_TEMPLATE_LANGUAGE=ru
 # true when the template has the "Confirm" and "Cancel" buttons (1.11); needs the webhook below.
 WHATSAPP_REMINDER_BUTTONS=false
+# The same template with a third, link button "Write to the master" (1.11). Empty: no such button.
+WHATSAPP_REMINDER_CONTACT_TEMPLATE=
 # WhatsApp webhook (docs/deploy-production.md, 1.11.1): Meta for Developers → App settings → Basic → App secret.
 # Empty: the webhook is off. The verify token below goes into the webhook settings in Meta as is.
 WHATSAPP_APP_SECRET=
