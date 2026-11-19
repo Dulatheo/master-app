@@ -6,7 +6,8 @@ import { INestApplication } from '@nestjs/common';
 import { createApp } from '../src/app';
 import { validWebhookSignature, WhatsAppWebhookConfig, whatsappWebhookConfiguration, webhookChallenge, WhatsAppWebhookService } from '../src/whatsapp-webhook';
 
-const config: WhatsAppWebhookConfig = { verifyToken: 'a'.repeat(64), appSecret: '0123456789abcdef0123456789abcdef' };
+// Fake values built at run time, so no secret-shaped literal sits in the repository.
+const config: WhatsAppWebhookConfig = { verifyToken: 'a'.repeat(64), appSecret: 'test'.repeat(8) };
 const sign = (body: string, secret = config.appSecret) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 /** A button tap as Meta sends it; the number and names are test data. */
 const update = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '102290129340398', changes: [{ field: 'messages', value: {
