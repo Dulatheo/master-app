@@ -10,6 +10,7 @@ import { ClientRemindersService, ReminderParams, ReminderSender } from '../src/c
 import { configuration } from '../src/config';
 import { Database } from '../src/database';
 import { NotificationsService } from '../src/notifications';
+import { ClientContactService } from '../src/client-contact';
 import { replyLanguage, replyText, TextSender, WhatsAppRepliesService } from '../src/whatsapp-replies';
 import { WhatsAppWebhookConfig } from '../src/whatsapp-webhook';
 
@@ -17,9 +18,9 @@ const webhook: WhatsAppWebhookConfig = { verifyToken: 'a'.repeat(64), appSecret:
 
 class FakeSender implements ReminderSender {
   readonly language = 'ru';
-  readonly sent: Array<{ phone: string; params: ReminderParams; token: string }> = [];
-  async send(phone: string, params: ReminderParams, token: string) {
-    this.sent.push({ phone, params, token });
+  readonly sent: Array<{ phone: string; params: ReminderParams; token: string; contact?: string | null }> = [];
+  async send(phone: string, params: ReminderParams, token: string, contact?: string | null) {
+    this.sent.push({ phone, params, token, contact });
     return { outcome: 'sent' as const, messageId: 'wamid.TEST' };
   }
 }
@@ -169,6 +170,27 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
       assert.equal(texts.last, replyText('ru', 'alreadyCancelled'));
       assert.equal((await reminder(raced.id)).client_reply, null);
       assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM notifications WHERE master_id=$1 AND event_id=$2', [master, raced.id])).rows[0].n, 0);
+    });
+
+    await t.test('"Write to the master": the link follows the master\'s switch and number; reminders carry the code only while it is on', async () => {
+      const contacts = app!.get(ClientContactService);
+      assert.deepEqual(await contacts.get(master), { enabled: false, phone: '+77000000001' });
+      await contacts.save(master, { enabled: true, phone: '+77017778899' });
+      const code = (await db.pool.query('SELECT code FROM client_contact WHERE master_id=$1', [master])).rows[0].code as string;
+      const site = await app!.getUrl();
+      const open = (path: string) => fetch(`${site}/c/${path}`, { redirect: 'manual' });
+      const opened = await open(code);
+      assert.equal(opened.status, 302);
+      assert.equal(opened.headers.get('location'), 'https://wa.me/77017778899');
+      const later = await visit('+77077777777', 10);
+      await reminders.runOnce(new Date(later.at.getTime() - 100 * 60_000));
+      assert.equal(sender.sent.at(-1)!.contact, code);
+      await contacts.save(master, { enabled: false, phone: '+77017778899' });
+      const off = await open(code);
+      assert.equal(off.status, 404);
+      assert.match(await off.text(), /не принимает сообщения/);
+      assert.equal((await open('not-a-code')).status, 404);
+      await assert.rejects(contacts.save(master, { enabled: true, phone: '87017778899' }));
     });
 
     await t.test('free text gets the automatic answer once per number; duplicates and reactions get nothing', async () => {

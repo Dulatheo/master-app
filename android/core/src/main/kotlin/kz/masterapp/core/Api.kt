@@ -191,9 +191,11 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     /** Sets the client's "Персональная скидка", or removes it when [discount] is null. */
     suspend fun clientDiscount(id: String, discount: ClientDiscount?): OkResult =
         if (discount == null) read("DELETE", "clients/$id/discount") else read("PUT", "clients/$id/discount", wireJson.encodeToString(discount))
-    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false, expectedWorkplaces: List<Workplace?>? = null, bufferMinutes: Int = 0, discount: VisitDiscount? = null): BookingResult = create("bookings", buildJsonObject {
+    /** [reminderLead]: when the reminder goes out (one of [reminderLeads]); null: the master's default. */
+    suspend fun createBooking(client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean = false, expectedWorkplaces: List<Workplace?>? = null, bufferMinutes: Int = 0, discount: VisitDiscount? = null, reminderLead: String? = null): BookingResult = create("bookings", buildJsonObject {
         expectedWorkplaces?.let { put("expectedWorkplaces", wireJson.encodeToJsonElement(it)) }
         put("client", contactJson(client)); put("services", wireJson.encodeToJsonElement(services)); put("starts", wireJson.encodeToJsonElement(starts)); put("note", note); put("remindClient", remindClient)
+        if (remindClient) reminderLead?.let { put("reminderLead", it) }
         if (bufferMinutes > 0) put("bufferMinutes", bufferMinutes)
         discount?.let { put("discount", buildJsonObject {
             put("source", it.source)
@@ -209,6 +211,12 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
         read("PUT", "push-devices/current", buildJsonObject { put("platform", "android"); put("token", token); put("confirmations", true) }.toString())
     /** Stops pushes to this session's phone. */
     suspend fun removePushDevice(): OkResult = read("DELETE", "push-devices/current")
+    /** When reminders go out by default. */
+    suspend fun reminderSettings(): ReminderSettings = read("GET", "reminder-settings")
+    suspend fun saveReminderSettings(settings: ReminderSettings): ReminderSettings = read("PUT", "reminder-settings", wireJson.encodeToString(settings))
+    /** The reminders' "Message me" button: whether it shows and the number it opens. */
+    suspend fun clientContact(): ClientContact = read("GET", "client-contact")
+    suspend fun saveClientContact(contact: ClientContact): ClientContact = read("PUT", "client-contact", wireJson.encodeToString(contact))
     suspend fun pushSettings(): PushSettings = read("GET", "push-settings")
     suspend fun savePushSettings(settings: PushSettings): PushSettings = read("PUT", "push-settings", wireJson.encodeToString(settings))
     /** Marks one notification read; the answer is how many stay unread. */

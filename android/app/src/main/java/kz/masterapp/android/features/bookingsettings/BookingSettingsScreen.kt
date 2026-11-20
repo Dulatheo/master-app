@@ -16,7 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import kz.masterapp.android.*
+import kz.masterapp.android.features.clientcontact.ClientContactSection
+import kz.masterapp.android.features.clientcontact.ReminderDefaultSection
 
 @Composable fun BookingSettingsScreen(dependencies: AppDependencies) {
     val vm = bookingSettingsViewModel(dependencies)
@@ -40,6 +44,12 @@ import kz.masterapp.android.*
                     Toggle(s("bookingPage.clientsOnly"), vm.clientsOnly, !vm.busy) { enabled -> vm.setClientsOnly(enabled) }
                     Text(s("bookingPage.clientsOnlyHint"), color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+            Spacer(Modifier.height(10.dp))
+            // Reminders to clients: when they go out by default, and the "Write to the master" button.
+            CardBlock(spacing = 18) {
+                ReminderDefaultSection(dependencies)
+                ClientContactSection(dependencies)
             }
         }
     }

@@ -11,7 +11,7 @@
   "premium.required": {"ru": "Эта функция доступна в Jazu Premium.", "en": "This feature is part of Jazu Premium.", "kk": "Бұл мүмкіндік Jazu Premium жазылымында қолжетімді."},
   "premium.badge": {"ru": "Premium", "en": "Premium", "kk": "Premium"},
   "premium.feature.reminders": {"ru": "Напоминания клиентам в WhatsApp", "en": "WhatsApp reminders for clients", "kk": "Клиенттерге WhatsApp-та еске салу"},
-  "premium.feature.remindersDetail": {"ru": "За 2 часа до визита клиент сам получает напоминание, до 150 в месяц. Меньше неявок, и писать вручную не нужно.", "en": "Clients get a reminder 2 hours before the visit, up to 150 a month. Fewer no-shows, and no messages to write by hand.", "kk": "Келуге 2 сағат қалғанда клиент өзі еске салу алады, айына 150-ге дейін. Келмей қалу азаяды, қолмен жазудың қажеті жоқ."},
+  "premium.feature.remindersDetail": {"ru": "Перед визитом клиент сам получает напоминание в удобное вам время, до 150 в месяц. Меньше неявок, и писать вручную не нужно.", "en": "Clients get a reminder before the visit at the time you choose, up to 150 a month. Fewer no-shows, and no messages to write by hand.", "kk": "Келер алдында клиент сіз таңдаған уақытта еске салу алады, айына 150-ге дейін. Келмей қалу азаяды, қолмен жазудың қажеті жоқ."},
   "premium.feature.report": {"ru": "Полный отчёт о доходах", "en": "Full income report", "kk": "Табыс туралы толық есеп"},
   "premium.feature.reportDetail": {"ru": "Доход, расходы и прибыль за любой месяц, динамика за полгода, загрузка по дням и часам, лучшие услуги, новые и вернувшиеся клиенты.", "en": "Income, expenses and profit for any month, six-month trend, workload by day and hour, top services, new and returning clients.", "kk": "Кез келген айдағы табыс, шығыс және пайда, жарты жылдық динамика, күн мен сағат бойынша жүктеме, үздік қызметтер, жаңа және қайта келген клиенттер."},
   "premium.feature.promotions": {"ru": "Акции на странице записи", "en": "Promotions on the booking page", "kk": "Жазылу бетіндегі акциялар"},
@@ -584,7 +584,7 @@
     "kk": "%d мин"
   },
   "home.addClient": {
-    "en": "+ Add client",
+    "en": "+ New appointment",
     "ru": "+ Записать клиента",
     "kk": "+ Клиентті жазу"
   },
@@ -781,6 +781,21 @@
     "kk": "Жазылуға жаңа өтінімдер"
   },
   "more.notifyConfirmationsToggle": {"ru": "Подтверждения клиентов", "en": "Client confirmations", "kk": "Клиенттердің растаулары"},
+  "reminderLead.title": {"ru": "Когда отправлять напоминание", "en": "When to send the reminder", "kk": "Еске салуды қашан жіберу"},
+  "reminderLead.hint": {"ru": "Время по умолчанию для новых записей. При создании записи его можно поменять.", "en": "The default for new bookings. You can change it when booking.", "kk": "Жаңа жазбаларға арналған әдепкі уақыт. Жазба жасағанда оны өзгертуге болады."},
+  "reminderLead.bookingTitle": {"ru": "Когда напомнить", "en": "When to remind", "kk": "Қашан еске салу"},
+  "reminderLead.hours1": {"ru": "За 1 час", "en": "1 hour before", "kk": "1 сағат бұрын"},
+  "reminderLead.hours2": {"ru": "За 2 часа", "en": "2 hours before", "kk": "2 сағат бұрын"},
+  "reminderLead.hours3": {"ru": "За 3 часа", "en": "3 hours before", "kk": "3 сағат бұрын"},
+  "reminderLead.morning": {"ru": "Утром в день визита (9:00)", "en": "Morning of the visit (9:00)", "kk": "Келу күні таңертең (9:00)"},
+  "reminderLead.evening": {"ru": "Вечером накануне (19:00)", "en": "The evening before (19:00)", "kk": "Алдыңғы күні кешке (19:00)"},
+  "reminderLead.day": {"ru": "За сутки", "en": "24 hours before", "kk": "Бір тәулік бұрын"},
+  "clientContact.toggle": {"ru": "Кнопка «Написать мастеру» в напоминаниях", "en": "\"Message the master\" button in reminders", "kk": "Еске салуларда «Шеберге жазу» батырмасы"},
+  "clientContact.hint": {"ru": "Перед визитом клиент получает напоминание в WhatsApp. Если включить эту настройку, в напоминании появится кнопка «Написать мастеру» — по нажатию у клиента сразу откроется чат WhatsApp с вашим номером. Так клиенту проще предупредить об опоздании, задать вопрос или договориться о переносе.", "en": "Before a visit, the client gets a WhatsApp reminder. Turn this on and the reminder gets a \"Message the master\" button: one tap opens a WhatsApp chat with your number. It makes it easy for clients to say they are running late, ask a question or arrange a new time.", "kk": "Келер алдында клиент WhatsApp-та еске салу алады. Бұл баптауды қоссаңыз, еске салуда «Шеберге жазу» батырмасы пайда болады — басқанда клиентке сіздің нөміріңізбен WhatsApp чаты бірден ашылады. Осылайша клиентке кешігетінін ескерту, сұрақ қою немесе уақытты ауыстыру туралы келісу оңай болады."},
+  "clientContact.phoneLabel": {"ru": "Номер WhatsApp для клиентов", "en": "WhatsApp number for clients", "kk": "Клиенттерге арналған WhatsApp нөмірі"},
+  "clientContact.phoneHint": {"ru": "На этот номер клиенты будут писать в WhatsApp. По умолчанию — номер, с которым вы входите в приложение.", "en": "Clients will message this number on WhatsApp. By default, it is the number you sign in with.", "kk": "Клиенттер осы нөмірге WhatsApp-та жазады. Әдепкіде — қолданбаға кіретін нөміріңіз."},
+  "clientContact.savePhone": {"ru": "Сохранить номер", "en": "Save number", "kk": "Нөмірді сақтау"},
+  "clientContact.saved": {"ru": "Сохранено", "en": "Saved", "kk": "Сақталды"},
   "more.profile": {
     "en": "Profile",
     "ru": "Профиль",
@@ -1036,11 +1051,7 @@
     "ru": "Сначала недавно записанные",
     "kk": "Ең соңғы жазылғандар алдымен"
   },
-  "newAppointment.remindClient": {
-    "en": "Remind the client on WhatsApp 2 hours before",
-    "ru": "Напомнить клиенту в WhatsApp за 2 часа",
-    "kk": "Клиентке WhatsApp арқылы 2 сағат бұрын еске салу"
-  },
+  "newAppointment.remindClient": {"ru": "Напомнить клиенту в WhatsApp", "en": "Remind the client on WhatsApp", "kk": "Клиентке WhatsApp арқылы еске салу"},
   "newAppointment.removeService": {
     "en": "Remove %@",
     "ru": "Удалить %@",
@@ -2464,6 +2475,7 @@
   "whatsapp.reply.started": {"ru": "Визит уже начался. По вопросам свяжитесь с мастером.", "en": "The visit has already started. Please contact the master with any questions.", "kk": "Визит басталып кетті. Сұрақтар бойынша шебермен байланысыңыз."},
   "whatsapp.reply.notFound": {"ru": "Не удалось найти эту запись. Свяжитесь с мастером напрямую.", "en": "We couldn't find this visit. Please contact the master directly.", "kk": "Бұл жазылу табылмады. Шебермен тікелей байланысыңыз."},
   "whatsapp.reply.automatic": {"ru": "Это автоматический номер, сообщения здесь не читаются. Чтобы подтвердить или отменить запись, используйте кнопки в напоминании.", "en": "This is an automated number and messages here are not read. To confirm or cancel your visit, use the buttons in the reminder.", "kk": "Бұл автоматты нөмір, мұндағы хабарламалар оқылмайды. Жазылуды растау немесе болдырмау үшін еске салудағы батырмаларды басыңыз."},
+  "whatsapp.reply.contactUnavailable": {"ru": "Мастер сейчас не принимает сообщения по этой ссылке. Свяжитесь с ним другим способом.", "en": "The master is not taking messages through this link right now. Please contact them another way.", "kk": "Шебер қазір бұл сілтеме арқылы хабарлама қабылдамайды. Онымен басқа жолмен байланысыңыз."},
   "push.body": {"ru": "%1$@, %2$@, %3$@", "en": "%1$@, %2$@, %3$@", "kk": "%1$@, %2$@, %3$@"},
   "push.channelName": {"ru": "Записи и отмены", "en": "Bookings and cancellations", "kk": "Жазбалар мен бас тартулар"},
   "push.banner.title": {"ru": "У вас отключены пуш‑уведомления", "en": "Push notifications are off", "kk": "Пуш‑хабарландырулар өшірулі"},

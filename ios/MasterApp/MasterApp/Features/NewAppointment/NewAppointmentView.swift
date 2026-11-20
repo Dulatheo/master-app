@@ -23,6 +23,8 @@ struct NewAppointmentView: View {
     @State private var note = ""
     // Off by default: the master turns the WhatsApp reminder on per visit.
     @State private var remindClient = false
+    /// The reminder time picked for this booking; nil: the master's default, as shown.
+    @State private var reminderLead: ReminderLead?
     /// "Перерыв после услуги": minutes kept free after the visit.
     @State private var bufferMinutes = 0
     /// The client's discount by default; the master can change it for this visit only.
@@ -80,7 +82,7 @@ struct NewAppointmentView: View {
     }
     private var isDirty: Bool {
         selectedClient != initialClient || selectedDate != initialDate || !services.isEmpty
-            || selectedStart != initialStart || !note.isEmpty || remindClient || bufferMinutes != 0 || discountTouched
+            || selectedStart != initialStart || !note.isEmpty || remindClient || reminderLead != nil || bufferMinutes != 0 || discountTouched
     }
     private var validationMessage: String? {
         // A successful save occupies this slot before the sheet finishes dismissing.
@@ -549,23 +551,34 @@ struct NewAppointmentView: View {
                 set: { on in if subscription.isLocked { isPaywallPresented = true } else { remindClient = on } })
     }
 
+    /// The reminder switch and, while it is on, when the reminder goes out: one card.
+    private var reminderSection: some View {
+        Card {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                reminderToggle
+                if remindClient && !subscription.isLocked {
+                    CardRowDivider()
+                    ReminderLeadChoice(store: dependencies.reminderSettings, choice: $reminderLead)
+                }
+            }
+        }
+    }
+
     /// The whole row toggles: a bare Toggle in this scrolling sheet only reacted to drags, not taps. Reminders are
     /// Premium: without it the row stays off and opens the paywall.
-    private var reminderSection: some View {
+    private var reminderToggle: some View {
         Button {
             if subscription.isLocked { isPaywallPresented = true } else { remindClient.toggle() }
         } label: {
-            Card {
-                Toggle(isOn: reminder) {
-                    HStack(spacing: 8) {
-                        Text(Strings.NewAppointment.remindClient)
-                        if subscription.isLocked { PremiumBadge() }
-                    }
+            Toggle(isOn: reminder) {
+                HStack(spacing: 8) {
+                    Text(Strings.NewAppointment.remindClient)
+                    if subscription.isLocked { PremiumBadge() }
                 }
-                .font(.subheadline)
-                .foregroundColor(AppColor.ink)
-                .allowsHitTesting(false)
             }
+            .font(.subheadline)
+            .foregroundColor(AppColor.ink)
+            .allowsHitTesting(false)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -720,7 +733,10 @@ struct NewAppointmentView: View {
         Task {
             if await model.create(client: selectedClient, services: services, start: selectedStart,
                                   note: note, remindClient: remindClient && !subscription.isLocked, bufferMinutes: bufferMinutes,
-                                  discount: discountAmount > 0 ? discount : nil) {
+                                  discount: discountAmount > 0 ? discount : nil,
+                                  // The time the sheet shows, so what the master saw is what is saved. Before the
+                                  // master's default has loaded none is sent: the server applies the real default.
+                                  reminderLead: reminderLead ?? (dependencies.reminderSettings.isLoaded ? dependencies.reminderSettings.lead : nil)) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {

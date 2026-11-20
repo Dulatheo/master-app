@@ -77,8 +77,8 @@ final class NewAppointmentViewModel: ObservableObject {
 
     /// Saves one booking. False when the save failed or the time is no longer free; the reason is in the shared error alert.
     func create(client: Client, services: [BookingService], start: Date, note: String, remindClient: Bool, bufferMinutes: Int,
-                discount: BookingDiscountChoice?) async -> Bool {
+                discount: BookingDiscountChoice?, reminderLead: ReminderLead? = nil) async -> Bool {
         await store.saveBookings(client: client, services: services, starts: [start], note: note, remindClient: remindClient,
-                                 bufferMinutes: bufferMinutes, discount: discount)
+                                 bufferMinutes: bufferMinutes, discount: discount, reminderLead: reminderLead)
     }
 }

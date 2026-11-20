@@ -471,6 +471,21 @@ enum Strings {
         static var accessibilityUnread: String { L("notifications.accessibilityUnread") }
     }
 
+    enum Reminders {
+        static var leadTitle: String { L("reminderLead.title") }
+        static var leadHint: String { L("reminderLead.hint") }
+        static var bookingLeadTitle: String { L("reminderLead.bookingTitle") }
+    }
+
+    enum ClientContact {
+        static var toggle: String { L("clientContact.toggle") }
+        static var hint: String { L("clientContact.hint") }
+        static var phoneLabel: String { L("clientContact.phoneLabel") }
+        static var phoneHint: String { L("clientContact.phoneHint") }
+        static var savePhone: String { L("clientContact.savePhone") }
+        static var saved: String { L("clientContact.saved") }
+    }
+
     enum More {
         static var title: String { L("more.title") }
         static var profile: String { L("more.profile") }

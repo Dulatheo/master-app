@@ -3,6 +3,7 @@ package kz.masterapp.android.features.newappointment
 
 import androidx.compose.material3.Switch
 import kz.masterapp.android.features.subscription.PremiumBadge
+import kz.masterapp.android.features.clientcontact.ReminderLeadPicker
 import kz.masterapp.android.*
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -145,6 +146,12 @@ import java.time.LocalDate
                         if (locked) dependencies.router.openPaywall(showsSubscription = false) else vm.update { it.copy(remindClient = value) }
                     })
                 }
+                // When it goes out: the master's default until another is picked for this visit.
+                if (draft.remindClient && !locked) {
+                    val reminders = dependencies.reminderSettings
+                    LaunchedEffect(Unit) { reminders.load() }
+                    ReminderLeadPicker(s("reminderLead.bookingTitle"), draft.reminderLead ?: reminders.lead) { lead -> vm.update { it.copy(reminderLead = lead) } }
+                }
             }
             CardBlock(Modifier.fillMaxWidth()) {
                 Field(s("newAppointment.additionalInfoLabel"), draft.note, { value -> vm.update { it.copy(note = value) } }, multiline = true)
@@ -162,7 +169,10 @@ import java.time.LocalDate
                 val validation = when { !validClient -> "newAppointment.validationChooseClient"; !validServices -> "newAppointment.validationChooseService"; !validTime -> "newAppointment.validationChooseTime"; else -> null }
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !vm.busy) {
-                    vm.create(selected!!, discount?.takeIf { discountOff > 0 }, remindClient = draft.remindClient && !locked)
+                    vm.create(selected!!, discount?.takeIf { discountOff > 0 }, remindClient = draft.remindClient && !locked,
+                        // The time the form shows, so what the master saw is what is saved. Before the
+                        // master's default has loaded none is sent: the server applies the real default.
+                        reminderLead = draft.reminderLead ?: dependencies.reminderSettings.run { lead.takeIf { loaded } })
                 }
             }
         }

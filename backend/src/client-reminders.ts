@@ -1,9 +1,11 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
+import { longestLead, remindAtSql } from './reminder-settings';
 
 /**
- * WhatsApp reminders to a master's clients, two hours before a confirmed visit.
+ * WhatsApp reminders to a master's clients before a confirmed visit, at the time the master chose
+ * for it (`reminder-settings.ts`: by default two hours before).
  *
  * A visit is reminded when `remind_client` is on: always for visits the client booked on the web
  * page, and when the master turned the switch on for visits the master booked. The job runs every
@@ -22,8 +24,6 @@ import { Database } from './database';
 
 export const REMINDER_SENDER = Symbol('REMINDER_SENDER');
 
-/** How long before the visit the reminder goes out. Matches the switch's copy in the apps. */
-export const reminderLead = { hours: 2 } as const;
 /** A visit closer than this when the job gets to it is not reminded any more (the API was down). */
 const latestBeforeStart = { minutes: 30 } as const;
 const batchSize = 50;
@@ -48,15 +48,21 @@ export type SendResult = { outcome: 'sent'; messageId: string | null } | { outco
 
 export interface ReminderSender {
   readonly language: string;
-  /** `buttonToken` names this reminder in the payloads of the "Confirm" and "Cancel" buttons. */
-  send(phone: string, params: ReminderParams, buttonToken: string): Promise<SendResult>;
+  /**
+   * `buttonToken` names this reminder in the payloads of the "Confirm" and "Cancel" buttons;
+   * `contactCode`, when the master turned on "Write to the master", goes into the link button.
+   */
+  send(phone: string, params: ReminderParams, buttonToken: string, contactCode?: string | null): Promise<SendResult>;
 }
 
 /**
  * `buttons`: the template has two quick reply buttons, "Confirm" then "Cancel"
  * (docs/deploy-production.md, 1.11); their taps come to the webhook (`whatsapp-replies.ts`).
+ * `contactTemplate`: the same template with a third, link button "Write to the master"
+ * (`https://jazu.me/c/{{1}}`), used for masters who turned it on (`client-contact.ts`); null: none.
  */
-export type WhatsAppReminderConfig = { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string; buttons: boolean };
+export type WhatsAppReminderConfig = { phoneNumberId: string; accessToken: string; template: string; language: string; graphVersion: string; buttons: boolean;
+  contactTemplate: string | null };
 
 /** The quick reply buttons in the template's order, and the payload each tap brings back. */
 export const reminderButtons = ['confirm', 'cancel'] as const;
@@ -84,6 +90,7 @@ export function reminderConfiguration(env: NodeJS.ProcessEnv = process.env): Wha
     language: value('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE') ? required('WHATSAPP_REMINDER_TEMPLATE_LANGUAGE', /^[a-z]{2,3}(_[A-Z]{2})?$/, 'must be a template language code such as ru.') : 'ru',
     graphVersion: value('WHATSAPP_GRAPH_VERSION') ? required('WHATSAPP_GRAPH_VERSION', /^v\d{1,3}\.\d$/, 'must look like v23.0.') : 'v23.0',
     buttons: reminderButtonsEnabled(env),
+    contactTemplate: contactTemplate(env),
   };
 }
 
@@ -94,6 +101,16 @@ function reminderButtonsEnabled(env: NodeJS.ProcessEnv) {
     throw new Error('WHATSAPP_REMINDER_BUTTONS needs the WhatsApp webhook (WHATSAPP_APP_SECRET), or the taps go nowhere.');
   }
   return value === 'true';
+}
+
+function contactTemplate(env: NodeJS.ProcessEnv) {
+  const value = env.WHATSAPP_REMINDER_CONTACT_TEMPLATE?.trim() ?? '';
+  if (!value) return null;
+  if (!/^[a-z0-9_]{1,512}$/.test(value)) throw new Error('WHATSAPP_REMINDER_CONTACT_TEMPLATE must be the template name: lowercase letters, digits and _.');
+  if (env.WHATSAPP_REMINDER_BUTTONS?.trim() !== 'true') {
+    throw new Error('WHATSAPP_REMINDER_CONTACT_TEMPLATE needs WHATSAPP_REMINDER_BUTTONS=true: it has the same two buttons and a third.');
+  }
+  return value;
 }
 
 // Links and bare domains ("https://…", "www.…", "t.me/…", "pay.kz"). The texts come from the
@@ -111,15 +128,19 @@ export function templateText(value: string, fallback = '—', max = 200) {
   return chars.length <= max ? flat : chars.slice(0, max - 1).join('') + '…';
 }
 
-export function reminderMessage(config: Pick<WhatsAppReminderConfig, 'template' | 'language'> & { buttons?: boolean }, phone: string, params: ReminderParams, buttonToken = '') {
+export function reminderMessage(config: Pick<WhatsAppReminderConfig, 'template' | 'language'> & { buttons?: boolean; contactTemplate?: string | null },
+  phone: string, params: ReminderParams, buttonToken = '', contactCode: string | null = null) {
+  // The link button exists only in the contact template, and only for a master who turned it on.
+  const contact = config.buttons && config.contactTemplate && contactCode ? contactCode : null;
   const body = { type: 'body', parameters: [params.clientName, params.masterName, params.date, params.time, params.address].map(text => ({ type: 'text', text })) };
   // Each quick reply button carries this reminder's token; the template must have exactly these buttons.
   const buttons = config.buttons ? reminderButtons.map((button, index) => ({
     type: 'button', sub_type: 'quick_reply', index: String(index), parameters: [{ type: 'payload', payload: buttonPayload(button, buttonToken) }],
   })) : [];
+  const link = contact ? [{ type: 'button', sub_type: 'url', index: String(reminderButtons.length), parameters: [{ type: 'text', text: contact }] }] : [];
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to: phone.replace(/^\+/, ''), type: 'template',
-    template: { name: config.template, language: { code: config.language }, components: [body, ...buttons] },
+    template: { name: contact ? config.contactTemplate! : config.template, language: { code: config.language }, components: [body, ...buttons, ...link] },
   };
 }
 
@@ -127,13 +148,13 @@ export class WhatsAppReminderSender implements ReminderSender {
   constructor(private readonly config: WhatsAppReminderConfig) {}
   get language() { return this.config.language; }
 
-  async send(phone: string, params: ReminderParams, buttonToken: string): Promise<SendResult> {
+  async send(phone: string, params: ReminderParams, buttonToken: string, contactCode: string | null = null): Promise<SendResult> {
     let response: Response;
     try {
       response = await fetch(`https://graph.facebook.com/${this.config.graphVersion}/${this.config.phoneNumberId}/messages`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${this.config.accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(reminderMessage(this.config, phone, params, buttonToken)),
+        body: JSON.stringify(reminderMessage(this.config, phone, params, buttonToken, contactCode)),
       });
     } catch { return { outcome: 'failed', errorCode: 'network' }; }
     // Keep only Meta's numeric error code and the message id: the body may echo the recipient.
@@ -154,10 +175,12 @@ export function reminderSenderFromEnv(): ReminderSender | null {
  * number of the customer who booked on the web page, else the client card's number.
  */
 const recipient = 'COALESCE(cu.phone, cl.phone)';
+/** When a visit's reminder is due (SQL over `e` calendar_events, `rs` reminder_settings, `tm` masters). */
+const remindAt = remindAtSql("COALESCE(e.reminder_lead, rs.lead, 'hours2')", "COALESCE(NULLIF(tm.profile->>'timezone', ''), 'Asia/Almaty')");
 
 type Workplace = { city?: string; address?: string } | null;
 type DueReminder = {
-  master_id: string; event_id: string; starts_at: Date; button_token: string; phone: string; client_name: string;
+  master_id: string; event_id: string; starts_at: Date; button_token: string; contact_code: string | null; phone: string; client_name: string;
   first_name: string | null; last_name: string | null; timezone: string | null;
   workplace: Workplace; city: string | null; address: string | null;
 };
@@ -230,7 +253,7 @@ export class ClientRemindersService implements OnModuleDestroy {
             [row.master_id, row.event_id, row.starts_at]);
           continue;
         }
-        const result = await this.sender.send(phone, reminderParams(row, this.sender.language), row.button_token);
+        const result = await this.sender.send(phone, reminderParams(row, this.sender.language), row.button_token, row.contact_code);
         if (result.outcome === 'sent') sent++; else failed++;
         await this.db.pool.query(`UPDATE client_reminders SET status=$4, provider_message_id=$5, error_code=$6, finished_at=now()
           WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [row.master_id, row.event_id, row.starts_at, result.outcome,
@@ -259,9 +282,10 @@ export class ClientRemindersService implements OnModuleDestroy {
   }
 
   /**
-   * Takes up to one batch of due reminders: Premium masters' confirmed visits with the switch on that start within
-   * the next two hours (and not in the next half hour), were booked before the reminder time, and
-   * have no reminder for this start yet. Every visit, web-booked or not, counts against the limits:
+   * Takes up to one batch of due reminders: Premium masters' confirmed visits with the switch on
+   * whose reminder time has come (`remindAtSql`; not in the last half hour before the visit), and
+   * that have no reminder for this start yet. A visit booked after its reminder time is due at once
+   * if it is still more than an hour away; one booked later than that gets none. Every visit, web-booked or not, counts against the limits:
    * per client card in the last 24 hours, then per master in the last 24 hours and in this calendar
    * month (several instances at once may overshoot them by a batch). A reminder over a limit is not
    * claimed. Reminders marked skipped do not count. Concurrent claims of the same visit insert one
@@ -269,16 +293,23 @@ export class ClientRemindersService implements OnModuleDestroy {
    */
   private async claim(now: Date): Promise<DueReminder[]> {
     const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
-    const until = DateTime.fromJSDate(now).plus(reminderLead).toJSDate();
+    const until = DateTime.fromJSDate(now).plus(longestLead).toJSDate();
     const { rows } = await this.db.pool.query<DueReminder>(`
-      WITH candidates AS (
-        SELECT e.master_id, e.id, e.starts_at, e.client_id,
-          row_number() OVER (PARTITION BY e.master_id, e.client_id ORDER BY e.starts_at) AS client_n
+      WITH timed AS (
+        SELECT e.master_id, e.id, e.starts_at, e.client_id, e.created_at,
+          ${remindAt} AS remind_at
         FROM calendar_events e
+        JOIN masters tm ON tm.id=e.master_id
+        LEFT JOIN reminder_settings rs ON rs.master_id=e.master_id
         WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
           AND e.starts_at > $1 AND e.starts_at <= $2 AND e.master_id IN (SELECT master_id FROM subscriptions WHERE revoked_at IS NULL AND expires_at>now())
-          AND e.created_at <= e.starts_at - make_interval(hours => $3)
           AND NOT EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at)
+      ), candidates AS (
+        SELECT t.master_id, t.id, t.starts_at, t.client_id,
+          row_number() OVER (PARTITION BY t.master_id, t.client_id ORDER BY t.starts_at) AS client_n
+        FROM timed t
+        WHERE GREATEST(t.remind_at, t.created_at) <= $3
+          AND (t.created_at <= t.remind_at OR t.starts_at - t.created_at > interval '1 hour')
       ), within_client_limit AS (
         -- Ranked per master only after the client limit, so a client over it takes no master's place.
         SELECT c.master_id, c.id, c.starts_at,
@@ -306,14 +337,15 @@ export class ClientRemindersService implements OnModuleDestroy {
         ON CONFLICT DO NOTHING
         RETURNING master_id, event_id, starts_at, button_token
       )
-      SELECT c.master_id, c.event_id, c.starts_at, c.button_token, ${recipient} AS phone, cl.name AS client_name,
+      SELECT c.master_id, c.event_id, c.starts_at, c.button_token, cc.code AS contact_code, ${recipient} AS phone, cl.name AS client_name,
         m.profile->>'firstName' AS first_name, m.profile->>'lastName' AS last_name, m.profile->>'timezone' AS timezone,
         e.workplace, m.profile->>'city' AS city, m.profile->>'address' AS address
       FROM claimed c
       JOIN calendar_events e ON e.master_id=c.master_id AND e.id=c.event_id
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
       LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
-      JOIN masters m ON m.id=c.master_id`, [from, until, reminderLead.hours, batchSize, this.dailyLimitPerMaster,
+      JOIN masters m ON m.id=c.master_id
+      LEFT JOIN client_contact cc ON cc.master_id=c.master_id AND cc.enabled`, [from, until, now, batchSize, this.dailyLimitPerMaster,
         this.dailyLimitPerClient, limitMonthZone, this.monthlyLimitPerMaster]);
     return rows;
   }

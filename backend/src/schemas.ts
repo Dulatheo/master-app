@@ -1,4 +1,5 @@
 import { cleanText } from './profanity';
+import { reminderLeadSchema } from './reminder-settings';
 import { bookingDiscountSchema } from './discounts';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
@@ -73,6 +74,8 @@ export const bookingSchema = z.object({
   requestId: z.string().uuid(), client: clientSchema, services: z.array(serviceSchema).min(1).max(20),
   expectedWorkplaces: z.array(workplaceSchema.nullable()).max(13).optional(),
   starts: z.array(instant).min(1).max(13), note: text(4000), remindClient: z.boolean(),
+  /** When the reminder goes out (`reminder-settings.ts`). Omitted: the master's default at that time. */
+  reminderLead: reminderLeadSchema.optional(),
   /** "Перерыв после услуги": minutes kept free after each visit. */
   bufferMinutes: z.number().int().min(0).max(120).multipleOf(5).optional(),
   /** Omitted: no discount. */

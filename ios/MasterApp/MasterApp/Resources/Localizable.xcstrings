@@ -185,6 +185,144 @@
         }
       }
     },
+    "clientContact.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before a visit, the client gets a WhatsApp reminder. Turn this on and the reminder gets a \"Message the master\" button: one tap opens a WhatsApp chat with your number. It makes it easy for clients to say they are running late, ask a question or arrange a new time."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келер алдында клиент WhatsApp-та еске салу алады. Бұл баптауды қоссаңыз, еске салуда «Шеберге жазу» батырмасы пайда болады — басқанда клиентке сіздің нөміріңізбен WhatsApp чаты бірден ашылады. Осылайша клиентке кешігетінін ескерту, сұрақ қою немесе уақытты ауыстыру туралы келісу оңай болады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед визитом клиент получает напоминание в WhatsApp. Если включить эту настройку, в напоминании появится кнопка «Написать мастеру» — по нажатию у клиента сразу откроется чат WhatsApp с вашим номером. Так клиенту проще предупредить об опоздании, задать вопрос или договориться о переносе."
+          }
+        }
+      }
+    },
+    "clientContact.phoneHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clients will message this number on WhatsApp. By default, it is the number you sign in with."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттер осы нөмірге WhatsApp-та жазады. Әдепкіде — қолданбаға кіретін нөміріңіз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этот номер клиенты будут писать в WhatsApp. По умолчанию — номер, с которым вы входите в приложение."
+          }
+        }
+      }
+    },
+    "clientContact.phoneLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp number for clients"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Клиенттерге арналған WhatsApp нөмірі"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Номер WhatsApp для клиентов"
+          }
+        }
+      }
+    },
+    "clientContact.saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сақталды"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено"
+          }
+        }
+      }
+    },
+    "clientContact.savePhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save number"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нөмірді сақтау"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить номер"
+          }
+        }
+      }
+    },
+    "clientContact.toggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "\"Message the master\" button in reminders"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Еске салуларда «Шеберге жазу» батырмасы"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопка «Написать мастеру» в напоминаниях"
+          }
+        }
+      }
+    },
     "common.ok" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1456,19 +1594,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clients get a reminder 2 hours before the visit, up to 150 a month. Fewer no-shows, and no messages to write by hand."
+            "value" : "Clients get a reminder before the visit at the time you choose, up to 150 a month. Fewer no-shows, and no messages to write by hand."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Келуге 2 сағат қалғанда клиент өзі еске салу алады, айына 150-ге дейін. Келмей қалу азаяды, қолмен жазудың қажеті жоқ."
+            "value" : "Келер алдында клиент сіз таңдаған уақытта еске салу алады, айына 150-ге дейін. Келмей қалу азаяды, қолмен жазудың қажеті жоқ."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "За 2 часа до визита клиент сам получает напоминание, до 150 в месяц. Меньше неявок, и писать вручную не нужно."
+            "value" : "Перед визитом клиент сам получает напоминание в удобное вам время, до 150 в месяц. Меньше неявок, и писать вручную не нужно."
           }
         }
       }
@@ -1607,6 +1745,213 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Клиент подтвердил запись"
+          }
+        }
+      }
+    },
+    "reminderLead.bookingTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When to remind"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Қашан еске салу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда напомнить"
+          }
+        }
+      }
+    },
+    "reminderLead.day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 hours before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бір тәулік бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За сутки"
+          }
+        }
+      }
+    },
+    "reminderLead.evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The evening before (19:00)"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Алдыңғы күні кешке (19:00)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вечером накануне (19:00)"
+          }
+        }
+      }
+    },
+    "reminderLead.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The default for new bookings. You can change it when booking."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жаңа жазбаларға арналған әдепкі уақыт. Жазба жасағанда оны өзгертуге болады."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время по умолчанию для новых записей. При создании записи его можно поменять."
+          }
+        }
+      }
+    },
+    "reminderLead.hours1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 hour before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 сағат бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За 1 час"
+          }
+        }
+      }
+    },
+    "reminderLead.hours2" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 hours before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 сағат бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За 2 часа"
+          }
+        }
+      }
+    },
+    "reminderLead.hours3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 hours before"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 сағат бұрын"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За 3 часа"
+          }
+        }
+      }
+    },
+    "reminderLead.morning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morning of the visit (9:00)"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Келу күні таңертең (9:00)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Утром в день визита (9:00)"
+          }
+        }
+      }
+    },
+    "reminderLead.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When to send the reminder"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Еске салуды қашан жіберу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда отправлять напоминание"
           }
         }
       }
@@ -2918,6 +3263,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Спасибо! Запись подтверждена, мастер ждёт вас %1$@ в %2$@."
+          }
+        }
+      }
+    },
+    "whatsapp.reply.contactUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The master is not taking messages through this link right now. Please contact them another way."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шебер қазір бұл сілтеме арқылы хабарлама қабылдамайды. Онымен басқа жолмен байланысыңыз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мастер сейчас не принимает сообщения по этой ссылке. Свяжитесь с ним другим способом."
           }
         }
       }
@@ -11885,7 +12253,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "+ Add client"
+            "value" : "+ New appointment"
           }
         },
         "kk" : {
@@ -14921,19 +15289,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remind the client on WhatsApp 2 hours before"
+            "value" : "Remind the client on WhatsApp"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клиентке WhatsApp арқылы 2 сағат бұрын еске салу"
+            "value" : "Клиентке WhatsApp арқылы еске салу"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Напомнить клиенту в WhatsApp за 2 часа"
+            "value" : "Напомнить клиенту в WhatsApp"
           }
         }
       }

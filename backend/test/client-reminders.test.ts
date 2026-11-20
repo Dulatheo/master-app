@@ -20,7 +20,7 @@ test('reminder configuration: off without a template, complete otherwise', () =>
   assert.equal(reminderConfiguration(whatsappEnv), null);
   const config = reminderConfiguration({ ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder' });
   assert.deepEqual(config, { ...{ phoneNumberId: whatsappEnv.WHATSAPP_PHONE_NUMBER_ID, accessToken: whatsappEnv.WHATSAPP_ACCESS_TOKEN },
-    template: 'jazu_visit_reminder', language: 'ru', graphVersion: 'v23.0', buttons: false });
+    template: 'jazu_visit_reminder', language: 'ru', graphVersion: 'v23.0', buttons: false, contactTemplate: null });
   assert.equal(reminderConfiguration({ ...whatsappEnv, WHATSAPP_REMINDER_TEMPLATE: 'jazu_visit_reminder', WHATSAPP_REMINDER_TEMPLATE_LANGUAGE: 'kk' })?.language, 'kk');
   for (const [key, value] of Object.entries({ WHATSAPP_REMINDER_TEMPLATE: 'Bad Name', WHATSAPP_PHONE_NUMBER_ID: '', WHATSAPP_ACCESS_TOKEN: 'short',
     WHATSAPP_REMINDER_TEMPLATE_LANGUAGE: 'russian', WHATSAPP_GRAPH_VERSION: 'latest' })) {
@@ -32,6 +32,12 @@ test('reminder configuration: off without a template, complete otherwise', () =>
   assert.equal(reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'false' })?.buttons, false);
   assert.throws(() => reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'true' }), /WHATSAPP_APP_SECRET/);
   assert.throws(() => reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'yes' }), /WHATSAPP_REMINDER_BUTTONS/);
+  // The contact template has the same two buttons and a link: buttons must be on.
+  const withButtons = { ...withTemplate, WHATSAPP_REMINDER_BUTTONS: 'true', WHATSAPP_APP_SECRET: 'test'.repeat(8) };
+  assert.equal(reminderConfiguration({ ...withButtons, WHATSAPP_REMINDER_CONTACT_TEMPLATE: 'jazu_visit_reminder_2_contact' })?.contactTemplate, 'jazu_visit_reminder_2_contact');
+  assert.equal(reminderConfiguration(withButtons)?.contactTemplate, null);
+  assert.throws(() => reminderConfiguration({ ...withTemplate, WHATSAPP_REMINDER_CONTACT_TEMPLATE: 'jazu_visit_reminder_2_contact' }), /WHATSAPP_REMINDER_BUTTONS=true/);
+  assert.throws(() => reminderConfiguration({ ...withButtons, WHATSAPP_REMINDER_CONTACT_TEMPLATE: 'Bad Name' }), /WHATSAPP_REMINDER_CONTACT_TEMPLATE/);
 });
 
 test('reminder message with buttons: "Confirm" then "Cancel", each with the reminder\'s token', () => {
@@ -43,6 +49,14 @@ test('reminder message with buttons: "Confirm" then "Cancel", each with the remi
     { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: `cancel:${token}` }] },
   ]);
   assert.equal(reminderMessage({ template: 'jazu_visit_reminder', language: 'ru', buttons: false }, '+77000000002', params, token).template.components.length, 1);
+  // A master with "Write to the master" on: the contact template and its link button with the master's code.
+  const config = { template: 'jazu_visit_reminder_2', contactTemplate: 'jazu_visit_reminder_2_contact', language: 'ru', buttons: true };
+  const contact = reminderMessage(config, '+77000000002', params, token, 'AbCdEf123456');
+  assert.equal(contact.template.name, 'jazu_visit_reminder_2_contact');
+  assert.deepEqual(contact.template.components.at(-1), { type: 'button', sub_type: 'url', index: '2', parameters: [{ type: 'text', text: 'AbCdEf123456' }] });
+  // Without the master's code, or without a contact template: the plain buttons template.
+  assert.equal(reminderMessage(config, '+77000000002', params, token, null).template.name, 'jazu_visit_reminder_2');
+  assert.equal(reminderMessage({ ...config, contactTemplate: null }, '+77000000002', params, token, 'AbCdEf123456').template.components.length, 3);
 });
 
 test('reminder message: five body parameters in order, Kazakhstan time, flat text', () => {
@@ -193,6 +207,26 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
       const late = await book(master, 16, true);
       await db.pool.query("UPDATE calendar_events SET created_at=starts_at-interval '1 hour' WHERE id=$1", [late]);
       assert.deepEqual(await runBefore(16, 50), { sent: 0, failed: 0 });
+    });
+
+    await t.test('the reminder goes out at the time chosen for the visit, else at the master\'s default', async () => {
+      // Next day, at hours no other test uses. A visit booked with "an hour before".
+      const created = await call('/bookings', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Айгерим', phone: '+77000000090', note: '' },
+        services: [service], starts: [at(36).toISO()], note: '', remindClient: true, reminderLead: 'hours1' }, master);
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      assert.deepEqual(await runBefore(36), { sent: 0, failed: 0 }); // 110 minutes before: not yet.
+      assert.deepEqual(await runBefore(36, 55), { sent: 1, failed: 0 });
+      assert.equal((await call('/bookings', 'POST', { requestId: randomUUID(), client: { id: randomUUID(), name: 'Айгерим', phone: '+77000000091', note: '' },
+        services: [service], starts: [at(36).toISO()], note: '', remindClient: true, reminderLead: 'weekly' }, master)).status, 400);
+      // The master's default: three hours before, for a visit without its own choice.
+      assert.deepEqual((await call('/reminder-settings', 'GET', undefined, master)).body, { lead: 'hours2' });
+      assert.deepEqual((await call('/reminder-settings', 'PUT', { lead: 'hours3' }, master)).body, { lead: 'hours3' });
+      assert.equal((await call('/reminder-settings', 'PUT', { lead: 'sometimes' }, master)).status, 400);
+      assert.deepEqual((await call('/reminder-settings', 'GET', undefined, otherMaster)).body, { lead: 'hours2' });
+      await book(master, 43, true);
+      assert.deepEqual(await reminders.runOnce(at(43).minus({ minutes: 185 }).toJSDate()), { sent: 0, failed: 0 });
+      assert.deepEqual(await reminders.runOnce(at(43).minus({ minutes: 175 }).toJSDate()), { sent: 1, failed: 0 });
+      assert.equal((await call('/reminder-settings', 'PUT', { lead: 'hours2' }, master)).status, 200);
     });
 
     await t.test('a visit moved to another time is reminded again for the new time', async () => {

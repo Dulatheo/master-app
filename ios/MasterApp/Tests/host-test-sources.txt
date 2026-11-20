@@ -28,6 +28,8 @@ Features/Support/SupportRepository.swift
 Features/Support/MockSupportRepository.swift
 Features/Support/SupportViewModel.swift
 Features/Support/AppInfo.swift
+Features/ClientContact/ClientContactRepository.swift
+Features/ClientContact/ReminderSettingsStore.swift
 App/AppDependencies.swift
 App/AppSessionHost.swift
 More/SettingsEditor.swift

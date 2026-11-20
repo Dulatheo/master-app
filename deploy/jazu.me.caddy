@@ -1,7 +1,7 @@
 # Imported from /etc/caddy/Caddyfile (`import jazu.me.caddy`), next to api.jazu.me.caddy.
 # jazu.me is the static product site (/var/www/jazu, built from site/), except the client
 # booking page, which the API serves: the page itself, its assets and the two API areas it
-# calls from the same origin. The API's PUBLIC_ORIGIN must be https://jazu.me so that the
+# calls from the same origin, and the reminders' "Write to the master" links. The API's PUBLIC_ORIGIN must be https://jazu.me so that the
 # customer endpoints accept requests from this page.
 jazu.me {
 	encode zstd gzip
@@ -19,7 +19,8 @@ jazu.me {
 		redir {uri} permanent
 	}
 
-	@booking path /book/* /booking-assets/* /v1/public/* /v1/customer/*
+	# /c/<code>: the "Write to the master" button of WhatsApp reminders (backend/src/client-contact.ts).
+	@booking path /book/* /booking-assets/* /v1/public/* /v1/customer/* /c/*
 	handle @booking {
 		reverse_proxy 127.0.0.1:3000
 	}

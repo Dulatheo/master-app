@@ -14,7 +14,7 @@ import { SubscriptionsService } from './subscriptions';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
-  e.starts_at AS start,e.ends_at AS end,e.services,e.note,e.remind_client AS "remindClient",e.status,e.series_id AS "seriesId",e.workplace,
+  e.starts_at AS start,e.ends_at AS end,e.services,e.note,e.remind_client AS "remindClient",e.reminder_lead AS "reminderLead",e.status,e.series_id AS "seriesId",e.workplace,
   e.created_at AS "createdAt",nullif(e.customer_note,'') AS "customerNote",e.parent_id AS "parentId",
   (SELECT r.client_replied_at FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at
     AND r.client_reply='confirmed') AS "clientConfirmedAt",
@@ -577,9 +577,10 @@ export class WorkspaceService {
         await this.checkSlot(client, masterId, profile, start, minutes, 'booking');
         const id = randomUUID();
         await client.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,services,note,remind_client,series_id,workplace,buffer_minutes,
-            discount_kind,discount_value,discount_source,discount_minor,discount_label)
-          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(services), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0,
-            off ? discount!.kind : null, off ? discount!.value : null, off ? discount!.source : null, off, off ? discount!.label ?? null : null]);
+            discount_kind,discount_value,discount_source,discount_minor,discount_label,reminder_lead)
+          VALUES($1,$2,'booking',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, [id, masterId, input.client.id, start.toISO(), start.plus({ minutes }).toISO(), JSON.stringify(services), input.note, input.remindClient, seriesId, JSON.stringify(workplaceAt(profile, start, minutes)), input.bufferMinutes ?? 0,
+            off ? discount!.kind : null, off ? discount!.value : null, off ? discount!.source : null, off, off ? discount!.label ?? null : null,
+            input.reminderLead ?? null]);
         // The break after the visit may run past working hours; it only has to be free (409 otherwise).
         if (input.bufferMinutes) await this.addBuffer(client, masterId, id);
         ids.push(id);

@@ -87,6 +87,15 @@ test('HTTP: Meta verifies the callback URL and posts signed updates', async () =
   });
 });
 
+test('HTTP: a malformed "Write to the master" link gets the page, not a redirect', async () => {
+  await withApp(null, async url => {
+    const response = await fetch(url.replace('/v1/whatsapp/webhook', '/c/%3Cscript%3E'), { redirect: 'manual' });
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get('content-type') ?? '', /^text\/html/);
+    assert.doesNotMatch(await response.text(), /<script>/);
+  });
+});
+
 test('HTTP: without the app secret the webhook does not exist', async () => {
   await withApp(null, async url => {
     assert.equal((await fetch(`${url}?hub.mode=subscribe&hub.verify_token=${config.verifyToken}&hub.challenge=1`)).status, 404);

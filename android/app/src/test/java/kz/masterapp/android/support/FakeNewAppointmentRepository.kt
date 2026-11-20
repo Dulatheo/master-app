@@ -27,7 +27,7 @@ class FakeNewAppointmentRepository : NewAppointmentRepository {
 
     override suspend fun createBooking(
         client: Client, services: List<Service>, starts: List<String>, note: String, remindClient: Boolean,
-        expectedWorkplaces: List<Workplace?>?, bufferMinutes: Int, discount: VisitDiscount?,
+        expectedWorkplaces: List<Workplace?>?, bufferMinutes: Int, discount: VisitDiscount?, reminderLead: String?,
     ): String? {
         created.add(Created(client, services, starts, note, remindClient, expectedWorkplaces, bufferMinutes, discount))
         if (fails) throw ApiFailure(status = 500)

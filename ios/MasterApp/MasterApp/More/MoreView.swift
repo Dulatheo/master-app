@@ -742,9 +742,21 @@ private struct SettingsDetailSheet: View {
             }
         case .bookingSettings:
             ScrollView {
-                Card {
-                    // The editor copy is in the environment; the saves and their errors belong to `source`.
-                    BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), session: source.session)
+                VStack(spacing: 10) {
+                    Card {
+                        // The editor copy is in the environment; the saves and their errors belong to `source`.
+                        BookingSettingsView(viewModel: BookingSettingsViewModel(store: source.bookingSettingsStore), session: source.session)
+                    }
+                    // The reminders' "Write to the master" button, with its own saves.
+                    // Reminders to clients: when they go out by default, and the "Write to the master" button.
+                    Card {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ReminderDefaultSection(store: source.reminderSettings, session: source.session,
+                                                   subscription: source.subscriptionStore) { isPaywallPresented = true }
+                            ClientContactSection(repository: source.clientContactRepository, session: source.session,
+                                                 subscription: source.subscriptionStore) { isPaywallPresented = true }
+                        }
+                    }
                 }.padding(Spacing.lg)
             }
         case .bookingPage:

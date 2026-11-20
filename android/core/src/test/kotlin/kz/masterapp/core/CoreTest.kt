@@ -27,6 +27,12 @@ class CoreTest {
         assertEquals(false, wireJson.decodeFromString<PushSettings>("""{"bookingRequests":true,"cancellations":true,"confirmations":false}""").confirmations)
     }
 
+    @Test fun clientContactRoundTripsWithTheServerShape() {
+        val contact = wireJson.decodeFromString<ClientContact>("""{"enabled":true,"phone":"+77017778899"}""")
+        assertEquals(ClientContact(true, "+77017778899"), contact)
+        assertEquals("""{"enabled":true,"phone":"+77017778899"}""", wireJson.encodeToString(ClientContact.serializer(), contact))
+    }
+
     @Test fun serverPolicyRejectsPublicCleartextAndCredentials() {
         for (url in listOf("http://10.0.2.2:3000/v1", "http://MacBook-Pro-Dulat.local:3000/v1", "http://192.168.1.5:3000/v1",
             "http://example.com/v1", "http://172.32.0.1/v1", "http://mac.local.evil/v1", "https://user:secret@example.com/v1", "https://example.com/v1?token=x", "https://example.com/v1#x", "https://example.com")) assertNull(validApiUrl(url, true), url)
@@ -95,6 +101,22 @@ class CoreTest {
             store.write(url, Session("token", "2099-01-01T00:00:00Z", "master"))
             test(Api(url,true,store), server, store)
         }
+    }
+    @Test fun reminderTimeGoesWithTheBookingOnlyWhenTheReminderIsOnAndTheDefaultRoundTrips() = withApi { api, server, _ ->
+        val client = Client(id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", name = "Асем", phone = "+77011234567")
+        val service = Service(id = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb", name = "Маникюр", minutes = 60, priceMinor = 700000)
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(201).setBody("""{"ids":["e"]}""")) }
+        api.createBooking(client, listOf(service), listOf("2026-11-18T11:00:00.000Z"), "", remindClient = true, reminderLead = "evening")
+        assertEquals("evening", wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["reminderLead"]?.jsonPrimitive?.content)
+        api.createBooking(client, listOf(service), listOf("2026-11-18T12:00:00.000Z"), "", remindClient = false, reminderLead = "evening")
+        assertNull(wireJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["reminderLead"])
+        server.enqueue(MockResponse().setBody("""{"lead":"morning"}"""))
+        assertEquals(ReminderSettings("morning"), api.reminderSettings())
+        assertEquals("/v1/reminder-settings", server.takeRequest().path)
+        server.enqueue(MockResponse().setBody("""{"lead":"day"}"""))
+        assertEquals("day", api.saveReminderSettings(ReminderSettings("day")).lead)
+        assertEquals("""{"lead":"day"}""", server.takeRequest().body.readUtf8())
+        assertEquals(6, reminderLeads.size)
     }
     @Test fun expensesReadAMonthAndSendTheirSaves() = withApi { api, server, _ ->
         server.enqueue(MockResponse().setBody("""{"month":"2026-11","today":"2026-11-04","totalMinor":12240000,

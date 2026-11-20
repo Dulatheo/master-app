@@ -1,5 +1,9 @@
 package kz.masterapp.android
 
+import kz.masterapp.android.features.clientcontact.ApiClientContactRepository
+import kz.masterapp.android.features.clientcontact.ClientContactStore
+import kz.masterapp.android.features.clientcontact.ApiReminderSettingsRepository
+import kz.masterapp.android.features.clientcontact.ReminderSettingsStore
 import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +96,8 @@ class AppDependencies(
 
     val router = AppRouter()
     /** Push on this phone: the token, the toggles, taps and Home's "notifications are off" banner. */
+    val clientContact = ClientContactStore(session, api?.let(::ApiClientContactRepository))
+    val reminderSettings = ReminderSettingsStore(session, api?.let(::ApiReminderSettingsRepository))
     val push = PushCenter(session, api?.let(::ApiPushRepository), router, bookings, history, preferences, pushPlatform)
     val registration = RegistrationFlow(preferences)
     val language = AppLanguage(preferences)
