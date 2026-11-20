@@ -7,21 +7,30 @@ struct ReminderLeadPicker: View {
     var locked = false
     var onLocked: () -> Void = {}
 
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
-        // Outside a Form or List a menu picker shows only the selected value, not its label:
-        // the title is drawn above it, so long choices ("Вечером накануне (19:00)") keep one line.
-        VStack(alignment: .leading, spacing: 2) {
+        // The title sits above the choice, so long choices ("Вечером накануне (19:00)") keep one line.
+        // A Menu with a plain label, not a menu-style Picker: the Picker's button adds its own inset,
+        // which pushed the value right of the title.
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(title)
                 if locked { PremiumBadge() }
             }
-            Picker(title, selection: Binding(get: { selection }, set: { value in if locked { onLocked() } else { selection = value } })) {
-                ForEach(ReminderLead.allCases) { lead in Text(lead.title).tag(lead) }
+            Menu {
+                Picker(title, selection: Binding(get: { selection }, set: { value in if locked { onLocked() } else { selection = value } })) {
+                    ForEach(ReminderLead.allCases) { lead in Text(lead.title).tag(lead) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(selection.title)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                }
+                .foregroundColor(isEnabled ? AppColor.brand : AppColor.textSecondary)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .tint(AppColor.brand)
             .accessibilityLabel(locked ? title + ", " + Strings.Subscription.premiumBadge : title)
+            .accessibilityValue(selection.title)
             .accessibilityIdentifier("reminder-lead")
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -127,9 +127,6 @@ struct NewAppointmentView: View {
                         .font(AppFont.body)
                     timeSection
                     reminderSection
-                    if remindClient && !subscription.isLocked {
-                        Card { ReminderLeadChoice(store: dependencies.reminderSettings, choice: $reminderLead) }
-                    }
                     detailsSection
                 }
                 .padding(Spacing.lg)
@@ -554,23 +551,34 @@ struct NewAppointmentView: View {
                 set: { on in if subscription.isLocked { isPaywallPresented = true } else { remindClient = on } })
     }
 
+    /// The reminder switch and, while it is on, when the reminder goes out: one card.
+    private var reminderSection: some View {
+        Card {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                reminderToggle
+                if remindClient && !subscription.isLocked {
+                    CardRowDivider()
+                    ReminderLeadChoice(store: dependencies.reminderSettings, choice: $reminderLead)
+                }
+            }
+        }
+    }
+
     /// The whole row toggles: a bare Toggle in this scrolling sheet only reacted to drags, not taps. Reminders are
     /// Premium: without it the row stays off and opens the paywall.
-    private var reminderSection: some View {
+    private var reminderToggle: some View {
         Button {
             if subscription.isLocked { isPaywallPresented = true } else { remindClient.toggle() }
         } label: {
-            Card {
-                Toggle(isOn: reminder) {
-                    HStack(spacing: 8) {
-                        Text(Strings.NewAppointment.remindClient)
-                        if subscription.isLocked { PremiumBadge() }
-                    }
+            Toggle(isOn: reminder) {
+                HStack(spacing: 8) {
+                    Text(Strings.NewAppointment.remindClient)
+                    if subscription.isLocked { PremiumBadge() }
                 }
-                .font(.subheadline)
-                .foregroundColor(AppColor.ink)
-                .allowsHitTesting(false)
             }
+            .font(.subheadline)
+            .foregroundColor(AppColor.ink)
+            .allowsHitTesting(false)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
