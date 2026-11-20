@@ -734,8 +734,9 @@ struct NewAppointmentView: View {
             if await model.create(client: selectedClient, services: services, start: selectedStart,
                                   note: note, remindClient: remindClient && !subscription.isLocked, bufferMinutes: bufferMinutes,
                                   discount: discountAmount > 0 ? discount : nil,
-                                  // The time the sheet shows, so what the master saw is what is saved.
-                                  reminderLead: reminderLead ?? dependencies.reminderSettings.lead) {
+                                  // The time the sheet shows, so what the master saw is what is saved. Before the
+                                  // master's default has loaded none is sent: the server applies the real default.
+                                  reminderLead: reminderLead ?? (dependencies.reminderSettings.isLoaded ? dependencies.reminderSettings.lead : nil)) {
                 // Keep validation suspended throughout the dismissal animation.
                 dismiss()
             } else {

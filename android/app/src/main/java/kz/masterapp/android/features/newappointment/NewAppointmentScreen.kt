@@ -170,8 +170,9 @@ import java.time.LocalDate
                 validation?.let { Hint(s(it)) }
                 Action(s("newAppointment.create"), validClient && validServices && validTime && !vm.busy) {
                     vm.create(selected!!, discount?.takeIf { discountOff > 0 }, remindClient = draft.remindClient && !locked,
-                        // The time the form shows, so what the master saw is what is saved.
-                        reminderLead = draft.reminderLead ?: dependencies.reminderSettings.lead)
+                        // The time the form shows, so what the master saw is what is saved. Before the
+                        // master's default has loaded none is sent: the server applies the real default.
+                        reminderLead = draft.reminderLead ?: dependencies.reminderSettings.run { lead.takeIf { loaded } })
                 }
             }
         }
