@@ -122,15 +122,8 @@ struct DiscountValueEditor: View {
         .onAppear { if let percent, !Self.presets.contains(percent) { otherPercent = true } }
     }
 
-    /// "15000" → "15 000".
-    static func grouped(_ text: String) -> String {
-        let digits = String(text.filter(\.isNumber).prefix(8)).replacingOccurrences(of: "^0+", with: "", options: .regularExpression)
-        guard let value = Int(digits) else { return "" }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = " "
-        return formatter.string(from: NSNumber(value: value)) ?? digits
-    }
+    /// "15000" → "15 000", at most 8 digits.
+    static func grouped(_ text: String) -> String { PriceInput.grouped(text, maxDigits: 8) }
     static func amount(_ text: String) -> Int? { Int(text.filter(\.isNumber)) }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
