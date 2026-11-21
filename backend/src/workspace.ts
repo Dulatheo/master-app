@@ -156,11 +156,12 @@ export class WorkspaceService {
     if (!row) throw new NotFoundException();
     const { visitDays, ...client } = row;
     const done = (await this.db.pool.query(
-      `SELECT e.ends_at AS "end",e.services,${visitNetMinor}::int AS "netMinor" FROM calendar_events e
+      `SELECT e.ends_at AS "end",e.services,${visitNetMinor}::text AS "netMinor" FROM calendar_events e
        WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now() ORDER BY e.starts_at`,
-      [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[]; netMinor: number }[];
+      [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[]; netMinor: string }[];
     // What the client actually paid: the amount the master set, else services minus the discount.
-    const totalMinor = done.reduce((sum, visit) => sum + visit.netMinor, 0);
+    // A bigint sum can pass the int range, so it comes as text, as in the reports.
+    const totalMinor = done.reduce((sum, visit) => sum + Number(visit.netMinor), 0);
     const counts = new Map<string, number>();
     for (const visit of done) for (const service of visit.services) counts.set(service.name, (counts.get(service.name) ?? 0) + 1);
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
