@@ -334,7 +334,7 @@ class NotificationsBehaviorTest {
         }
         loadFeed("all")
         loadFeed("all", reset = false)
-        Assert.assertEquals(listOf("filter=all&limit=20", "filter=all&limit=20&cursor=n+2%26x"), feedQueries.toList())
+        Assert.assertEquals(listOf("filter=all&limit=20&confirmations=1", "filter=all&limit=20&confirmations=1&cursor=n+2%26x"), feedQueries.toList())
         Assert.assertEquals(listOf("a", "b", "c"), feedIds())
         Assert.assertEquals("old", requests.items[1].readAt)
         Assert.assertNull(requests.cursor)

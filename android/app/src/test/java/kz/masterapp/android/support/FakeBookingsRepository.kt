@@ -8,7 +8,7 @@ class FakeBookingsRepository : BookingsRepository {
     /** What the "server" answers for each client's visits. */
     var visits: Map<String, List<Event>> = emptyMap()
     var fails = false
-    /** "visits:id", "cancel:id", "confirm:id", "restore:id", "noShow:id:true", "note:id:text" in call order. */
+    /** "visits:id", "cancel:id", "confirm:id", "restore:id", "noShow:id:true", "note:id:text", "amount:id:minor" in call order. */
     val calls = mutableListOf<String>()
 
     private fun record(call: String) {
@@ -22,4 +22,5 @@ class FakeBookingsRepository : BookingsRepository {
     override suspend fun restore(id: String) = record("restore:$id")
     override suspend fun setNoShow(id: String, noShow: Boolean) = record("noShow:$id:$noShow")
     override suspend fun saveNote(id: String, note: String) = record("note:$id:$note")
+    override suspend fun setAmount(id: String, amountMinor: Long?) = record("amount:$id:$amountMinor")
 }

@@ -13,5 +13,7 @@ final class MockBookingsRepository: BookingsRepository {
 
     func saveNote(_ id: UUID, _ note: String) async throws {}
 
+    func setAmount(_ id: UUID, _ amountMinor: Int?) async throws {}
+
     func clientVisits(_ clientID: UUID) async throws -> [BackendEvent] { [] }
 }

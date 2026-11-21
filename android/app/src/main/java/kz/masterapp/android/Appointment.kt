@@ -22,6 +22,12 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -213,20 +219,7 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
                 DetailRow(s("history.detailAddress")) { Text(place.label, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End) }
                 HorizontalDivider(color = Color(0xFFE6ECE9))
             }
-            DetailRow(s("history.detailPrice")) {
-                val discount = event.discount
-                if (discount != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(grouped(event.fullCost) + " ₸", color = Faint, fontSize = 12.5.sp, textDecoration = TextDecoration.LineThrough)
-                    Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = if (status.off) TextDecoration.LineThrough else TextDecoration.None)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("detail-discount")) {
-                        PriceTagIcon()
-                        Text(s("discount.detail", "−" + grouped(discount.amountMinor) + " ₸", when (discount.source) {
-                            "personal" -> s("discount.sourcePersonal"); "promotion" -> s("discount.sourcePromotion", discount.label ?: ""); else -> s("discount.sourceCustom")
-                        }),
-                            color = DiscountText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    }
-                } else Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = if (status.off) TextDecoration.LineThrough else TextDecoration.None)
-            }
+            PriceRow(vm, event, status, editable = status == AppointmentStatus.DONE && back == null)
         }
         if (instant(event.start) > Instant.now() && (status == AppointmentStatus.UPCOMING || status == AppointmentStatus.PENDING)) VisitHistory(vm, event, openVisit)
         event.customerNote?.trim()?.takeIf { it.isNotEmpty() }?.let { comment ->
@@ -385,6 +378,74 @@ private val ChipBorder = Color(0xFFCFE5DA)
         SheetAction(s("appointment.back"), Label, Soft, enabled, Modifier.weight(1f), onBack)
         SheetAction(yes, Color.White, WarningFill, enabled, Modifier.weight(1f).testTag("appointment-confirm"), onYes)
     }
+}
+
+/**
+ * "Стоимость": a completed visit's amount can be changed in place with the pencil next to the title,
+ * typed in whole tenge and grouped by thousands as on every price field.
+ */
+@Composable private fun PriceRow(vm: BookingsViewModel, event: Event, status: AppointmentStatus, editable: Boolean) {
+    var editing by remember(event.id) { mutableStateOf(false) }
+    var draft by remember(event.id) { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val typed = draft.toLongOrNull()
+    fun save(minor: Long?) = vm.saveAmount(event, minor) { editing = false }
+    Row(Modifier.fillMaxWidth().padding(vertical = if (editing) 6.dp else 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(s("history.detailPrice"), color = Label, fontSize = 13.5.sp)
+            if (editable && !editing) IconButton({ draft = (event.cost / 100).toString(); editing = true }, Modifier.size(32.dp).testTag("visit-amount-edit")) {
+                Icon(Icons.Rounded.Edit, s("appointment.amountEdit"), Modifier.size(16.dp), tint = Faint)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (editing && editable) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.widthIn(max = 150.dp).clip(RoundedCornerShape(10.dp)).background(Color.White).border(1.5.dp, Green, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(draft, { value -> draft = value.filter(Char::isDigit).trimStart('0').take(9).ifEmpty { if (value.any(Char::isDigit)) "0" else "" } },
+                        Modifier.weight(1f, fill = false).focusRequester(focus).testTag("visit-amount-field"),
+                        textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (typed != null && !vm.busy) save(typed * 100) }),
+                        singleLine = true, cursorBrush = SolidColor(Green), visualTransformation = remember { PriceGroupingTransformation() })
+                    Text(" ₸", color = Secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                IconButton({ editing = false }, Modifier.size(32.dp).clip(CircleShape).background(Color.White).testTag("visit-amount-cancel")) {
+                    Icon(Icons.Rounded.Close, s("appointment.amountCancel"), Modifier.size(16.dp), tint = Label)
+                }
+                IconButton({ save(typed!! * 100) }, Modifier.size(32.dp).clip(CircleShape).background(if (typed != null) Green else Green.copy(alpha = 0.5f)).testTag("visit-amount-save"),
+                    enabled = typed != null && !vm.busy) {
+                    Icon(Icons.Rounded.Check, s("appointment.amountSave"), Modifier.size(16.dp), tint = Color.White)
+                }
+            }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        } else CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontSize = 13.5.sp, color = Ink)) { PriceValue(event, status) }
+    }
+    if (editing && editable && event.finalMinor != null) {
+        Text(s("appointment.amountReset") + " · " + grouped(event.calculatedCost) + " ₸",
+            Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable(enabled = !vm.busy) { save(null) }.testTag("visit-amount-reset"),
+            color = Green, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+    }
+}
+
+@Composable private fun PriceValue(event: Event, status: AppointmentStatus) {
+    val discount = event.discount
+    val strike = if (status.off) TextDecoration.LineThrough else TextDecoration.None
+    if (event.finalMinor != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (event.calculatedCost != event.cost) Text(grouped(event.calculatedCost) + " ₸", color = Faint, fontSize = 12.5.sp, textDecoration = TextDecoration.LineThrough)
+        Text(grouped(event.cost) + " ₸", Modifier.testTag("visit-amount"), fontWeight = FontWeight.Bold)
+        Text(s("appointment.amountChanged"), color = Faint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    } else if (discount != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(grouped(event.fullCost) + " ₸", color = Faint, fontSize = 12.5.sp, textDecoration = TextDecoration.LineThrough)
+        Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = strike)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("detail-discount")) {
+            PriceTagIcon()
+            Text(s("discount.detail", "−" + grouped(discount.amountMinor) + " ₸", when (discount.source) {
+                "personal" -> s("discount.sourcePersonal"); "promotion" -> s("discount.sourcePromotion", discount.label ?: ""); else -> s("discount.sourceCustom")
+            }),
+                color = DiscountText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    } else Text(grouped(event.cost) + " ₸", fontWeight = FontWeight.Bold, textDecoration = strike)
 }
 
 @Composable private fun DetailRow(title: String, value: @Composable () -> Unit) {

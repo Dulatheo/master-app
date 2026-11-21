@@ -53,6 +53,9 @@ class BookingsStore(
 
     fun restore(id: String, onDone: () -> Unit = {}) = requests.write({ connected.restore(id) }, onDone)
 
+    /** The new amount and the totals (history, client card, reports) arrive with the reload. */
+    fun setAmount(id: String, amountMinor: Long?, onDone: () -> Unit = {}) = requests.write({ connected.setAmount(id, amountMinor) }, onDone)
+
     /** Saves the master's note on one visit; lists show it right away, without a reload. */
     fun saveNote(id: String, note: String, onSaved: () -> Unit = {}) = requests.save {
         val text = note.trim()

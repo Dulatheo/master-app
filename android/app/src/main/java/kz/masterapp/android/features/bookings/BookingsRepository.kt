@@ -13,6 +13,8 @@ interface BookingsRepository {
     /** Marks a finished visit as a no-show, or returns it to completed. */
     suspend fun setNoShow(id: String, noShow: Boolean)
     suspend fun saveNote(id: String, note: String)
+    /** What a completed visit came to, in minor units; null goes back to services minus the discount. */
+    suspend fun setAmount(id: String, amountMinor: Long?)
 }
 
 class ApiBookingsRepository(private val api: Api) : BookingsRepository {
@@ -22,4 +24,5 @@ class ApiBookingsRepository(private val api: Api) : BookingsRepository {
     override suspend fun restore(id: String) { api.restore(id) }
     override suspend fun setNoShow(id: String, noShow: Boolean) { api.attendance(id, noShow) }
     override suspend fun saveNote(id: String, note: String) { api.bookingNote(id, note) }
+    override suspend fun setAmount(id: String, amountMinor: Long?) { api.bookingAmount(id, amountMinor) }
 }

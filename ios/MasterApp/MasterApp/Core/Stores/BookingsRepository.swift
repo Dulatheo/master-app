@@ -13,6 +13,8 @@ protocol BookingsRepository: AnyObject {
     func setNoShow(_ id: UUID, _ noShow: Bool) async throws
     /// Saves the master's note on one visit; an empty note removes it.
     func saveNote(_ id: UUID, _ note: String) async throws
+    /// What a completed visit came to, in minor units; nil goes back to the services minus the discount.
+    func setAmount(_ id: UUID, _ amountMinor: Int?) async throws
     /// A client's visits. A read made stale by a save is retried; one made stale by a newer read or another session throws `CancellationError`.
     func clientVisits(_ clientID: UUID) async throws -> [BackendEvent]
 }
@@ -47,8 +49,22 @@ final class BackendBookingsRepository: BookingsRepository {
         let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/note", method: "PUT", body: ["note": note])
     }
 
+    func setAmount(_ id: UUID, _ amountMinor: Int?) async throws {
+        let _: EmptyResponse = try await backend.send("bookings/\(id.uuidString)/amount", method: "PUT", body: VisitAmountBody(amountMinor: amountMinor))
+    }
+
     func clientVisits(_ clientID: UUID) async throws -> [BackendEvent] {
         let page: EventListPage = try await requests.read("clients/\(clientID.uuidString)/visits")
         return page.items
+    }
+}
+
+/// `{"amountMinor": null}` resets the amount, so the key is sent even when it is nil.
+struct VisitAmountBody: Encodable {
+    var amountMinor: Int?
+    private enum CodingKeys: String, CodingKey { case amountMinor }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(amountMinor, forKey: .amountMinor)
     }
 }

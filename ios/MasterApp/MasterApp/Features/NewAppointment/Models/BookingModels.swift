@@ -53,12 +53,16 @@ struct Booking: Identifiable {
     var discount: BookingDiscount? = nil
     /// The client confirmed this visit from the WhatsApp reminder (the server's `clientConfirmedAt`).
     var clientConfirmed = false
+    /// What a completed visit came to when the master changed it, whole tenge; nil: [calculatedPrice].
+    var finalAmount: Int? = nil
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     /// Before the discount.
     var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
+    /// The services minus the discount, as booked.
+    var calculatedPrice: Int { fullPrice - (discount?.amount ?? 0) }
     /// What the client pays; every total in the app counts this.
-    var price: Int { fullPrice - (discount?.amount ?? 0) }
+    var price: Int { finalAmount ?? calculatedPrice }
     var end: Date { start.addingTimeInterval(Double(minutes) * 60) }
     var serviceNames: String { services.map(\.name).joined(separator: ", ") }
 }

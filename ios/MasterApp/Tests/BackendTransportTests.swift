@@ -796,21 +796,21 @@ struct BackendTransportTests {
         historyMark = ScriptedProtocol.requests().count
         ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n1, eventID: e1), notification(n2, kind: "booking_cancelled", status: "cancelled")], cursor: "A B", unread: 2, pending: 1))])
         await feed.reload()
-        check(feedQueries(since: historyMark) == ["filter=all&limit=20"], "The feed asks for the first page of all notifications")
+        check(feedQueries(since: historyMark) == ["filter=all&limit=20&confirmations=1"], "The feed asks for the first page of all notifications")
         check(feed.items.map(\.id) == [n1, n2] && feed.nextCursor == "A B" && feed.unreadCount == 2 && feed.pendingCount == 1 && feed.loadedFilter == "all" && feed.loadError == nil && !feed.loading, "A feed load sets the rows, cursor, counts and loaded filter")
         check(feedState.session.lastError == nil, "A feed read shows no shared error")
 
         historyMark = ScriptedProtocol.requests().count
         ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n2, kind: "booking_cancelled", status: "cancelled"), notification(n3)], unread: 3, pending: 2))])
         await feed.loadMore()
-        check(feedQueries(since: historyMark) == ["filter=all&limit=20&cursor=A%20B"], "The next page sends the cursor percent-encoded")
+        check(feedQueries(since: historyMark) == ["filter=all&limit=20&confirmations=1&cursor=A%20B"], "The next page sends the cursor percent-encoded")
         check(feed.items.map(\.id) == [n1, n2, n3] && feed.nextCursor == nil && feed.unreadCount == 3 && feed.pendingCount == 2, "The next page skips rows already listed and updates the counts")
 
         feed.select(.requests)
         historyMark = ScriptedProtocol.requests().count
         ScriptedProtocol.enqueue(path: "notifications", [.response(200, try feedPage([notification(n1, eventID: e1)], pending: 1))])
         await feed.reload()
-        check(feedQueries(since: historyMark) == ["filter=requests&limit=20"] && feed.loadedFilter == "requests" && feed.items.map(\.id) == [n1], "A filter change reloads the first page of that filter")
+        check(feedQueries(since: historyMark) == ["filter=requests&limit=20&confirmations=1"] && feed.loadedFilter == "requests" && feed.items.map(\.id) == [n1], "A filter change reloads the first page of that filter")
 
         // A reload that a newer one overtook is dropped.
         ScriptedProtocol.enqueue(path: "notifications", [.held(200, try feedPage([notification(n2)])), .response(200, try feedPage([notification(n3)]))])
@@ -927,6 +927,23 @@ struct BackendTransportTests {
         check(cancelStore.booking(id: nsID)?.note == "Bring ID" && homeReads(since: historyMark) == 0, "The local note follows and Home is not re-read")
         ScriptedProtocol.enqueue([.response(500, boom)])
         check(!(await cancelStore.saveBookingNote(id: nsID, note: "Other")) && cancelStore.booking(id: nsID)?.note == "Bring ID", "A failed note save keeps the old note")
+
+        // Amount: minor units, Home re-read for the totals; nil is sent as null; a failure keeps the old amount.
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+        check(await cancelStore.saveBookingAmount(id: nsID, amount: 12_500), "An amount saves")
+        let amountPuts = bookingPuts(since: historyMark, nsID, "amount")
+        check(amountPuts.count == 1, "An amount sends one PUT")
+        check(try body(amountPuts[0])["amountMinor"] as? Int == 1_250_000, "The amount is sent in minor units")
+        check(homeReads(since: historyMark) == 1, "An amount re-reads Home")
+        historyMark = ScriptedProtocol.requests().count
+        ScriptedProtocol.enqueue([.response(200, historyOK), .response(200, try home())])
+        check(await cancelStore.saveBookingAmount(id: nsID, amount: nil), "Resetting the amount saves")
+        let resetPuts = bookingPuts(since: historyMark, nsID, "amount")
+        check(resetPuts.count == 1, "A reset sends one PUT")
+        check(try body(resetPuts[0])["amountMinor"] is NSNull, "A reset sends amountMinor null")
+        ScriptedProtocol.enqueue([.response(409, Data(#"{"message":"Not done"}"#.utf8))])
+        check(!(await cancelStore.saveBookingAmount(id: nsID, amount: 9_000)), "A refused amount fails")
 
         // A 401 on cancel signs out.
         let (expiredCancel, expiredCancelMemory) = try await signedInState()

@@ -189,6 +189,44 @@ class BookingsBehaviorTest {
         Assert.assertEquals("done:banner.statusChanged", order.last())
     }
 
+    @Test fun amountSendsMinorUnitsThenReloadsAndATypedBackCostResets() {
+        val done = event("a", daysFromToday = -2).copy(services = listOf(Service("s", "Cut", 60, 700_000)))
+        homeEvents = listOf(done)
+        start()
+        val order = mutableListOf<String>()
+        vm.saveAmount(done, 550_000) { order.add("closed:${session.banner?.key}") }
+        until { !session.busy && calls.size == 4 }
+        Assert.assertEquals(listOf("PUT /v1/bookings/a/amount") + reload, calls.toList())
+        Assert.assertEquals("{\"amountMinor\":550000}", bodies["PUT /v1/bookings/a/amount"])
+        Assert.assertEquals(listOf("closed:null"), order)
+        Assert.assertEquals("banner.amountSaved", session.banner?.key)
+        session.banner = null
+        // The calculated cost typed back resets the amount, so the visit is not marked as changed.
+        calls.clear()
+        vm.saveAmount(done.copy(finalMinor = 550_000), 700_000) { order.add("closed") }
+        until { !session.busy && calls.size == 4 }
+        Assert.assertEquals("{\"amountMinor\":null}", bodies["PUT /v1/bookings/a/amount"])
+        session.banner = null
+        // An unchanged amount closes without a request.
+        calls.clear()
+        vm.saveAmount(done, 700_000) { order.add("unchanged") }
+        Assert.assertEquals("unchanged", order.last())
+        Assert.assertTrue(calls.isEmpty())
+    }
+
+    @Test fun refusedAmountKeepsTheEditorOpen() {
+        val done = event("a", daysFromToday = -2)
+        homeEvents = listOf(done)
+        start()
+        putStatus = 409
+        var closed = false
+        vm.saveAmount(done, 100_000) { closed = true }
+        until { !session.busy && session.error != null }
+        Assert.assertFalse(closed)
+        Assert.assertEquals(listOf("PUT /v1/bookings/a/amount"), calls.toList())
+        session.error = null
+    }
+
     @Test fun restoreSendsOnePutShowsTheBannerAndReloads() {
         homeEvents = listOf(event("a", daysFromToday = 1, status = "cancelled"))
         start()
