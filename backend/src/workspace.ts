@@ -156,6 +156,7 @@ export class WorkspaceService {
     if (!row) throw new NotFoundException();
     const { visitDays, ...client } = row;
     const done = (await this.db.pool.query(
+      // nosemgrep: masterapp-sql-interpolated-value, masterapp-sql-interpolated-identifier -- visitNetMinor is a fixed SQL fragment from discounts.ts, no request data
       `SELECT e.ends_at AS "end",e.services,${visitNetMinor}::text AS "netMinor" FROM calendar_events e
        WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now() ORDER BY e.starts_at`,
       [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[]; netMinor: string }[];
@@ -225,6 +226,7 @@ export class WorkspaceService {
        AND ($4::timestamptz IS NULL OR (e.starts_at,e.id)<($4::timestamptz,$5::uuid))
        ORDER BY e.starts_at DESC,e.id DESC LIMIT $6`, [masterId, from, status, cursor?.start ?? null, cursor?.id ?? null, limit + 1])).rows;
     const totals = (await this.db.pool.query(
+      // nosemgrep: masterapp-sql-interpolated-value, masterapp-sql-interpolated-identifier -- visitNetMinor is a fixed SQL fragment from discounts.ts, no request data
       `SELECT count(*) FILTER (WHERE e.status='scheduled')::int AS done,
        count(*) FILTER (WHERE e.status!='scheduled')::int AS cancelled,
        COALESCE(sum(CASE WHEN e.status='scheduled' THEN ${visitNetMinor} ELSE 0 END),0)::text AS revenue FROM calendar_events e WHERE ${where}`, [masterId, from])).rows[0];
