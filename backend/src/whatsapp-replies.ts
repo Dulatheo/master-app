@@ -215,8 +215,9 @@ export class WhatsAppRepliesService {
     let recorded = false;
     const { refusal, row } = await this.whileValid(token, from, now, async (client, row) => {
       const updated = await client.query(`UPDATE client_reminders SET client_reply='confirmed', client_replied_at=now()
-        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS NULL`, [row.master_id, row.event_id, row.reminded_start]);
-      // The master hears about the first tap only.
+        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS DISTINCT FROM 'confirmed'`, [row.master_id, row.event_id, row.reminded_start]);
+      // The master hears about the first tap only. A 'cancelled' reply here is stale: the visit passed the check above, so the
+      // master restored it after the client cancelled, and the new answer replaces the old one.
       recorded = Boolean(updated.rowCount);
       if (recorded) await this.notifications.record(client, row.master_id, row.event_id, 'booking_confirmed');
     });

@@ -13,6 +13,7 @@ import { NotificationsService } from '../src/notifications';
 import { ClientContactService } from '../src/client-contact';
 import { replyLanguage, replyText, TextSender, WhatsAppRepliesService } from '../src/whatsapp-replies';
 import { WhatsAppWebhookConfig } from '../src/whatsapp-webhook';
+import { WorkspaceService } from '../src/workspace';
 
 const webhook: WhatsAppWebhookConfig = { verifyToken: 'a'.repeat(64), appSecret: 'test'.repeat(8) };
 
@@ -141,6 +142,19 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
       // A confirmed visit can still be cancelled.
       await tap('77011111111', `cancel:${token('+77011111111')}`);
       assert.equal(await status(a.id), 'cancelled');
+    });
+
+    await t.test('a visit cancelled by the client and restored by the master can be confirmed again', async () => {
+      assert.equal((await reminder(b.id)).client_reply, 'cancelled');
+      await app!.get(WorkspaceService).restore(master, b.id);
+      assert.equal(await status(b.id), 'scheduled');
+      await tap('77022222222', `confirm:${token('+77022222222')}`);
+      assert.match(texts.last ?? '', /^Спасибо! Запись подтверждена/);
+      assert.equal((await reminder(b.id)).client_reply, 'confirmed');
+      assert.deepEqual((await db.pool.query('SELECT kind FROM notifications WHERE master_id=$1 AND event_id=$2 ORDER BY created_at', [master, b.id])).rows,
+        [{ kind: 'booking_cancelled' }, { kind: 'booking_confirmed' }]);
+      const event = (await app!.get(NotificationsService).feed(master, { confirmations: '1' })).items.find(item => item.kind === 'booking_confirmed' && (item.event as { id: string }).id === b.id);
+      assert.ok((event!.event as { clientConfirmedAt: unknown }).clientConfirmedAt instanceof Date);
     });
 
     await t.test('a moved or started visit does not take the tap', async () => {
