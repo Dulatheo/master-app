@@ -37,6 +37,17 @@ export function discountMinor(totalMinor: number, discount: Discount | null | un
   return Math.min(totalMinor, Math.max(0, raw));
 }
 
+/**
+ * What a visit `e` (calendar_events) came to: the amount the master set after the visit, else the
+ * booked services minus the discount. The one definition for reports, history and the client card.
+ */
+export const visitNetMinor = `COALESCE(e.final_minor,(SELECT COALESCE(sum((service->>'priceMinor')::bigint),0) FROM jsonb_array_elements(e.services) service) - e.discount_minor)`;
+
+/** A completed visit's amount set by the master: whole tenge, at most 10 million ₸; null resets it. */
+export const visitAmountSchema = z.object({
+  amountMinor: z.number().int().min(0).max(1_000_000_000).multipleOf(100).nullable(),
+}).strict();
+
 /** "YYYY-MM-DD" that is a real calendar day: Date.parse would turn 2026-02-31 into March 3, the database refuses it. */
 export const calendarDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(day => {
   const date = new Date(day + 'T00:00:00Z');

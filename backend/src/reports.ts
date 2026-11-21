@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
+import { visitNetMinor } from './discounts';
 import { ExpensesService } from './expenses';
 import { WorkspaceService } from './workspace';
 import { SubscriptionsService } from './subscriptions';
@@ -10,8 +11,6 @@ import { SubscriptionsService } from './subscriptions';
  * clients and top services. Everything is derived from bookings and expenses; nothing is stored.
  */
 
-/** What a visit brought in. The one definition of the report's income: a visit's final amount replaces it here. */
-const visitNetMinor = `((SELECT COALESCE(sum((service->>'priceMinor')::bigint),0) FROM jsonb_array_elements(e.services) service) - e.discount_minor)`;
 /** A visit that took place: confirmed, over, neither cancelled nor a no-show. */
 const doneVisit = `e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now()`;
 
