@@ -381,7 +381,7 @@ private val ChipBorder = Color(0xFFCFE5DA)
 }
 
 /**
- * "Стоимость": a completed visit's amount can be changed in place with the pencil next to the title,
+ * "Стоимость": a completed visit's amount can be changed in place with the pencil before the amount,
  * typed in whole tenge and grouped by thousands as on every price field.
  */
 @Composable private fun PriceRow(vm: BookingsViewModel, event: Event, status: AppointmentStatus, editable: Boolean) {
@@ -391,12 +391,7 @@ private val ChipBorder = Color(0xFFCFE5DA)
     val typed = draft.toLongOrNull()
     fun save(minor: Long?) = vm.saveAmount(event, minor) { editing = false }
     Row(Modifier.fillMaxWidth().padding(vertical = if (editing) 6.dp else 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(s("history.detailPrice"), color = Label, fontSize = 13.5.sp)
-            if (editable && !editing) IconButton({ draft = (event.cost / 100).toString(); editing = true }, Modifier.size(32.dp).testTag("visit-amount-edit")) {
-                Icon(Icons.Rounded.Edit, s("appointment.amountEdit"), Modifier.size(16.dp), tint = Faint)
-            }
-        }
+        Text(s("history.detailPrice"), color = Label, fontSize = 13.5.sp)
         Spacer(Modifier.weight(1f))
         if (editing && editable) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -419,7 +414,13 @@ private val ChipBorder = Color(0xFFCFE5DA)
                 }
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
-        } else CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontSize = 13.5.sp, color = Ink)) { PriceValue(event, status) }
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            // The pencil sits right before the amount it changes.
+            if (editable) IconButton({ draft = (event.cost / 100).toString(); editing = true }, Modifier.size(32.dp).testTag("visit-amount-edit")) {
+                Icon(Icons.Rounded.Edit, s("appointment.amountEdit"), Modifier.size(16.dp), tint = Faint)
+            }
+            CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontSize = 13.5.sp, color = Ink)) { PriceValue(event, status) }
+        }
     }
     if (editing && editable && event.finalMinor != null) {
         Text(s("appointment.amountReset") + " · " + grouped(event.calculatedCost) + " ₸",

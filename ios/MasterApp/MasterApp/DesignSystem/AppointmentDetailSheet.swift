@@ -503,25 +503,27 @@ struct AppointmentDetailSheet: View {
 
     // MARK: Price
 
-    /// "Стоимость": a completed visit's amount can be changed in place with the pencil next to the title.
+    /// "Стоимость": a completed visit's amount can be changed in place with the pencil before the amount.
     @ViewBuilder private func priceRow(_ booking: Booking, status: AppointmentStatus) -> some View {
         let editable = status == .done && shownID == bookingID
         HStack(alignment: editingAmount ? .center : .firstTextBaseline, spacing: 12) {
-            HStack(spacing: 6) {
-                Text(L("history.detailPrice")).foregroundColor(Self.label)
-                if editable && !editingAmount {
-                    Button { startEditingAmount(booking) } label: {
-                        Image(systemName: "pencil").font(.system(size: 13, weight: .medium)).foregroundColor(Self.faint)
-                            .frame(width: 28, height: 28).contentShape(Rectangle())
+            Text(L("history.detailPrice")).foregroundColor(Self.label)
+            Spacer(minLength: 0)
+            if editingAmount && editable { amountEditor(booking) } else {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if editable {
+                        Button { startEditingAmount(booking) } label: {
+                            Image(systemName: "pencil").font(.system(size: 13, weight: .medium)).foregroundColor(Self.faint)
+                                .frame(width: 28, height: 28).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, -8)
+                        .accessibilityLabel(L("appointment.amountEdit"))
+                        .accessibilityIdentifier("visit-amount-edit")
                     }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, -8)
-                    .accessibilityLabel(L("appointment.amountEdit"))
-                    .accessibilityIdentifier("visit-amount-edit")
+                    priceValue(booking, status: status).fontWeight(.semibold).foregroundColor(AppColor.ink)
                 }
             }
-            Spacer(minLength: 0)
-            if editingAmount && editable { amountEditor(booking) } else { priceValue(booking, status: status).fontWeight(.semibold).foregroundColor(AppColor.ink) }
         }
         .font(.system(size: 13.5))
         .padding(.vertical, 11)
