@@ -123,6 +123,11 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:8.0.0")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
+    constraints {
+        // play-services-basement (via Billing and Firebase) still pulls fragment 1.1.0,
+        // which Google Play Console flags as outdated. Raise it; the app has no fragments.
+        implementation("androidx.fragment:fragment:1.8.9")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
