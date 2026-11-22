@@ -168,11 +168,15 @@ data class ClientList(val items: List<Client>, val groups: ClientGroupSettings?,
     val discount: BookingDiscount? = null,
     /** When the client tapped "Confirm" in the WhatsApp reminder for this visit's current time; null otherwise. */
     val clientConfirmedAt: String? = null,
+    /** What a completed visit came to when the master changed it; null: services minus the discount. */
+    val finalMinor: Long? = null,
 ) {
     /** Before the discount. */
     val fullCost: Long get() = services.sumOf { it.priceMinor }
+    /** The services minus the discount, as booked. */
+    val calculatedCost: Long get() = fullCost - (discount?.amountMinor ?: 0)
     /** What the client pays; every total in the app counts this. */
-    val cost: Long get() = fullCost - (discount?.amountMinor ?: 0)
+    val cost: Long get() = finalMinor ?: calculatedCost
     val minutes: Long get() = Duration.between(instant(start), instant(end)).toMinutes()
     /** Occupies time on the timeline: not cancelled and not a no-show. */
     val active: Boolean get() = status != "cancelled" && status != "no_show"

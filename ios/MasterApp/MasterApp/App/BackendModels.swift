@@ -203,13 +203,15 @@ struct BackendEvent: Decodable {
     var discount: BookingDiscount?
     /// When the client tapped "Confirm" in the WhatsApp reminder for this visit's current time; nil otherwise.
     var clientConfirmedAt: Date?
+    /// What a completed visit came to when the master changed it, in minor units; nil: services minus the discount.
+    var finalMinor: Int?
 }
 extension Booking {
     init(event: BackendEvent) {
         self.init(id: event.id, clientName: event.clientName ?? "", clientPhone: event.clientPhone ?? "", start: event.start,
             services: event.services.map(\.bookingService), note: event.note, remindClient: event.remindClient, isPending: event.status == "pending", workplace: event.workplace,
             createdAt: event.createdAt, customerNote: event.customerNote ?? "", discount: event.discount,
-            clientConfirmed: event.clientConfirmedAt != nil)
+            clientConfirmed: event.clientConfirmedAt != nil, finalAmount: event.finalMinor.map { $0 / 100 })
     }
 }
 struct BackendNotification: Decodable, Identifiable {

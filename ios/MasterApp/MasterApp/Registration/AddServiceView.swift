@@ -25,7 +25,7 @@ struct AddServiceView: View {
         _color = State(initialValue: editing?.resolvedColor ?? ServicePalette.defaultColor(for: UUID()))
         _serviceName = State(initialValue: editing?.name)
         _duration = State(initialValue: editing?.duration)
-        _price = State(initialValue: Self.formatThousands(editing?.price.filter(\.isNumber) ?? ""))
+        _price = State(initialValue: PriceInput.grouped(editing?.price ?? ""))
     }
 
     var body: some View {
@@ -151,8 +151,7 @@ struct AddServiceView: View {
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(AppColor.ink)
                     .onChange(of: price) { newValue in
-                        let digits = newValue.filter(\.isNumber)
-                        let formatted = Self.formatThousands(digits)
+                        let formatted = PriceInput.grouped(newValue)
                         if formatted != price {
                             price = formatted
                         }
@@ -165,15 +164,6 @@ struct AddServiceView: View {
         }
     }
 
-    private static func formatThousands(_ digits: String) -> String {
-        guard let value = Int(digits), value > 0 else { return "" }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.groupingSeparator = " "
-        return formatter.string(from: NSNumber(value: value)) ?? digits
-    }
-
     private func addCustomDuration(_ label: String) {
         let known = RegistrationMocks.durationOptions + profile.draft.customDurations
         if !known.contains(label) {
@@ -183,7 +173,7 @@ struct AddServiceView: View {
     }
 
     /// A service needs a name, a duration and a price above zero
-    /// (`formatThousands` turns 0 into an empty string). Android's
+    /// (`PriceInput.grouped` turns 0 into an empty string). Android's
     /// `ServiceEditor` applies the same rule.
     private var canSave: Bool {
         serviceName != nil && !(duration ?? "").isEmpty && !price.isEmpty

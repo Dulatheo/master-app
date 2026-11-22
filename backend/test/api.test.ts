@@ -232,6 +232,41 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 409);
       await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
     });
+    await t.test('only a completed visit can have its amount changed, and every total follows it', async () => {
+      const created = await call('/bookings', 'POST', { ...booking, requestId: randomUUID(), starts: [day.set({ hour: 16 }).toISO()] }, first.token);
+      assert.equal(created.status, 201);
+      const id = created.body.ids[0];
+      const amount = (body: unknown, token = first.token) => call(`/bookings/${id}/amount`, 'PUT', body, token);
+      assert.equal((await amount({ amountMinor: 500_000 })).status, 409); // Not finished yet.
+      await admin.query(`UPDATE ${schema}.calendar_events SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1`, [id]);
+      const event = async () => (await call('/workspace', 'GET', undefined, first.token)).body.events.find((e: any) => e.id === id);
+      const booked = (await event()).services.reduce((sum: number, s: any) => sum + s.priceMinor, 0);
+      const totals = async () => ({
+        card: (await call(`/clients/${contact.id}`, 'GET', undefined, first.token)).body.stats.totalMinor as number,
+        history: (await call('/history?period=week', 'GET', undefined, first.token)).body.stats.revenue as number,
+      });
+      const before = await totals();
+      assert.equal((await event()).finalMinor, null);
+      assert.equal((await amount({ amountMinor: 500_000 }, second.token)).status, 404);
+      assert.equal((await call(`/bookings/${randomUUID()}/amount`, 'PUT', { amountMinor: 500_000 }, first.token)).status, 404);
+      for (const bad of [{ amountMinor: 500_050 }, { amountMinor: -100 }, { amountMinor: 1_000_000_100 }, { amountMinor: '5000' }, {}, { amountMinor: 100, extra: 1 }]) {
+        assert.equal((await amount(bad)).status, 400);
+      }
+      assert.deepEqual((await amount({ amountMinor: 500_000 })).body, { amountMinor: 500_000 });
+      assert.equal((await event()).finalMinor, 500_000);
+      const after = await totals();
+      assert.equal(after.card - before.card, 500_000 - booked);
+      assert.equal(after.history - before.history, 500_000 - booked);
+      assert.equal((await amount({ amountMinor: 0 })).status, 200); // A free visit is allowed.
+      assert.equal((await amount({ amountMinor: null })).status, 200);
+      assert.equal((await event()).finalMinor, null);
+      assert.deepEqual(await totals(), before);
+      assert.equal((await call(`/bookings/${id}/attendance`, 'PUT', { noShow: true }, first.token)).status, 200);
+      assert.equal((await amount({ amountMinor: 500_000 })).status, 409); // A no-show did not take place.
+      assert.equal((await call(`/bookings/${id}/cancel`, 'PUT', {}, first.token)).status, 200);
+      assert.equal((await amount({ amountMinor: 500_000 })).status, 409);
+      await admin.query(`DELETE FROM ${schema}.calendar_events WHERE id=$1`, [id]); // Later checks count events.
+    });
     await t.test('a personal discount is set on the client and kept by each booking', async () => {
       const discount = (body: unknown) => call(`/clients/${contact.id.toUpperCase()}/discount`, 'PUT', body, first.token);
       assert.equal((await discount({ kind: 'percent', value: 0, note: '' })).status, 400);
@@ -338,6 +373,10 @@ test('HTTP API against an isolated PostgreSQL schema', async t => {
       assert.deepEqual(may.clients, { new: 1, returning: 1, lapsed: null }); // Not the current month.
       assert.deepEqual(may.topServices.map((row: any) => [row.name, row.count, row.totalMinor, row.color]), [['Маникюр', 4, 2_200_000, '#BE185D']]);
       assert.equal((await report('2024-03')).clients.new, 1);
+      // A completed visit's amount set by the master replaces services minus discount (600 000 → 450 000).
+      await admin.query(`UPDATE ${schema}.calendar_events SET final_minor=450000 WHERE id=$1`, [eventIds[1]]);
+      assert.equal((await report('2024-05')).incomeMinor, may.incomeMinor - 150_000);
+      await admin.query(`UPDATE ${schema}.calendar_events SET final_minor=NULL WHERE id=$1`, [eventIds[1]]);
       const strangers = await report('2024-05', second.token);
       assert.deepEqual([strangers.incomeMinor, strangers.visits.done, strangers.clients.new], [9_900_000, 1, 1]);
       assert.equal(strangers.topServices[0].count, 1);

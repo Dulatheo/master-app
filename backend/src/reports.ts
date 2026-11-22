@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
+import { visitNetMinor } from './discounts';
 import { ExpensesService } from './expenses';
 import { WorkspaceService } from './workspace';
 import { SubscriptionsService } from './subscriptions';
@@ -10,8 +11,6 @@ import { SubscriptionsService } from './subscriptions';
  * clients and top services. Everything is derived from bookings and expenses; nothing is stored.
  */
 
-/** What a visit brought in. The one definition of the report's income: a visit's final amount replaces it here. */
-const visitNetMinor = `((SELECT COALESCE(sum((service->>'priceMinor')::bigint),0) FROM jsonb_array_elements(e.services) service) - e.discount_minor)`;
 /** A visit that took place: confirmed, over, neither cancelled nor a no-show. */
 const doneVisit = `e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now()`;
 
@@ -97,6 +96,7 @@ export class ReportsService {
     if (!await this.subscriptions.isPremium(masterId)) {
       // Free keeps the month's headline numbers; the details below them are Premium.
       const income = async (since: Date, until: Date) => Number((await this.db.pool.query(
+        // nosemgrep: masterapp-sql-interpolated-value, masterapp-sql-interpolated-identifier -- visitNetMinor is a fixed SQL fragment from discounts.ts, no request data
         `SELECT COALESCE(sum(${visitNetMinor}),0)::text AS "incomeMinor" FROM calendar_events e
          WHERE e.master_id=$1 AND e.starts_at>=$2 AND e.starts_at<$3 AND ${doneVisit}`, [masterId, since, until])).rows[0].incomeMinor);
       const incomeMinor = await income(from, to);
@@ -105,6 +105,7 @@ export class ReportsService {
     }
 
     const visits = (await this.db.pool.query(
+      // nosemgrep: masterapp-sql-interpolated-value, masterapp-sql-interpolated-identifier -- visitNetMinor is a fixed SQL fragment from discounts.ts, no request data
       `SELECT e.status,(EXTRACT(ISODOW FROM e.starts_at AT TIME ZONE $4)::int-1) AS weekday,
          EXTRACT(HOUR FROM e.starts_at AT TIME ZONE $4)::int AS hour,${visitNetMinor}::text AS "netMinor",e.services
        FROM calendar_events e
@@ -142,6 +143,7 @@ export class ReportsService {
   private async trend(masterId: string, start: DateTime, to: Date, zone: string) {
     const months = [5, 4, 3, 2, 1, 0].map(back => start.minus({ months: back }).toFormat('yyyy-MM'));
     const rows = (await this.db.pool.query(
+      // nosemgrep: masterapp-sql-interpolated-value, masterapp-sql-interpolated-identifier -- visitNetMinor is a fixed SQL fragment from discounts.ts, no request data
       `SELECT to_char(e.starts_at AT TIME ZONE $4,'YYYY-MM') AS month,sum(${visitNetMinor})::text AS "incomeMinor"
        FROM calendar_events e WHERE e.master_id=$1 AND e.starts_at>=$2 AND e.starts_at<$3 AND ${doneVisit}
        GROUP BY 1`, [masterId, start.minus({ months: 5 }).toJSDate(), to, zone])).rows as { month: string; incomeMinor: string }[];

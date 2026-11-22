@@ -13,6 +13,23 @@ struct BookingCalendarTests {
         assert(decoded.bookingService.resolvedColor == "#BE185D")
         assert(decoded.catalogService.resolvedColor == "#BE185D")
 
+        // Price fields: grouped while typing, digits only; a typed 0 stays only where it is allowed.
+        assert(PriceInput.grouped("12500") == "12 500")
+        assert(PriceInput.grouped("1a2 5,00") == "12 500")
+        assert(PriceInput.grouped("007000") == "7 000")
+        assert(PriceInput.grouped("0") == "" && PriceInput.grouped("00", allowsZero: true) == "0" && PriceInput.grouped("", allowsZero: true) == "")
+        assert(PriceInput.grouped("1234567890") == "123 456 789" && PriceInput.grouped("123456789", maxDigits: 8) == "12 345 678")
+        assert(PriceInput.tenge("12 500") == 12_500 && PriceInput.tenge("") == nil)
+
+        // A completed visit's amount set by the master replaces services minus the discount.
+        var visit = Booking(clientName: "A", clientPhone: "", start: Date(), services: [legacyService], note: "", remindClient: false)
+        visit.discount = BookingDiscount(kind: "amount", value: 100_000, source: "custom", amountMinor: 100_000)
+        assert(visit.calculatedPrice == 4000 && visit.price == 4000)
+        visit.finalAmount = 3500
+        assert(visit.price == 3500 && visit.calculatedPrice == 4000)
+        visit.finalAmount = 0
+        assert(visit.price == 0)
+
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let day = calendar.date(from: DateComponents(year: 2026, month: 9, day: 10))!

@@ -152,6 +152,9 @@ class Api(rawUrl: String, debug: Boolean, private val store: SessionStore, priva
     /** Marks a finished visit as a no-show, or restores it as completed. */
     suspend fun restore(id: String): OkResult = read("PUT", "bookings/$id/restore")
     suspend fun attendance(id: String, noShow: Boolean): OkResult = read("PUT", "bookings/$id/attendance", "{\"noShow\":$noShow}")
+    /** What a completed visit came to, in minor units; null goes back to services minus the discount. */
+    suspend fun bookingAmount(id: String, amountMinor: Long?): JsonObject =
+        read("PUT", "bookings/$id/amount", buildJsonObject { put("amountMinor", amountMinor) }.toString())
     /** The master's note on one visit; an empty note removes it. */
     suspend fun bookingNote(id: String, note: String): OkResult = read("PUT", "bookings/$id/note", buildJsonObject { put("note", note) }.toString())
     private suspend inline fun <reified T> create(route: String, payload: JsonObject): T {

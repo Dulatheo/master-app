@@ -64,6 +64,16 @@ class BookingsViewModel(
     fun restore(event: Event, onDone: () -> Unit) =
         bookings.restore(event.id) { requests.showBanner("banner.appointmentRestored"); onDone() }
 
+    /**
+     * A completed visit's amount in minor units; null, or the calculated cost typed back, resets it so the
+     * visit is not marked as changed. An unchanged amount just closes.
+     */
+    fun saveAmount(event: Event, amountMinor: Long?, onClose: () -> Unit) {
+        val amount = amountMinor?.takeIf { it != event.calculatedCost }
+        if (amount == event.finalMinor) return onClose()
+        bookings.setAmount(event.id, amount) { onClose(); requests.showBanner("banner.amountSaved") }
+    }
+
     /** [removed] is a note that was cleared; the banner says so. */
     fun saveNote(event: Event, text: String, removed: Boolean, onClose: () -> Unit) =
         bookings.saveNote(event.id, text) { onClose(); requests.showBanner(if (removed) "banner.noteDeleted" else "banner.noteSaved") }

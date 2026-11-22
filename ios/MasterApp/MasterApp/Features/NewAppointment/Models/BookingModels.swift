@@ -7,6 +7,23 @@ enum ServicePalette {
     }
 }
 
+/// A whole-tenge sum typed by the master: "15000" shows as "15 000" while typing, as on every price field.
+enum PriceInput {
+    /// Digits only, without leading zeros, at most [maxDigits]; "" when there are none. [allowsZero] keeps a typed "0".
+    static func grouped(_ text: String, maxDigits: Int = 9, allowsZero: Bool = false) -> String {
+        let typed = text.filter(\.isNumber)
+        let digits = String(typed.drop { $0 == "0" }.prefix(maxDigits))
+        guard let value = Int(digits) else { return allowsZero && !typed.isEmpty ? "0" : "" }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.groupingSeparator = " "
+        return formatter.string(from: NSNumber(value: value)) ?? digits
+    }
+    /// Whole tenge from a grouped field; nil when it is empty.
+    static func tenge(_ text: String) -> Int? { Int(text.filter(\.isNumber)) }
+}
+
 /// Values are captured per visit; editing them never changes the service catalog.
 struct BookingService: Identifiable, Equatable {
     var id = UUID()
@@ -36,12 +53,16 @@ struct Booking: Identifiable {
     var discount: BookingDiscount? = nil
     /// The client confirmed this visit from the WhatsApp reminder (the server's `clientConfirmedAt`).
     var clientConfirmed = false
+    /// What a completed visit came to when the master changed it, whole tenge; nil: [calculatedPrice].
+    var finalAmount: Int? = nil
 
     var minutes: Int { services.reduce(0) { $0 + $1.minutes } }
     /// Before the discount.
     var fullPrice: Int { services.reduce(0) { $0 + $1.price } }
+    /// The services minus the discount, as booked.
+    var calculatedPrice: Int { fullPrice - (discount?.amount ?? 0) }
     /// What the client pays; every total in the app counts this.
-    var price: Int { fullPrice - (discount?.amount ?? 0) }
+    var price: Int { finalAmount ?? calculatedPrice }
     var end: Date { start.addingTimeInterval(Double(minutes) * 60) }
     var serviceNames: String { services.map(\.name).joined(separator: ", ") }
 }

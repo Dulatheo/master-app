@@ -138,6 +138,18 @@ final class BookingsStore: ObservableObject {
         }
     }
 
+    /// What a completed visit came to, whole tenge; nil goes back to the services minus the discount.
+    /// History totals, the client card and reports are re-read after it.
+    @discardableResult
+    func saveBookingAmount(id: UUID, amount: Int?) async -> Bool {
+        guard isRemote else { setBookingAmount(id, amount); return true }
+        return await requests.write {
+            try await repository.setAmount(id, amount.map { $0 * 100 })
+            setBookingAmount(id, amount)
+            await requests.refreshAfterSave()
+        }
+    }
+
     /// Brings back a cancelled booking that has not started, if its time is still free.
     @discardableResult
     func restoreAppointment(id: UUID) async -> Bool {
@@ -151,6 +163,10 @@ final class BookingsStore: ObservableObject {
 
     private func markNoShow(_ id: UUID, _ noShow: Bool) {
         if noShow { noShowAppointmentIDs.insert(id) } else { noShowAppointmentIDs.remove(id) }
+    }
+
+    private func setBookingAmount(_ id: UUID, _ amount: Int?) {
+        if let index = bookings.firstIndex(where: { $0.id == id }) { bookings[index].finalAmount = amount }
     }
 
     private func setBookingNote(_ id: UUID, _ note: String) {

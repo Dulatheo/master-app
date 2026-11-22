@@ -144,6 +144,12 @@ class ScreenTest {
                     workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(note = note) else it })
                     MockResponse().setBody("""{"note":${wireJson.encodeToString(note)}}""")
                 }
+                request.path?.matches(Regex("/v1/bookings/[^/]+/amount")) == true && request.method == "PUT" -> {
+                    val id = request.path!!.split('/')[3]
+                    val amount = wireJson.parseToJsonElement(request.body.readUtf8()).jsonObject["amountMinor"]!!.jsonPrimitive.longOrNull
+                    workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(finalMinor = amount) else it })
+                    MockResponse().setBody("""{"amountMinor":$amount}""")
+                }
                 request.path?.matches(Regex("/v1/bookings/[^/]+/restore")) == true && request.method == "PUT" -> {
                     val id = request.path!!.split('/')[3]
                     workspace = workspace.copy(events = workspace.events.map { if (it.id == id) it.copy(status = "scheduled") else it })
@@ -455,6 +461,36 @@ class ScreenTest {
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); dependencies.history.items.size == 45 && !dependencies.history.loading }
         Assert.assertNull(dependencies.history.cursor)
         Assert.assertEquals(45, dependencies.history.items.map { it.id }.toSet().size)
+    }
+    @Test fun completedVisitAmountIsEditedInPlaceAndReset() {
+        val past = today().minusDays(1)
+        val visit = event.copy(id = newId(), start = startAt(past, 600), end = startAt(past, 660))
+        workspace = workspace.copy(events = workspace.events + visit)
+        launch(true)
+        compose.runOnUiThread { router.tab = 4; router.historyScreen = true }
+        compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("history-row-${visit.id}").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("history-row-${visit.id}").performClick()
+        compose.onNodeWithTag("visit-amount-field").assertDoesNotExist()
+        // The pencil next to "Стоимость" turns the price into a field grouped by thousands.
+        compose.onNodeWithContentDescription("Изменить стоимость").performClick()
+        compose.onNodeWithTag("visit-amount-field").performTextReplacement("12500")
+        compose.onNodeWithTag("visit-amount-field").assertTextEquals("12 500")
+        compose.onNodeWithTag("visit-amount-reset").assertDoesNotExist() // Nothing to reset yet.
+        compose.onNodeWithTag("visit-amount-save").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !session.busy && workspace.events.first { it.id == visit.id }.finalMinor == 1_250_000L }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithTag("visit-amount").fetchSemanticsNodes().isNotEmpty() }
+        Assert.assertEquals("banner.amountSaved", session.banner?.key)
+        compose.runOnUiThread { session.banner = null }
+        compose.onNodeWithTag("visit-amount-field").assertDoesNotExist()
+        compose.onNodeWithTag("visit-amount").assertTextEquals("12 500 ₸")
+        compose.onNodeWithText("Изменено мастером").assertExists()
+        capture("22-visit-amount-changed")
+        // "Вернуть рассчитанную" goes back to the services minus the discount.
+        compose.onNodeWithContentDescription("Изменить стоимость").performClick()
+        compose.onNodeWithTag("visit-amount-reset").performClick()
+        compose.waitUntil(15_000) { shadowOf(Looper.getMainLooper()).idle(); !session.busy && workspace.events.first { it.id == visit.id }.finalMinor == null }
+        compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithText("Изменено мастером").fetchSemanticsNodes().isEmpty() }
+        compose.runOnUiThread { session.banner = null }
     }
     @Test fun historyDetailsMarkAndRestoreNoShow() {
         val past = today().minusDays(1)

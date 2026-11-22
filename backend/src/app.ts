@@ -202,6 +202,7 @@ class PrivateController {
   @Put('bookings/:id/cancel') cancel(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.cancel(req.masterId, id); }
   @Put('bookings/:id/restore') restore(@Req() req: AuthenticatedRequest, @Param('id') id: string) { return this.workspace.restore(req.masterId, id); }
   @Put('bookings/:id/attendance') attendance(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setAttendance(req.masterId, id, body); }
+  @Put('bookings/:id/amount') amount(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setAmount(req.masterId, id, body); }
   @Put('bookings/:id/note') note(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() body: unknown) { return this.workspace.setNote(req.masterId, id, body); }
   @Post('breaks') breaks(@Req() req: AuthenticatedRequest, @Body() body: unknown) { return this.workspace.addBreak(req.masterId, body); }
   @Put('closed-days/:day') closed(@Req() req: AuthenticatedRequest, @Param('day') day: string, @Body() body: unknown) { return this.workspace.closeDay(req.masterId, day, body); }

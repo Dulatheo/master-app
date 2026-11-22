@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { digest } from './auth';
 import { Database } from './database';
 import { PhotoService } from './photos';
-import { clientDiscountSchema, Discount, DiscountOption, discountMinor, promotionSchema } from './discounts';
+import { clientDiscountSchema, Discount, DiscountOption, discountMinor, promotionSchema, visitAmountSchema, visitNetMinor } from './discounts';
 import { SubscriptionsService } from './subscriptions';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
@@ -19,7 +19,7 @@ export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "cl
   (SELECT r.client_replied_at FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at
     AND r.client_reply='confirmed') AS "clientConfirmedAt",
   CASE WHEN e.discount_minor>0 THEN json_strip_nulls(json_build_object('kind',e.discount_kind,'value',e.discount_value,'source',e.discount_source,
-    'amountMinor',e.discount_minor,'label',e.discount_label)) END AS discount`;
+    'amountMinor',e.discount_minor,'label',e.discount_label)) END AS discount,e.final_minor::int AS "finalMinor"`;
 
 const promotionColumns = `id,name,kind,value,to_char(starts_on,'YYYY-MM-DD') AS "startsOn",to_char(ends_on,'YYYY-MM-DD') AS "endsOn",stopped_at IS NOT NULL AS stopped`;
 
@@ -156,11 +156,13 @@ export class WorkspaceService {
     if (!row) throw new NotFoundException();
     const { visitDays, ...client } = row;
     const done = (await this.db.pool.query(
-      `SELECT e.ends_at AS "end",e.services,e.discount_minor::int AS "discountMinor" FROM calendar_events e
+      // nosemgrep: masterapp-sql-interpolated-value, masterapp-sql-interpolated-identifier -- visitNetMinor is a fixed SQL fragment from discounts.ts, no request data
+      `SELECT e.ends_at AS "end",e.services,${visitNetMinor}::text AS "netMinor" FROM calendar_events e
        WHERE e.master_id=$1 AND e.client_id=$2 AND e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now() ORDER BY e.starts_at`,
-      [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[]; discountMinor: number }[];
-    // What the client actually paid: services minus the discount each visit was given.
-    const totalMinor = done.reduce((sum, visit) => sum + visit.services.reduce((part, service) => part + service.priceMinor, 0) - visit.discountMinor, 0);
+      [masterId, id])).rows as { end: Date; services: { name: string; priceMinor: number }[]; netMinor: string }[];
+    // What the client actually paid: the amount the master set, else services minus the discount.
+    // A bigint sum can pass the int range, so it comes as text, as in the reports.
+    const totalMinor = done.reduce((sum, visit) => sum + Number(visit.netMinor), 0);
     const counts = new Map<string, number>();
     for (const visit of done) for (const service of visit.services) counts.set(service.name, (counts.get(service.name) ?? 0) + 1);
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -224,11 +226,10 @@ export class WorkspaceService {
        AND ($4::timestamptz IS NULL OR (e.starts_at,e.id)<($4::timestamptz,$5::uuid))
        ORDER BY e.starts_at DESC,e.id DESC LIMIT $6`, [masterId, from, status, cursor?.start ?? null, cursor?.id ?? null, limit + 1])).rows;
     const totals = (await this.db.pool.query(
+      // nosemgrep: masterapp-sql-interpolated-value, masterapp-sql-interpolated-identifier -- visitNetMinor is a fixed SQL fragment from discounts.ts, no request data
       `SELECT count(*) FILTER (WHERE e.status='scheduled')::int AS done,
        count(*) FILTER (WHERE e.status!='scheduled')::int AS cancelled,
-       COALESCE(sum(CASE WHEN e.status='scheduled' THEN
-         (SELECT COALESCE(sum((service->>'priceMinor')::bigint),0) FROM jsonb_array_elements(e.services) service) - e.discount_minor
-         ELSE 0 END),0)::text AS revenue FROM calendar_events e WHERE ${where}`, [masterId, from])).rows[0];
+       COALESCE(sum(CASE WHEN e.status='scheduled' THEN ${visitNetMinor} ELSE 0 END),0)::text AS revenue FROM calendar_events e WHERE ${where}`, [masterId, from])).rows[0];
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return { items: page.map(({ cursorStart, ...event }) => event),
@@ -659,6 +660,22 @@ export class WorkspaceService {
       await client.query('UPDATE calendar_events SET status=$3 WHERE master_id=$1 AND id=$2', [masterId, id, noShow ? 'no_show' : 'scheduled']);
       return { ok: true };
     });
+  }
+  /**
+   * What a completed visit came to, when it differs from the booked services minus the discount;
+   * null goes back to that. Only a visit that took place: confirmed and over. Private to the master.
+   */
+  async setAmount(masterId: string, id: string, body: unknown) {
+    z.string().uuid().parse(id);
+    const { amountMinor } = visitAmountSchema.parse(body);
+    // One conditional statement, so a no-show or cancellation committed meanwhile can't be written over.
+    const updated = await this.db.pool.query(
+      `UPDATE calendar_events SET final_minor=$3 WHERE master_id=$1 AND id=$2 AND kind='booking' AND status='scheduled' AND ends_at<=now() RETURNING id`,
+      [masterId, id, amountMinor]);
+    if (updated.rowCount) return { amountMinor };
+    const exists = (await this.db.pool.query("SELECT 1 FROM calendar_events WHERE master_id=$1 AND id=$2 AND kind='booking'", [masterId, id])).rowCount;
+    if (!exists) throw new NotFoundException('Запись не найдена.');
+    throw new ConflictException('Сумму можно изменить только у состоявшегося визита.');
   }
   /** The master's note on one visit: wishes before it, what was done after. Private to the master. */
   async setNote(masterId: string, id: string, body: unknown) {

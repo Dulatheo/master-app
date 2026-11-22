@@ -153,6 +153,10 @@ struct AppointmentDetailSheet: View {
     /// The sheet opens as tall as its content, so the actions at the bottom are always visible.
     @State private var contentHeight: CGFloat = 0
     @FocusState private var noteFocused: Bool
+    /// "Стоимость" of a completed visit typed in place, grouped like every price field.
+    @State private var editingAmount = false
+    @State private var amountDraft = ""
+    @FocusState private var amountFocused: Bool
 
     init(bookingID: UUID, startEditing: Bool = false) {
         self.bookingID = bookingID
@@ -490,27 +494,148 @@ struct AppointmentDetailSheet: View {
                 detailRow(L("history.detailAddress")) { Text(place).multilineTextAlignment(.trailing) }
                 divider
             }
-            detailRow(L("history.detailPrice")) {
-                if let discount = booking.discount {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(BookingCalendar.money(booking.fullPrice)).font(.system(size: 12.5)).fontWeight(.regular)
-                            .strikethrough().foregroundColor(AppColor.textMuted)
-                        Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
-                        HStack(spacing: 4) {
-                            PriceTagIcon()
-                            Text(String(format: L("discount.detail"), "−" + BookingCalendar.money(discount.amount), discount.sourceTitle))
-                        }
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(DiscountStyle.text)
-                    }
-                } else {
-                    Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
-                }
-            }
+            priceRow(booking, status: status)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(AppColor.screenBackground))
+    }
+
+    // MARK: Price
+
+    /// "Стоимость": a completed visit's amount can be changed in place with the pencil before the amount.
+    @ViewBuilder private func priceRow(_ booking: Booking, status: AppointmentStatus) -> some View {
+        let editable = status == .done && shownID == bookingID
+        HStack(alignment: editingAmount ? .center : .firstTextBaseline, spacing: 12) {
+            Text(L("history.detailPrice")).foregroundColor(Self.label)
+            Spacer(minLength: 0)
+            if editingAmount && editable { amountEditor(booking) } else {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if editable {
+                        Button { startEditingAmount(booking) } label: {
+                            Image(systemName: "pencil").font(.system(size: 13, weight: .medium)).foregroundColor(Self.faint)
+                                .frame(width: 28, height: 28).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, -8)
+                        .accessibilityLabel(L("appointment.amountEdit"))
+                        .accessibilityIdentifier("visit-amount-edit")
+                    }
+                    priceValue(booking, status: status).fontWeight(.semibold).foregroundColor(AppColor.ink)
+                }
+            }
+        }
+        .font(.system(size: 13.5))
+        .padding(.vertical, 11)
+        if editingAmount && editable && booking.finalAmount != nil {
+            HStack {
+                Spacer(minLength: 0)
+                Button { saveAmount(booking, reset: true) } label: {
+                    Text(L("appointment.amountReset") + " · " + BookingCalendar.money(booking.calculatedPrice))
+                        .font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.brand)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.isBusy)
+                .accessibilityIdentifier("visit-amount-reset")
+            }
+            .padding(.bottom, 10)
+        }
+    }
+
+    @ViewBuilder private func priceValue(_ booking: Booking, status: AppointmentStatus) -> some View {
+        if booking.finalAmount != nil {
+            VStack(alignment: .trailing, spacing: 2) {
+                if booking.calculatedPrice != booking.price {
+                    Text(BookingCalendar.money(booking.calculatedPrice)).font(.system(size: 12.5)).fontWeight(.regular)
+                        .strikethrough().foregroundColor(AppColor.textMuted)
+                }
+                Text(BookingCalendar.money(booking.price)).fontWeight(.bold).accessibilityIdentifier("visit-amount")
+                Text(L("appointment.amountChanged")).font(.system(size: 12, weight: .medium)).foregroundColor(Self.faint)
+            }
+        } else if let discount = booking.discount {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(BookingCalendar.money(booking.fullPrice)).font(.system(size: 12.5)).fontWeight(.regular)
+                    .strikethrough().foregroundColor(AppColor.textMuted)
+                Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
+                HStack(spacing: 4) {
+                    PriceTagIcon()
+                    Text(String(format: L("discount.detail"), "−" + BookingCalendar.money(discount.amount), discount.sourceTitle))
+                }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(DiscountStyle.text)
+            }
+        } else {
+            Text(BookingCalendar.money(booking.price)).fontWeight(.bold).strikethrough(status.isOff)
+        }
+    }
+
+    private func amountEditor(_ booking: Booking) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                TextField("0", text: $amountDraft)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .focused($amountFocused)
+                    .onChange(of: amountDraft) { text in
+                        let clean = PriceInput.grouped(text, allowsZero: true)
+                        if clean != text { amountDraft = clean }
+                    }
+                    .accessibilityIdentifier("visit-amount-field")
+                Text("₸").foregroundColor(AppColor.textSecondary)
+            }
+            .font(.system(size: 15, weight: .bold))
+            .foregroundColor(AppColor.ink)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: 150)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AppColor.brand, lineWidth: 1.5))
+            Button { stopEditingAmount() } label: {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(Self.label)
+                    .frame(width: 32, height: 32).background(Circle().fill(Color.white))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("appointment.amountCancel"))
+            .accessibilityIdentifier("visit-amount-cancel")
+            Button { saveAmount(booking) } label: {
+                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                    .frame(width: 32, height: 32).background(Circle().fill(AppColor.brand))
+            }
+            .buttonStyle(.plain)
+            .disabled(PriceInput.tenge(amountDraft) == nil || session.isBusy)
+            .opacity(PriceInput.tenge(amountDraft) == nil ? 0.5 : 1)
+            .accessibilityLabel(L("appointment.amountSave"))
+            .accessibilityIdentifier("visit-amount-save")
+        }
+    }
+
+    private func startEditingAmount(_ booking: Booking) {
+        amountDraft = PriceInput.grouped(String(booking.price), allowsZero: true)
+        detent = .large
+        withAnimation(.easeInOut(duration: 0.2)) { editingAmount = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { amountFocused = true }
+    }
+
+    private func stopEditingAmount() {
+        amountFocused = false
+        withAnimation(.easeInOut(duration: 0.2)) { editingAmount = false; detent = fitted }
+    }
+
+    /// The calculated price typed back counts as a reset, so the visit is not marked as changed.
+    private func saveAmount(_ booking: Booking, reset: Bool = false) {
+        let typed = reset ? nil : PriceInput.tenge(amountDraft)
+        guard reset || typed != nil else { return }
+        let amount = typed == booking.calculatedPrice ? nil : typed
+        guard amount != booking.finalAmount else { stopEditingAmount(); return }
+        Task {
+            if await bookingsStore.saveBookingAmount(id: booking.id, amount: amount) {
+                stopEditingAmount()
+                SuccessBanner.show(L("banner.amountSaved"))
+            } else {
+                saveFailed = true
+            }
+        }
     }
 
     private var divider: some View { Rectangle().fill(Self.divider).frame(height: 1) }
