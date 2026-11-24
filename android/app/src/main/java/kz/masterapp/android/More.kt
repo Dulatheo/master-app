@@ -56,9 +56,11 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kz.masterapp.core.*
 
-fun shareBookingLink(context: Context, settings: BookingSettingsViewModel) {
+/** Shares the booking link; [message], when given, goes before it on its own line (More sends an invitation). */
+fun shareBookingLink(context: Context, settings: BookingSettingsViewModel, message: String? = null) {
     val link = settings.shareableLink() ?: return
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }, null))
+    val text = if (message == null) link else "$message\n$link"
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
 }
 @Composable fun BookingQr(dependencies: AppDependencies) {
     val router = dependencies.router
@@ -226,6 +228,7 @@ private val SubscriptionFailed = Color(0xFFB0532F)
 @Composable private fun BookingLinkCard(dependencies: AppDependencies, link: String) {
     val context = LocalContext.current
     val settings = bookingSettingsViewModel(dependencies)
+    val shareMessage = s("more.shareMessage")
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Mint).padding(horizontal = 17.dp, vertical = 16.dp).testTag("more-link")) {
         Text(s("more.linkTitle"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.16).sp)
         Text(s("more.linkSubtitle"), Modifier.padding(top = 4.dp), color = Color(0xFF3F6B5C), fontSize = 13.sp, lineHeight = 18.sp)
@@ -248,7 +251,7 @@ private val SubscriptionFailed = Color(0xFFB0532F)
             }.padding(horizontal = 14.dp, vertical = 9.dp).testTag("more-copy"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LinkPill(s("more.share"), Color.White, Green, Modifier.weight(1f)) { shareBookingLink(context, settings) }
+            LinkPill(s("more.share"), Color.White, Green, Modifier.weight(1f)) { shareBookingLink(context, settings, shareMessage) }
             LinkPill(s("more.showQR"), Color(0xFF0B7A58), Color.White, Modifier.weight(1f)) { settings.openQr() }
         }
     }

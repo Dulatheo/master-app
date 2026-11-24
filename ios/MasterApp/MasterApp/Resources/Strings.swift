@@ -498,6 +498,8 @@ enum Strings {
         static var copied: String { L("more.copied") }
         static var showQR: String { L("more.showQR") }
         static var share: String { L("more.share") }
+        /// The invitation sent with the booking link from More: the text, then the link on the next line.
+        static func shareMessage(_ url: URL) -> String { L("more.shareMessage") + "\n" + url.absoluteString }
         static var qrSheetTitle: String { L("more.qrSheetTitle") }
 
         static var myServices: String { L("more.myServices") }

@@ -831,6 +831,11 @@
     "ru": "Поделиться",
     "kk": "Бөлісу"
   },
+  "more.shareMessage": {
+    "en": "Book an appointment with me online via this link:",
+    "ru": "Записывайтесь ко мне онлайн по этой ссылке:",
+    "kk": "Маған осы сілтеме арқылы онлайн жазылыңыз:"
+  },
   "more.showQR": {
     "en": "Show QR",
     "ru": "Показать QR",

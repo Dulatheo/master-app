@@ -507,6 +507,29 @@
         }
       }
     },
+    "more.shareMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book an appointment with me online via this link:"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Маған осы сілтеме арқылы онлайн жазылыңыз:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записывайтесь ко мне онлайн по этой ссылке:"
+          }
+        }
+      }
+    },
     "notifications.bookingConfirmed" : {
       "extractionState" : "manual",
       "localizations" : {

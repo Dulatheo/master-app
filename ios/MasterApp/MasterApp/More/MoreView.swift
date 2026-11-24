@@ -240,7 +240,7 @@ struct MoreView: View {
             .padding(.top, 13)
             HStack(spacing: 8) {
                 if let url = bookingSettings.bookingURL {
-                    ShareLink(item: url) { linkPill(Strings.More.share, foreground: .white, background: AppColor.brand) }
+                    ShareLink(item: Strings.More.shareMessage(url)) { linkPill(Strings.More.share, foreground: .white, background: AppColor.brand) }
                         .buttonStyle(.plain)
                 }
                 Button { showQRSheet = true } label: { linkPill(Strings.More.showQR, foreground: AppColor.brandTintText, background: .white) }
@@ -764,7 +764,7 @@ private struct SettingsDetailSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if source.bookingSettingsStore.bookingPage?.enabled == true, let url = source.bookingSettingsStore.bookingURL {
                         Text(url.absoluteString).textSelection(.enabled)
-                        ShareLink(item: url) { Text(Strings.More.share) }
+                        ShareLink(item: Strings.More.shareMessage(url)) { Text(Strings.More.share) }
                     }
                     ForEach(source.newAppointmentStore.catalog) { service in
                         Card {
