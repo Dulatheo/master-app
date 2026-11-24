@@ -4,7 +4,7 @@ import { z } from 'zod';
 // so the route is public. They come from the environment so they change without an app release.
 const defaults = {
   SUPPORT_WHATSAPP: '+77076314999',
-  SUPPORT_EMAIL: 'dulat.yessilbayev@gmail.com',
+  SUPPORT_EMAIL: 'support@jazu.me',
   SUPPORT_HOURS: '10:00–20:00 (GMT+5)',
   SUPPORT_SITE_ORIGIN: 'https://jazu.me',
 };
