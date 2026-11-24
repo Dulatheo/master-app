@@ -56,7 +56,7 @@ fun supportPageUrl(contacts: SupportContacts, language: String): String = when (
     else -> contacts.pages.en
 }
 
-private fun queryValue(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+internal fun queryValue(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
 @Composable fun supportViewModel(dependencies: AppDependencies): SupportViewModel =
     viewModel(factory = viewModelFactory { initializer { SupportViewModel(dependencies.supportRepository) } })

@@ -139,6 +139,75 @@
         }
       }
     },
+    "appointment.reminderAddress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address: %@"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мекенжай: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес: %@"
+          }
+        }
+      }
+    },
+    "appointment.reminderMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi %1$@! A reminder that you are booked with me on %2$@ at %3$@ — %4$@."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сәлеметсіз бе, %1$@! Еске саламын: сіз маған %2$@, сағат %3$@-ге жазылдыңыз — %4$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здравствуйте, %1$@! Напоминаю, что вы записаны ко мне на %2$@ в %3$@ — %4$@."
+          }
+        }
+      }
+    },
+    "appointment.remindWhatsApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind on WhatsApp"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp-та еске салу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напомнить в WhatsApp"
+          }
+        }
+      }
+    },
     "appUpdate.optionalMessage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -503,6 +572,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подтверждения клиентов"
+          }
+        }
+      }
+    },
+    "more.shareMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book an appointment with me online via this link:"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Маған осы сілтеме арқылы онлайн жазылыңыз:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записывайтесь ко мне онлайн по этой ссылке:"
           }
         }
       }

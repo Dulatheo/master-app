@@ -139,6 +139,7 @@ struct AppointmentDetailSheet: View {
     @EnvironmentObject private var clientsStore: ClientsStore
     @EnvironmentObject private var session: AuthSession
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     let bookingID: UUID
     @State private var confirming = false
     @State private var saveFailed = false
@@ -658,7 +659,15 @@ struct AppointmentDetailSheet: View {
                     await bookingsStore.cancelSavedAppointment(id: booking.id) // Shows its own banner.
                 }
             } else {
-                actionButton(L("appointment.cancel"), foreground: Self.warningText, background: Self.warningTint) { confirming = true }
+                VStack(spacing: 8) {
+                    // A manual reminder, for free and Premium masters alike.
+                    if status == .upcoming, booking.start > Date(),
+                       let url = ClientReminder.whatsappURL(phone: booking.clientPhone, message: reminderMessage(booking)) {
+                        actionButton(L("appointment.remindWhatsApp"), icon: "WhatsAppRemindIcon", foreground: AppColor.brandTintText, background: AppColor.brandTint) { openURL(url) }
+                            .accessibilityIdentifier("appointment-remind-whatsapp")
+                    }
+                    actionButton(L("appointment.cancel"), foreground: Self.warningText, background: Self.warningTint) { confirming = true }
+                }
             }
         case .done:
             if confirming {
@@ -694,6 +703,13 @@ struct AppointmentDetailSheet: View {
         }
     }
 
+    private func reminderMessage(_ booking: Booking) -> String {
+        // The master's time zone, like the time: the phone's own could fall on another day.
+        let day = booking.start.formatted(BookingCalendar.formatStyle.locale(locale).weekday(.wide).day().month(.wide))
+        return ClientReminder.message(clientName: booking.clientName, day: day, time: BookingCalendar.time(booking.start),
+                                      services: booking.serviceNames, address: booking.workplace?.label)
+    }
+
     private func confirmation(_ text: String, yes: String, action: @escaping () async -> Bool) -> some View {
         VStack(spacing: 8) {
             Text(text)
@@ -716,9 +732,13 @@ struct AppointmentDetailSheet: View {
             .frame(maxWidth: .infinity)
     }
 
-    private func actionButton(_ title: String, foreground: Color, background: Color, action: @escaping () -> Void) -> some View {
+    /// A full-width sheet button; `icon` is an asset drawn in the text colour before the title.
+    private func actionButton(_ title: String, icon: String? = nil, foreground: Color, background: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            HStack(spacing: 8) {
+                if let icon { Image(icon).renderingMode(.template).resizable().frame(width: 18, height: 18) }
+                Text(title)
+            }
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(foreground)
                 .frame(maxWidth: .infinity)
@@ -735,6 +755,24 @@ struct AppointmentDetailSheet: View {
         Task {
             if await action() { confirming = false; dismiss() } else { saveFailed = true }
         }
+    }
+}
+
+/// The WhatsApp reminder a master sends by hand from an upcoming booking.
+enum ClientReminder {
+    /// The greeting uses the client's first name; the address goes on its own line when the booking has one.
+    static func message(clientName: String, day: String, time: String, services: String, address: String?) -> String {
+        let name = clientName.split(separator: " ").first.map(String.init) ?? clientName
+        var text = String(format: L("appointment.reminderMessage"), name, day, time, services)
+        if let address, !address.isEmpty { text += "\n" + String(format: L("appointment.reminderAddress"), address) }
+        return text
+    }
+
+    /// A wa.me link with the text filled in; nil without a phone number.
+    static func whatsappURL(phone: String, message: String) -> URL? {
+        let digits = Client.phoneDigits(phone)
+        guard !digits.isEmpty else { return nil }
+        return URL(string: "https://wa.me/\(digits)?text=\(SupportViewModel.queryValue(message))")
     }
 }
 

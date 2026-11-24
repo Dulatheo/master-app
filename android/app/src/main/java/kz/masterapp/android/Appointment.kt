@@ -59,6 +59,12 @@ import kz.masterapp.android.features.bookings.bookingsViewModel
 import kz.masterapp.core.*
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
+import kz.masterapp.android.features.support.queryValue
 import java.util.Locale
 
 // The appointment details sheet shared by Home, the Schedule list and
@@ -231,6 +237,18 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
         NoteBlock(event, status, editNote)
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val enabled = !vm.busy
+            // A manual reminder, for free and Premium masters alike.
+            if (status == AppointmentStatus.UPCOMING && !confirming && instant(event.start) > Instant.now()) {
+                val context = LocalContext.current
+                val message = clientReminderMessage(event.clientName, dayOf(event.start).format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)),
+                    timeOf(event.start), event.services.joinToString(", ") { it.name }, event.workplace?.label,
+                    s("appointment.reminderMessage"), s("appointment.reminderAddress"))
+                clientReminderUrl(event.clientPhone, message)?.let { url ->
+                    SheetAction(s("appointment.remindWhatsApp"), DoneText, Mint, enabled, Modifier.testTag("appointment-remind-whatsapp"), icon = R.drawable.ic_whatsapp_remind) {
+                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { }
+                    }
+                }
+            }
             when (status) {
                 AppointmentStatus.PENDING, AppointmentStatus.UPCOMING ->
                     if (confirming) Confirmation(s("appointment.cancelConfirm"), s("appointment.cancelYes"), enabled, { confirming = false }) {
@@ -253,6 +271,23 @@ private fun grouped(minor: Long): String = PriceGroupingTransformation().filter(
             }
         }
     }
+}
+
+/**
+ * The WhatsApp reminder a master sends by hand from an upcoming booking. The greeting uses the
+ * client's first name; the address goes on its own line when the booking has one.
+ * [template] and [addressTemplate] are the copy with `%1$@`…`%4$@` and `%@`.
+ */
+fun clientReminderMessage(clientName: String, day: String, time: String, services: String, address: String?, template: String, addressTemplate: String): String {
+    val name = clientName.trim().split(" ").firstOrNull()?.takeIf { it.isNotEmpty() } ?: clientName
+    val text = format(template, arrayOf(name, day, time, services))
+    return if (address.isNullOrBlank()) text else text + "\n" + format(addressTemplate, arrayOf(address))
+}
+
+/** A wa.me link with the text filled in; null without a phone number. */
+fun clientReminderUrl(phone: String, message: String): String? {
+    val digits = phone.filter(Char::isDigit)
+    return if (digits.isEmpty()) null else "https://wa.me/$digits?text=${queryValue(message)}"
 }
 
 private val Secondary = Color(0xFF7B848D)
@@ -363,7 +398,7 @@ private val ChipBorder = Color(0xFFCFE5DA)
             Text(s("visitNote.private"), color = Faint, fontSize = 11.5.sp)
         }
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SheetAction(s("clientCard.cancel"), Label, Soft, !vm.busy, Modifier.weight(1f), onClose)
+            SheetAction(s("clientCard.cancel"), Label, Soft, !vm.busy, Modifier.weight(1f), onClick = onClose)
             SheetAction(s("clientCard.save"), Color.White, Green, !vm.busy, Modifier.weight(1f).testTag("visit-note-save")) {
                 val removed = value.text.isBlank() && initial.isNotEmpty()
                 vm.saveNote(event, value.text, removed, onClose)
@@ -375,8 +410,8 @@ private val ChipBorder = Color(0xFFCFE5DA)
 @Composable private fun Confirmation(text: String, yes: String, enabled: Boolean, onBack: () -> Unit, onYes: () -> Unit) {
     Text(text, Modifier.fillMaxWidth(), color = Label, fontSize = 13.sp, textAlign = TextAlign.Center)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SheetAction(s("appointment.back"), Label, Soft, enabled, Modifier.weight(1f), onBack)
-        SheetAction(yes, Color.White, WarningFill, enabled, Modifier.weight(1f).testTag("appointment-confirm"), onYes)
+        SheetAction(s("appointment.back"), Label, Soft, enabled, Modifier.weight(1f), onClick = onBack)
+        SheetAction(yes, Color.White, WarningFill, enabled, Modifier.weight(1f).testTag("appointment-confirm"), onClick = onYes)
     }
 }
 
@@ -457,7 +492,11 @@ private val ChipBorder = Color(0xFFCFE5DA)
     }
 }
 
-@Composable private fun SheetAction(label: String, foreground: Color, background: Color, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Text(label, modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(background).clickable(enabled = enabled, onClick = onClick).padding(vertical = 15.dp),
-        color = foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+/** A full-width sheet button; [icon] is a drawable tinted with the text colour before the label. */
+@Composable private fun SheetAction(label: String, foreground: Color, background: Color, enabled: Boolean, modifier: Modifier = Modifier, icon: Int? = null, onClick: () -> Unit) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(background).clickable(enabled = enabled, onClick = onClick).padding(vertical = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(painterResource(it), null, Modifier.size(18.dp), tint = foreground) }
+        Text(label, color = foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    }
 }
