@@ -57,7 +57,7 @@ final class SupportViewModel: ObservableObject {
         return chosen == .system ? (Bundle.main.preferredLocalizations.first ?? "en") : chosen.rawValue
     }
 
-    private static func queryValue(_ text: String) -> String {
+    nonisolated static func queryValue(_ text: String) -> String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
         return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
