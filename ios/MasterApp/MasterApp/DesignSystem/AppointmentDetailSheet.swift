@@ -704,7 +704,8 @@ struct AppointmentDetailSheet: View {
     }
 
     private func reminderMessage(_ booking: Booking) -> String {
-        let day = booking.start.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale))
+        // The master's time zone, like the time: the phone's own could fall on another day.
+        let day = booking.start.formatted(BookingCalendar.formatStyle.locale(locale).weekday(.wide).day().month(.wide))
         return ClientReminder.message(clientName: booking.clientName, day: day, time: BookingCalendar.time(booking.start),
                                       services: booking.serviceNames, address: booking.workplace?.label)
     }
