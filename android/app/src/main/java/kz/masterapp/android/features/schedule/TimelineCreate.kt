@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PersonOutline
@@ -50,6 +52,7 @@ import java.util.Locale
 
 // Quick create on the calendar timeline (design "Schedule Calendar"): a bottom sheet
 // over a dimmed screen with a dashed "ghost" of the future block on the timeline.
+// Creates a break or a booking for a client with one or more services.
 
 private val Field = Color(0xFFF2F6F4)
 private val Label = Color(0xFF5B646D)
@@ -96,7 +99,8 @@ private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
     val date = LocalDate.parse(draft.day)
     val range = profile.workRange(date) ?: (540 until 1260)
     val close = range.last + 1
-    val service = profile.services.find { it.id == draft.serviceId }
+    // The picked services, in the order they were picked.
+    val services = draft.serviceIds.mapNotNull { id -> profile.services.find { it.id == id } }
     val breakWord = s("timeline.conflictBreak")
     val conflicts = vm.conflicts(draft.day, draft.start, draft.end, breakWord)
     val canSave = conflicts.isEmpty() && !vm.busy && !timelineIsPast(draft.day, draft.start)
@@ -171,38 +175,61 @@ private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
                 Text(client.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(requestPhone(client.phone), color = Label, fontSize = 12.5.sp, maxLines = 1)
             }
-            ClearButton { update { it.copy(client = null, clientIsNew = false, serviceId = null, open = null) } }
+            ClearButton { update { it.copy(client = null, clientIsNew = false, serviceIds = emptyList(), open = null) } }
         }
-        // Service (only after a client)
+        // Services (only after a client)
         if (client != null) {
             val listOpen = draft.open == "services"
-            if (service == null) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(18.dp)).dashedBorder(if (listOpen) Green else Dashed, 18.dp)
-                .clickable { update { it.copy(open = if (listOpen) null else "services") } }.padding(horizontal = 14.dp, vertical = 12.dp).testTag("timeline-service"),
+            val toggleList = { update { it.copy(open = if (listOpen) null else "services") } }
+            // Adds or removes a service; the visit then lasts as long as its services (within the working day).
+            fun toggle(item: Service) = update { current ->
+                val ids = if (item.id in current.serviceIds) current.serviceIds - item.id else current.serviceIds + item.id
+                val picked = ids.mapNotNull { id -> profile.services.find { it.id == id } }
+                val minutes = if (picked.isEmpty()) current.minutes else minOf(picked.sumOf { maxOf(5, it.minutes) }, close - current.start).coerceAtLeast(15)
+                current.copy(serviceIds = ids, minutes = minutes, open = if (picked.isEmpty()) "services" else null)
+            }
+            if (services.isEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(18.dp)).dashedBorder(if (listOpen) Green else Dashed, 18.dp)
+                .clickable { toggleList() }.padding(horizontal = 14.dp, vertical = 12.dp).testTag("timeline-service"),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(s("timeline.chooseService"), Modifier.weight(1f), color = Faint, fontSize = 14.sp)
                 Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp).rotate(if (listOpen) 180f else 0f), tint = Faint)
             } else {
-                val tint = serviceTint(service)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tint.copy(alpha = .14f)).padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Box(Modifier.size(12.dp).clip(CircleShape).background(tint)) }
-                    Column(Modifier.weight(1f).clickable { update { it.copy(open = if (listOpen) null else "services") } }) {
-                        Text(service.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${longDuration(service.minutes)} · ${money(service.priceMinor)}", color = Label, fontSize = 12.5.sp, maxLines = 1)
+                services.forEach { service ->
+                    val tint = serviceTint(service)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tint.copy(alpha = .14f)).padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("timeline-chosen-${service.id}"),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Box(Modifier.size(12.dp).clip(CircleShape).background(tint)) }
+                        Column(Modifier.weight(1f).clickable { toggleList() }) {
+                            Text(service.name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${longDuration(service.minutes)} · ${money(service.priceMinor)}", color = Label, fontSize = 12.5.sp, maxLines = 1)
+                        }
+                        ClearButton { toggle(service) }
                     }
-                    ClearButton { update { it.copy(serviceId = null, open = "services") } }
+                }
+                if (services.size < profile.services.size) {
+                    val tint = if (listOpen) Green else Label
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).dashedBorder(if (listOpen) Green else Dashed, 18.dp)
+                        .clickable { toggleList() }.padding(horizontal = 14.dp, vertical = 11.dp).testTag("timeline-add-service"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Add, null, Modifier.size(16.dp), tint = tint)
+                        Text(s("timeline.addService"), Modifier.weight(1f), color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(18.dp).rotate(if (listOpen) 180f else 0f), tint = tint)
+                    }
                 }
             }
             if (listOpen) Column(Modifier.fillMaxWidth().offset(y = (-6).dp).heightIn(max = 196.dp).clip(RoundedCornerShape(18.dp)).background(Field)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {
                 profile.services.forEach { item ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (item.id == draft.serviceId) Color.White else Color.Transparent)
-                        .clickable { update { it.copy(serviceId = item.id, minutes = minOf(item.minutes, close - it.start).coerceAtLeast(15), open = null) } }
+                    val picked = item.id in draft.serviceIds
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (picked) Color.White else Color.Transparent)
+                        .clickable { toggle(item) }
                         .padding(horizontal = 8.dp, vertical = 10.dp).testTag("timeline-service-${item.id}"),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(9.dp).clip(CircleShape).background(serviceTint(item)))
                         Text(item.name, Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${longDuration(item.minutes)} · ${money(item.priceMinor)}", color = Muted, fontSize = 12.5.sp, maxLines = 1)
+                        if (picked) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Green)
                     }
                 }
             }
@@ -215,9 +242,9 @@ private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
             if (client == null) SheetButton(s("timeline.addBreak"), Ink, Field, canSave, Modifier.weight(1f).testTag("timeline-add-break"), dimWhenOff = true) {
                 vm.createFromTimeline(true, breakTitle, whenText)
             }
-            val ready = client != null && service != null && canSave
-            val label = s(when { client == null -> "timeline.bookClient"; service == null -> "timeline.chooseService"; else -> "timeline.create" })
-            val subtitle = if (client != null && service != null) "${client.name} · ${service.name} · $whenText" else ""
+            val ready = client != null && services.isNotEmpty() && canSave
+            val label = s(when { client == null -> "timeline.bookClient"; services.isEmpty() -> "timeline.chooseService"; else -> "timeline.create" })
+            val subtitle = if (client != null && services.isNotEmpty()) "${client.name} · ${services.joinToString(", ") { it.name }} · $whenText" else ""
             SheetButton(label, if (ready) Color.White else Color(0xFF5F9A85), if (ready) Green else Color(0xFFCFE9DE), ready, Modifier.weight(1f).testTag("timeline-create")) {
                 vm.createFromTimeline(false, apptTitle, subtitle)
             }
@@ -231,8 +258,8 @@ private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 ClientPickerContent(vm.clients, { vm.loadClients() }) { picked, isNew ->
-                    update { it.copy(client = picked, clientIsNew = isNew, serviceId = if (it.client?.id == picked.id) it.serviceId else null,
-                        open = if (it.client?.id == picked.id && it.serviceId != null) it.open else "services") }
+                    update { it.copy(client = picked, clientIsNew = isNew, serviceIds = if (it.client?.id == picked.id) it.serviceIds else emptyList(),
+                        open = if (it.client?.id == picked.id && it.serviceIds.isNotEmpty()) it.open else "services") }
                     pickingClient = false
                 }
                 Spacer(Modifier.height(24.dp))

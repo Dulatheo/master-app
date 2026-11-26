@@ -3382,6 +3382,29 @@
         }
       }
     },
+    "timeline.addService" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add another service"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тағы қызмет қосу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить ещё услугу"
+          }
+        }
+      }
+    },
     "whatsapp.reply.alreadyCancelled" : {
       "extractionState" : "manual",
       "localizations" : {

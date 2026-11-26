@@ -117,18 +117,24 @@ final class ScheduleViewModel: ObservableObject {
             finishTimelineCreate(highlight: id, title: L("banner.breakAdded"), subtitle: when)
             return true
         }
-        guard let client = draft.client,
-              let service = newAppointment.catalog.first(where: { $0.id == draft.serviceID }) else { timelineDraft?.isSaving = false; return false }
-        let booking = BookingService(id: service.id, name: service.name, minutes: draft.minutes,
-                                     price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor)
-        guard await newAppointment.saveBookings(client: client, services: [booking], starts: [startDate], note: "", remindClient: false) else {
+        let services = draft.serviceIDs.compactMap { id in newAppointment.catalog.first { $0.id == id } }
+        guard let client = draft.client, !services.isEmpty, services.count == draft.serviceIDs.count else {
+            timelineDraft?.isSaving = false
+            return false
+        }
+        let lengths = TimelineDraft.lengths(services.map { BookingCalendar.durationMinutes($0.duration) }, total: draft.minutes)
+        let booked = zip(services, lengths).map { service, minutes in
+            BookingService(id: service.id, name: service.name, minutes: minutes,
+                           price: Int(service.price.filter(\.isNumber)) ?? 0, color: service.resolvedColor)
+        }
+        guard await newAppointment.saveBookings(client: client, services: booked, starts: [startDate], note: "", remindClient: false) else {
             timelineDraft?.isSaving = false
             return false
         }
         newAppointment.clearPendingReveal() // The dark toast below replaces the generic banner.
         let id = bookings.bookings.first { $0.start == startDate && $0.clientName == client.name }?.id
         finishTimelineCreate(highlight: id, title: L("banner.appointmentAdded"),
-                             subtitle: "\(client.name) · \(service.name) · \(when)")
+                             subtitle: "\(client.name) · \(services.map(\.name).joined(separator: ", ")) · \(when)")
         return true
     }
 
@@ -147,9 +153,25 @@ struct TimelineDraft: Equatable {
     var start: Int         // minute of day
     var minutes: Int
     var client: Client?
-    var serviceID: UUID?
+    /// The visit's services in the order they were picked.
+    var serviceIDs: [UUID] = []
     var open: Section?
     var isSaving = false
 
     var end: Int { start + minutes }
+
+    /// Each service's length in a visit of `total` minutes. The services keep their own lengths and
+    /// the last ones absorb a duration changed in the sheet (each keeps at least 5 minutes).
+    static func lengths(_ minutes: [Int], total: Int) -> [Int] {
+        var result = minutes.map { max(5, $0) }
+        guard !result.isEmpty else { return result }
+        var difference = total - result.reduce(0, +)
+        if difference > 0 { result[result.count - 1] += difference }
+        for index in result.indices.reversed() where difference < 0 {
+            let cut = min(-difference, result[index] - 5)
+            result[index] -= cut
+            difference += cut
+        }
+        return result
+    }
 }

@@ -2144,6 +2144,7 @@
   "timeline.client": {"ru": "Клиент", "en": "Client", "kk": "Клиент"},
   "timeline.clientHint": {"ru": "Выберите клиента из списка", "en": "Choose a client from the list", "kk": "Тізімнен клиентті таңдаңыз"},
   "timeline.chooseService": {"ru": "Выберите услугу", "en": "Choose a service", "kk": "Қызметті таңдаңыз"},
+  "timeline.addService": {"ru": "Добавить ещё услугу", "en": "Add another service", "kk": "Тағы қызмет қосу"},
   "timeline.conflict": {"ru": "Время пересекается: %@. Измените время.", "en": "Time overlaps: %@. Change the time.", "kk": "Уақыт қабаттасады: %@. Уақытты өзгертіңіз."},
   "timeline.conflictBreak": {"ru": "перерыв", "en": "break", "kk": "үзіліс"},
   "timeline.addBreak": {"ru": "Добавить перерыв", "en": "Add break", "kk": "Үзіліс қосу"},

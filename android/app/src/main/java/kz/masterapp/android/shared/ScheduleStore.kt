@@ -15,8 +15,31 @@ import java.time.LocalDate
 data class TimelineDraft(
     val day: String, val start: Int, val minutes: Int = 60,
     val client: Client? = null, val clientIsNew: Boolean = false,
-    val serviceId: String? = null, val open: String? = null,
-) { val end: Int get() = start + minutes }
+    /** The visit's services in the order they were picked. */
+    val serviceIds: List<String> = emptyList(), val open: String? = null,
+) {
+    val end: Int get() = start + minutes
+
+    companion object {
+        /**
+         * Each service's length in a visit of [total] minutes. The services keep their own lengths and
+         * the last ones absorb a duration changed in the sheet (each keeps at least 5 minutes).
+         */
+        fun lengths(minutes: List<Int>, total: Int): List<Int> {
+            val result = minutes.map { maxOf(5, it) }.toMutableList()
+            if (result.isEmpty()) return result
+            var difference = total - result.sum()
+            if (difference > 0) result[result.lastIndex] += difference
+            for (index in result.indices.reversed()) {
+                if (difference >= 0) break
+                val cut = minOf(-difference, result[index] - 5)
+                result[index] -= cut
+                difference += cut
+            }
+            return result
+        }
+    }
+}
 
 /** Where the calendar dots of each master are kept between launches. */
 interface MarkedDaysCache {
