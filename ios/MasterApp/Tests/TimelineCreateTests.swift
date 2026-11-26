@@ -69,13 +69,13 @@ struct TimelineCreateTests {
         let breakCount = breaks.breaks.count, bookingCount = bookings.bookings.count
         await keepsDraft(TimelineDraft(day: tomorrow, start: 720, minutes: 30), asBreak: true, "A break on a taken time")
         await keepsDraft(TimelineDraft(day: tomorrow, start: 630, minutes: 60), asBreak: false, "A booking without a client")
-        await keepsDraft(TimelineDraft(day: tomorrow, start: 630, minutes: 60, client: client, serviceID: UUID()), asBreak: false, "A booking with an unknown service")
-        await keepsDraft(TimelineDraft(day: tomorrow, start: 600, minutes: 60, client: client, serviceID: cut.id), asBreak: false, "A booking on a taken time")
+        await keepsDraft(TimelineDraft(day: tomorrow, start: 630, minutes: 60, client: client, serviceIDs: [UUID()]), asBreak: false, "A booking with an unknown service")
+        await keepsDraft(TimelineDraft(day: tomorrow, start: 600, minutes: 60, client: client, serviceIDs: [cut.id]), asBreak: false, "A booking on a taken time")
         check(breaks.breaks.count == breakCount && bookings.bookings.count == bookingCount, "Failed saves add nothing")
 
         // A booking that works: the sheet closes, the toast names the client and the service, the generic banner is dropped.
         let when = "\(TimelineFormat.shortDay(tomorrow)), 10:30 – 11:30"
-        model.timelineDraft = TimelineDraft(day: tomorrow, start: 630, minutes: 60, client: client, serviceID: cut.id)
+        model.timelineDraft = TimelineDraft(day: tomorrow, start: 630, minutes: 60, client: client, serviceIDs: [cut.id])
         let saved = await model.createFromTimeline(asBreak: false)
         check(saved && model.timelineDraft == nil, "A saved booking closes the sheet")
         let created = bookings.bookings.last!
@@ -93,6 +93,27 @@ struct TimelineCreateTests {
         schedule.scheduleDate = today
         toast.action?()
         check(schedule.timelineHighlight == created.id && schedule.scheduleDate == created.start, "The toast's action lights the new block and shows its day")
+
+        // Lengths of several services: they keep their own, the last ones absorb a changed duration.
+        check(TimelineDraft.lengths([60, 30], total: 90) == [60, 30], "Services keep their lengths when the duration matches")
+        check(TimelineDraft.lengths([60, 30], total: 120) == [60, 60], "A longer visit lengthens the last service")
+        check(TimelineDraft.lengths([60, 30], total: 45) == [40, 5], "A shorter visit shortens from the end, at least 5 minutes each")
+        check(TimelineDraft.lengths([], total: 60).isEmpty, "No services, no lengths")
+
+        // A booking with two services sends both, in the picked order, with the draft's length.
+        SuccessBanner.reset()
+        let color = MockService(name: "Color", duration: "30 мин", price: "5 000 ₸")
+        state.profile.draft.services = [cut, color]
+        await keepsDraft(TimelineDraft(day: emptyDay, start: 900, minutes: 60, client: client, serviceIDs: [cut.id, UUID()]), asBreak: false,
+                         "A booking with one unknown service among several")
+        model.timelineDraft = TimelineDraft(day: emptyDay, start: 900, minutes: 90, client: client, serviceIDs: [color.id, cut.id])
+        let pair = await model.createFromTimeline(asBreak: false)
+        check(pair && model.timelineDraft == nil, "A booking with two services is saved")
+        let twoServices = bookings.bookings.last!
+        check(twoServices.services.map(\.id) == [color.id, cut.id] && twoServices.services.map(\.minutes) == [30, 60]
+              && twoServices.minutes == 90 && twoServices.price == 14000, "Both services are booked in order with their lengths and prices")
+        check(SuccessBanner.shown.first?.subtitle == "\(client.name) · Color, Cut · \(TimelineFormat.shortDay(emptyDay)), 15:00 – 16:30",
+              "The toast lists both services")
 
         // A break that works closes the sheet and shows the dark toast.
         SuccessBanner.reset()

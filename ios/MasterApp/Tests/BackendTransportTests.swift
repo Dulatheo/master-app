@@ -1204,7 +1204,7 @@ struct BackendTransportTests {
             // A timeline booking the server rejects keeps the draft open and shows the error.
             let (timeline, _) = try await signedInState()
             timeline.profile.draft.services = [MockService(id: cut.id, name: "Cut", duration: "30 мин", price: "1 000 ₸")]
-            let draft = TimelineDraft(day: bookDay, start: 600, minutes: 60, client: visitor, serviceID: cut.id)
+            let draft = TimelineDraft(day: bookDay, start: 600, minutes: 60, client: visitor, serviceIDs: [cut.id])
             timeline.scheduleViewModel.timelineDraft = draft
             ScriptedProtocol.enqueue([.response(409, Data(#"{"message":"Conflict"}"#.utf8))])
             mark = ScriptedProtocol.requests().count

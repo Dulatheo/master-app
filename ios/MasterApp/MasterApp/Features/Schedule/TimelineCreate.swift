@@ -2,7 +2,7 @@ import SwiftUI
 
 // Quick create on the calendar timeline (design "Schedule Calendar"): a bottom
 // sheet over a dimmed screen, with a dashed "ghost" of the future block on the
-// timeline. Creates a booking (client + service) or a break.
+// timeline. Creates a booking (client + one or more services) or a break.
 
 /// Top-rounded sheet shape (iOS 16 has no UnevenRoundedRectangle).
 private struct TopRounded: Shape {
@@ -58,7 +58,8 @@ private struct TimelineCreateSheet: View {
     }
 
     private var range: Range<Int> { model.timelineRange(on: draft.day) ?? 540..<1260 }
-    private var service: MockService? { model.catalog.first { $0.id == draft.serviceID } }
+    /// The picked services, in the order they were picked.
+    private var services: [MockService] { draft.serviceIDs.compactMap { id in model.catalog.first { $0.id == id } } }
     /// While saving, the new booking is already in the schedule (before the
     /// sheet closes) and would "overlap" itself, so conflicts are not shown then.
     private var conflicts: [String] {
@@ -74,7 +75,12 @@ private struct TimelineCreateSheet: View {
             timeCard
             if let client = draft.client { clientChosen(client) } else { clientEmpty }
             if draft.client != nil {
-                if let service { serviceChosen(service) } else { serviceEmpty }
+                if services.isEmpty {
+                    serviceEmpty
+                } else {
+                    ForEach(services) { serviceChosen($0) }
+                    if services.count < model.catalog.count { addService }
+                }
                 if draft.open == .services { serviceList }
             }
             if !conflicts.isEmpty {
@@ -98,9 +104,9 @@ private struct TimelineCreateSheet: View {
             NavigationStack {
                 ClientPickerView(selectedID: draft.client?.id) { client in
                     update {
-                        if $0.client?.id != client.id { $0.serviceID = nil }
+                        if $0.client?.id != client.id { $0.serviceIDs = [] }
                         $0.client = client
-                        $0.open = $0.serviceID == nil ? .services : $0.open
+                        $0.open = $0.serviceIDs.isEmpty ? .services : $0.open
                     }
                     pickingClient = false
                 }
@@ -257,7 +263,7 @@ private struct TimelineCreateSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            clearButton { update { $0.client = nil; $0.serviceID = nil; $0.open = nil } }
+            clearButton { update { $0.client = nil; $0.serviceIDs = []; $0.open = nil } }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
@@ -297,6 +303,39 @@ private struct TimelineCreateSheet: View {
         .buttonStyle(.plain)
     }
 
+    private var addService: some View {
+        Button { update { $0.open = $0.open == .services ? nil : .services } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                Text(L("timeline.addService")).font(.system(size: 14, weight: .semibold))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .rotationEffect(.degrees(draft.open == .services ? 180 : 0))
+            }
+            .foregroundColor(draft.open == .services ? AppColor.brand : Self.label)
+            .padding(.vertical, 11)
+            .padding(.horizontal, 14)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(draft.open == .services ? AppColor.brand : Self.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Adds or removes a service; the visit then lasts as long as its services (within the working day).
+    private func toggle(_ service: MockService) {
+        update {
+            if $0.serviceIDs.contains(service.id) { $0.serviceIDs.removeAll { $0 == service.id } } else { $0.serviceIDs.append(service.id) }
+            let picked = $0.serviceIDs.compactMap { id in model.catalog.first { $0.id == id } }
+            if !picked.isEmpty {
+                let minutes = picked.reduce(0) { $0 + max(5, BookingCalendar.durationMinutes($1.duration)) }
+                $0.minutes = max(15, min(minutes, range.upperBound - $0.start))
+            }
+            $0.open = picked.isEmpty ? .services : nil
+        }
+    }
+
     private func serviceChosen(_ service: MockService) -> some View {
         let color = ServicePalette.display(service.resolvedColor)
         return HStack(spacing: 12) {
@@ -312,7 +351,7 @@ private struct TimelineCreateSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            clearButton { update { $0.serviceID = nil; $0.open = .services } }
+            clearButton { toggle(service) }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
@@ -323,23 +362,20 @@ private struct TimelineCreateSheet: View {
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(model.catalog) { item in
-                    Button {
-                        let minutes = max(5, BookingCalendar.durationMinutes(item.duration))
-                        update {
-                            $0.serviceID = item.id
-                            $0.minutes = max(15, min(minutes, range.upperBound - $0.start))
-                            $0.open = nil
-                        }
-                    } label: {
+                    let picked = draft.serviceIDs.contains(item.id)
+                    Button { toggle(item) } label: {
                         HStack(spacing: 10) {
                             Circle().fill(ServicePalette.display(item.resolvedColor)).frame(width: 9, height: 9)
                             Text(item.name).font(.system(size: 14, weight: .semibold)).foregroundColor(AppColor.ink).lineLimit(1)
                             Spacer(minLength: 6)
                             Text(meta(item)).font(.system(size: 12.5)).foregroundColor(AppColor.textSecondary).lineLimit(1)
+                            if picked {
+                                Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.brand)
+                            }
                         }
                         .padding(.vertical, 10)
                         .padding(.horizontal, 8)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(item.id == draft.serviceID ? Color.white : .clear))
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(picked ? Color.white : .clear))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -366,8 +402,8 @@ private struct TimelineCreateSheet: View {
                 actionButton(L("timeline.addBreak"), foreground: AppColor.ink, background: Self.field, enabled: canSave) { save(asBreak: true) }
                     .opacity(canSave ? 1 : 0.45)
             }
-            let ready = draft.client != nil && service != nil && canSave
-            let title = draft.client == nil ? L("timeline.bookClient") : (service == nil ? L("timeline.chooseService") : L("timeline.create"))
+            let ready = draft.client != nil && !services.isEmpty && canSave
+            let title = draft.client == nil ? L("timeline.bookClient") : (services.isEmpty ? L("timeline.chooseService") : L("timeline.create"))
             actionButton(title, foreground: ready ? .white : Color(hex: 0x5F9A85), background: ready ? AppColor.brand : Color(hex: 0xCFE9DE), enabled: ready) {
                 save(asBreak: false)
             }

@@ -5,6 +5,7 @@ import kz.masterapp.android.shared.BreaksStore
 import kz.masterapp.android.shared.ClientsStore
 import kz.masterapp.android.shared.NewAppointmentStore
 import kz.masterapp.android.shared.ScheduleStore
+import kz.masterapp.android.shared.TimelineDraft
 import kz.masterapp.android.support.FakeBookingsRepository
 import kz.masterapp.android.support.FakeClientsRepository
 import kz.masterapp.android.support.FakeMarkedDaysCache
@@ -152,7 +153,7 @@ class ScheduleViewModelTest {
 
     @Test fun aTimelineBookingSendsTheClientWithItsIdAndTheDraftsDuration() {
         vm.openDraft(day, 600)
-        vm.updateDraft { it.copy(client = client, clientIsNew = true, serviceId = service.id) }
+        vm.updateDraft { it.copy(client = client, clientIsNew = true, serviceIds = listOf(service.id)) }
         vm.createFromTimeline(false, "banner.appointmentAdded", "Anna · Manicure")
         val created = appointmentRepository.created.single()
         assertEquals(client, created.client)
@@ -166,6 +167,24 @@ class ScheduleViewModelTest {
         assertTrue(requests.shown.single().dark)
         requests.shown.single().action!!()
         assertEquals("booking-1", vm.timelineHighlight)
+    }
+
+    @Test fun aTimelineBookingSendsSeveralServicesInThePickedOrder() {
+        val color = Service(id = "s2", name = "Color", minutes = 30, priceMinor = 300_000)
+        profile = Profile(services = listOf(service, color))
+        vm.openDraft(day, 600)
+        vm.updateDraft { it.copy(client = client, serviceIds = listOf(color.id, service.id), minutes = 90) }
+        vm.createFromTimeline(false, "banner.appointmentAdded", "Anna · Color, Manicure")
+        // The last service absorbs the 15 minutes the master added to the duration.
+        assertEquals(listOf(color, service.copy(minutes = 60)), appointmentRepository.created.single().services)
+        assertNull(vm.draft)
+    }
+
+    @Test fun serviceLengthsAddUpToTheVisit() {
+        assertEquals(listOf(60, 30), TimelineDraft.lengths(listOf(60, 30), 90))
+        assertEquals(listOf(60, 60), TimelineDraft.lengths(listOf(60, 30), 120))
+        assertEquals(listOf(40, 5), TimelineDraft.lengths(listOf(60, 30), 45))
+        assertEquals(emptyList<Int>(), TimelineDraft.lengths(emptyList(), 60))
     }
 
     @Test fun aTimelineCreateIsIgnoredWhileBusyAndAFailureKeepsTheSheet() {

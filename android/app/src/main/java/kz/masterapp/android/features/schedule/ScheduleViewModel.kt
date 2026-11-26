@@ -118,8 +118,10 @@ class ScheduleViewModel(
         }
         if (asBreak) breaks.create(start, draft.minutes, created)
         else newAppointment.create({
-            val booked = profileOf()?.services?.find { it.id == draft.serviceId }!!.copy(minutes = draft.minutes)
-            BookingRequest(draft.client!!, listOf(booked), listOf(start), "", false, listOf(profileOf()?.workplaceAt(start, draft.minutes)))
+            val catalog = profileOf()?.services.orEmpty()
+            val services = draft.serviceIds.mapNotNull { id -> catalog.find { it.id == id } }
+            val booked = services.zip(TimelineDraft.lengths(services.map { it.minutes }, draft.minutes)) { service, minutes -> service.copy(minutes = minutes) }
+            BookingRequest(draft.client!!, booked, listOf(start), "", false, listOf(profileOf()?.workplaceAt(start, draft.minutes)))
         }, created)
     }
 }
