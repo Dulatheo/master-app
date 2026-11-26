@@ -106,6 +106,12 @@ struct TimelineCreateTests {
         state.profile.draft.services = [cut, color]
         await keepsDraft(TimelineDraft(day: emptyDay, start: 900, minutes: 60, client: client, serviceIDs: [cut.id, UUID()]), asBreak: false,
                          "A booking with one unknown service among several")
+        let brows = MockService(name: "Brows", duration: "15 мин", price: "2 000 ₸")
+        let lashes = MockService(name: "Lashes", duration: "15 мин", price: "2 000 ₸")
+        state.profile.draft.services = [cut, color, brows, lashes]
+        let fourServices = TimelineDraft(day: emptyDay, start: 900, minutes: 15, client: client, serviceIDs: [cut.id, color.id, brows.id, lashes.id])
+        check(fourServices.minimumMinutes == 20 && !fourServices.isLongEnough, "Four services need at least 20 minutes")
+        await keepsDraft(fourServices, asBreak: false, "A visit shorter than 5 minutes per service")
         model.timelineDraft = TimelineDraft(day: emptyDay, start: 900, minutes: 90, client: client, serviceIDs: [color.id, cut.id])
         let pair = await model.createFromTimeline(asBreak: false)
         check(pair && model.timelineDraft == nil, "A booking with two services is saved")

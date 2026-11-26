@@ -180,6 +180,17 @@ class ScheduleViewModelTest {
         assertNull(vm.draft)
     }
 
+    @Test fun aVisitShorterThanFiveMinutesPerServiceIsNotSaved() {
+        val ids = listOf("a", "b", "c", "d")
+        profile = Profile(services = ids.map { Service(id = it, name = it, minutes = 15) })
+        vm.openDraft(day, 600)
+        vm.updateDraft { it.copy(client = client, serviceIds = ids, minutes = 15) }
+        assertEquals(20, vm.draft!!.minimumMinutes)
+        vm.createFromTimeline(false, "banner.appointmentAdded", "")
+        assertTrue(appointmentRepository.created.isEmpty())
+        assertNotNull(vm.draft)
+    }
+
     @Test fun serviceLengthsAddUpToTheVisit() {
         assertEquals(listOf(60, 30), TimelineDraft.lengths(listOf(60, 30), 90))
         assertEquals(listOf(60, 60), TimelineDraft.lengths(listOf(60, 30), 120))

@@ -65,7 +65,9 @@ private struct TimelineCreateSheet: View {
     private var conflicts: [String] {
         draft.isSaving ? [] : model.timelineConflicts(on: draft.day, start: draft.start, end: draft.end)
     }
-    private var canSave: Bool { conflicts.isEmpty && !draft.isSaving && !model.timelineIsPast(draft.day, minute: draft.start) }
+    private var canSave: Bool {
+        conflicts.isEmpty && draft.isLongEnough && !draft.isSaving && !model.timelineIsPast(draft.day, minute: draft.start)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -175,9 +177,11 @@ private struct TimelineCreateSheet: View {
                     Text(L("timeline.duration")).font(.system(size: 11.5)).foregroundColor(Self.faint).padding(.top, 2)
                     FlowLayout(spacing: 6, lineSpacing: 6) {
                         ForEach(TimelineFormat.durations, id: \.self) { minutes in
-                            chip(TimelineFormat.duration(minutes), selected: minutes == draft.minutes, busy: false) {
+                            let tooShort = minutes < draft.minimumMinutes
+                            chip(TimelineFormat.duration(minutes), selected: minutes == draft.minutes, busy: tooShort) {
                                 update { $0.minutes = minutes }
                             }
+                            .disabled(tooShort && minutes != draft.minutes)
                         }
                     }
                 }

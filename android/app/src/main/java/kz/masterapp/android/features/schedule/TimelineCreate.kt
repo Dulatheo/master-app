@@ -103,7 +103,7 @@ private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
     val services = draft.serviceIds.mapNotNull { id -> profile.services.find { it.id == id } }
     val breakWord = s("timeline.conflictBreak")
     val conflicts = vm.conflicts(draft.day, draft.start, draft.end, breakWord)
-    val canSave = conflicts.isEmpty() && !vm.busy && !timelineIsPast(draft.day, draft.start)
+    val canSave = conflicts.isEmpty() && draft.isLongEnough && !vm.busy && !timelineIsPast(draft.day, draft.start)
     fun update(change: (TimelineDraft) -> TimelineDraft) = vm.updateDraft(change)
     val rangeText = "${minuteLabel(draft.start)} – ${minuteLabel(draft.end)}"
     val whenText = "${shortDay(draft.day, "EE d MMM")}, $rangeText"
@@ -152,7 +152,10 @@ private val Durations = listOf(15, 30, 45, 60, 90, 120, 180)
                 }
                 Text(s("timeline.duration"), Modifier.padding(top = 2.dp), color = Faint, fontSize = 11.5.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Durations.forEach { minutes -> Chip(longDuration(minutes), minutes == draft.minutes, false) { update { it.copy(minutes = minutes) } } }
+                    Durations.forEach { minutes ->
+                        val tooShort = minutes < draft.minimumMinutes
+                        Chip(longDuration(minutes), minutes == draft.minutes, tooShort) { if (!tooShort) update { it.copy(minutes = minutes) } }
+                    }
                 }
             }
         }

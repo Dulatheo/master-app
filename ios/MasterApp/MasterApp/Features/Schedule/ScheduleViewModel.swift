@@ -118,7 +118,8 @@ final class ScheduleViewModel: ObservableObject {
             return true
         }
         let services = draft.serviceIDs.compactMap { id in newAppointment.catalog.first { $0.id == id } }
-        guard let client = draft.client, !services.isEmpty, services.count == draft.serviceIDs.count else {
+        guard let client = draft.client, !services.isEmpty, services.count == draft.serviceIDs.count,
+              draft.minutes >= draft.minimumMinutes else {
             timelineDraft?.isSaving = false
             return false
         }
@@ -159,6 +160,9 @@ struct TimelineDraft: Equatable {
     var isSaving = false
 
     var end: Int { start + minutes }
+    /// Every service takes at least 5 minutes, so a visit can't be shorter than that per service.
+    var minimumMinutes: Int { max(15, 5 * serviceIDs.count) }
+    var isLongEnough: Bool { minutes >= minimumMinutes }
 
     /// Each service's length in a visit of `total` minutes. The services keep their own lengths and
     /// the last ones absorb a duration changed in the sheet (each keeps at least 5 minutes).

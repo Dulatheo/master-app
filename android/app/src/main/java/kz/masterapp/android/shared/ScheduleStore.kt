@@ -19,6 +19,9 @@ data class TimelineDraft(
     val serviceIds: List<String> = emptyList(), val open: String? = null,
 ) {
     val end: Int get() = start + minutes
+    /** Every service takes at least 5 minutes, so a visit can't be shorter than that per service. */
+    val minimumMinutes: Int get() = maxOf(15, 5 * serviceIds.size)
+    val isLongEnough: Boolean get() = minutes >= minimumMinutes
 
     companion object {
         /**

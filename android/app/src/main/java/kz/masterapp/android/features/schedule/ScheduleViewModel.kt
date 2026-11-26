@@ -108,6 +108,7 @@ class ScheduleViewModel(
      */
     fun createFromTimeline(asBreak: Boolean, title: String, subtitle: String) {
         val draft = schedule.timelineDraft ?: return
+        if (!asBreak && !draft.isLongEnough) return
         val start = startAt(LocalDate.parse(draft.day), draft.start)
         val created = { id: String? ->
             schedule.closeTimelineDraft()
