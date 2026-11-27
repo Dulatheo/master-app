@@ -403,7 +403,7 @@ codes and tokens in logs, tokens in `UserDefaults` / plain `SharedPreferences`, 
 cleartext exceptions. Each rule has test cases next to it: `semgrep --test --metrics off tools/orch/semgrep`.
 
 `orch security [--base <ref>] [--strict]` runs the same scans on the current branch and
-working tree without fixing anything: exit 0 when nothing blocks, 2 otherwise.
+working tree (against `develop` unless `--base` or `ORCH_BASE` says otherwise) without fixing anything: exit 0 when nothing blocks, 2 otherwise.
 
 ## When it stops
 
@@ -467,7 +467,7 @@ cached) for prompts of 15k to 37k tokens; the rest came from 3 to 7 commands per
 ## Options and settings
 
 ```
---base <ref>     start from and open the PR against this branch (default: main)
+--base <ref>     start from and open the PR against this branch (default: ORCH_BASE, else develop)
 --rounds <n>     fix rounds after the first review (default: 2)
 --no-pr          stop after the commit (by default the branch is pushed and a PR opened)
 --no-issue       no GitHub issue: the plan is approved in the terminal, no issue number in the commit

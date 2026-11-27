@@ -52,7 +52,7 @@ Commands:
   status      the task table of an epic and what it has cost
 
 Options:
-  --base <ref>         branch to start from and open the PR against (default: main)
+  --base <ref>         branch to start from and open the PR against (default: ORCH_BASE, else develop)
   --rounds <n>         review-and-fix rounds after the first review (default: 2)
   --no-pr              stop after the commit (by default the branch is pushed and a PR opened)
   --no-issue           no GitHub issue for the run: the plan is approved in the terminal and the
@@ -92,6 +92,7 @@ Environment:
   ORCH_SEMGREP_REGISTRY                 semgrep registry rulesets (default: p/typescript p/nodejs)
   ORCH_COPILOT_ROUNDS                   fix rounds after Copilot's PR review (default: 2)
   ORCH_ISSUE=0                          same as --no-issue
+  ORCH_BASE                             the default of --base (default: develop)
   ORCH_POLL_SECONDS                     how often the issue is read for a plan answer (default: 20)
   ORCH_CAFFEINATE                       keeps the Mac awake during a run (default: caffeinate; empty: off)
   ORCH_EPIC_MAX_TASKS                   the most tasks an epic may have (default: 6)
@@ -155,7 +156,7 @@ main() {
   [ $# -ge 1 ] && [ -n "$1" ] || die "a task is required"
   TASK=$1; shift
 
-  BASE=main; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; SECURITY_STRICT=0
+  BASE=${ORCH_BASE:-develop}; MAX_ROUNDS=${ORCH_MAX_ROUNDS:-2}; OPEN_PR=1; SECURITY_STRICT=0
   DESIGN_MODE=auto; DESIGN_SRC=; APPROVE_PLAN=0; PLAN_VERSION=0; ARCH_REVIEW=; RED_TEST=; LAST_ROUND=0
   DONE_STEPS=; ATTACH=(); USE_ISSUE=${ORCH_ISSUE:-1}; ISSUE=; ISSUE_URL=; ISSUE_PLAN=0; ISSUE_SEEN=0; REVIEWER=
   PR=; COPILOT_ROUND=0; EPIC_APPROVING=0; EPIC_REPLANS=0; EPIC_FIXES=0; EPIC_ROUND=0; PLAN_PREAPPROVED=0

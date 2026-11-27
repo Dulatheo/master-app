@@ -174,7 +174,7 @@ security_fix_prompt() { # <round>
 # orch security [--base <ref>] [--strict]: the same scans on the current branch and working tree,
 # without fixes. Exit code 2 when something blocks.
 security_command() {
-  BASE=main; SECURITY_STRICT=0; SCENARIO=security
+  BASE=${ORCH_BASE:-develop}; SECURITY_STRICT=0; SCENARIO=security
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) BASE=${2:?--base needs a value}; shift 2 ;;
