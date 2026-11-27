@@ -84,9 +84,9 @@ export class SubscriptionsService {
       `SELECT store,product_id AS "productId",in_trial AS "inTrial",started_at AS "startedAt",expires_at AS "expiresAt",
          auto_renew AS "autoRenew",(revoked_at IS NULL AND expires_at>now()) AS active
        FROM subscriptions WHERE master_id=$1`, [masterId])).rows[0];
-    // Counted as the reminder job counts them against the limit: every claimed reminder but the skipped ones.
+    // Counted as the reminder job counts them against the limit: every claimed reminder but the skipped and covered ones (a chain of visits is one reminder).
     const used = Number((await query.query(
-      `SELECT count(*) AS used FROM client_reminders WHERE master_id=$1 AND status<>'skipped'
+      `SELECT count(*) AS used FROM client_reminders WHERE master_id=$1 AND status NOT IN ('skipped', 'covered')
          AND claimed_at >= date_trunc('month', now() AT TIME ZONE $2) AT TIME ZONE $2`, [masterId, limitMonthZone])).rows[0].used);
     const reminders = { used, limit: monthlyMasterLimit };
     if (!row) return { ...freePlan, reminders };

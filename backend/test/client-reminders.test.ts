@@ -317,6 +317,231 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
     const fill = (masterId: string, eventId: string, count: number, claimedAt: string) => db.pool.query(`INSERT INTO client_reminders(master_id, event_id, starts_at, status, claimed_at)
       SELECT $1, $2, clock_timestamp() - make_interval(days => 40, mins => n), 'sent', ${claimedAt} FROM generate_series(1, $3) n`, [masterId, eventId, count]);
 
+    // Chains of visits for one client card. Written to the database directly: a test sets any start. Each test uses
+    // its own days, two days apart, so the reminder window of one never reaches the visits of the next.
+    let chainSlot = 0;
+    const nextBase = () => 100 + 48 * chainSlot++;
+    const hourAt = (hour: number) => at(0).plus({ minutes: Math.round(hour * 60) });
+    const clock = (hour: number) => hourAt(hour).toFormat('HH:mm');
+    const runAt = (hour: number, minutesBefore = 110) => reminders.runOnce(hourAt(hour).minus({ minutes: minutesBefore }).toJSDate());
+    const newCard = async () => {
+      const id = randomUUID();
+      await db.pool.query("INSERT INTO clients(id,master_id,name,phone) VALUES($1,$2,'Асем',$3)", [id, await danaId(), `+7702${String(phones++).padStart(7, '0')}`]);
+      return id;
+    };
+    const chainVisit = async (card: string, hour: number, minutes = 60, extra: { buffer?: number; lead?: string } = {}) => {
+      const id = randomUUID();
+      await db.pool.query(`INSERT INTO calendar_events(id,master_id,kind,client_id,starts_at,ends_at,remind_client,reminder_lead,buffer_minutes,created_at)
+        VALUES($1,$2,'booking',$3,$4,$5,true,$6,$7,now()-interval '1 day')`, [id, await danaId(), card, hourAt(hour).toJSDate(),
+        hourAt(hour).plus({ minutes }).toJSDate(), extra.lead ?? null, extra.buffer ?? 0]);
+      return id;
+    };
+    const moveVisit = (id: string, hour: number, minutes = 60) => db.pool.query('UPDATE calendar_events SET starts_at=$2, ends_at=$3 WHERE id=$1',
+      [id, hourAt(hour).toJSDate(), hourAt(hour).plus({ minutes }).toJSDate()]);
+    /** Reminder rows of the visits: [visit, start as hours from the base, status, first visit of the group]. */
+    const rowsOf = async (base: number, ids: string[]) => (await db.pool.query(`SELECT event_id, starts_at, status, head_event_id, head_starts_at FROM client_reminders
+      WHERE event_id = ANY($1) ORDER BY starts_at, event_id`, [ids])).rows.map(r => [ids.indexOf(r.event_id), (r.starts_at.getTime() - hourAt(base).toMillis()) / 3_600_000, r.status,
+      r.head_event_id === null ? null : ids.indexOf(r.head_event_id), r.head_starts_at === null ? null : (r.head_starts_at.getTime() - hourAt(base).toMillis()) / 3_600_000]);
+
+    await t.test('visits back to back are one chain: one message with the first start, the rest covered', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b, c] = [await chainVisit(card, base), await chainVisit(card, base + 1), await chainVisit(card, base + 2)];
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base)]);
+      assert.deepEqual(await rowsOf(base, [a, b, c]), [[0, 0, 'sent', null, null], [1, 1, 'covered', 0, 0], [2, 2, 'covered', 0, 0]]);
+      // Nothing more, not even when the second visit's own reminder time comes.
+      assert.deepEqual(await runAt(base + 1), { sent: 0, failed: 0 });
+      assert.deepEqual(await runAt(base + 2), { sent: 0, failed: 0 });
+      assert.equal(sender.sent.length, 1);
+    });
+
+    await t.test('a gap of 15 minutes keeps the chain, 30 minutes breaks it', async () => {
+      const base = nextBase(), near = await newCard(), far = await newCard();
+      const [a, b] = [await chainVisit(near, base), await chainVisit(near, base + 1.25)];
+      const [c, d] = [await chainVisit(far, base + 10), await chainVisit(far, base + 11.5)];
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      assert.deepEqual(await rowsOf(base, [a, b]), [[0, 0, 'sent', null, null], [1, 1.25, 'covered', 0, 0]]);
+      assert.deepEqual(await runAt(base + 10), { sent: 1, failed: 0 });
+      assert.deepEqual(await runAt(base + 11.5), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base), clock(base + 10), clock(base + 11.5)]);
+      assert.deepEqual((await rowsOf(base, [c, d])).map(row => row[2]), ['sent', 'sent']);
+    });
+
+    await t.test('the master\'s break after a visit counts as busy time for the chain', async () => {
+      const base = nextBase(), card = await newCard(), other = await newCard();
+      const [a, b] = [await chainVisit(card, base, 60, { buffer: 15 }), await chainVisit(card, base + 1.25)];
+      const [c, d] = [await chainVisit(other, base + 10, 60, { buffer: 15 }), await chainVisit(other, base + 11.75)]; // 30 minutes after the break.
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      assert.deepEqual((await rowsOf(base, [a, b])).map(row => row[2]), ['sent', 'covered']);
+      assert.deepEqual(await runAt(base + 10), { sent: 1, failed: 0 });
+      assert.deepEqual(await runAt(base + 11.75), { sent: 1, failed: 0 });
+      assert.deepEqual((await rowsOf(base, [c, d])).map(row => row[2]), ['sent', 'sent']);
+    });
+
+    await t.test('another client card or another recipient is not in the chain', async () => {
+      const base = nextBase(), first = await newCard(), second = await newCard(), card = await newCard();
+      await chainVisit(first, base); await chainVisit(second, base + 1);
+      const own = await chainVisit(card, base + 4), viaWeb = await chainVisit(card, base + 5);
+      // The second visit of one card was booked on the web page: the reminder goes to the customer's verified number, not the card's.
+      const customerId = (await db.pool.query("SELECT id FROM customers WHERE phone='+77000000002'")).rows[0].id;
+      await db.pool.query('UPDATE calendar_events SET booked_by_customer_id=$2 WHERE id=$1', [viaWeb, customerId]);
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      assert.deepEqual(await runAt(base + 1), { sent: 1, failed: 0 });
+      assert.deepEqual(await runAt(base + 4), { sent: 1, failed: 0 });
+      assert.deepEqual(await runAt(base + 5), { sent: 1, failed: 0 });
+      assert.deepEqual((await rowsOf(base, [own, viaWeb])).map(row => row[2]), ['sent', 'sent']);
+      assert.equal(sender.sent.at(-1)!.phone, '+77000000002');
+    });
+
+    await t.test('the first visit sets the time: a later visit with an earlier reminder time does not bring it forward', async () => {
+      const base = nextBase(), card = await newCard();
+      const a = await chainVisit(card, base, 60, { lead: 'hours1' });
+      const b = await chainVisit(card, base + 1, 60, { lead: 'day' });
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base, 110), { sent: 0, failed: 0 }); // The second's day-before time has come; the first's has not.
+      assert.deepEqual(await runAt(base, 55), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base)]);
+      assert.deepEqual((await rowsOf(base, [a, b])).map(row => row[2]), ['sent', 'covered']);
+    });
+
+    await t.test('a first visit that is too close gets no reminder, and neither does the rest of its chain', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b] = [await chainVisit(card, base), await chainVisit(card, base + 1)];
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base, 20), { sent: 0, failed: 0 });
+      assert.deepEqual(await runAt(base + 0.25, 20), { sent: 0, failed: 0 });
+      assert.deepEqual(await rowsOf(base, [a, b]), []);
+    });
+
+    await t.test('the first visit cancelled or moved away before the reminder: the next one is reminded on its own', async () => {
+      const base = nextBase(), card = await newCard(), otherCard = await newCard();
+      const [a, b] = [await chainVisit(card, base), await chainVisit(card, base + 1)];
+      const [c, d] = [await chainVisit(otherCard, base + 10), await chainVisit(otherCard, base + 11)];
+      await db.pool.query("UPDATE calendar_events SET status='cancelled' WHERE id=$1", [a]);
+      await moveVisit(c, base + 20);
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base + 1), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base + 1)]);
+      assert.deepEqual(await runAt(base + 11), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base + 1), clock(base + 11)]);
+      assert.deepEqual((await rowsOf(base, [b, d])).map(row => row[2]), ['sent', 'sent']);
+      assert.deepEqual(await rowsOf(base, [a, c]), []);
+    });
+
+    await t.test('the first visit cancelled between the claim and the send: skipped, and the next visit is reminded later', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b] = [await chainVisit(card, base, 60, { lead: 'day' }), await chainVisit(card, base + 1)];
+      sender.sent.length = 0;
+      // Cancelled while an earlier reminder of the batch is on its way: the claim is taken, the send is skipped.
+      const early = await chainVisit(await newCard(), base - 1.5);
+      sender.onSend = async () => { sender.onSend = null; await db.pool.query("UPDATE calendar_events SET status='cancelled' WHERE id=$1", [a]); };
+      assert.deepEqual(await runAt(base, 132), { sent: 1, failed: 0 }); // The early visit goes first; the cancelled one is skipped.
+      assert.deepEqual((await rowsOf(base, [a, b])).map(row => row[2]), ['skipped']);
+      assert.deepEqual(await runAt(base + 1, 100), { sent: 1, failed: 0 });
+      assert.equal(sender.sent.at(-1)!.params.time, clock(base + 1));
+      assert.deepEqual((await rowsOf(base, [a, b])).map(row => row[2]), ['skipped', 'sent']);
+      assert.equal((await rowsOf(base, [early])).length, 1);
+    });
+
+    await t.test('the first visit cancelled after the reminder went out: no second reminder', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b] = [await chainVisit(card, base), await chainVisit(card, base + 1)];
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      await db.pool.query("UPDATE calendar_events SET status='cancelled' WHERE id=$1", [a]);
+      assert.deepEqual(await runAt(base + 1), { sent: 0, failed: 0 });
+      assert.deepEqual((await rowsOf(base, [b])).map(row => row[2]), ['covered']);
+    });
+
+    await t.test('the first visit moved behind the others stays covered, with no second message', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b] = [await chainVisit(card, base), await chainVisit(card, base + 1)];
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      await moveVisit(a, base + 2);
+      assert.deepEqual(await runAt(base + 1), { sent: 0, failed: 0 });
+      assert.deepEqual(await runAt(base + 2), { sent: 0, failed: 0 });
+      assert.deepEqual(await rowsOf(base, [a, b]), [[0, 0, 'sent', null, null], [1, 1, 'covered', 0, 0], [0, 2, 'covered', 0, 0]]);
+    });
+
+    await t.test('a covered visit moved to the front of the chain stays covered', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b] = [await chainVisit(card, base + 1), await chainVisit(card, base + 2)];
+      assert.deepEqual(await runAt(base + 1), { sent: 1, failed: 0 });
+      await moveVisit(b, base);
+      assert.deepEqual(await runAt(base + 1, 100), { sent: 0, failed: 0 });
+      assert.deepEqual(await rowsOf(base, [a, b]), [[1, 0, 'covered', 0, 1], [0, 1, 'sent', null, null], [1, 2, 'covered', 0, 1]]);
+    });
+
+    await t.test('a covered visit moved inside the chain without changing the order stays covered', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b] = [await chainVisit(card, base), await chainVisit(card, base + 1)];
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      await moveVisit(b, base + 1.25);
+      assert.deepEqual(await runAt(base + 1), { sent: 0, failed: 0 });
+      assert.deepEqual((await rowsOf(base, [a, b])).map(row => row[2]), ['sent', 'covered', 'covered']);
+    });
+
+    await t.test('a covered visit moved out of the chain is reminded on its own', async () => {
+      const base = nextBase(), card = await newCard();
+      const [a, b, c] = [await chainVisit(card, base), await chainVisit(card, base + 1), await chainVisit(card, base + 2)];
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      await moveVisit(b, base + 6); // Hours after the first: not back to back any more.
+      await moveVisit(c, base + 24); // Another day.
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base + 6), { sent: 1, failed: 0 });
+      assert.deepEqual(await runAt(base + 24), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base + 6), clock(base + 24)]);
+    });
+
+    await t.test('a whole chain moved to another time is reminded anew; a visit added right after the sent chain gets its own reminder', async () => {
+      const base = nextBase(), card = await newCard(), other = await newCard();
+      const [a, b] = [await chainVisit(card, base), await chainVisit(card, base + 1)];
+      const [c, d] = [await chainVisit(other, base + 10), await chainVisit(other, base + 11)];
+      assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+      assert.deepEqual(await runAt(base + 10), { sent: 1, failed: 0 });
+      await moveVisit(a, base + 4); await moveVisit(b, base + 5);
+      const added = await chainVisit(other, base + 12);
+      sender.sent.length = 0;
+      assert.deepEqual(await runAt(base + 4), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base + 4)]);
+      assert.deepEqual(await runAt(base + 12), { sent: 1, failed: 0 });
+      assert.deepEqual(sender.sent.map(s => s.params.time), [clock(base + 4), clock(base + 12)]);
+      assert.deepEqual((await rowsOf(base, [c, d, added])).map(row => row[2]), ['sent', 'covered', 'sent']);
+    });
+
+    await t.test('a chain counts once in every limit and in the month\'s count', async () => {
+      const base = nextBase(), card = await newCard();
+      const masterId = await danaId();
+      const visits = [await chainVisit(card, base), await chainVisit(card, base + 1), await chainVisit(card, base + 2)];
+      const counted = async (where: string) => Number((await db.pool.query(`SELECT count(*) FROM client_reminders WHERE master_id=$1 AND status NOT IN ('skipped','covered') AND ${where}`,
+        [masterId])).rows[0].count);
+      const day = await counted("claimed_at > now() - interval '24 hours'");
+      const month = await counted("claimed_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Almaty') AT TIME ZONE 'Asia/Almaty'");
+      const usedBefore = (await call('/subscription', 'GET', undefined, master)).body.reminders.used;
+      // The limits leave room for exactly one more reminder: a chain of three must fit.
+      [reminders.dailyLimitPerClient, reminders.dailyLimitPerMaster, reminders.monthlyLimitPerMaster] = [1, day + 1, month + 1];
+      try {
+        sender.sent.length = 0;
+        assert.deepEqual(await runAt(base), { sent: 1, failed: 0 });
+        assert.deepEqual((await rowsOf(base, visits)).map(row => row[2]), ['sent', 'covered', 'covered']);
+        assert.equal((await call('/subscription', 'GET', undefined, master)).body.reminders.used, usedBefore + 1);
+        // Moving a visit inside the chain restores a covered row: it counts for nothing either.
+        await moveVisit(visits[2]!, base + 2.25);
+        assert.deepEqual(await runAt(base + 2), { sent: 0, failed: 0 });
+        assert.equal(await counted("claimed_at > now() - interval '24 hours'"), day + 1);
+        assert.equal((await call('/subscription', 'GET', undefined, master)).body.reminders.used, usedBefore + 1);
+        // The limits are used up: the next chain of this card is not reminded, as before.
+        const later = await chainVisit(card, base + 30);
+        assert.deepEqual(await runAt(base + 30), { sent: 0, failed: 0 });
+        assert.deepEqual(await rowsOf(base, [later]), []);
+      } finally {
+        [reminders.dailyLimitPerClient, reminders.dailyLimitPerMaster, reminders.monthlyLimitPerMaster] = [5, 40, 150];
+      }
+    });
+
     await t.test('one client gets at most five reminders in 24 hours', async () => {
       const id = await book(master, 17, true, '+77000000020');
       await fill(await danaId(), id, 5, 'now()');
@@ -330,7 +555,7 @@ test('WhatsApp reminders against an isolated PostgreSQL schema', async t => {
       // Only the month counts here; the earlier fills also fall into the last 24 hours.
       reminders.dailyLimitPerMaster = 1000;
       const monthStart = "date_trunc('month', now() AT TIME ZONE 'Asia/Almaty') AT TIME ZONE 'Asia/Almaty'";
-      const used = Number((await db.pool.query(`SELECT count(*) FROM client_reminders WHERE master_id=$1 AND status<>'skipped' AND claimed_at >= ${monthStart}`, [masterId])).rows[0].count);
+      const used = Number((await db.pool.query(`SELECT count(*) FROM client_reminders WHERE master_id=$1 AND status NOT IN ('skipped', 'covered') AND claimed_at >= ${monthStart}`, [masterId])).rows[0].count);
       const oldVisit = (await db.pool.query('SELECT id FROM calendar_events WHERE master_id=$1 AND starts_at=$2', [masterId, at(9).toJSDate()])).rows[0].id;
       await fill(masterId, oldVisit, 149 - used, `${monthStart} + interval '1 second'`);
       await fill(masterId, oldVisit, 30, `${monthStart} - interval '1 second'`); // Last month: does not count.
