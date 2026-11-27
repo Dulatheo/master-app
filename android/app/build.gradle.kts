@@ -40,6 +40,10 @@ val uploadStoreFile = signingValue("MASTERAPP_UPLOAD_STORE_FILE")
 val versionCodeOverride = signingValue("MASTERAPP_VERSION_CODE").takeIf { it.isNotBlank() }?.let {
     requireNotNull(it.toIntOrNull()?.takeIf { code -> code > 0 }) { "MASTERAPP_VERSION_CODE must be a positive whole number." }
 }
+// The release workflow sets the version from the branch name (release/1.2.0 → 1.2.0).
+val versionNameOverride = signingValue("MASTERAPP_VERSION_NAME").takeIf { it.isNotBlank() }?.also {
+    require(it.matches(Regex("^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"))) { "MASTERAPP_VERSION_NAME must look like 1.2 or 1.2.3." }
+}
 val parsedApiUrl = runCatching { URI(publicApiUrl) }.getOrNull()
 require((parsedApiUrl != null && parsedApiUrl.scheme == "https" &&
     !parsedApiUrl.host.isNullOrBlank() && parsedApiUrl.userInfo == null && parsedApiUrl.query == null &&
@@ -54,7 +58,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = versionCodeOverride ?: 1
-        versionName = "1.0.0"
+        versionName = versionNameOverride ?: "1.0.0"
         buildConfigField("String", "API_URL", "\"$publicApiUrl\"")
         buildConfigField("String", "BOOKING_URL", "\"$productionBookingUrl\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
