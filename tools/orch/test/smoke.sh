@@ -393,13 +393,14 @@ new_repo() { # <name>: a repository with one commit on main
   echo "$repo"
 }
 
-orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no terminal
+orch_in() { # <repo> <orch args...>: runs orch there with the stubs and no terminal, from main
+  # (STUB_BASE sets ORCH_BASE; empty leaves orch its own default)
   local repo=$1; shift
   mkdir -p "$repo.stub"
   (cd "$repo" && STUB_DIR="$repo.stub" STUB_REVIEW=${STUB_REVIEW:-fix-once} ORCH_NO_TTY=${STUB_NO_TTY:-1} \
     ORCH_CLAUDE="$work/claude" ORCH_CODEX="$work/codex" ORCH_GITLEAKS="$work/gitleaks" ORCH_SEMGREP="$work/semgrep" \
     ORCH_NPM="$work/npm" ORCH_GH="$work/gh" ORCH_COPILOT="$work/copilot" ORCH_CURSOR="$work/cursor" ORCH_GEMINI="$work/gemini" ORCH_ISSUE=${STUB_ISSUE:-0} ORCH_POLL_SECONDS=1 \
-    ORCH_CAFFEINATE="$work/caffeinate" ORCH_JUNIT_DIRS="$repo.stub/reports" \
+    ORCH_CAFFEINATE="$work/caffeinate" ORCH_JUNIT_DIRS="$repo.stub/reports" ORCH_BASE=${STUB_BASE-main} \
     ORCH_CHECKS_CMD=${STUB_CHECKS:-true} "$ORCH" "$@")
 }
 
@@ -1388,5 +1389,18 @@ repo=$(new_repo longcyrillic)
 set +e; STUB_LONG_CYRILLIC=1 orch_in "$repo" feature "Add a greeting" --no-pr --no-issue 2> /dev/null; set -e
 answer_file="$repo/.orch/runs/$(run_id "$repo")/plan-1.md"
 [ "$(wc -c < "$answer_file" | tr -d ' ')" -gt 20000 ] && ! LC_ALL=C grep -q $'\xef\xbf\xbd' "$answer_file" || fail "the long answer was damaged"
+
+# 59. With no --base and no ORCH_BASE a run starts from develop.
+repo=$(new_repo defaultbase)
+git -C "$repo" switch -q -c develop
+echo base > "$repo/base.txt"
+git -C "$repo" add base.txt
+git -C "$repo" commit -q -m base
+base=$(git -C "$repo" rev-parse HEAD)
+git -C "$repo" switch -q main
+STUB_BASE= orch_in "$repo" quick "Add a greeting" --no-pr --no-issue 2> "$work/defaultbase.log" \
+  || { cat "$work/defaultbase.log"; fail "the run with the default base did not finish"; }
+grep -q '(from develop)' "$work/defaultbase.log" && [ "$(git -C "$repo" rev-parse HEAD~1)" = "$base" ] \
+  || { cat "$work/defaultbase.log"; fail "the run did not start from develop by default"; }
 
 echo "PASS orch smoke test"
