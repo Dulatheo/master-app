@@ -1,5 +1,6 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
+import type { Pool, PoolClient } from 'pg';
 import { Database } from './database';
 import { longestLead, remindAtSql } from './reminder-settings';
 
@@ -14,6 +15,13 @@ import { longestLead, remindAtSql } from './reminder-settings';
  * a second claim a no-op, so restarts and several API instances never send twice; a crash between
  * the claim and the send loses that one reminder rather than risking a duplicate.
  *
+ * Visits of one client card that follow each other (each starts when the previous one, with the
+ * master's break after it, is over, or within `chainGap`) are a chain and get one reminder: the
+ * first visit's, at its time. The other visits get a `covered` row and no message; they do not count
+ * against the limits. The buttons of the reminder act on every visit of the chain (`whatsapp-replies.ts`).
+ * A visit moved inside its chain stays covered by the reminder (`reconcile`); one moved out of it,
+ * or a visit added after the reminder went out, is reminded on its own.
+ *
  * A visit booked on the web page is reminded at the client's verified number (`customers.phone`),
  * never at the client card's number: the master can edit the card without any check.
  *
@@ -26,6 +34,8 @@ export const REMINDER_SENDER = Symbol('REMINDER_SENDER');
 
 /** A visit closer than this when the job gets to it is not reminded any more (the API was down). */
 const latestBeforeStart = { minutes: 30 } as const;
+/** Visits are one chain when the next starts at most this long after the previous is over (the grid step of a booking). */
+export const chainGap = { minutes: 15 } as const;
 const batchSize = 50;
 /**
  * Limits on reminders, for every visit: booked by the master or on the web page. The master types
@@ -178,7 +188,80 @@ const recipient = 'COALESCE(cu.phone, cl.phone)';
 /** When a visit's reminder is due (SQL over `e` calendar_events, `rs` reminder_settings, `tm` masters). */
 const remindAt = remindAtSql("COALESCE(e.reminder_lead, rs.lead, 'hours2')", "COALESCE(NULLIF(tm.profile->>'timezone', ''), 'Asia/Almaty')");
 
-type Workplace = { city?: string; address?: string } | null;
+/**
+ * CTEs `upcoming` (Premium masters' visits that want a reminder and are not over yet, up to a day
+ * past the reminders' reach so that a chain is seen whole) and `linked`: the same with `component_id`,
+ * the running count of gaps in the visits of one master, client card and recipient. Visits with the
+ * same component are a chain, whoever was reminded already. [now] and [until] are parameter
+ * placeholders. A visit is busy until its end plus the master's break after it.
+ */
+const chainGapMinutes = chainGap.minutes;
+const upcomingSql = (now: string, until: string, master?: string) => `
+  upcoming AS (
+    SELECT e.master_id, e.id, e.starts_at, e.client_id, e.created_at, ${recipient} AS recipient,
+      e.ends_at + make_interval(mins => e.buffer_minutes) AS busy_until, ${remindAt} AS remind_at
+    FROM calendar_events e
+    JOIN masters tm ON tm.id=e.master_id
+    LEFT JOIN reminder_settings rs ON rs.master_id=e.master_id
+    JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
+    LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
+    WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
+      AND e.ends_at + make_interval(mins => e.buffer_minutes) > ${now} AND e.starts_at <= ${until} + interval '1 day'
+      AND ${master ? `e.master_id=${master}` : 'e.master_id IN (SELECT master_id FROM subscriptions WHERE revoked_at IS NULL AND expires_at>now())'}
+  ), gapped AS (
+    SELECT u.*, max(u.busy_until) OVER (PARTITION BY u.master_id, u.client_id, u.recipient ORDER BY u.starts_at, u.id
+      ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous_busy_until
+    FROM upcoming u
+  ), linked AS (
+    SELECT g.*, sum(CASE WHEN g.starts_at > g.previous_busy_until + make_interval(mins => ${chainGapMinutes}) THEN 1 ELSE 0 END)
+      OVER (PARTITION BY g.master_id, g.client_id, g.recipient ORDER BY g.starts_at, g.id) AS component_id
+    FROM gapped g
+  )`;
+
+/**
+ * Gives a visit moved inside its chain the cover it had. The reminder's group is kept by its
+ * first row; a move changes a visit's start, so the visit has no row for the new start and would
+ * be reminded again. When the visit has a row under another start in a group that still covers
+ * another visit of the same chain (a row for that visit's current start), it gets a `covered`
+ * row under the same group. The chain is read whole, in both directions, so the first visit moved
+ * behind the others and a covered visit moved to the front are found alike. A chain moved as a
+ * whole has no such visit left and is reminded anew, like a single visit that is moved.
+ *
+ * The job runs it for Premium masters before each claim; a button tap runs it for the one master,
+ * under the master's lock, so the tap sees the chain as it is now ([until]: how far ahead visits are
+ * read). A tap acts on a reminder that was already sent, so it does not depend on Premium.
+ */
+export async function reconcileChains(db: Pool | PoolClient, now: Date, until: Date, masterId: string | null = null) {
+  const upcoming = upcomingSql('$1', '$2', masterId ? '$3::uuid' : undefined);
+  await db.query(`
+      WITH ${upcoming}, kept AS (
+        SELECT l.master_id, l.id AS event_id, l.client_id, l.recipient, l.component_id,
+          CASE WHEN r.status='covered' THEN r.head_event_id ELSE r.event_id END AS group_event_id,
+          CASE WHEN r.status='covered' THEN r.head_starts_at ELSE r.starts_at END AS group_starts_at
+        FROM linked l
+        JOIN client_reminders r ON r.master_id=l.master_id AND r.event_id=l.id AND r.starts_at=l.starts_at
+        WHERE r.status<>'skipped'
+      ), moved AS (
+        SELECT l.master_id, l.id AS event_id, l.starts_at, l.client_id, l.recipient, l.component_id, r.claimed_at,
+          CASE WHEN r.status='covered' THEN r.head_event_id ELSE r.event_id END AS group_event_id,
+          CASE WHEN r.status='covered' THEN r.head_starts_at ELSE r.starts_at END AS group_starts_at
+        FROM linked l
+        JOIN client_reminders r ON r.master_id=l.master_id AND r.event_id=l.id AND r.starts_at<>l.starts_at
+        WHERE r.status<>'skipped'
+          AND NOT EXISTS (SELECT 1 FROM client_reminders c WHERE c.master_id=l.master_id AND c.event_id=l.id AND c.starts_at=l.starts_at)
+      )
+      INSERT INTO client_reminders(master_id, event_id, starts_at, status, head_event_id, head_starts_at, finished_at)
+      SELECT DISTINCT ON (m.master_id, m.event_id, m.starts_at) m.master_id, m.event_id, m.starts_at, 'covered', m.group_event_id, m.group_starts_at, now()
+      FROM moved m
+      JOIN client_reminders h ON h.master_id=m.master_id AND h.event_id=m.group_event_id AND h.starts_at=m.group_starts_at
+        AND h.status NOT IN ('skipped', 'covered')
+      JOIN kept k ON k.master_id=m.master_id AND k.client_id=m.client_id AND k.recipient=m.recipient AND k.component_id=m.component_id
+        AND k.group_event_id=m.group_event_id AND k.group_starts_at=m.group_starts_at AND k.event_id<>m.event_id
+      ORDER BY m.master_id, m.event_id, m.starts_at, m.claimed_at DESC
+      ON CONFLICT DO NOTHING`, masterId ? [now, until, masterId] : [now, until]);
+}
+
+type Workplace ={ city?: string; address?: string } | null;
 type DueReminder = {
   master_id: string; event_id: string; starts_at: Date; button_token: string; contact_code: string | null; phone: string; client_name: string;
   first_name: string | null; last_name: string | null; timezone: string | null;
@@ -242,6 +325,7 @@ export class ClientRemindersService implements OnModuleDestroy {
     const clock = () => new Date(now.getTime() + Date.now() - started);
     let sent = 0, failed = 0, skipped = 0;
     for (;;) {
+      await this.reconcile(clock());
       const claimed = await this.claim(clock());
       for (const row of claimed) {
         // The visit may have been cancelled, moved or switched off while earlier ones were sent.
@@ -249,6 +333,9 @@ export class ClientRemindersService implements OnModuleDestroy {
         const phone = await this.recipientIfStillDue(row, clock());
         if (!phone) {
           skipped++;
+          // The visits it covered are worked out again: the next one may now be the chain's first.
+          await this.db.pool.query('DELETE FROM client_reminders WHERE master_id=$1 AND head_event_id=$2 AND head_starts_at=$3',
+            [row.master_id, row.event_id, row.starts_at]);
           await this.db.pool.query(`UPDATE client_reminders SET status='skipped', finished_at=now() WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`,
             [row.master_id, row.event_id, row.starts_at]);
           continue;
@@ -281,29 +368,44 @@ export class ClientRemindersService implements OnModuleDestroy {
     return rows[0]?.phone ?? null;
   }
 
+  private reconcile(now: Date) {
+    return reconcileChains(this.db.pool, now, DateTime.fromJSDate(now).plus(longestLead).toJSDate());
+  }
+
   /**
-   * Takes up to one batch of due reminders: Premium masters' confirmed visits with the switch on
-   * whose reminder time has come (`remindAtSql`; not in the last half hour before the visit), and
-   * that have no reminder for this start yet. A visit booked after its reminder time is due at once
-   * if it is still more than an hour away; one booked later than that gets none. Every visit, web-booked or not, counts against the limits:
-   * per client card in the last 24 hours, then per master in the last 24 hours and in this calendar
-   * month (several instances at once may overshoot them by a batch). A reminder over a limit is not
-   * claimed. Reminders marked skipped do not count. Concurrent claims of the same visit insert one
-   * row only.
+   * Takes up to one batch of due reminders: for each chain of visits (`upcomingSql`) of a Premium
+   * master with the switch on, the first visit that has no reminder for its start yet, when its
+   * reminder time has come (`remindAtSql`; not in the last half hour before it). A visit with a
+   * reminder (any status, including `covered`) ends the chain before it and after it. A chain whose
+   * first visit is too close is not reminded at all. A visit booked after its reminder time is due at once
+   * if it is still more than an hour away; one booked later than that gets none. Every chain, web-booked
+   * or not, counts once against the limits: per client card in the last 24 hours, then per master in the
+   * last 24 hours and in this calendar month (several instances at once may overshoot them by a batch).
+   * A reminder over a limit is not claimed. Reminders marked skipped, and covered visits, do not count.
+   * The other visits of a claimed chain get `covered` rows in the same statement. Concurrent claims of
+   * the same visit insert one row only.
    */
   private async claim(now: Date): Promise<DueReminder[]> {
     const from = DateTime.fromJSDate(now).plus(latestBeforeStart).toJSDate();
     const until = DateTime.fromJSDate(now).plus(longestLead).toJSDate();
+    const upcoming = upcomingSql('$3', '$2');
     const { rows } = await this.db.pool.query<DueReminder>(`
-      WITH timed AS (
-        SELECT e.master_id, e.id, e.starts_at, e.client_id, e.created_at,
-          ${remindAt} AS remind_at
-        FROM calendar_events e
-        JOIN masters tm ON tm.id=e.master_id
-        LEFT JOIN reminder_settings rs ON rs.master_id=e.master_id
-        WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
-          AND e.starts_at > $1 AND e.starts_at <= $2 AND e.master_id IN (SELECT master_id FROM subscriptions WHERE revoked_at IS NULL AND expires_at>now())
-          AND NOT EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=e.master_id AND r.event_id=e.id AND r.starts_at=e.starts_at)
+      WITH ${upcoming}, marked AS (
+        SELECT l.*, EXISTS (SELECT 1 FROM client_reminders r WHERE r.master_id=l.master_id AND r.event_id=l.id AND r.starts_at=l.starts_at) AS reminded
+        FROM linked l
+      ), flagged AS (
+        SELECT k.*, lag(k.reminded) OVER (PARTITION BY k.master_id, k.client_id, k.recipient, k.component_id ORDER BY k.starts_at, k.id) AS previous_reminded
+        FROM marked k
+      ), chained AS (
+        SELECT f.*, sum(CASE WHEN f.reminded OR f.previous_reminded THEN 1 ELSE 0 END)
+          OVER (PARTITION BY f.master_id, f.client_id, f.recipient, f.component_id ORDER BY f.starts_at, f.id) AS chain_id
+        FROM flagged f
+      ), numbered AS (
+        SELECT c.*, row_number() OVER (PARTITION BY c.master_id, c.client_id, c.recipient, c.component_id, c.chain_id ORDER BY c.starts_at, c.id) AS chain_n
+        FROM chained c
+      ), timed AS (
+        SELECT n.* FROM numbered n
+        WHERE n.chain_n=1 AND NOT n.reminded AND n.starts_at > $1 AND n.starts_at <= $2
       ), candidates AS (
         SELECT t.master_id, t.id, t.starts_at, t.client_id,
           row_number() OVER (PARTITION BY t.master_id, t.client_id ORDER BY t.starts_at) AS client_n
@@ -317,17 +419,17 @@ export class ClientRemindersService implements OnModuleDestroy {
         FROM candidates c
         WHERE c.client_n + (
           SELECT count(*) FROM client_reminders r JOIN calendar_events re ON re.master_id=r.master_id AND re.id=r.event_id
-          WHERE r.master_id=c.master_id AND re.client_id=c.client_id AND r.status<>'skipped' AND r.claimed_at > now() - interval '24 hours'
+          WHERE r.master_id=c.master_id AND re.client_id=c.client_id AND r.status NOT IN ('skipped', 'covered') AND r.claimed_at > now() - interval '24 hours'
         ) <= $6
       ), due AS (
         SELECT c.master_id, c.id, c.starts_at FROM within_client_limit c
         WHERE c.n + (
           SELECT count(*) FROM client_reminders r
-          WHERE r.master_id=c.master_id AND r.status<>'skipped' AND r.claimed_at > now() - interval '24 hours'
+          WHERE r.master_id=c.master_id AND r.status NOT IN ('skipped', 'covered') AND r.claimed_at > now() - interval '24 hours'
         ) <= $5
         AND c.n + (
           SELECT count(*) FROM client_reminders r
-          WHERE r.master_id=c.master_id AND r.status<>'skipped'
+          WHERE r.master_id=c.master_id AND r.status NOT IN ('skipped', 'covered')
             AND r.claimed_at >= date_trunc('month', now() AT TIME ZONE $7) AT TIME ZONE $7
         ) <= $8
         ORDER BY c.starts_at LIMIT $4
@@ -336,6 +438,15 @@ export class ClientRemindersService implements OnModuleDestroy {
         SELECT master_id, id, starts_at FROM due
         ON CONFLICT DO NOTHING
         RETURNING master_id, event_id, starts_at, button_token
+      ), covered AS (
+        -- The rest of each claimed chain; the foreign key to the head row is checked at the end of the statement.
+        INSERT INTO client_reminders(master_id, event_id, starts_at, status, head_event_id, head_starts_at, finished_at)
+        SELECT o.master_id, o.id, o.starts_at, 'covered', c.event_id, c.starts_at, now()
+        FROM claimed c
+        JOIN numbered h ON h.master_id=c.master_id AND h.id=c.event_id AND h.starts_at=c.starts_at
+        JOIN numbered o ON o.master_id=h.master_id AND o.client_id=h.client_id AND o.recipient=h.recipient
+          AND o.component_id=h.component_id AND o.chain_id=h.chain_id AND o.chain_n>1
+        ON CONFLICT DO NOTHING
       )
       SELECT c.master_id, c.event_id, c.starts_at, c.button_token, cc.code AS contact_code, ${recipient} AS phone, cl.name AS client_name,
         m.profile->>'firstName' AS first_name, m.profile->>'lastName' AS last_name, m.profile->>'timezone' AS timezone,

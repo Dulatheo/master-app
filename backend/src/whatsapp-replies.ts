@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import { reminderButtons, reminderConfiguration, WhatsAppReminderConfig } from './client-reminders';
+import { reconcileChains, reminderButtons, reminderConfiguration, WhatsAppReminderConfig } from './client-reminders';
 import { Database } from './database';
 import { NotificationsService } from './notifications';
 import { PushService } from './push';
@@ -17,6 +17,9 @@ import type { WebhookChange } from './whatsapp-webhook';
  *   gets a `booking_confirmed` notification and push (only apps that know the kind show it).
  * - A tap on "Cancel" cancels the visit at once, as a cancellation on the web page does: the slot
  *   is freed, the master's break after it is removed, the master gets the notification and push.
+ * - A reminder may cover a chain of visits (`client-reminders.ts`): both buttons then act on every
+ *   visit of the chain that is still as it was (confirmed, not started, not moved out of the
+ *   chain), one notification per visit and one push. The answer names the first of them.
  * - Anything else gets an automatic answer that nobody reads this number, at most once in
  *   `autoReplyEvery` per number.
  *
@@ -121,10 +124,10 @@ const tapPayload = new RegExp(`^(${reminderButtons.join('|')}):([a-f0-9]{32})$`)
 /** Not something a person wrote: no automatic answer. */
 const silentTypes = new Set(['reaction', 'system', 'unsupported', 'request_welcome', 'errors']);
 
-type Tapped = {
-  master_id: string; event_id: string; reminded_start: Date; starts_at: Date; status: string;
-  client_reply: string | null; phone: string; timezone: string | null;
-};
+/** The reminder a token names: its first visit's row. */
+type Tapped = { master_id: string; event_id: string; reminded_start: Date; phone: string };
+/** One visit of the reminder's group, with the start its row in the group is for. */
+type GroupRow = { event_id: string; reminded_start: Date; starts_at: Date; status: string; phone: string; timezone: string | null };
 
 const digits = (phone: string) => phone.replace(/\D/g, '');
 
@@ -171,72 +174,103 @@ export class WhatsAppRepliesService {
     return { key: 'automatic' };
   }
 
-  /** The reminder the token names, its visit as it is now, and the number the reminder went to. */
+  /** The reminder the token names (its first visit's row), and the number the reminder went to. */
   private async tapped(token: string, from: string, lock = false, client: Pool | PoolClient = this.db.pool) {
-    const row = (await client.query<Tapped>(`SELECT r.master_id, r.event_id, r.starts_at AS reminded_start, r.client_reply,
-        e.starts_at, e.status, COALESCE(cu.phone, cl.phone) AS phone, m.profile->>'timezone' AS timezone
+    const row = (await client.query<Tapped>(`SELECT r.master_id, r.event_id, r.starts_at AS reminded_start, COALESCE(cu.phone, cl.phone) AS phone
       FROM client_reminders r
       JOIN calendar_events e ON e.master_id=r.master_id AND e.id=r.event_id
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
       LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
-      JOIN masters m ON m.id=r.master_id
       WHERE r.button_token=$1 AND r.status='sent' AND e.kind='booking'${lock ? ' FOR UPDATE OF e' : ''}`, [token])).rows[0];
     // A token from someone else's chat (forwarded, or the client's number changed) does nothing.
     return row && digits(row.phone) === from ? row : null;
   }
 
-  /** The answer when the visit cannot take the tap any more, or null when it can. */
-  private refusal(row: Tapped | null, now: Date): Answer | null {
-    if (!row) return { key: 'notFound' };
-    if (row.status === 'cancelled') return { key: 'alreadyCancelled' };
-    if (row.starts_at.getTime() !== row.reminded_start.getTime()) return { key: 'changed' };
-    if (row.status !== 'scheduled' || row.starts_at.getTime() <= now.getTime()) return { key: 'started' };
-    return null;
+  /**
+   * The visits the reminder covers: its own row and the `covered` rows of its group, each with its
+   * visit as it is now. A visit moved since has a row for its old start only (or one for the new
+   * start as well, when the move kept it in the chain). Visits are locked, in start order.
+   */
+  private async group(client: PoolClient, head: Tapped) {
+    return (await client.query<GroupRow>(`SELECT r.event_id, r.starts_at AS reminded_start, e.starts_at, e.status,
+        COALESCE(cu.phone, cl.phone) AS phone, m.profile->>'timezone' AS timezone
+      FROM client_reminders r
+      JOIN calendar_events e ON e.master_id=r.master_id AND e.id=r.event_id AND e.kind='booking'
+      JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
+      LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
+      JOIN masters m ON m.id=r.master_id
+      WHERE r.master_id=$1 AND ((r.event_id=$2 AND r.starts_at=$3) OR (r.head_event_id=$2 AND r.head_starts_at=$3))
+      ORDER BY e.starts_at, r.event_id FOR UPDATE OF e`, [head.master_id, head.event_id, head.reminded_start])).rows;
+  }
+
+  /** The rows the tap can act on: the visit still starts as the row says, is confirmed, not over, and is the number's. */
+  private actionable(rows: GroupRow[], from: string, now: Date) {
+    return rows.filter(row => row.starts_at.getTime() === row.reminded_start.getTime() && row.status === 'scheduled'
+      && row.starts_at.getTime() > now.getTime() && digits(row.phone) === from);
+  }
+
+  /** The answer when no visit of the group can take the tap any more. */
+  private refusal(rows: GroupRow[]): Answer {
+    if (rows.every(row => row.status === 'cancelled')) return { key: 'alreadyCancelled' };
+    // A visit that is not cancelled and has no row for its current start was moved.
+    const current = new Set(rows.filter(row => row.starts_at.getTime() === row.reminded_start.getTime()).map(row => row.event_id));
+    return { key: rows.some(row => row.status !== 'cancelled' && !current.has(row.event_id)) ? 'changed' : 'started' };
   }
 
   /**
-   * Runs [change] with the visit checked again under the master's lock (the lock every other way to
-   * book, move and cancel takes first) and its row locked, so a move or cancellation by the master
-   * cannot slip in between the check and the change. Returns the refusal, or null after [change].
+   * Runs [change] on the group's visits that can take the tap, checked again under the master's lock
+   * (the lock every other way to book, move and cancel takes first) and their rows locked, so a move
+   * or cancellation by the master cannot slip in between the check and the change. Returns the
+   * refusal, or null after [change], with the visits it acted on in start order.
    */
-  private async whileValid(token: string, from: string, now: Date, change: (client: PoolClient, row: Tapped) => Promise<void>) {
+  private async whileValid(token: string, from: string, now: Date, change: (client: PoolClient, masterId: string, valid: GroupRow[]) => Promise<void>) {
     const found = await this.tapped(token, from);
-    if (!found) return { refusal: { key: 'notFound' } as Answer, row: null };
+    if (!found) return { refusal: { key: 'notFound' } as Answer, valid: [] as GroupRow[], masterId: '' };
     return this.db.transaction(async client => {
       await client.query('SELECT id FROM masters WHERE id=$1 FOR UPDATE', [found.master_id]);
-      const row = await this.tapped(token, from, true, client);
-      const refusal = this.refusal(row, now);
-      if (!refusal) await change(client, row!);
-      return { refusal, row };
+      const head = await this.tapped(token, from, true, client);
+      if (!head) return { refusal: { key: 'notFound' } as Answer, valid: [] as GroupRow[], masterId: found.master_id };
+      // The reminder job restores the cover of visits moved inside the chain once a minute; a tap must not wait for it.
+      await reconcileChains(client, now, DateTime.fromJSDate(now).plus({ days: 400 }).toJSDate(), head.master_id);
+      const rows = await this.group(client, head);
+      const valid = this.actionable(rows, from, now);
+      const refusal = valid.length ? null : this.refusal(rows);
+      if (!refusal) await change(client, head.master_id, valid);
+      return { refusal, valid, masterId: head.master_id };
     });
   }
 
   private async confirm(token: string, from: string, now: Date): Promise<Answer> {
     let recorded = false;
-    const { refusal, row } = await this.whileValid(token, from, now, async (client, row) => {
-      const updated = await client.query(`UPDATE client_reminders SET client_reply='confirmed', client_replied_at=now()
-        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS DISTINCT FROM 'confirmed'`, [row.master_id, row.event_id, row.reminded_start]);
-      // The master hears about the first tap only. A 'cancelled' reply here is stale: the visit passed the check above, so the
-      // master restored it after the client cancelled, and the new answer replaces the old one.
-      recorded = Boolean(updated.rowCount);
-      if (recorded) await this.notifications.record(client, row.master_id, row.event_id, 'booking_confirmed');
+    const { refusal, valid, masterId } = await this.whileValid(token, from, now, async (client, masterId, valid) => {
+      for (const row of valid) {
+        const updated = await client.query(`UPDATE client_reminders SET client_reply='confirmed', client_replied_at=now()
+          WHERE master_id=$1 AND event_id=$2 AND starts_at=$3 AND client_reply IS DISTINCT FROM 'confirmed'`, [masterId, row.event_id, row.reminded_start]);
+        // The master hears about the first tap only. A 'cancelled' reply here is stale: the visit passed the check above, so the
+        // master restored it after the client cancelled, and the new answer replaces the old one.
+        if (!updated.rowCount) continue;
+        recorded = true;
+        await this.notifications.record(client, masterId, row.event_id, 'booking_confirmed');
+      }
     });
     if (refusal) return refusal;
-    if (recorded) this.push.dispatch(row!.master_id);
-    return { key: 'confirmed', visit: row! };
+    if (recorded) this.push.dispatch(masterId);
+    return { key: 'confirmed', visit: valid[0]! };
   }
 
   private async cancel(token: string, from: string, now: Date): Promise<Answer> {
-    const { refusal, row } = await this.whileValid(token, from, now, async (client, row) => {
-      await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [row.master_id, row.event_id]);
-      await client.query('DELETE FROM calendar_events WHERE master_id=$1 AND parent_id=$2', [row.master_id, row.event_id]); // The master's break after it too.
-      await client.query(`UPDATE client_reminders SET client_reply='cancelled', client_replied_at=now()
-        WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [row.master_id, row.event_id, row.reminded_start]);
-      await this.notifications.record(client, row.master_id, row.event_id, 'booking_cancelled');
+    const { refusal, valid, masterId } = await this.whileValid(token, from, now, async (client, masterId, valid) => {
+      for (const row of valid) {
+        await client.query("UPDATE calendar_events SET status='cancelled' WHERE master_id=$1 AND id=$2", [masterId, row.event_id]);
+        await client.query('DELETE FROM calendar_events WHERE master_id=$1 AND parent_id=$2', [masterId, row.event_id]); // The master's break after it too.
+        await client.query(`UPDATE client_reminders SET client_reply='cancelled', client_replied_at=now()
+          WHERE master_id=$1 AND event_id=$2 AND starts_at=$3`, [masterId, row.event_id, row.reminded_start]);
+        await this.notifications.record(client, masterId, row.event_id, 'booking_cancelled');
+      }
     });
     if (refusal) return refusal;
-    this.push.dispatch(row!.master_id);
-    return { key: 'cancelled', visit: row! };
+    this.push.dispatch(masterId);
+    return { key: 'cancelled', visit: valid[0]! };
   }
 
   /** Keeps a bounded map: entries older than a day go first. */
