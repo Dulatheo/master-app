@@ -8,13 +8,17 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -41,7 +46,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -61,9 +65,15 @@ private val Lavender = Color(0xFFECE6FB)
 private val Purple = Color(0xFF7B5BD6)
 private val ApptBar = Color(0xFF9B7BE0)
 private val LiveDot = Color(0xFF2FD29C)
-private val WhatsApp = Color(0xFF25D366)
-private val WhatsAppText = Color(0xFF128C4A)
-private val ReadTicks = Color(0xFF34B7F1)
+private val InstaBlue = Color(0xFF0095F6)
+private val InstaButton = Color(0xFFEFEFEF)
+private val InstaSecondary = Color(0xFF737373)
+private val InstaRing = listOf(Color(0xFFF5B14A), Color(0xFFE8465B), Color(0xFFC43FAE), Color(0xFFF5B14A))
+private val InstaAvatar = listOf(Color(0xFFC9B8F2), Color(0xFF9B7BE0))
+private val ChatWallpaper = Color(0xFFEFE7DD)
+private val ChatTime = Color(0xFF667781)
+private val ChatDivider = Color(0xFFE9EDEF)
+private val ChatAction = Color(0xFF0B8A6B)
 private val Blue = Color(0xFF4F8FE0)
 private val Pink = Color(0xFFE58BB4)
 private val BarIdle = Color(0xFFCFE9DE)
@@ -237,13 +247,15 @@ private fun hidden(pose: Pose, count: Int) = List(count) { pose.off }
 
 /** Pose of each piece on slides 1-6: top-left corner in canvas dp, then rotation and scale around its center. */
 private object Poses {
-    val flower = listOf(Pose(-34f, -38f, s = .66f), Pose(222f, -34f, s = .66f), Pose(-40f, 258f, s = .74f), Pose(226f, 252f, s = .74f), Pose(-34f, -38f, s = .66f), Pose(-16f, 222f))
-    val appt = listOf(Pose(66f, 124f, s = 1.08f), Pose(26f, 58f, -3f), Pose(66f, 178f, s = .92f), Pose(18f, 34f, -3f, .9f), Pose(66f, 216f, s = .92f), Pose(24f, 152f, -2f))
-    val toast = listOf(Pose(178f, 88f)) + hidden(Pose(230f, 40f, s = .7f), 5)
-    val slots = listOf(Pose(64f, 222f)) + hidden(Pose(64f, 430f), 5)
-    val link = listOf(Pose(76f, 316f)) + hidden(Pose(76f, 430f), 5)
-    val bubble = listOf(Pose(110f, 430f).off, Pose(104f, 148f, 2f)) + hidden(Pose(380f, 148f), 4)
-    val auto = listOf(Pose(40f, 430f).off, Pose(34f, 326f)) + hidden(Pose(34f, 430f), 4)
+    val flower = listOf(Pose(228f, -40f, s = .62f), Pose(228f, -40f, s = .62f), Pose(-40f, 258f, s = .74f), Pose(226f, 252f, s = .74f), Pose(-34f, -38f, s = .66f), Pose(-16f, 222f))
+    val appt = listOf(Pose(66f, 298f), Pose(66f, 302f, -2f, .92f), Pose(66f, 178f, s = .92f), Pose(18f, 34f, -3f, .9f), Pose(66f, 216f, s = .92f), Pose(24f, 152f, -2f))
+    val toast = listOf(Pose(182f, 352f)) + hidden(Pose(230f, 40f, s = .7f), 5)
+    val slots = listOf(Pose(40f, 240f)) + hidden(Pose(64f, 430f), 5)
+    /** Instagram profile: shown on slide 1, leaves to the left. */
+    val insta = listOf(Pose(14f, 16f), Pose(-300f, 16f, -4f).off) + hidden(Pose(-300f, 16f), 4)
+    /** WhatsApp reminder: comes in from the right on slide 2, leaves to the left. */
+    val wa = listOf(Pose(380f, 18f, 4f).off, Pose(34f, 16f), Pose(-320f, 16f, -4f).off) + hidden(Pose(-320f, 16f), 3)
+    val auto = listOf(Pose(40f, 430f).off, Pose(84f, 356f)) + hidden(Pose(34f, 430f), 4)
     val day = hidden(Pose(61f, 430f), 2) + Pose(61f, 46f) + hidden(Pose(-260f, 46f), 3)
     val free = hidden(Pose(170f, 430f), 2) + Pose(166f, 326f) + hidden(Pose(166f, 430f), 3)
     val chart = hidden(Pose(51f, 430f), 3) + Pose(51f, 104f) + hidden(Pose(380f, 104f), 2)
@@ -274,10 +286,10 @@ private object Poses {
         Piece(step, Poses.day, 0, animated) { DayCard() }
         Piece(step, Poses.chart, 300, animated) { ChartCard(step, animated) }
         Piece(step, Poses.client, 600, animated) { ClientCard() }
-        Piece(step, Poses.bubble, 400, animated) { ReminderBubble() }
+        Piece(step, Poses.insta, 500, animated) { InstagramProfile(pulsing = animated && step == 0) }
+        Piece(step, Poses.wa, 500, animated) { WhatsAppReminder() }
         Piece(step, Poses.promo, 1000, animated) { PromoCard() }
         Piece(step, Poses.slots, 2400, animated) { Slots() }
-        Piece(step, Poses.link, 1200, animated) { LinkPill(s("onboarding.illusBookingLink")) }
         Piece(step, Poses.auto, 2000, animated) { Pill(s("onboarding.illusAutoSend"), Lavender, Purple, Purple, Purple.copy(alpha = .15f)) }
         Piece(step, Poses.free, 2000, animated) { Pill(s("onboarding.illusFree"), Lavender, Purple, Purple, Purple.copy(alpha = .15f)) }
         Piece(step, Poses.loss, 1600, animated) { Pill(s("onboarding.illusNoShows"), LossTint, LossText, LossText) }
@@ -420,25 +432,115 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPetal(angle: Fl
     }
 }
 
-/** WhatsApp reminder about the booking. */
-@Composable private fun ReminderBubble() {
-    val shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
-    val parts = s("onboarding.illusReminder").split("%@", limit = 2)
-    Column(Modifier.width(226.dp).shadow(14.dp, shape, ambientColor = Ink.copy(alpha = .12f), spotColor = Ink.copy(alpha = .16f))
-        .background(Color.White, shape).padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 9.dp)) {
-        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(18.dp).background(WhatsApp, CircleShape), contentAlignment = Alignment.Center) { CanvasText("✆", 10f, FontWeight.Bold, Color.White) }
-            CanvasText("WhatsApp", 11.5f, FontWeight.Bold, WhatsAppText)
+/**
+ * Top of the master's Instagram profile with the jazu.me booking link in the bio. Drawn to look like Instagram,
+ * without its logo; the lower part fades out.
+ */
+@Composable private fun InstagramProfile(pulsing: Boolean) {
+    val shape = RoundedCornerShape(20.dp)
+    val name = s("onboarding.illusInstaName")
+    Box(Modifier.size(252.dp, 208.dp).shadow(16.dp, shape, ambientColor = Ink.copy(alpha = .13f), spotColor = Ink.copy(alpha = .18f))
+        .background(Color.White, shape)) {
+        Column(Modifier.fillMaxSize().clip(shape).padding(start = 13.dp, end = 13.dp, top = 11.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CanvasText("‹", 14f, FontWeight.Normal, Ink)
+                CanvasText("aigerim.hair", 12.5f, FontWeight.Bold, Ink, Modifier.weight(1f))
+                CanvasText("···", 12f, FontWeight.Bold, Ink)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                InstagramAvatar(name.take(1))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InstagramStat("214", s("onboarding.illusInstaPosts"))
+                    InstagramStat("3 120", s("onboarding.illusInstaFollowers"))
+                    InstagramStat("287", s("onboarding.illusInstaFollowing"))
+                }
+            }
+            Column(Modifier.padding(top = 8.dp)) {
+                BioLine(name, FontWeight.Bold, Ink)
+                BioLine(s("onboarding.illusInstaCategory"), FontWeight.Normal, InstaSecondary)
+                BioLine(s("onboarding.illusInstaBio"), FontWeight.Normal, Ink)
+                BioLine(s("onboarding.illusInstaBooking"), FontWeight.Normal, Ink)
+            }
+            BookingLink(pulsing, Modifier.padding(top = 6.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                InstagramButton(s("onboarding.illusInstaFollow"), InstaBlue, Color.White, Modifier.weight(1f))
+                InstagramButton(s("onboarding.illusInstaMessage"), InstaButton, Ink, Modifier.weight(1f))
+            }
         }
-        Text(buildAnnotatedString {
-            append(parts[0])
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("15:00") }
-            if (parts.size > 1) append(parts[1])
-        }, color = Ink, fontSize = 12.sp, lineHeight = 16.8.sp)
-        Text(buildAnnotatedString {
-            append("13:00 ")
-            withStyle(SpanStyle(color = ReadTicks)) { append("✓✓") }
-        }, Modifier.fillMaxWidth().padding(top = 3.dp), color = Faint, fontSize = 10.sp, textAlign = TextAlign.End)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(26.dp)
+            .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White))))
+    }
+}
+
+/** Avatar with the story ring: a gradient ring, a white gap, then the initial on a purple gradient. */
+@Composable private fun InstagramAvatar(initial: String) {
+    // CSS `conic-gradient(from 200deg)`: CSS starts at 12 o'clock, Compose's sweep at 3 o'clock.
+    Box(Modifier.size(50.dp).drawBehind {
+        rotate(110f) { drawCircle(Brush.sweepGradient(InstaRing, center)) }
+    }.padding(2.dp).background(Color.White, CircleShape).padding(2.dp)
+        .background(Brush.linearGradient(InstaAvatar, start = Offset(0f, 0f), end = Offset.Infinite), CircleShape),
+        contentAlignment = Alignment.Center) {
+        CanvasText(initial, 15f, FontWeight.Bold, Color.White)
+    }
+}
+
+@Composable private fun InstagramStat(value: String, title: String) {
+    Column { CanvasText(value, 11.5f, FontWeight.Bold, Ink); CanvasText(title, 8.5f, FontWeight.Normal, Ink) }
+}
+
+@Composable private fun BioLine(text: String, weight: FontWeight, color: Color) =
+    Text(text, Modifier.height(13.8.dp), color = color, fontSize = 10.sp, lineHeight = 13.8.sp, fontWeight = weight, maxLines = 1, softWrap = false)
+
+/** The jazu.me link in the bio, pulsing on slide 1. */
+@Composable private fun BookingLink(pulsing: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.then(pulse(pulsing, 1800, 11.dp)).background(Mint, CircleShape).border(1.5.dp, Green, CircleShape)
+        .padding(start = 7.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Link, null, Modifier.size(13.dp), tint = MintText)
+        CanvasText("jazu.me/aigerim", 11f, FontWeight.Bold, MintText)
+    }
+}
+
+@Composable private fun InstagramButton(title: String, background: Color, foreground: Color, modifier: Modifier) {
+    Box(modifier.background(background, RoundedCornerShape(7.dp)).padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+        CanvasText(title, 9.5f, FontWeight.SemiBold, foreground)
+    }
+}
+
+/**
+ * The WhatsApp reminder the client gets about the booking: the message with its three buttons on the chat
+ * wallpaper. Drawn to look like WhatsApp, without its logo.
+ */
+@Composable private fun WhatsAppReminder() {
+    val outer = RoundedCornerShape(22.dp)
+    val bubble = RoundedCornerShape(topStart = 3.dp, topEnd = 12.dp, bottomEnd = 12.dp, bottomStart = 12.dp)
+    val parts = s("onboarding.illusReminder").split("%@", limit = 2)
+    Box(Modifier.width(290.dp).shadow(16.dp, outer, ambientColor = Ink.copy(alpha = .13f), spotColor = Ink.copy(alpha = .18f))
+        .background(ChatWallpaper, outer).padding(11.dp)) {
+        Column(Modifier.fillMaxWidth().shadow(1.dp, bubble, ambientColor = Color.Black.copy(alpha = .08f), spotColor = Color.Black.copy(alpha = .08f))
+            .background(Color.White, bubble)) {
+            Text(buildAnnotatedString {
+                append(parts[0])
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("15:00") }
+                if (parts.size > 1) append(parts[1])
+            }, Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 2.dp), color = Ink, fontSize = 11.sp, lineHeight = 15.4.sp)
+            Text("13:00", Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 5.dp), color = ChatTime, fontSize = 9.sp, textAlign = TextAlign.End)
+            ChatButton(s("onboarding.illusReminderConfirm"), Icons.AutoMirrored.Rounded.Reply)
+            ChatButton(s("onboarding.illusReminderCancel"), Icons.AutoMirrored.Rounded.Reply)
+            ChatButton(s("onboarding.illusReminderMessage"), Icons.AutoMirrored.Rounded.OpenInNew)
+        }
+    }
+}
+
+@Composable private fun ChatButton(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(ChatDivider))
+        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(12.dp), tint = ChatAction)
+            CanvasText(title, 11f, FontWeight.Medium, ChatAction)
+        }
     }
 }
 
@@ -520,15 +622,6 @@ private val BarHeights = listOf(38, 32, 44, 54, 62, 78)
     CanvasText(s("onboarding.illusLoyalDiscount"), 12f, FontWeight.Bold, PromoText,
         Modifier.shadow(10.dp, CircleShape, ambientColor = PromoText.copy(alpha = .2f), spotColor = PromoText.copy(alpha = .2f))
             .background(PromoTint, CircleShape).padding(horizontal = 11.dp, vertical = 6.dp))
-}
-
-@Composable private fun LinkPill(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.shadow(12.dp, CircleShape, ambientColor = Ink.copy(alpha = .08f), spotColor = Ink.copy(alpha = .12f))
-        .background(Color.White, CircleShape).padding(start = 10.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(22.dp).background(Mint, CircleShape), contentAlignment = Alignment.Center) { CanvasText("↗", 12f, FontWeight.Bold, Green) }
-        Text(text, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 // MARK: - "All set" illustration

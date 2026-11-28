@@ -622,6 +622,282 @@
         }
       }
     },
+    "onboarding.illusInstaBio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coloring and haircuts"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаш бояу және қию"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Окрашивание и стрижки"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaBooking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book online via the link ⬇️"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сілтеме арқылы онлайн жазылу ⬇️"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Онлайн-запись по ссылке ⬇️"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaCategory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hairdresser"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаштараз"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Парикмахер"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaFollow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жазылу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаться"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaFollowers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "followers"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "жазылушы"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "подписчики"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaFollowing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "following"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "жазылым"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "подписки"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хабарлама"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сообщение"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aigerim | Colorist Almaty"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Айгерім | Колорист Алматы"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Айгерим | Колорист Алматы"
+          }
+        }
+      }
+    },
+    "onboarding.illusInstaPosts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "posts"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "жарияланым"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "публикации"
+          }
+        }
+      }
+    },
+    "onboarding.illusReminderCancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Болдырмау"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить"
+          }
+        }
+      }
+    },
+    "onboarding.illusReminderConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Растау"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтвердить"
+          }
+        }
+      }
+    },
+    "onboarding.illusReminderMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message the master"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шеберге жазу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Написать мастеру"
+          }
+        }
+      }
+    },
     "paywall.cancelAnytime" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16870,29 +17146,6 @@
         }
       }
     },
-    "onboarding.illusBookingLink" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Client booking link"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Клиенттерге арналған жазылу сілтемесі"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ссылка для записи клиентов"
-          }
-        }
-      }
-    },
     "onboarding.illusClientStats" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17290,19 +17543,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hi Alina! A reminder of your coloring with Aigerim today at %@."
+            "value" : "Hi Alina! A reminder of your booking today, November 17, at %@.\nMaster: Aigerim Akhmetova\nService: Coloring\nAddress: Almaty, Abay 120\nPlease confirm or cancel the booking with a button below."
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сәлеметсіз бе, Алина! Бүгін %@-де Айгерімде шаш бояуға жазылғаныңызды еске саламыз."
+            "value" : "Сәлеметсіз бе, Алина! Бүгін, 17 қарашада, сағат %@-ге жазылғаныңызды еске саламыз.\nШебер: Айгерім Ахметова\nҚызмет: Шаш бояу\nМекенжай: Алматы, Абай 120\nЖазылуды төмендегі батырмамен растаңыз немесе болдырмаңыз."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Здравствуйте, Алина! Напоминаем о записи сегодня в %@ — окрашивание у Айгерим."
+            "value" : "Здравствуйте, Алина! Напоминаем о записи сегодня, 17 ноября, в %@.\nМастер: Айгерим Ахметова\nУслуга: Окрашивание\nАдрес: Алматы, Абая 120\nПожалуйста, подтвердите или отмените запись кнопкой ниже."
           }
         }
       }

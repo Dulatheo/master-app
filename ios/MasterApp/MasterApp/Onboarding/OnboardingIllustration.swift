@@ -7,9 +7,15 @@ enum OnboardingColor {
     static let purple = Color(hex: 0x7B5BD6)
     static let apptBar = Color(hex: 0x9B7BE0)
     static let liveDot = Color(hex: 0x2FD29C)
-    static let whatsApp = Color(hex: 0x25D366)
-    static let whatsAppText = Color(hex: 0x128C4A)
-    static let readTicks = Color(hex: 0x34B7F1)
+    static let instaBlue = Color(hex: 0x0095F6)
+    static let instaButton = Color(hex: 0xEFEFEF)
+    static let instaSecondary = Color(hex: 0x737373)
+    static let instaRing = [Color(hex: 0xF5B14A), Color(hex: 0xE8465B), Color(hex: 0xC43FAE), Color(hex: 0xF5B14A)]
+    static let instaAvatar = [Color(hex: 0xC9B8F2), Color(hex: 0x9B7BE0)]
+    static let chatWallpaper = Color(hex: 0xEFE7DD)
+    static let chatTime = Color(hex: 0x667781)
+    static let chatDivider = Color(hex: 0xE9EDEF)
+    static let chatAction = Color(hex: 0x0B8A6B)
     static let blue = Color(hex: 0x4F8FE0)
     static let pink = Color(hex: 0xE58BB4)
     static let barIdle = Color(hex: 0xCFE9DE)
@@ -58,10 +64,10 @@ struct OnboardingIllustration: View {
             place(.day, delay: 0) { dayCard }
             place(.chart, delay: 0.3) { chartCard }
             place(.client, delay: 0.6) { clientCard }
-            place(.bubble, delay: 0.4) { bubble }
+            place(.insta, delay: 0.5) { instagramProfile }
+            place(.wa, delay: 0.5) { whatsAppReminder }
             place(.promo, delay: 1) { promoCard }
             place(.slots, delay: 2.4) { slots }
-            place(.link, delay: 1.2) { OnboardingLinkPill(text: Strings.Onboarding.illusBookingLink) }
             place(.auto, delay: 2) { pill(Strings.Onboarding.illusAutoSend, OnboardingColor.lavender, OnboardingColor.purple, dot: OnboardingColor.purple, shadow: OnboardingColor.purple.opacity(0.15)) }
             place(.free, delay: 2) { pill(Strings.Onboarding.illusFree, OnboardingColor.lavender, OnboardingColor.purple, dot: OnboardingColor.purple, shadow: OnboardingColor.purple.opacity(0.15)) }
             place(.loss, delay: 1.6) { pill(Strings.Onboarding.illusNoShows, OnboardingColor.lossTint, OnboardingColor.lossText, dot: OnboardingColor.lossText) }
@@ -88,19 +94,21 @@ struct OnboardingIllustration: View {
     }
 
     private enum Piece {
-        case flower, appt, toast, slots, link, bubble, auto, day, free, chart, plus, loss, client, lost, promo, disc
+        case flower, appt, toast, slots, insta, wa, auto, day, free, chart, plus, loss, client, lost, promo, disc
 
         /// Pose on slides 1-6: top-left corner in canvas points, then rotation
         /// and scale around the piece's center.
         var poses: [Pose] {
             switch self {
-            case .flower: return [Pose(x: -34, y: -38, scale: 0.66), Pose(x: 222, y: -34, scale: 0.66), Pose(x: -40, y: 258, scale: 0.74), Pose(x: 226, y: 252, scale: 0.74), Pose(x: -34, y: -38, scale: 0.66), Pose(x: -16, y: 222)]
-            case .appt: return [Pose(x: 66, y: 124, scale: 1.08), Pose(x: 26, y: 58, rotation: -3), Pose(x: 66, y: 178, scale: 0.92), Pose(x: 18, y: 34, rotation: -3, scale: 0.9), Pose(x: 66, y: 216, scale: 0.92), Pose(x: 24, y: 152, rotation: -2)]
-            case .toast: return [Pose(x: 178, y: 88)] + Array(repeating: Pose(x: 230, y: 40, scale: 0.7).off, count: 5)
-            case .slots: return [Pose(x: 64, y: 222)] + Array(repeating: Pose(x: 64, y: 430).off, count: 5)
-            case .link: return [Pose(x: 76, y: 316)] + Array(repeating: Pose(x: 76, y: 430).off, count: 5)
-            case .bubble: return [Pose(x: 110, y: 430).off, Pose(x: 104, y: 148, rotation: 2)] + Array(repeating: Pose(x: 380, y: 148).off, count: 4)
-            case .auto: return [Pose(x: 40, y: 430).off, Pose(x: 34, y: 326)] + Array(repeating: Pose(x: 34, y: 430).off, count: 4)
+            case .flower: return [Pose(x: 228, y: -40, scale: 0.62), Pose(x: 228, y: -40, scale: 0.62), Pose(x: -40, y: 258, scale: 0.74), Pose(x: 226, y: 252, scale: 0.74), Pose(x: -34, y: -38, scale: 0.66), Pose(x: -16, y: 222)]
+            case .appt: return [Pose(x: 66, y: 298), Pose(x: 66, y: 302, rotation: -2, scale: 0.92), Pose(x: 66, y: 178, scale: 0.92), Pose(x: 18, y: 34, rotation: -3, scale: 0.9), Pose(x: 66, y: 216, scale: 0.92), Pose(x: 24, y: 152, rotation: -2)]
+            case .toast: return [Pose(x: 182, y: 352)] + Array(repeating: Pose(x: 230, y: 40, scale: 0.7).off, count: 5)
+            case .slots: return [Pose(x: 40, y: 240)] + Array(repeating: Pose(x: 64, y: 430).off, count: 5)
+            // Instagram profile: slides in on slide 1, leaves to the left.
+            case .insta: return [Pose(x: 14, y: 16), Pose(x: -300, y: 16, rotation: -4).off] + Array(repeating: Pose(x: -300, y: 16).off, count: 4)
+            // WhatsApp reminder: comes in from the right on slide 2, leaves to the left.
+            case .wa: return [Pose(x: 380, y: 18, rotation: 4).off, Pose(x: 34, y: 16), Pose(x: -320, y: 16, rotation: -4).off] + Array(repeating: Pose(x: -320, y: 16).off, count: 3)
+            case .auto: return [Pose(x: 40, y: 430).off, Pose(x: 84, y: 356)] + Array(repeating: Pose(x: 34, y: 430).off, count: 4)
             case .day: return [Pose(x: 61, y: 430).off, Pose(x: 61, y: 430).off, Pose(x: 61, y: 46)] + Array(repeating: Pose(x: -260, y: 46).off, count: 3)
             case .free: return [Pose(x: 170, y: 430).off, Pose(x: 170, y: 430).off, Pose(x: 166, y: 326)] + Array(repeating: Pose(x: 166, y: 430).off, count: 3)
             case .chart: return Array(repeating: Pose(x: 51, y: 430).off, count: 3) + [Pose(x: 51, y: 104), Pose(x: 380, y: 104).off, Pose(x: 380, y: 104).off]
@@ -190,43 +198,163 @@ struct OnboardingIllustration: View {
             .shadow(color: on ? AppColor.brand.opacity(0.3) : AppColor.ink.opacity(0.06), radius: on ? 10 : 8, y: on ? 8 : 6)
     }
 
-    /// WhatsApp reminder about the booking.
-    private var bubble: some View {
-        let reminder = Strings.Onboarding.illusReminder
+    /// Top of the master's Instagram profile with the jazu.me booking link
+    /// in the bio. Drawn to look like Instagram, without its logo; the
+    /// lower part fades out.
+    private var instagramProfile: some View {
+        let name = Strings.Onboarding.illusInstaName
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                Text("✆")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 18, height: 18)
-                    .background(OnboardingColor.whatsApp, in: Circle())
-                label("WhatsApp", 11.5, .bold, OnboardingColor.whatsAppText)
+            HStack(spacing: 8) {
+                label("‹", 14, .regular, AppColor.ink)
+                label("aigerim.hair", 12.5, .bold, AppColor.ink)
+                Spacer(minLength: 0)
+                label("···", 12, .bold, AppColor.ink)
             }
-            .padding(.bottom, 6)
-            (Text(reminder.before) + Text("15:00").bold() + Text(reminder.after))
-                .font(.system(size: 12))
-                .lineSpacing(2.5)
-                .foregroundColor(AppColor.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            (Text("13:00 ") + Text("✓✓").foregroundColor(OnboardingColor.readTicks))
-                .font(.system(size: 10))
-                .foregroundColor(AppColor.textMuted)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.top, 3)
+            .padding(.bottom, 9)
+            HStack(spacing: 13) {
+                instagramAvatar(initial: String(name.prefix(1)))
+                HStack(spacing: 12) {
+                    instagramStat("214", Strings.Onboarding.illusInstaPosts)
+                    instagramStat("3 120", Strings.Onboarding.illusInstaFollowers)
+                    instagramStat("287", Strings.Onboarding.illusInstaFollowing)
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                bioLine(name, .bold, AppColor.ink)
+                bioLine(Strings.Onboarding.illusInstaCategory, .regular, OnboardingColor.instaSecondary)
+                bioLine(Strings.Onboarding.illusInstaBio, .regular, AppColor.ink)
+                bioLine(Strings.Onboarding.illusInstaBooking, .regular, AppColor.ink)
+            }
+            .padding(.top, 8)
+            bookingLink
+                .padding(.top, 6)
+            HStack(spacing: 5) {
+                instagramButton(Strings.Onboarding.illusInstaFollow, OnboardingColor.instaBlue, .white)
+                instagramButton(Strings.Onboarding.illusInstaMessage, OnboardingColor.instaButton, AppColor.ink)
+            }
+            .padding(.top, 9)
         }
         .padding(.top, 11)
         .padding(.horizontal, 13)
-        .padding(.bottom, 9)
-        .frame(width: 226, alignment: .leading)
+        .frame(width: 252, height: 208, alignment: .topLeading)
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [.white.opacity(0), .white], startPoint: .top, endPoint: .bottom)
+                .frame(height: 26)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .background {
-            // Chat bubble: every corner rounded except the sharper top-left one.
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(.white)
+                .shadow(color: AppColor.ink.opacity(0.13), radius: 19, y: 16)
+        }
+    }
+
+    /// Avatar with the story ring: a gradient ring, a white gap, then the
+    /// initial on a purple gradient.
+    private func instagramAvatar(initial: String) -> some View {
+        Text(initial)
+            .font(.system(size: 15, weight: .bold))
+            .foregroundColor(.white)
+            .frame(width: 42, height: 42)
+            .background(LinearGradient(colors: OnboardingColor.instaAvatar, startPoint: UnitPoint(x: 0.18, y: 0.1), endPoint: UnitPoint(x: 0.82, y: 0.9)), in: Circle())
+            .padding(2)
+            .background(.white, in: Circle())
+            .padding(2)
+            // CSS `conic-gradient(from 200deg)`: CSS starts at 12 o'clock, SwiftUI at 3 o'clock.
+            .background(AngularGradient(colors: OnboardingColor.instaRing, center: .center, startAngle: .degrees(110), endAngle: .degrees(470)), in: Circle())
+    }
+
+    private func instagramStat(_ value: String, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            label(value, 11.5, .bold, AppColor.ink)
+            label(title, 8.5, .regular, AppColor.ink)
+        }
+    }
+
+    private func bioLine(_ text: String, _ weight: Font.Weight, _ color: Color) -> some View {
+        label(text, 10, weight, color)
+            .frame(height: 13.8, alignment: .leading)
+    }
+
+    /// The jazu.me link in the bio, pulsing on slide 1.
+    private var bookingLink: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "link")
+                .font(.system(size: 10, weight: .bold))
+            Text("jazu.me/aigerim")
+                .font(.system(size: 11, weight: .bold))
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .foregroundColor(AppColor.brandTintText)
+        .padding(.vertical, 4)
+        .padding(.leading, 7)
+        .padding(.trailing, 10)
+        .background(AppColor.brandTint, in: Capsule())
+        .overlay(Capsule().stroke(AppColor.brand, lineWidth: 1.5))
+        .modifier(PulseRing(active: step == 0, period: 1.8, cornerRadius: 11))
+    }
+
+    private func instagramButton(_ title: String, _ background: Color, _ foreground: Color) -> some View {
+        label(title, 9.5, .semibold, foreground)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity)
+            .background(background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    /// The WhatsApp reminder the client gets about the booking: the message
+    /// with its three buttons on the chat wallpaper. Drawn to look like
+    /// WhatsApp, without its logo.
+    private var whatsAppReminder: some View {
+        let reminder = Strings.Onboarding.illusReminder
+        return VStack(spacing: 0) {
+            (Text(reminder.before) + Text("15:00").bold() + Text(reminder.after))
+                .font(.system(size: 11))
+                .lineSpacing(2.3)
+                .foregroundColor(AppColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 2)
+            label("13:00", 9, .regular, OnboardingColor.chatTime)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, 9)
+                .padding(.bottom, 5)
+            chatButton(Strings.Onboarding.illusReminderConfirm, icon: "arrowshape.turn.up.left.fill")
+            chatButton(Strings.Onboarding.illusReminderCancel, icon: "arrowshape.turn.up.left.fill")
+            chatButton(Strings.Onboarding.illusReminderMessage, icon: "arrow.up.forward.square")
+        }
+        .background {
+            // Message bubble: every corner rounded except the sharper top-left one.
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white)
-                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.white).frame(width: 40, height: 40)
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white)
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(.white).frame(width: 24, height: 24)
             }
             .compositingGroup()
-            .shadow(color: AppColor.ink.opacity(0.12), radius: 17, y: 14)
+            .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
         }
+        .padding(11)
+        .frame(width: 290)
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(OnboardingColor.chatWallpaper)
+                .shadow(color: AppColor.ink.opacity(0.13), radius: 19, y: 16)
+        }
+    }
+
+    private func chatButton(_ title: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .semibold))
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+        }
+        .foregroundColor(OnboardingColor.chatAction)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) { OnboardingColor.chatDivider.frame(height: 1) }
     }
 
     private var dayCard: some View {
@@ -519,31 +647,6 @@ struct OnboardingCard<Content: View>: View {
             .frame(width: width, alignment: .leading)
             .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .shadow(color: AppColor.ink.opacity(0.09), radius: 17, y: 14)
-    }
-}
-
-/// "↗ …" booking-link pill.
-struct OnboardingLinkPill: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("↗")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(AppColor.brand)
-                .frame(width: 22, height: 22)
-                .background(AppColor.brandTint, in: Circle())
-            Text(text)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(AppColor.ink)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .padding(.vertical, 9)
-        .padding(.leading, 10)
-        .padding(.trailing, 14)
-        .background(Color.white, in: Capsule())
-        .shadow(color: AppColor.ink.opacity(0.08), radius: 13, y: 10)
     }
 }
 
