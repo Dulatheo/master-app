@@ -79,7 +79,18 @@ enum Strings {
 
         static var illusColoring: String { L("onboarding.illusColoring") }
         static var illusBookingCreated: String { L("onboarding.illusBookingCreated") }
-        static var illusBookingLink: String { L("onboarding.illusBookingLink") }
+        static var illusInstaPosts: String { L("onboarding.illusInstaPosts") }
+        static var illusInstaFollowers: String { L("onboarding.illusInstaFollowers") }
+        static var illusInstaFollowing: String { L("onboarding.illusInstaFollowing") }
+        static var illusInstaName: String { L("onboarding.illusInstaName") }
+        static var illusInstaCategory: String { L("onboarding.illusInstaCategory") }
+        static var illusInstaBio: String { L("onboarding.illusInstaBio") }
+        static var illusInstaBooking: String { L("onboarding.illusInstaBooking") }
+        static var illusInstaFollow: String { L("onboarding.illusInstaFollow") }
+        static var illusInstaMessage: String { L("onboarding.illusInstaMessage") }
+        static var illusReminderConfirm: String { L("onboarding.illusReminderConfirm") }
+        static var illusReminderCancel: String { L("onboarding.illusReminderCancel") }
+        static var illusReminderMessage: String { L("onboarding.illusReminderMessage") }
         static var illusAutoSend: String { L("onboarding.illusAutoSend") }
         static var illusDayTitle: String { L("onboarding.illusDayTitle") }
         static var illusDayCount: String { L("onboarding.illusDayCount") }
