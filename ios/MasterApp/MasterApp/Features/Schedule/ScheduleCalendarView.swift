@@ -717,9 +717,17 @@ private struct ScheduleTimelineDayPage: View {
                     .tint(AppColor.brand)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-            if model.bookingHours.range(on: date) == nil || model.isDayClosed(date) {
+            if model.isDayClosed(date) {
                 Text(Strings.Schedule.dayClosedNotice).font(AppFont.body)
                     .foregroundColor(AppColor.textSecondary).padding()
+            } else if model.bookingHours.range(on: date) == nil {
+                // A day off by the work schedule: there is nothing to reopen here.
+                VStack(spacing: 12) {
+                    Text(Strings.Schedule.dayOffNotice).font(AppFont.body)
+                        .foregroundColor(AppColor.textSecondary).multilineTextAlignment(.center)
+                    WorkScheduleButton()
+                }
+                .padding()
             } else if entries.isEmpty {
                 Text(Strings.Schedule.noAppointmentsTitle).font(.caption)
                     .foregroundColor(AppColor.textSecondary).padding(.bottom, 8)

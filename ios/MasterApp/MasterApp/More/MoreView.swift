@@ -486,6 +486,24 @@ private enum SettingsDestination: String, Identifiable {
     }
 }
 
+/// Opens the same "Work schedule" editor as More, for day-off notices on Home and Schedule.
+struct WorkScheduleButton: View {
+    @EnvironmentObject private var dependencies: AppDependencies
+    @State private var isPresented = false
+
+    var body: some View {
+        Button(Strings.Schedule.openWorkSchedule) { isPresented = true }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundColor(Color(hex: 0x0B7A58))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(AppColor.brandTint))
+            .sheet(isPresented: $isPresented) {
+                SettingsDetailSheet(destination: .hours, source: dependencies)
+            }
+    }
+}
+
 /// Registration fields are reused against an isolated in-memory draft.
 /// Cancel discards edits; Save commits once without replaying registration.
 private struct SettingsDetailSheet: View {

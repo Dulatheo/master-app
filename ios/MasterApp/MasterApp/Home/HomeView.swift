@@ -247,13 +247,18 @@ private struct HomeItemList: View {
         }
     }
 
+    /// A day off by the work schedule, as opposed to a day closed by hand.
+    private var isDayOff: Bool { !closed && schedule.bookingHours.range(on: date) == nil }
+
     private var emptyCard: some View {
         VStack(spacing: 6) {
-            Text(closed ? Strings.Schedule.dayClosedNotice : L("home.dayEmptyTitle"))
+            Text(closed ? Strings.Schedule.dayClosedNotice : isDayOff ? Strings.Schedule.dayOffNotice : L("home.dayEmptyTitle"))
                 .font(.system(size: 14.5, weight: .bold))
                 .foregroundColor(AppColor.ink)
                 .multilineTextAlignment(.center)
-            if !closed {
+            if isDayOff {
+                WorkScheduleButton().padding(.top, 6)
+            } else if !closed {
                 Text(L("home.dayEmptySubtitle"))
                     .font(.system(size: 12.5))
                     .lineSpacing(3)

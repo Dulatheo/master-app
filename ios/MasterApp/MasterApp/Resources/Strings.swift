@@ -329,6 +329,8 @@ enum Strings {
             String(format: L("schedule.closeDayMessage"), date)
         }
         static var dayClosedNotice: String { L("schedule.dayClosedNotice") }
+        static var dayOffNotice: String { L("schedule.dayOffNotice") }
+        static var openWorkSchedule: String { L("schedule.openWorkSchedule") }
         static var reopenDayButton: String { L("schedule.reopenDayButton") }
     }
 
