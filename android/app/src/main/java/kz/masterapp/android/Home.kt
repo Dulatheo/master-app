@@ -49,6 +49,8 @@ import kz.masterapp.android.features.notifications.NotificationsViewModel
 import kz.masterapp.android.features.notifications.notificationsViewModel
 import kz.masterapp.android.features.schedule.ScheduleViewModel
 import kz.masterapp.android.features.schedule.scheduleViewModel
+import kz.masterapp.android.features.schedule.isDayOff
+import kz.masterapp.android.features.schedule.WorkScheduleButton
 import kz.masterapp.android.shared.minuteOf
 import kz.masterapp.core.*
 import java.time.Instant
@@ -288,8 +290,10 @@ private enum class Phase { DONE, NOW, NEXT }
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(horizontal = 20.dp, vertical = 22.dp).testTag("home-empty"),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             val closed = vm.isClosed(day)
-                            Text(s(if (closed) "schedule.dayClosedNotice" else "home.dayEmptyTitle"), color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            if (!closed) Text(s("home.dayEmptySubtitle"), color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
+                            val dayOff = !closed && vm.profile?.let { isDayOff(it, day) } == true
+                            Text(s(if (closed) "schedule.dayClosedNotice" else if (dayOff) "schedule.dayOffNotice" else "home.dayEmptyTitle"), color = Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            if (dayOff) Box(Modifier.padding(top = 6.dp)) { WorkScheduleButton(dependencies) }
+                            else if (!closed) Text(s("home.dayEmptySubtitle"), color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
                         }
                     }
                     itemsIndexed(events, key = { _, event -> event.id }) { index, event ->

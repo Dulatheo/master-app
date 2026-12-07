@@ -1565,6 +1565,52 @@
         }
       }
     },
+    "schedule.dayOffNotice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day off — you don't work on this day."
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Демалыс күні — бұл күні жұмыс істемейсіз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выходной — в этот день вы не работаете."
+          }
+        }
+      }
+    },
+    "schedule.openWorkSchedule" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change work schedule"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жұмыс кестесін өзгерту"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить график работы"
+          }
+        }
+      }
+    },
     "subscription.autoRenewOff" : {
       "extractionState" : "manual",
       "localizations" : {
