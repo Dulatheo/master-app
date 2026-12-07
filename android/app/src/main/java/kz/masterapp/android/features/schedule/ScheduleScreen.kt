@@ -2,6 +2,8 @@
 package kz.masterapp.android.features.schedule
 
 import kz.masterapp.android.*
+import androidx.compose.foundation.shape.CircleShape
+import kz.masterapp.android.features.registration.profileViewModel
 import kz.masterapp.android.shared.TimelineDraft
 import kz.masterapp.android.shared.minuteOf
 import androidx.compose.foundation.border
@@ -169,6 +171,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
             return@Column
         }
         if (closed) Hint(s("schedule.dayClosedNotice"))
+        else if (isDayOff(profile, day)) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Hint(s("schedule.dayOffNotice"))
+            WorkScheduleButton(dependencies)
+        }
         Box(Modifier.onGloballyPositioned { timelineTop = it.positionInParent().y.toInt() }) {
             DayTimeline(day, profile, closed, vm.rows, { start -> vm.openDraft(day, minuteOf(start)) }, { onEvent(it.id) },
                 ghost = vm.draft?.takeIf { it.day == day }, highlight = vm.timelineHighlight)
@@ -188,6 +194,20 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /** Grey for breaks, as on iOS. */
 private val BreakFill = Color(0xFFECEEEA)
 private val BreakStripe = Color(0xFFB9C0C5)
+/** A day off by the work schedule (not a day the master closed by hand). */
+fun isDayOff(profile: Profile, day: String): Boolean {
+    val date = LocalDate.parse(day)
+    return if (profile.workIntervals != null) profile.intervalsOn(date).isEmpty()
+    else date.dayOfWeek.value - 1 !in profile.hours.weekdays
+}
+/** Opens the same "Work schedule" editor as More, for day-off notices on Home and Schedule. */
+@Composable fun WorkScheduleButton(dependencies: AppDependencies) {
+    val profile = profileViewModel(dependencies)
+    Text(s("schedule.openWorkSchedule"), Modifier.clip(CircleShape).background(Mint)
+        .clickable(enabled = !dependencies.session.busy) { profile.openProfile(3) }
+        .padding(horizontal = 16.dp, vertical = 10.dp).testTag("open-work-schedule"),
+        color = Color(0xFF0B7A58), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+}
 /** First minute shown on the day's timeline. */
 fun timelineOpenMinute(profile: Profile, day: String): Int? {
     val date = LocalDate.parse(day)
