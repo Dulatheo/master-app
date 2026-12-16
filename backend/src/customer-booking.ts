@@ -163,7 +163,7 @@ export class CustomerBookingService {
     const masterId = page.master_id as string;
     await this.assertAllowed(masterId, phone);
     await this.assertClientBase(masterId, phone);
-    const booking = await this.workspace.idempotent(masterId, `customer-bookings:${customerId}`, input.requestId, input, async (client, profile) => {
+    const booking = await this.workspace.idempotent(masterId, `customer-bookings:${customerId}`, input.requestId, input, async (client, profile, country) => {
       const page = (await client.query('SELECT auto_confirm FROM booking_pages WHERE master_id=$1 AND enabled=true', [masterId])).rows[0];
       if (!page) throw new NotFoundException('Мастер временно закрыл онлайн-запись.');
       const status = page.auto_confirm ? 'scheduled' : 'pending';
@@ -173,7 +173,7 @@ export class CustomerBookingService {
       // The current best discount for the visit day, read under the master lock that discount and promotion changes
       // also take. The booking stores what the server applied; a price the customer did not see is refused, never booked.
       const start = DateTime.fromISO(input.start, { setZone: true });
-      const { discount, off } = await this.visitDiscount(masterId, await this.workspace.country(masterId, client), phone, start.setZone(profile.timezone).toISODate()!, totalMinor, client);
+      const { discount, off } = await this.visitDiscount(masterId, country, phone, start.setZone(profile.timezone).toISODate()!, totalMinor, client);
       if (off !== input.expectedDiscountMinor) throw new ConflictException(discountChanged);
       if (profile.workplaces !== undefined && addressKey(input.expectedWorkplace ?? null) !== addressKey(workplaceAt(profile, start, minutes)))
         throw new ConflictException('Адрес приёма изменился. Выберите время заново и проверьте новый адрес.');

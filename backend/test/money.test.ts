@@ -55,7 +55,7 @@ test('US and Canadian percent discounts and averages round to the cent', () => {
 });
 
 test('amounts by currency through the API: Kazakhstan whole tenge, US cents', async t => {
-  const phones = ['+77000000021', '+15550000022'];
+  const phones = ['+77000000021', '+15550000022', '+77000000024'];
   const saved = { ...process.env };
   Object.assign(process.env, { NODE_ENV: 'test', DEV_PHONE_ALLOWLIST: phones.join(',') });
   const schema = `test_money_${randomUUID().replaceAll('-', '')}`;
@@ -176,11 +176,49 @@ test('amounts by currency through the API: Kazakhstan whole tenge, US cents', as
       assert.equal(report.expensesMinor, 1_251);
     });
 
+    await t.test('the US booking page shows and books a percent discount rounded to the cent', async () => {
+      const token = masters.US;
+      const day = DateTime.now().setZone(zones.US!).plus({ days: 3 }).startOf('day');
+      // 10% of $33.01 is 330.1 cents: 330 on the page; the whole-dollar figure, 300, is a stale price.
+      assert.equal((await call('/promotions', 'POST', { name: 'Ten', kind: 'percent', value: 10, startsOn: day.toISODate(), endsOn: day.toISODate() }, token)).status, 201);
+      const slug = (await call('/workspace', 'GET', undefined, token)).body.bookingPage.slug;
+      await database.pool.query('UPDATE booking_pages SET enabled=true WHERE slug=$1', [slug]);
+      const available = await call(`/public/masters/${slug}/availability?day=${day.toISODate()}&services=${service.id}`);
+      assert.equal(available.status, 200);
+      assert.equal(available.body.totalMinor, 3_301);
+      assert.equal(available.body.discountMinor, 330);
+      // A signed-in customer books with the price they were shown.
+      const challenge = await call('/customer/auth/request-code', 'POST', { phone: phones[2] });
+      assert.equal(challenge.status, 200);
+      const verify = await fetch(`${base}/customer/auth/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeId: challenge.body.challengeId, code: '123456' }) });
+      assert.equal(verify.status, 200);
+      const customer = { Cookie: verify.headers.get('set-cookie')!.split(';')[0]!, 'X-CSRF-Token': (await verify.json() as any).csrfToken };
+      const order = (expectedDiscountMinor: number) => fetch(`${base}/customer/masters/${slug}/bookings`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...customer }, body: JSON.stringify({ requestId: randomUUID(), serviceIds: [service.id],
+          start: day.set({ hour: 12 }).toISO(), name: 'Customer', note: '', expectedTotalMinor: 3_301, expectedMinutes: 60, expectedDiscountMinor }) });
+      assert.equal((await order(300)).status, 409);
+      const created = await order(330);
+      assert.equal(created.status, 201);
+      const booking = await created.json() as any;
+      assert.equal(booking.discountMinor, 330);
+      assert.equal((await event(token, booking.id)).discount.amountMinor, 330);
+    });
+
     await t.test('the database no longer requires whole units', async () => {
       const constraints = (await database.pool.query(`SELECT conname,pg_get_constraintdef(oid) AS def FROM pg_constraint
         WHERE connamespace=$1::regnamespace AND conname IN ('expenses_amount_minor_check','calendar_events_final_minor_check') ORDER BY conname`, [schema])).rows;
       assert.deepEqual(constraints.map(row => row.conname), ['calendar_events_final_minor_check', 'expenses_amount_minor_check']);
       for (const row of constraints) assert.doesNotMatch(row.def, /%/);
+      // The bounds stay.
+      assert.match(constraints[0].def, /final_minor >= 0/);
+      assert.match(constraints[0].def, /final_minor <= 1000000000/);
+      assert.match(constraints[1].def, /amount_minor > 0/);
+      const [expenseId, eventId] = [randomUUID(), (await database.pool.query("SELECT id FROM calendar_events WHERE kind='booking' LIMIT 1")).rows[0].id];
+      const master = (await database.pool.query('SELECT id FROM masters LIMIT 1')).rows[0].id;
+      await assert.rejects(database.pool.query(`INSERT INTO expenses(master_id,id,amount_minor,category,spent_on) VALUES($1,$2,0,'other','2025-03-10')`, [master, expenseId]), /expenses_amount_minor_check/);
+      await assert.rejects(database.pool.query('UPDATE calendar_events SET final_minor=-1 WHERE id=$1', [eventId]), /calendar_events_final_minor_check/);
+      await assert.rejects(database.pool.query('UPDATE calendar_events SET final_minor=1000000001 WHERE id=$1', [eventId]), /calendar_events_final_minor_check/);
     });
   } finally {
     if (app) await app.close();

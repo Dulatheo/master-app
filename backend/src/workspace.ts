@@ -408,9 +408,9 @@ export class WorkspaceService {
     });
     return { profile, profileComplete: true, country };
   }
-  async idempotent<T>(masterId: string, route: string, requestId: string, body: unknown, work: (client: PoolClient, profile: Profile) => Promise<T>, authorize?: (client: PoolClient) => Promise<void>): Promise<T> {
+  async idempotent<T>(masterId: string, route: string, requestId: string, body: unknown, work: (client: PoolClient, profile: Profile, country: Country) => Promise<T>, authorize?: (client: PoolClient) => Promise<void>): Promise<T> {
     return this.db.transaction(async client => {
-      const profile = await this.lock(client, masterId);
+      const { profile, country } = await this.lockMaster(client, masterId);
       await authorize?.(client);
       const hash = digest(JSON.stringify(body));
       const previous = (await client.query('SELECT payload_hash,response FROM request_results WHERE master_id=$1 AND route=$2 AND request_id=$3', [masterId, route, requestId])).rows[0];
@@ -418,7 +418,7 @@ export class WorkspaceService {
         if (previous.payload_hash !== hash) throw new ConflictException('Этот идентификатор запроса уже использован с другими данными.');
         return previous.response;
       }
-      const result = await work(client, profile);
+      const result = await work(client, profile, country);
       await client.query('INSERT INTO request_results(master_id,route,request_id,payload_hash,response) VALUES($1,$2,$3,$4,$5)', [masterId, route, requestId, hash, JSON.stringify(result)]);
       return result;
     });

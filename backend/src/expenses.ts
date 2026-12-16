@@ -4,7 +4,8 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { Database } from './database';
 import { calendarDay } from './discounts';
-import { countries, countryOf } from './countries';
+import { countries } from './countries';
+import { WorkspaceService } from './workspace';
 
 /**
  * Expenses: what the master spends, by category. A monthly expense (rent, a subscription) is one
@@ -55,7 +56,7 @@ export function occurrenceIn(row: Pick<ExpenseRow, 'spentOn' | 'repeatMonthly' |
 
 @Injectable()
 export class ExpensesService {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, private readonly workspace: WorkspaceService) {}
 
   /** One month of expenses ([month] "YYYY-MM", the master's current month by default), newest first, with totals per category. */
   async month(masterId: string, month?: string) {
@@ -79,8 +80,7 @@ export class ExpensesService {
   /** Creates ([id] absent) or edits an expense. */
   async save(masterId: string, body: unknown, id?: string) {
     if (id) z.string().uuid().parse(id);
-    const country = countryOf((await this.db.pool.query('SELECT country FROM masters WHERE id=$1', [masterId])).rows[0]?.country);
-    const input = expenseSchema(countries[country].moneyStep).parse(body);
+    const input = expenseSchema(countries[await this.workspace.country(masterId)].moneyStep).parse(body);
     const today = await this.today(masterId);
     // The apps offer no future days: an expense records money already spent.
     if (input.spentOn > today) throw new BadRequestException(apiError('Expense date is in the future.', 'expenses.errorFutureDate'));
