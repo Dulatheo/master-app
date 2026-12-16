@@ -56,17 +56,18 @@ test('fixed staging code: HTTP login, isolation, limits, persistence and disabli
       const input = await request('+15551234567');
       assert.equal((await call('/auth/verify', { ...input, code: '123456' })).status, 401);
       assert.equal((await call('/customer/auth/verify', input)).status, 401);
-      const login = await call('/auth/verify', input);
+      // Fixed-code mode accepts a test country, but only a new master gets it.
+      const login = await call('/auth/verify', { ...input, country: 'CA' });
       assert.equal(login.status, 200); masterToken = login.body.token;
-      assert.equal(login.body.master.id, existingId); assert.equal(login.body.master.profile.firstName, 'Existing');
+      assert.equal(login.body.master.id, existingId); assert.equal(login.body.master.country, 'KZ'); assert.equal(login.body.master.profile.firstName, 'Existing');
       assert.equal((await db.pool.query('SELECT auth_user_id FROM masters WHERE id=$1', [existingId])).rows[0].auth_user_id, authId);
       assert.equal((await call('/workspace', undefined, masterToken)).body.bookingPage.slug, 'existing-fixed-test-link');
       assert.equal((await call('/auth/verify', input)).status, 401);
       assert.equal((await call('/auth/request-code', { phone: '+15551234567' })).status, 429);
     });
     await t.test('new master and customer from arbitrary valid international numbers', async () => {
-      const login = await call('/auth/verify', await request('+447700900123'));
-      assert.equal(login.status, 200); assert.equal(login.body.master.phone, '+447700900123');
+      const login = await call('/auth/verify', { ...await request('+447700900123'), country: 'US' });
+      assert.equal(login.status, 200); assert.equal(login.body.master.phone, '+447700900123'); assert.equal(login.body.master.country, 'US');
       assert.equal((await call('/workspace', undefined, login.body.token)).status, 200);
       const input = await request('+77009998877', true);
       assert.equal((await call('/auth/verify', input)).status, 401);

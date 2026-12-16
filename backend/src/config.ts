@@ -121,6 +121,9 @@ export function configuration() {
       options: '-c search_path=masterapp,extensions,public', connectionTimeoutMillis: 10_000,
     });
   }
-  return { environment, staging, production, hosted, openSignIn, fixedTestAuth, publicOrigin, databaseUrl, databaseOptions, secret: AUTH_SECRET, phones, lan, host: HOST, port,
+  // Until social sign-in exists, test masters in the US or Canada are created by phone sign-in with a
+  // country. Only local runs and staging's fixed-code mode accept it; production never does.
+  const testCountrySignIn = !hosted || fixedTestAuth;
+  return { environment, staging, production, hosted, openSignIn, fixedTestAuth, testCountrySignIn, publicOrigin, databaseUrl, databaseOptions, secret: AUTH_SECRET, phones, lan, host: HOST, port,
     authURL: authURL.toString().replace(/\/$/, ''), authKey: process.env.SUPABASE_PUBLISHABLE_KEY };
 }

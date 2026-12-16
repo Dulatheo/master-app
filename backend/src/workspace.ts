@@ -11,6 +11,7 @@ import { Database } from './database';
 import { PhotoService } from './photos';
 import { clientDiscountSchema, Discount, DiscountOption, discountMinor, promotionSchema, visitAmountSchema, visitNetMinor } from './discounts';
 import { SubscriptionsService } from './subscriptions';
+import { countries, Country, countryOf, defaultCountry, timezoneFor } from './countries';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
 
 export const eventColumns = `e.id,e.kind,e.client_id AS "clientId",c.name AS "clientName",c.phone AS "clientPhone",
@@ -32,7 +33,7 @@ export class WorkspaceService {
   async snapshot(masterId: string) {
     return this.db.transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      const master = (await client.query('SELECT id,phone,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
+      const master = (await client.query('SELECT id,phone,country,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
       const clients = (await client.query(`SELECT c.id,c.name,c.phone,c.note,c.blocked,${clientDiscountColumn} FROM clients c WHERE c.master_id=$1 AND c.deleted_at IS NULL ORDER BY c.created_at DESC,c.id`, [masterId])).rows;
       const events = (await client.query(`SELECT ${eventColumns} FROM calendar_events e LEFT JOIN clients c ON c.master_id=e.master_id AND c.id=e.client_id WHERE e.master_id=$1 ORDER BY e.starts_at,e.id`, [masterId])).rows;
       const closedDays = (await client.query("SELECT to_char(day,'YYYY-MM-DD') AS day FROM closed_days WHERE master_id=$1 ORDER BY day", [masterId])).rows.map(row => row.day);
@@ -52,7 +53,7 @@ export class WorkspaceService {
   /** First screen: the master and today's scheduled visits and breaks. */
   async home(masterId: string) {
     const master = await this.readMaster(masterId);
-    const zone = this.zoneOf(master.profile);
+    const zone = this.zoneOf(master);
     const start = DateTime.now().setZone(zone).startOf('day');
     const events = await this.eventsBetween(masterId, start.toJSDate(), start.plus({ days: 1 }).toJSDate(),
       `AND ((e.kind='booking' AND e.status='scheduled') OR (e.kind='break' AND e.status='scheduled'))`);
@@ -62,7 +63,7 @@ export class WorkspaceService {
   /** Dates that have a scheduled booking. The calendar draws dots from this list. */
   async markedDays(masterId: string) {
     const master = await this.readMaster(masterId);
-    const zone = this.zoneOf(master.profile);
+    const zone = this.zoneOf(master);
     const days = (await this.db.pool.query(
       `SELECT DISTINCT to_char(starts_at AT TIME ZONE $2, 'YYYY-MM-DD') AS day
        FROM calendar_events WHERE master_id=$1 AND kind='booking' AND status='scheduled' ORDER BY 1`,
@@ -73,7 +74,7 @@ export class WorkspaceService {
   async day(masterId: string, day: string) {
     daySchema.parse(day);
     const master = await this.readMaster(masterId);
-    const start = DateTime.fromISO(day, { zone: this.zoneOf(master.profile) });
+    const start = DateTime.fromISO(day, { zone: this.zoneOf(master) });
     const events = await this.eventsBetween(masterId, start.toJSDate(), start.plus({ days: 1 }).toJSDate(),
       `AND e.status NOT IN ('cancelled','no_show')`);
     return { day, events, closed: await this.isClosed(masterId, day) };
@@ -129,7 +130,7 @@ export class WorkspaceService {
   /** Completed visits are past bookings still scheduled; their days are taken in the master's time zone. */
   private async clientVisitRows(masterId: string) {
     const master = await this.readMaster(masterId);
-    const zone = this.zoneOf(master.profile);
+    const zone = this.zoneOf(master);
     const today = DateTime.now().setZone(zone).toISODate()!;
     const done = `e.kind='booking' AND e.status='scheduled' AND e.ends_at<=now()`;
     const rows = (await this.db.pool.query(
@@ -213,7 +214,7 @@ export class WorkspaceService {
       catch { throw new BadRequestException('Invalid history cursor'); }
     }
     const master = await this.readMaster(masterId);
-    const today = DateTime.now().setZone(this.zoneOf(master.profile)).startOf('day');
+    const today = DateTime.now().setZone(this.zoneOf(master)).startOf('day');
     const from = period === 'all' ? null : (period === 'week' ? today.minus({ days: 6 }) : today.minus({ months: 1 })).toISO();
     const where = `e.master_id=$1 AND e.kind='booking' AND (
       (e.status='cancelled' AND e.starts_at<=now()) OR (e.status IN ('scheduled','no_show') AND e.ends_at<=now()))
@@ -244,7 +245,7 @@ export class WorkspaceService {
   }
   private async monthDone(masterId: string) {
     const master = await this.readMaster(masterId);
-    const month = DateTime.now().setZone(this.zoneOf(master.profile)).startOf('month');
+    const month = DateTime.now().setZone(this.zoneOf(master)).startOf('month');
     const count = (await this.db.pool.query(
       `SELECT count(*) FROM calendar_events WHERE master_id=$1 AND kind='booking' AND status='scheduled'
        AND ends_at<=now() AND starts_at>=$2 AND starts_at<$3`,
@@ -260,13 +261,26 @@ export class WorkspaceService {
     return { days };
   }
   private async readMaster(masterId: string) {
-    const master = (await this.db.pool.query('SELECT id,phone,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
+    const master = (await this.db.pool.query('SELECT id,phone,country,profile,profile_complete AS "profileComplete" FROM masters WHERE id=$1', [masterId])).rows[0];
     if (!master) throw new NotFoundException();
-    return master as { id: string; phone: string; profile: { timezone?: string }; profileComplete: boolean };
+    return master as { id: string; phone: string; country: Country; profile: { timezone?: string }; profileComplete: boolean };
   }
-  private zoneOf(profile: { timezone?: string }) {
-    const zone = profile?.timezone || 'Asia/Almaty';
-    return DateTime.now().setZone(zone).isValid ? zone : 'Asia/Almaty';
+  /** The master's zone; before the first profile save, the country's default. */
+  private zoneOf(master: { country: Country; profile: { timezone?: string } }) {
+    return timezoneFor(countryOf(master.country), master.profile?.timezone, undefined);
+  }
+  private async lockMaster(client: PoolClient, masterId: string): Promise<{ profile: Profile; country: Country }> {
+    const master = (await client.query('SELECT profile,country FROM masters WHERE id=$1 FOR UPDATE', [masterId])).rows[0];
+    if (!master) throw new NotFoundException();
+    return { profile: master.profile, country: countryOf(master.country) };
+  }
+  /**
+   * Currency and time zone follow the master's country, whatever the client sent (released apps always
+   * send Asia/Almaty and KZT). Applied before the confirmation token is computed, so preview and save agree.
+   */
+  private applyCountry(profile: Profile, previous: Profile, country: Country) {
+    profile.currency = countries[country].currency;
+    profile.timezone = timezoneFor(country, profile.timezone, previous?.timezone);
   }
   private async isClosed(masterId: string, day: string) {
     return Boolean((await this.db.pool.query('SELECT 1 FROM closed_days WHERE master_id=$1 AND day=$2', [masterId, day])).rowCount);
@@ -297,9 +311,7 @@ export class WorkspaceService {
     return { ok: true };
   }
   private async lock(client: PoolClient, masterId: string): Promise<Profile> {
-    const master = (await client.query('SELECT profile FROM masters WHERE id=$1 FOR UPDATE', [masterId])).rows[0];
-    if (!master) throw new NotFoundException();
-    return master.profile;
+    return (await this.lockMaster(client, masterId)).profile;
   }
   private preservePlaces(profile: Profile, previous: Profile) {
     if (previous.workplaces && profile.workplaces === undefined) {
@@ -343,7 +355,8 @@ export class WorkspaceService {
     const profile = profileSchema.parse(body);
     if (profile.photos) profile.photos.portfolio = [];
     return this.db.transaction(async client => {
-      const previous = await this.lock(client, masterId);
+      const { profile: previous, country } = await this.lockMaster(client, masterId);
+      this.applyCountry(profile, previous, country);
       this.preservePlaces(profile, previous);
       profile.services = colorServices(profile.services, previous.services);
       return this.addressImpact(client, masterId, previous, profile);
@@ -361,8 +374,11 @@ export class WorkspaceService {
     const profile = profileSchema.parse(body);
     if (profile.photos) profile.photos.portfolio = [];
     const prepared = profile.photos ? await this.photos.prepare(profile.photos) : undefined;
+    let country: Country = defaultCountry;
     await this.db.transaction(async client => {
-      const previous = await this.lock(client, masterId);
+      const { profile: previous, country: saved } = await this.lockMaster(client, masterId);
+      country = saved;
+      this.applyCountry(profile, previous, country);
       this.preservePlaces(profile, previous);
       await this.checkWorkplaceLimit(client, masterId, previous, profile);
       profile.services = colorServices(profile.services, previous.services);
@@ -386,7 +402,7 @@ export class WorkspaceService {
         await client.query('INSERT INTO booking_pages(master_id,slug,enabled) VALUES($1,$2,true) ON CONFLICT(master_id) DO NOTHING', [masterId, 'm-' + randomUUID().replaceAll('-', '')]);
       }
     });
-    return { profile, profileComplete: true };
+    return { profile, profileComplete: true, country };
   }
   async idempotent<T>(masterId: string, route: string, requestId: string, body: unknown, work: (client: PoolClient, profile: Profile) => Promise<T>, authorize?: (client: PoolClient) => Promise<void>): Promise<T> {
     return this.db.transaction(async client => {
@@ -428,7 +444,7 @@ export class WorkspaceService {
   async promotions(masterId: string) {
     const master = await this.readMaster(masterId);
     const items = (await this.db.pool.query(`SELECT ${promotionColumns} FROM promotions WHERE master_id=$1 ORDER BY starts_on DESC,id`, [masterId])).rows;
-    return { items, today: DateTime.now().setZone(this.zoneOf(master.profile)).toISODate() };
+    return { items, today: DateTime.now().setZone(this.zoneOf(master)).toISODate() };
   }
   /** Creates ([id] absent) or edits a promotion. Existing bookings keep the discount they were given. */
   async savePromotion(masterId: string, body: unknown, id?: string) {
