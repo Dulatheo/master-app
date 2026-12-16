@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { reconcileChains, reminderButtons, reminderConfiguration, WhatsAppReminderConfig } from './client-reminders';
+import { countries, defaultCountry, masterTimezoneSql } from './countries';
 import { Database } from './database';
 import { NotificationsService } from './notifications';
 import { PushService } from './push';
@@ -106,7 +107,7 @@ export function replyText(language: string, key: ReplyKey, visit?: Visit) {
   const lang = replyLanguage(language);
   const text = replyTexts()[key][lang];
   if (!visit) return text;
-  const start = DateTime.fromJSDate(visit.starts_at).setZone(visit.timezone || 'Asia/Almaty').setLocale(lang);
+  const start = DateTime.fromJSDate(visit.starts_at).setZone(visit.timezone || countries[defaultCountry].defaultTimezone).setLocale(lang);
   return text.replace('%1$@', start.toFormat('d MMMM')).replace('%2$@', start.toFormat('HH:mm'));
 }
 
@@ -127,6 +128,8 @@ const silentTypes = new Set(['reaction', 'system', 'unsupported', 'request_welco
 /** The reminder a token names: its first visit's row. */
 type Tapped = { master_id: string; event_id: string; reminded_start: Date; phone: string };
 /** One visit of the reminder's group, with the start its row in the group is for. */
+/** The master's time zone (SQL over `m` masters): the profile's, else the country's default. */
+const masterZone = masterTimezoneSql('m');
 type GroupRow = { event_id: string; reminded_start: Date; starts_at: Date; status: string; phone: string; timezone: string | null };
 
 const digits = (phone: string) => phone.replace(/\D/g, '');
@@ -193,7 +196,7 @@ export class WhatsAppRepliesService {
    */
   private async group(client: PoolClient, head: Tapped) {
     return (await client.query<GroupRow>(`SELECT r.event_id, r.starts_at AS reminded_start, e.starts_at, e.status,
-        COALESCE(cu.phone, cl.phone) AS phone, m.profile->>'timezone' AS timezone
+        COALESCE(cu.phone, cl.phone) AS phone, ${masterZone} AS timezone
       FROM client_reminders r
       JOIN calendar_events e ON e.master_id=r.master_id AND e.id=r.event_id AND e.kind='booking'
       JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id

@@ -1,6 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
+import { countries, defaultCountry, masterTimezoneSql } from './countries';
 import { Database } from './database';
 import { legacyNotificationKinds, NotificationKind } from './notifications';
 import { ApnsEnvironment, PushDevice, PushMessage, PushTransport } from './push-delivery';
@@ -42,6 +43,9 @@ const deviceSchema = z.discriminatedUnion('platform', [
 /** `confirmations` is optional: app versions without that switch save the other two and keep it. */
 export const pushSettingsSchema = z.object({ bookingRequests: z.boolean(), cancellations: z.boolean(), confirmations: z.boolean().optional() }).strict();
 export type PushSettings = { bookingRequests: boolean; cancellations: boolean; confirmations: boolean };
+/** The master's time zone (SQL over `m` masters): the profile's, else the country's default. */
+const masterZone = masterTimezoneSql('m');
+
 type Device = PushDevice & { confirmations: boolean };
 
 /**
@@ -61,7 +65,7 @@ export type PushNotification = {
  * in the master's time zone). iOS gets them as `loc-args` and also by name, Android by name.
  */
 export function pushMessage(notification: PushNotification, unreadCount: number): PushMessage {
-  const zone = notification.timezone || 'Asia/Almaty';
+  const zone = notification.timezone || countries[defaultCountry].defaultTimezone;
   const start = DateTime.fromJSDate(notification.startsAt).setZone(zone);
   const titleKey = notification.kind === 'booking_cancelled' ? 'push.bookingCancelled.title'
     : notification.kind === 'request_cancelled' ? 'push.requestCancelled.title'
@@ -151,7 +155,7 @@ export class PushService implements OnModuleDestroy {
         UPDATE notifications SET push_claimed_at=now() WHERE master_id=$1 AND push_claimed_at IS NULL RETURNING id, event_id, kind, created_at)
       SELECT c.id, c.kind, c.event_id AS "eventId", e.status, e.starts_at AS "startsAt", cl.name AS "clientName",
         (SELECT string_agg(s.value->>'name', ' + ' ORDER BY s.ordinality) FROM jsonb_array_elements(e.services) WITH ORDINALITY s) AS "serviceName",
-        m.profile->>'timezone' AS timezone, c.created_at > now() - make_interval(mins => $2) AS fresh
+        ${masterZone} AS timezone, c.created_at > now() - make_interval(mins => $2) AS fresh
       FROM claimed c
       JOIN calendar_events e ON e.master_id=$1 AND e.id=c.event_id
       LEFT JOIN clients cl ON cl.master_id=$1 AND cl.id=e.client_id

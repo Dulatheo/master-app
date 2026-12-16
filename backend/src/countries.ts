@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { z } from 'zod';
 
 /**
@@ -81,6 +82,28 @@ export function roundMoney(country: Country, minor: number): number {
   const step = countries[country].moneyStep;
   return Math.round(minor / step) * step;
 }
+
+/**
+ * The zone a stored master's days and times are in: the profile's zone if luxon accepts it, else the
+ * country's default (Asia/Almaty for Kazakhstan, as before). `masterTimezoneSql` is the same in SQL.
+ */
+export function masterTimezone(country: unknown, stored: unknown): string {
+  return typeof stored === 'string' && stored && DateTime.now().setZone(stored).isValid ? stored : countries[countryOf(country)].defaultTimezone;
+}
+
+/**
+ * `masterTimezone` in SQL, over the `masters` row aliased [alias] (a constant from code, never request data);
+ * it does not check that the stored zone is real. The country defaults are constants from the table above,
+ * checked here so nothing but zone names reaches SQL.
+ */
+export function masterTimezoneSql(alias: string): string {
+  if (!/^[a-z_]+$/.test(alias)) throw new Error('masterTimezoneSql: bad alias');
+  return `COALESCE(NULLIF(${alias}.profile->>'timezone', ''), CASE ${alias}.country ${countryDefaultZonesSql} ELSE '${countries[defaultCountry].defaultTimezone}' END)`;
+}
+const countryDefaultZonesSql = Object.entries(countries).map(([country, rules]) => {
+  if (!/^[A-Z]{2}$/.test(country) || !/^[A-Za-z_]+\/[A-Za-z_]+$/.test(rules.defaultTimezone)) throw new Error('countries: bad default zone');
+  return `WHEN '${country}' THEN '${rules.defaultTimezone}'`;
+}).join(' ');
 
 /**
  * The zone a profile in [country] keeps, by canonical name (see `timezoneAliases`): the client's if the

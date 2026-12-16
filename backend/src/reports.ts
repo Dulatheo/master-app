@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
 import { visitNetMinor } from './discounts';
-import { Country, roundMoney } from './countries';
+import { Country, masterTimezone, roundMoney } from './countries';
 import { ExpensesService } from './expenses';
 import { WorkspaceService } from './workspace';
 import { SubscriptionsService } from './subscriptions';
@@ -153,9 +153,8 @@ export class ReportsService {
   }
 
   private async zone(masterId: string) {
-    const master = (await this.db.pool.query('SELECT profile FROM masters WHERE id=$1', [masterId])).rows[0];
+    const master = (await this.db.pool.query('SELECT country,profile FROM masters WHERE id=$1', [masterId])).rows[0];
     if (!master) throw new NotFoundException();
-    const zone = master.profile?.timezone || 'Asia/Almaty';
-    return DateTime.now().setZone(zone).isValid ? zone : 'Asia/Almaty';
+    return masterTimezone(master.country, master.profile?.timezone);
   }
 }

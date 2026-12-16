@@ -3,7 +3,8 @@ import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { AppleRenewal, AppleTransaction, appleBundleId, appleEnvironments, appleNotificationSchema, appleRenewal, appleRootCertificates,
   appleTransaction, isFreeTrial, verifyAppleJws } from './app-store';
-import { limitMonthZone, monthlyMasterLimit } from './client-reminders';
+import { limitMonthStartSql, monthlyMasterLimit } from './client-reminders';
+import { masterTimezoneSql } from './countries';
 import { Database } from './database';
 import { GooglePlay, googlePackageName, googlePlayFromEnv, googleProductId, GoogleSubscription } from './google-play';
 
@@ -36,7 +37,7 @@ export interface Plan {
   autoRenew: boolean;
   store: 'apple' | 'google' | null;
   productId: string | null;
-  /** Automatic WhatsApp reminders this calendar month (Kazakhstan time) against the monthly limit. */
+  /** Automatic WhatsApp reminders this calendar month (the master's time zone) against the monthly limit. */
   reminders: { used: number; limit: number };
 }
 
@@ -72,6 +73,9 @@ const developerNotificationSchema = z.object({
 /** States in which Google bills or bills again: the purchase is the master's and must be acknowledged. */
 const googleOwnedStates = ['ACTIVE', 'CANCELED', 'IN_GRACE_PERIOD', 'ON_HOLD', 'PAUSED'];
 
+/** The start of the master's calendar month, as the reminder job counts it (SQL over `m` masters). */
+const reminderMonthStart = limitMonthStartSql(masterTimezoneSql('m'));
+
 const freePlan = { tier: 'free', startedAt: null, expiresAt: null, autoRenew: false, store: null, productId: null } as const;
 
 @Injectable()
@@ -86,8 +90,8 @@ export class SubscriptionsService {
        FROM subscriptions WHERE master_id=$1`, [masterId])).rows[0];
     // Counted as the reminder job counts them against the limit: every claimed reminder but the skipped and covered ones (a chain of visits is one reminder).
     const used = Number((await query.query(
-      `SELECT count(*) AS used FROM client_reminders WHERE master_id=$1 AND status NOT IN ('skipped', 'covered')
-         AND claimed_at >= date_trunc('month', now() AT TIME ZONE $2) AT TIME ZONE $2`, [masterId, limitMonthZone])).rows[0].used);
+      `SELECT count(*) AS used FROM client_reminders r WHERE r.master_id=$1 AND r.status NOT IN ('skipped', 'covered')
+         AND r.claimed_at >= (SELECT ${reminderMonthStart} FROM masters m WHERE m.id=$1)`, [masterId])).rows[0].used);
     const reminders = { used, limit: monthlyMasterLimit };
     if (!row) return { ...freePlan, reminders };
     const tier: PlanTier = !row.active ? 'expired' : row.inTrial ? 'trial' : 'premium';

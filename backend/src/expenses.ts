@@ -4,7 +4,7 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { Database } from './database';
 import { calendarDay } from './discounts';
-import { countries } from './countries';
+import { countries, masterTimezone } from './countries';
 import { WorkspaceService } from './workspace';
 
 /**
@@ -119,11 +119,10 @@ export class ExpensesService {
     return { ok: true };
   }
 
-  /** The master's calendar day, in their profile's time zone (Kazakhstan by default). */
+  /** The master's calendar day, in their profile's time zone (else their country's default). */
   private async today(masterId: string) {
-    const master = (await this.db.pool.query('SELECT profile FROM masters WHERE id=$1', [masterId])).rows[0];
+    const master = (await this.db.pool.query('SELECT country,profile FROM masters WHERE id=$1', [masterId])).rows[0];
     if (!master) throw new NotFoundException();
-    const now = DateTime.now().setZone(master.profile?.timezone || 'Asia/Almaty');
-    return (now.isValid ? now : DateTime.now().setZone('Asia/Almaty')).toISODate()!;
+    return DateTime.now().setZone(masterTimezone(master.country, master.profile?.timezone)).toISODate()!;
   }
 }
