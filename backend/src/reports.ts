@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Database } from './database';
 import { visitNetMinor } from './discounts';
+import { Country, roundMoney } from './countries';
 import { ExpensesService } from './expenses';
 import { WorkspaceService } from './workspace';
 import { SubscriptionsService } from './subscriptions';
@@ -33,7 +34,7 @@ export function busySlotStart(hour: number) {
 }
 
 /** The month's figures from its visits (done, cancelled with a start that has passed, and finished no-shows). */
-export function summarizeVisits(visits: readonly ReportVisit[]) {
+export function summarizeVisits(visits: readonly ReportVisit[], country: Country) {
   const done = visits.filter(visit => visit.status === 'scheduled');
   const noShows = visits.filter(visit => visit.status === 'no_show');
   const incomeMinor = done.reduce((sum, visit) => sum + visit.netMinor, 0);
@@ -63,8 +64,8 @@ export function summarizeVisits(visits: readonly ReportVisit[]) {
       done: done.length,
       cancelled: visits.filter(visit => visit.status === 'cancelled').length,
       noShow: noShows.length,
-      // Whole tenge, like every other sum on the screen.
-      averageMinor: done.length ? Math.round(incomeMinor / done.length / 100) * 100 : 0,
+      // Whole money steps (whole tenge in Kazakhstan, cents elsewhere), like every other sum on the screen.
+      averageMinor: done.length ? roundMoney(country, incomeMinor / done.length) : 0,
       noShowLossMinor: noShows.reduce((sum, visit) => sum + visit.netMinor, 0),
     },
     load: { weekdays, busiest: best ? { weekday: best.weekday, startHour: best.start, endHour: (best.start + 3) % 24 } : null },
@@ -113,7 +114,7 @@ export class ReportsService {
          AND ((e.status IN ('scheduled','no_show') AND e.ends_at<=now()) OR (e.status='cancelled' AND e.starts_at<=now()))
        ORDER BY e.starts_at,e.id`, [masterId, from, to, zone])).rows
       .map(row => ({ ...row, netMinor: Number(row.netMinor) })) as ReportVisit[];
-    const summary = summarizeVisits(visits);
+    const summary = summarizeVisits(visits, await this.workspace.country(masterId));
     const trend = await this.trend(masterId, start, to, zone);
     const clients = (await this.db.pool.query(
       `SELECT count(*) FILTER (WHERE first_at>=$2)::int AS "new",count(*) FILTER (WHERE first_at<$2)::int AS returning

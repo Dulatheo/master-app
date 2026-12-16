@@ -214,9 +214,9 @@ test('service and custom service names reject profanity and still require nonemp
 });
 
 test('promotion names reject profanity', () => {
-  assert.equal(promotionSchema.safeParse(promotion).success, true);
-  assert.equal(promotionSchema.safeParse({ ...promotion, name: 'хуй' }).success, false);
-  assert.equal(promotionSchema.safeParse({ ...promotion, name: '' }).success, false);
+  assert.equal(promotionSchema(100).safeParse(promotion).success, true);
+  assert.equal(promotionSchema(100).safeParse({ ...promotion, name: 'хуй' }).success, false);
+  assert.equal(promotionSchema(100).safeParse({ ...promotion, name: '' }).success, false);
 });
 
 test('every specified public profile and workplace field rejects profanity with a field path', () => {
@@ -248,5 +248,5 @@ test('master-entered client names are checked, private client and booking notes 
   assert.equal(clientSchema.safeParse({ ...client, note: 'хуй' }).success, true);
   assert.equal(bookingSchema.safeParse({ ...booking, client: { ...client, name: 'хуй' } }).success, false);
   assert.equal(bookingSchema.safeParse({ ...booking, note: 'хуй', client: { ...client, note: 'хуй' } }).success, true);
-  assert.equal(clientDiscountSchema.safeParse({ kind: 'percent', value: 10, note: 'хуй' }).success, true);
+  assert.equal(clientDiscountSchema(100).safeParse({ kind: 'percent', value: 10, note: 'хуй' }).success, true);
 });

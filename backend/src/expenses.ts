@@ -4,6 +4,8 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { Database } from './database';
 import { calendarDay } from './discounts';
+import { countries } from './countries';
+import { WorkspaceService } from './workspace';
 
 /**
  * Expenses: what the master spends, by category. A monthly expense (rent, a subscription) is one
@@ -18,9 +20,9 @@ export type ExpenseCategory = (typeof expenseCategories)[number];
  * `repeat`: `none` for a one-off expense, `monthly` for a running monthly one (this resumes a
  * stopped one), `stopped` to keep a monthly one stopped (or stop it now) while editing it.
  */
-export const expenseSchema = z.object({
-  // Whole tenge, at most 10 million ₸, like a discount.
-  amountMinor: z.number().int().min(100).max(1_000_000_000).multipleOf(100),
+export const expenseSchema = (moneyStep: number) => z.object({
+  // Whole money steps (`countries[country].moneyStep`: whole tenge, cents), at most 10 million in the currency's units, like a discount.
+  amountMinor: z.number().int().min(moneyStep).max(1_000_000_000).multipleOf(moneyStep),
   category: z.enum(expenseCategories),
   spentOn: calendarDay,
   note: z.string().trim().max(200),
@@ -54,7 +56,7 @@ export function occurrenceIn(row: Pick<ExpenseRow, 'spentOn' | 'repeatMonthly' |
 
 @Injectable()
 export class ExpensesService {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, private readonly workspace: WorkspaceService) {}
 
   /** One month of expenses ([month] "YYYY-MM", the master's current month by default), newest first, with totals per category. */
   async month(masterId: string, month?: string) {
@@ -78,7 +80,7 @@ export class ExpensesService {
   /** Creates ([id] absent) or edits an expense. */
   async save(masterId: string, body: unknown, id?: string) {
     if (id) z.string().uuid().parse(id);
-    const input = expenseSchema.parse(body);
+    const input = expenseSchema(countries[await this.workspace.country(masterId)].moneyStep).parse(body);
     const today = await this.today(masterId);
     // The apps offer no future days: an expense records money already spent.
     if (input.spentOn > today) throw new BadRequestException(apiError('Expense date is in the future.', 'expenses.errorFutureDate'));

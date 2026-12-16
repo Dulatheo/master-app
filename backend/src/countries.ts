@@ -10,6 +10,8 @@ export const defaultCountry: Country = 'KZ';
 
 export type CountryRules = {
   currency: 'KZT' | 'USD' | 'CAD';
+  /** The smallest step of an amount, in minor units: whole tenge in Kazakhstan, cents in the US and Canada. */
+  moneyStep: 100 | 1;
   /** Used when the profile has no allowed zone yet. */
   defaultTimezone: string;
   /** IANA zones a profile in this country may use. The first is not special; see `defaultTimezone`. */
@@ -63,15 +65,21 @@ const canonicalZone = (zone: string | undefined) => zone === undefined ? undefin
 
 export const countries: Readonly<Record<Country, CountryRules>> = {
   // Kazakhstan keeps one zone for the whole country, as before.
-  KZ: { currency: 'KZT', defaultTimezone: 'Asia/Almaty', timezones: ['Asia/Almaty'], dialCode: '+7', signIn: 'phone-code', reminderChannel: 'whatsapp' },
-  US: { currency: 'USD', defaultTimezone: 'America/New_York', timezones: usZones, dialCode: '+1', signIn: 'social', reminderChannel: 'sms' },
-  CA: { currency: 'CAD', defaultTimezone: 'America/Toronto', timezones: caZones, dialCode: '+1', signIn: 'social', reminderChannel: 'sms' },
+  KZ: { currency: 'KZT', moneyStep: 100, defaultTimezone: 'Asia/Almaty', timezones: ['Asia/Almaty'], dialCode: '+7', signIn: 'phone-code', reminderChannel: 'whatsapp' },
+  US: { currency: 'USD', moneyStep: 1, defaultTimezone: 'America/New_York', timezones: usZones, dialCode: '+1', signIn: 'social', reminderChannel: 'sms' },
+  CA: { currency: 'CAD', moneyStep: 1, defaultTimezone: 'America/Toronto', timezones: caZones, dialCode: '+1', signIn: 'social', reminderChannel: 'sms' },
 };
 
 /** A stored country, falling back to Kazakhstan for anything unexpected (the column is checked, so this is defensive). */
 export function countryOf(value: unknown): Country {
   const parsed = countrySchema.safeParse(value);
   return parsed.success ? parsed.data : defaultCountry;
+}
+
+/** [minor] rounded to the country's money step (half up, like Math.round): whole tenge in Kazakhstan, cents elsewhere. */
+export function roundMoney(country: Country, minor: number): number {
+  const step = countries[country].moneyStep;
+  return Math.round(minor / step) * step;
 }
 
 /**

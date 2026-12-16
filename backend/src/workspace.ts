@@ -4,12 +4,12 @@ import { intervalsOn, workplaceAt, addressKey } from './workplaces';
 import { ConflictException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
-import { PoolClient } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { digest } from './auth';
 import { Database } from './database';
 import { PhotoService } from './photos';
-import { clientDiscountSchema, Discount, DiscountOption, discountMinor, promotionSchema, visitAmountSchema, visitNetMinor } from './discounts';
+import { bookingDiscountSchema, clientDiscountSchema, Discount, DiscountOption, discountMinor, promotionSchema, visitAmountSchema, visitNetMinor } from './discounts';
 import { SubscriptionsService } from './subscriptions';
 import { countries, Country, countryOf, defaultCountry, timezoneFor } from './countries';
 import { bookingSchema, breakSchema, clientSchema, customServiceSchema, dayRange, daySchema, Profile, profileSchema } from './schemas';
@@ -265,6 +265,10 @@ export class WorkspaceService {
     if (!master) throw new NotFoundException();
     return master as { id: string; phone: string; country: Country; profile: { timezone?: string }; profileComplete: boolean };
   }
+  /** The master's country, which decides the currency (Kazakhstan for an unknown id, as `countryOf`). */
+  async country(masterId: string, query: Pool | PoolClient = this.db.pool): Promise<Country> {
+    return countryOf((await query.query('SELECT country FROM masters WHERE id=$1', [masterId])).rows[0]?.country);
+  }
   /** The master's zone; before the first profile save, the country's default. */
   private zoneOf(master: { country: Country; profile: { timezone?: string } }) {
     return timezoneFor(countryOf(master.country), master.profile?.timezone, undefined);
@@ -404,9 +408,9 @@ export class WorkspaceService {
     });
     return { profile, profileComplete: true, country };
   }
-  async idempotent<T>(masterId: string, route: string, requestId: string, body: unknown, work: (client: PoolClient, profile: Profile) => Promise<T>, authorize?: (client: PoolClient) => Promise<void>): Promise<T> {
+  async idempotent<T>(masterId: string, route: string, requestId: string, body: unknown, work: (client: PoolClient, profile: Profile, country: Country) => Promise<T>, authorize?: (client: PoolClient) => Promise<void>): Promise<T> {
     return this.db.transaction(async client => {
-      const profile = await this.lock(client, masterId);
+      const { profile, country } = await this.lockMaster(client, masterId);
       await authorize?.(client);
       const hash = digest(JSON.stringify(body));
       const previous = (await client.query('SELECT payload_hash,response FROM request_results WHERE master_id=$1 AND route=$2 AND request_id=$3', [masterId, route, requestId])).rows[0];
@@ -414,7 +418,7 @@ export class WorkspaceService {
         if (previous.payload_hash !== hash) throw new ConflictException('Этот идентификатор запроса уже использован с другими данными.');
         return previous.response;
       }
-      const result = await work(client, profile);
+      const result = await work(client, profile, country);
       await client.query('INSERT INTO request_results(master_id,route,request_id,payload_hash,response) VALUES($1,$2,$3,$4,$5)', [masterId, route, requestId, hash, JSON.stringify(result)]);
       return result;
     });
@@ -449,7 +453,7 @@ export class WorkspaceService {
   /** Creates ([id] absent) or edits a promotion. Existing bookings keep the discount they were given. */
   async savePromotion(masterId: string, body: unknown, id?: string) {
     if (id) z.string().uuid().parse(id);
-    const input = promotionSchema.parse(body);
+    const input = promotionSchema(countries[await this.country(masterId)].moneyStep).parse(body);
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
       await this.subscriptions.requirePremium(masterId, client);
@@ -486,7 +490,7 @@ export class WorkspaceService {
   /** Sets or removes ([body] null) the client's "Персональная скидка". Existing bookings keep theirs. */
   async setClientDiscount(masterId: string, id: string, body: unknown) {
     z.string().uuid().parse(id);
-    const input = body === null ? null : clientDiscountSchema.parse(body);
+    const input = body === null ? null : clientDiscountSchema(countries[await this.country(masterId)].moneyStep).parse(body);
     // Same lock as booking creation: a booking sees either the old discount or the new one, never a mix.
     return this.db.transaction(async client => {
       await this.lock(client, masterId);
@@ -577,6 +581,9 @@ export class WorkspaceService {
   }
   async createBookings(masterId: string, body: unknown) {
     const input = bookingSchema.parse(body);
+    const country = await this.country(masterId);
+    // bookingSchema accepts any whole number of minor units; a one-off discount also follows the master's money step.
+    if (input.discount) z.object({ discount: bookingDiscountSchema(countries[country].moneyStep) }).parse({ discount: input.discount });
     return this.idempotent(masterId, 'bookings', input.requestId, input, async (client, profile) => {
       const minutes = input.services.reduce((total, item) => total + item.minutes, 0);
       const seriesId = input.starts.length > 1 ? randomUUID() : null;
@@ -584,7 +591,7 @@ export class WorkspaceService {
       const services = colorServices(input.services, profile.services);
       const days = input.starts.map(raw => DateTime.fromISO(raw, { setZone: true }).setZone(profile.timezone).toISODate()!);
       const discount = await this.bookingDiscount(client, masterId, input.client.id, input.discount, days);
-      const off = discountMinor(services.reduce((sum, item) => sum + item.priceMinor, 0), discount);
+      const off = discountMinor(services.reduce((sum, item) => sum + item.priceMinor, 0), discount, country);
       const ids: string[] = [];
       for (const [index, raw] of input.starts.entries()) {
         const start = DateTime.fromISO(raw, { setZone: true });
@@ -683,7 +690,7 @@ export class WorkspaceService {
    */
   async setAmount(masterId: string, id: string, body: unknown) {
     z.string().uuid().parse(id);
-    const { amountMinor } = visitAmountSchema.parse(body);
+    const { amountMinor } = visitAmountSchema(countries[await this.country(masterId)].moneyStep).parse(body);
     // One conditional statement, so a no-show or cancellation committed meanwhile can't be written over.
     const updated = await this.db.pool.query(
       `UPDATE calendar_events SET final_minor=$3 WHERE master_id=$1 AND id=$2 AND kind='booking' AND status='scheduled' AND ends_at<=now() RETURNING id`,
