@@ -223,7 +223,7 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
     };
     /** Runs the job as it would a hundred minutes before hour [base + offset]. */
     const remind = (base: number, offset = 0, minutes = 100) => reminders.runOnce(new Date(start.getTime() + (base + offset) * 3_600_000 - minutes * 60_000));
-    const move = (id: string, base: number, offset: number) => db.pool.query('UPDATE calendar_events SET starts_at=$2, ends_at=$2+interval \'1 hour\' WHERE id=$1',
+    const move = (id: string, base: number, offset: number) => db.pool.query('UPDATE calendar_events SET starts_at=$2, ends_at=$2::timestamptz+interval \'1 hour\' WHERE id=$1',
       [id, new Date(start.getTime() + (base + offset) * 3_600_000)]);
     const replyAt = (key: 'confirmed' | 'cancelled', at: Date) => replyText('ru', key, { starts_at: at, timezone: 'Asia/Almaty' });
     const kinds = async (ids: string[]) => (await db.pool.query('SELECT kind, count(*)::int AS n FROM notifications WHERE master_id=$1 AND event_id=ANY($2) GROUP BY kind', [master, ids])).rows;
