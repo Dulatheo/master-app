@@ -8,7 +8,7 @@ import { DateTime } from 'luxon';
 import { Pool } from 'pg';
 import { createApp } from '../src/app';
 import { configuration } from '../src/config';
-import { countries, countryOf, timezoneFor } from '../src/countries';
+import { countries, countryOf, timezoneAliases, timezoneFor } from '../src/countries';
 import { Database } from '../src/database';
 import { AuthGateway, AuthUser } from '../src/supabase-auth';
 
@@ -36,6 +36,10 @@ test('countries table: currency, zones, dial code and channels per country', () 
     assert.equal(new Set(rules.timezones).size, rules.timezones.length, `${code} zones are unique`);
     for (const zone of rules.timezones) assert.ok(DateTime.now().setZone(zone).isValid, `${zone} is a valid IANA zone`);
   }
+  for (const [alias, canonical] of Object.entries(timezoneAliases)) {
+    assert.ok(DateTime.now().setZone(alias).isValid, `${alias} is a valid IANA zone`);
+    assert.ok([...countries.US.timezones, ...countries.CA.timezones].includes(canonical), `${alias} maps to a listed zone`);
+  }
   assert.ok(countries.US.timezones.includes('America/Los_Angeles') && countries.US.timezones.includes('Pacific/Honolulu'));
   assert.ok(countries.CA.timezones.includes('America/Vancouver') && countries.CA.timezones.includes('America/St_Johns'));
   assert.equal(countries.US.timezones.some(zone => countries.CA.timezones.includes(zone)), false);
@@ -53,6 +57,19 @@ test('time zone rule: the client zone if allowed, else the stored one if allowed
   assert.equal(timezoneFor('US', 'Asia/Almaty', 'Asia/Almaty'), 'America/New_York');
   assert.equal(timezoneFor('CA', 'America/Vancouver', undefined), 'America/Vancouver');
   assert.equal(timezoneFor('CA', 'Not/AZone', undefined), 'America/Toronto');
+  // tz database aliases a device may still report are stored under their canonical name.
+  for (const [alias, canonical] of [['America/Indianapolis', 'America/Indiana/Indianapolis'], ['US/Pacific', 'America/Los_Angeles'],
+    ['America/Louisville', 'America/Kentucky/Louisville'], ['US/Hawaii', 'Pacific/Honolulu']] as const) {
+    assert.equal(timezoneFor('US', alias, undefined), canonical, alias);
+    assert.equal(timezoneFor('CA', alias, undefined), 'America/Toronto', `${alias} is not Canadian`);
+  }
+  for (const [alias, canonical] of [['America/Yellowknife', 'America/Edmonton'], ['America/Montreal', 'America/Toronto'],
+    ['America/Thunder_Bay', 'America/Toronto'], ['Canada/Pacific', 'America/Vancouver'], ['America/Pangnirtung', 'America/Iqaluit']] as const) {
+    assert.equal(timezoneFor('CA', alias, undefined), canonical, alias);
+    assert.equal(timezoneFor('US', alias, undefined), 'America/New_York', `${alias} is not American`);
+  }
+  assert.equal(timezoneFor('US', 'Asia/Almaty', 'US/Central'), 'America/Chicago', 'a stored alias is canonicalised too');
+  assert.equal(timezoneFor('KZ', 'US/Pacific', undefined), 'Asia/Almaty');
 });
 
 test('test-only sign-in country is on locally and in staging fixed-code mode, never in production', () => {
@@ -173,9 +190,15 @@ test('country on masters: sign-in, profile saves and responses', async t => {
       assert.equal(created.status, 200);
       assert.equal(created.body.master.country, 'US');
       us = { token: created.body.token, id: created.body.master.id };
-      // Before any profile, the schedule runs in the country's default zone.
-      const today = DateTime.now().setZone('America/New_York').toISODate();
-      assert.equal((await call('/home', 'GET', undefined, us.token)).body.day, today);
+      // Before any profile, the schedule runs in the country's default zone. 03:00 UTC on 1 January 2030 is
+      // 31 December in New York but 1 January in Almaty, so the day lists tell the two zones apart.
+      const breakId = randomUUID();
+      await database!.pool.query("INSERT INTO calendar_events(id,master_id,kind,starts_at,ends_at) VALUES($1,$2,'break',$3,$4)",
+        [breakId, us.id, '2030-01-01T03:00:00Z', '2030-01-01T03:30:00Z']);
+      const ids = async (day: string) => (await call(`/days/${day}`, 'GET', undefined, us.token)).body.events.map((e: { id: string }) => e.id);
+      assert.deepEqual(await ids('2029-12-31'), [breakId]);
+      assert.deepEqual(await ids('2030-01-01'), []);
+      await database!.pool.query('DELETE FROM calendar_events WHERE master_id=$1 AND id=$2', [us.id, breakId]);
       // An old app sends Asia/Almaty and KZT: the country's default zone and USD are stored instead.
       let saved = await call('/profile', 'PUT', oldProfile, us.token);
       assert.equal(saved.status, 200);
@@ -235,6 +258,8 @@ test('country on masters: sign-in, profile saves and responses', async t => {
       const saved = await call('/profile', 'PUT', { ...oldProfile, timezone: 'America/Vancouver' }, ca.body.token);
       assert.equal(saved.body.profile.currency, 'CAD');
       assert.equal(saved.body.profile.timezone, 'America/Vancouver');
+      const alias = await call('/profile', 'PUT', { ...oldProfile, timezone: 'America/Yellowknife' }, ca.body.token);
+      assert.equal(alias.body.profile.timezone, 'America/Edmonton');
       await assert.rejects(database!.pool.query("UPDATE masters SET country='GB' WHERE id=$1", [ca.body.master.id]), /masters_country_check/);
       const unknown = { challengeId: randomUUID(), code: '123456' };
       assert.equal((await call('/customer/auth/verify', 'POST', { ...unknown, country: 'US' })).status, 400);

@@ -19,8 +19,8 @@ export type CountryRules = {
   reminderChannel: 'whatsapp' | 'sms';
 };
 
-// The US and Canadian lists are the tz database's zones for each country (zone.tab), so the
-// zone a phone reports is accepted without a time zone dependency.
+// The US and Canadian lists are the tz database's zones for each country (zone.tab); with the aliases
+// below, the zone a phone reports is accepted without a time zone dependency.
 const usZones = [
   'America/New_York', 'America/Detroit', 'America/Kentucky/Louisville', 'America/Kentucky/Monticello',
   'America/Indiana/Indianapolis', 'America/Indiana/Vincennes', 'America/Indiana/Winamac', 'America/Indiana/Marengo',
@@ -38,6 +38,29 @@ const caZones = [
   'America/Whitehorse', 'America/Dawson', 'America/Vancouver',
 ] as const;
 
+/**
+ * The tz database's `backward` aliases for US and Canadian zones, to their canonical names. Phones and
+ * browsers may still report these (Intl does not canonicalise all of them, e.g. America/Indianapolis),
+ * and a zone is stored and matched under its canonical name.
+ */
+export const timezoneAliases: Readonly<Record<string, string>> = {
+  'US/Eastern': 'America/New_York', 'US/Central': 'America/Chicago', 'US/Mountain': 'America/Denver',
+  'US/Pacific': 'America/Los_Angeles', 'US/Alaska': 'America/Anchorage', 'US/Aleutian': 'America/Adak',
+  'US/Hawaii': 'Pacific/Honolulu', 'US/Arizona': 'America/Phoenix', 'US/Michigan': 'America/Detroit',
+  'US/East-Indiana': 'America/Indiana/Indianapolis', 'US/Indiana-Starke': 'America/Indiana/Knox',
+  'America/Indianapolis': 'America/Indiana/Indianapolis', 'America/Fort_Wayne': 'America/Indiana/Indianapolis',
+  'America/Knox_IN': 'America/Indiana/Knox', 'America/Louisville': 'America/Kentucky/Louisville',
+  'America/Atka': 'America/Adak', 'America/Shiprock': 'America/Denver', 'Navajo': 'America/Denver',
+  'Pacific/Johnston': 'Pacific/Honolulu',
+  'Canada/Atlantic': 'America/Halifax', 'Canada/Central': 'America/Winnipeg', 'Canada/Eastern': 'America/Toronto',
+  'Canada/Mountain': 'America/Edmonton', 'Canada/Newfoundland': 'America/St_Johns', 'Canada/Pacific': 'America/Vancouver',
+  'Canada/Saskatchewan': 'America/Regina', 'Canada/Yukon': 'America/Whitehorse',
+  'America/Montreal': 'America/Toronto', 'America/Nipigon': 'America/Toronto', 'America/Thunder_Bay': 'America/Toronto',
+  'America/Rainy_River': 'America/Winnipeg', 'America/Yellowknife': 'America/Edmonton', 'America/Pangnirtung': 'America/Iqaluit',
+  'America/Coral_Harbour': 'America/Atikokan',
+};
+const canonicalZone = (zone: string | undefined) => zone === undefined ? undefined : timezoneAliases[zone] ?? zone;
+
 export const countries: Readonly<Record<Country, CountryRules>> = {
   // Kazakhstan keeps one zone for the whole country, as before.
   KZ: { currency: 'KZT', defaultTimezone: 'Asia/Almaty', timezones: ['Asia/Almaty'], dialCode: '+7', signIn: 'phone-code', reminderChannel: 'whatsapp' },
@@ -52,13 +75,12 @@ export function countryOf(value: unknown): Country {
 }
 
 /**
- * The zone a profile in [country] keeps: the client's if the country allows it, else the stored one
- * if it is allowed, else the country's default. Released apps always send Asia/Almaty, so a master
- * outside Kazakhstan keeps their zone when such an app saves the profile.
+ * The zone a profile in [country] keeps, by canonical name (see `timezoneAliases`): the client's if the
+ * country allows it, else the stored one if it is allowed, else the country's default. Released apps
+ * always send Asia/Almaty, so a master outside Kazakhstan keeps their zone when such an app saves the profile.
  */
 export function timezoneFor(country: Country, requested: string | undefined, stored: string | undefined): string {
   const { timezones, defaultTimezone } = countries[country];
-  if (requested && timezones.includes(requested)) return requested;
-  if (stored && timezones.includes(stored)) return stored;
+  for (const zone of [canonicalZone(requested), canonicalZone(stored)]) if (zone && timezones.includes(zone)) return zone;
   return defaultTimezone;
 }
