@@ -151,6 +151,7 @@ export class PushService implements OnModuleDestroy {
   }
 
   private async deliver(masterId: string) {
+    // nosemgrep: masterapp-sql-interpolated-identifier -- masterZone is a fixed SQL fragment from countries.ts, no request data
     const claimed = (await this.db.pool.query(`WITH claimed AS (
         UPDATE notifications SET push_claimed_at=now() WHERE master_id=$1 AND push_claimed_at IS NULL RETURNING id, event_id, kind, created_at)
       SELECT c.id, c.kind, c.event_id AS "eventId", e.status, e.starts_at AS "startsAt", cl.name AS "clientName",

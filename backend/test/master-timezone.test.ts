@@ -120,8 +120,9 @@ test('days, months and times in each master\'s own zone', async t => {
     };
 
     await t.test('the SQL zone of a master matches the TypeScript one', async () => {
+      const zoneOfM = masterTimezoneSql('m');
       for (const [master, zone] of zones) {
-        const row = (await db.pool.query(`SELECT ${masterTimezoneSql('m')} AS zone, m.country, m.profile->>'timezone' AS stored FROM masters m WHERE m.id=$1`, [master.id])).rows[0];
+        const row = (await db.pool.query(`SELECT ${zoneOfM} AS zone, m.country, m.profile->>'timezone' AS stored FROM masters m WHERE m.id=$1`, [master.id])).rows[0];
         assert.equal(row.zone, zone);
         assert.equal(masterTimezone(row.country, row.stored), zone);
       }

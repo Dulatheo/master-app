@@ -90,6 +90,7 @@ export class SubscriptionsService {
        FROM subscriptions WHERE master_id=$1`, [masterId])).rows[0];
     // Counted as the reminder job counts them against the limit: every claimed reminder but the skipped and covered ones (a chain of visits is one reminder).
     const used = Number((await query.query(
+      // nosemgrep: masterapp-sql-interpolated-identifier -- reminderMonthStart is a fixed SQL fragment from countries.ts and client-reminders.ts, no request data
       `SELECT count(*) AS used FROM client_reminders r WHERE r.master_id=$1 AND r.status NOT IN ('skipped', 'covered')
          AND r.claimed_at >= (SELECT ${reminderMonthStart} FROM masters m WHERE m.id=$1)`, [masterId])).rows[0].used);
     const reminders = { used, limit: monthlyMasterLimit };

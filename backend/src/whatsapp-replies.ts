@@ -195,6 +195,7 @@ export class WhatsAppRepliesService {
    * start as well, when the move kept it in the chain). Visits are locked, in start order.
    */
   private async group(client: PoolClient, head: Tapped) {
+    // nosemgrep: masterapp-sql-interpolated-identifier -- masterZone is a fixed SQL fragment from countries.ts, no request data
     return (await client.query<GroupRow>(`SELECT r.event_id, r.starts_at AS reminded_start, e.starts_at, e.status,
         COALESCE(cu.phone, cl.phone) AS phone, ${masterZone} AS timezone
       FROM client_reminders r
