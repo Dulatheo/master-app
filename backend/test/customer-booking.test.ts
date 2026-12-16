@@ -152,6 +152,12 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       await db.pool.query('UPDATE calendar_events SET note=$1 WHERE id=$2', ['Private master event note', bookingId]);
       const own = (await call('/customer/bookings', 'GET', undefined, customer.identity)).body.bookings;
       assert.equal(own.length, 1); assert.equal(own[0].note, input.note); assert.equal(JSON.stringify(own).includes('Private'), false);
+      // The master's zone, else the country's default: a master without a stored zone still gives one.
+      const ownerOf = '(SELECT master_id FROM calendar_events WHERE id=$1)';
+      await db.pool.query(`UPDATE masters SET profile=profile-'timezone' WHERE id=${ownerOf}`, [bookingId]);
+      assert.equal((await call('/customer/bookings', 'GET', undefined, customer.identity)).body.bookings[0].timezone, 'Asia/Almaty');
+      assert.equal((await call(`/customer/bookings/${bookingId}`, 'GET', undefined, customer.identity)).body.timezone, 'Asia/Almaty');
+      await db.pool.query(`UPDATE masters SET profile=jsonb_set(profile,'{timezone}','"Asia/Almaty"') WHERE id=${ownerOf}`, [bookingId]);
       assert.equal((await call('/customer/bookings', 'GET', undefined, otherCustomer.identity)).body.bookings.length, 0);
       assert.equal((await call('/workspace', 'GET', undefined, otherMaster.identity)).body.events.length, 0);
     });

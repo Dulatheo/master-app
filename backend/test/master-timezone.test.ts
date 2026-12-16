@@ -11,6 +11,7 @@ import { ClientRemindersService, ReminderParams, ReminderSender, SendResult } fr
 import { configuration } from '../src/config';
 import { masterTimezone, masterTimezoneSql } from '../src/countries';
 import { Database } from '../src/database';
+import { ExpensesService } from '../src/expenses';
 import { PushService } from '../src/push';
 import { DeliveryResult, PushDevice, PushMessage, PushTransport } from '../src/push-delivery';
 import { AuthGateway, AuthUser } from '../src/supabase-auth';
@@ -27,6 +28,11 @@ test('a master\'s zone: the profile\'s, else the country\'s default', () => {
   assert.equal(masterTimezone('CA', null), 'America/Toronto');
   assert.equal(masterTimezone('US', 'America/Los_Angeles'), 'America/Los_Angeles');
   assert.equal(masterTimezone('US', 'Not/AZone'), 'America/New_York');
+  // Only zones countries.ts knows are used; PostgreSQL would read "UTC+5" as UTC-5, luxon as UTC+5.
+  assert.equal(masterTimezone('KZ', 'UTC+5'), 'Asia/Almaty');
+  assert.equal(masterTimezone('US', 'UTC+5'), 'America/New_York');
+  assert.equal(masterTimezone('US', 'Europe/London'), 'America/New_York');
+  assert.equal(masterTimezone('US', 'America/Chicago'), 'America/Chicago');
   assert.throws(() => masterTimezoneSql("m'; --"), /bad alias/);
 });
 
@@ -135,9 +141,16 @@ test('days, months and times in each master\'s own zone', async t => {
         const income = async (month: string) => (await call(`/reports/month?month=${month}`, 'GET', undefined, master.token)).body.incomeMinor;
         const december = zone === 'Asia/Almaty' ? 0 : 10_000;
         assert.deepEqual([await income('2025-12'), await income('2026-01')], [december, 10_000 - december], zone);
-        const expenses = await call('/expenses', 'GET', undefined, master.token);
-        assert.equal(expenses.status, 200);
-        assert.equal(expenses.body.today, DateTime.now().setZone(zone).toISODate(), zone);
+        assert.equal((await call('/expenses', 'GET', undefined, master.token)).status, 200);
+      }
+      // Today at fixed instants: 03:00 UTC is still 31 December in North America; 06:00 UTC is 1 January in New York
+      // and Toronto but still 31 December in Los Angeles.
+      const expenses = app!.get(ExpensesService);
+      const today = async (id: string, instant: string) => (await expenses.month(id, undefined, new Date(instant))).today;
+      const expected: Record<string, [string, string]> = { 'Asia/Almaty': ['2026-01-01', '2026-01-01'], 'America/New_York': ['2025-12-31', '2026-01-01'],
+        'America/Toronto': ['2025-12-31', '2026-01-01'], 'America/Los_Angeles': ['2025-12-31', '2025-12-31'] };
+      for (const [master, zone] of zones) {
+        assert.deepEqual([await today(master.id, '2026-01-01T03:00:00Z'), await today(master.id, '2026-01-01T06:00:00Z')], expected[zone], zone);
       }
     });
 
@@ -205,6 +218,31 @@ test('days, months and times in each master\'s own zone', async t => {
         }
       } finally {
         reminders.dailyLimitPerMaster = 40; reminders.monthlyLimitPerMaster = 150;
+      }
+    });
+
+    await t.test('a stored zone countries.ts does not know is never used: the country\'s default, and nothing breaks', async () => {
+      const zoneOfM = masterTimezoneSql('m');
+      for (const [run, stored] of [[0, 'Not/AZone'], [1, 'UTC+5']] as const) {
+        const start = DateTime.fromISO('2030-05-10T18:00:00Z').plus({ days: run * 2 });
+        for (const [master, fallback] of [[kzBare, 'Asia/Almaty'], [usBare, 'America/New_York']] as const) {
+          await db.pool.query("UPDATE masters SET profile=jsonb_set(profile,'{timezone}',to_jsonb($2::text)) WHERE id=$1", [master.id, stored]);
+          // A counted reminder this month, so the month boundary is computed for this master.
+          const past = await visit(master.id, DateTime.fromISO('2026-03-03T06:00:00Z').plus({ days: run }));
+          await db.pool.query("INSERT INTO client_reminders(master_id, event_id, starts_at, status) SELECT $1, $2, starts_at, 'sent' FROM calendar_events WHERE id=$2", [master.id, past]);
+          const row = (await db.pool.query(`SELECT ${zoneOfM} AS zone, m.country, m.profile->>'timezone' AS stored FROM masters m WHERE m.id=$1`, [master.id])).rows[0];
+          assert.equal(row.stored, stored);
+          assert.deepEqual([row.zone, masterTimezone(row.country, row.stored)], [fallback, fallback], `${fallback} ${stored}`);
+          assert.equal((await call('/subscription', 'GET', undefined, master.token)).status, 200, `${fallback} ${stored}`);
+          assert.equal((await call('/workspace', 'GET', undefined, master.token)).status, 200, `${fallback} ${stored}`);
+          await visit(master.id, start);
+        }
+        // A healthy master's reminder due in the same run is sent, and so are theirs, in the country's default zone.
+        await visit(la.id, start);
+        sender.sent.length = 0;
+        assert.deepEqual(await reminders.runOnce(start.minus({ minutes: 110 }).toJSDate()), { sent: 3, failed: 0 }, stored);
+        assert.deepEqual(sender.sent.map(s => s.params.time).sort(), ['America/Los_Angeles', 'America/New_York', 'Asia/Almaty']
+          .map(zone => start.setZone(zone).toFormat('HH:mm')).sort(), stored);
       }
     });
   } finally {

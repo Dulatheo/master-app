@@ -127,9 +127,9 @@ const silentTypes = new Set(['reaction', 'system', 'unsupported', 'request_welco
 
 /** The reminder a token names: its first visit's row. */
 type Tapped = { master_id: string; event_id: string; reminded_start: Date; phone: string };
-/** One visit of the reminder's group, with the start its row in the group is for. */
 /** The master's time zone (SQL over `m` masters): the profile's, else the country's default. */
 const masterZone = masterTimezoneSql('m');
+/** One visit of the reminder's group, with the start its row in the group is for. */
 type GroupRow = { event_id: string; reminded_start: Date; starts_at: Date; status: string; phone: string; timezone: string | null };
 
 const digits = (phone: string) => phone.replace(/\D/g, '');

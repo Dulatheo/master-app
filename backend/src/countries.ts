@@ -1,4 +1,3 @@
-import { DateTime } from 'luxon';
 import { z } from 'zod';
 
 /**
@@ -83,25 +82,35 @@ export function roundMoney(country: Country, minor: number): number {
   return Math.round(minor / step) * step;
 }
 
+/** A zone name as it may appear in SQL: letters, `_`, `-` and `/` only. */
+const zoneName = /^[A-Za-z_]+(\/[A-Za-z_-]+)+$/;
+/** Every zone some country allows (canonical names, as `timezoneFor` stores them). Trusted constants. */
+const knownZones: ReadonlySet<string> = new Set(Object.values(countries).flatMap(rules => [...rules.timezones, rules.defaultTimezone]));
+for (const zone of knownZones) if (!zoneName.test(zone)) throw new Error(`countries: bad zone ${zone}`);
+
 /**
- * The zone a stored master's days and times are in: the profile's zone if luxon accepts it, else the
- * country's default (Asia/Almaty for Kazakhstan, as before). `masterTimezoneSql` is the same in SQL.
+ * The zone a stored master's days and times are in: the profile's zone if it is one `countries.ts` knows
+ * (any country's), else the country's default (Asia/Almaty for Kazakhstan, as before). A zone outside the
+ * list (a hand-edited row, a typo, "UTC+5") is never used, so code and SQL cannot read it differently.
+ * `masterTimezoneSql` is the same rule in SQL.
  */
 export function masterTimezone(country: unknown, stored: unknown): string {
-  return typeof stored === 'string' && stored && DateTime.now().setZone(stored).isValid ? stored : countries[countryOf(country)].defaultTimezone;
+  return typeof stored === 'string' && knownZones.has(stored) ? stored : countries[countryOf(country)].defaultTimezone;
 }
 
 /**
- * `masterTimezone` in SQL, over the `masters` row aliased [alias] (a constant from code, never request data);
- * it does not check that the stored zone is real. The country defaults are constants from the table above,
- * checked here so nothing but zone names reaches SQL.
+ * `masterTimezone` in SQL, over the `masters` row aliased [alias] (a constant from code, never request data).
+ * The zone list and the country defaults are constants from the table above, checked against `zoneName`,
+ * so nothing but zone names reaches SQL.
  */
 export function masterTimezoneSql(alias: string): string {
   if (!/^[a-z_]+$/.test(alias)) throw new Error('masterTimezoneSql: bad alias');
-  return `COALESCE(NULLIF(${alias}.profile->>'timezone', ''), CASE ${alias}.country ${countryDefaultZonesSql} ELSE '${countries[defaultCountry].defaultTimezone}' END)`;
+  return `CASE WHEN ${alias}.profile->>'timezone' IN (${knownZonesSql}) THEN ${alias}.profile->>'timezone' `
+    + `ELSE CASE ${alias}.country ${countryDefaultZonesSql} ELSE '${countries[defaultCountry].defaultTimezone}' END END`;
 }
+const knownZonesSql = [...knownZones].map(zone => `'${zone}'`).join(',');
 const countryDefaultZonesSql = Object.entries(countries).map(([country, rules]) => {
-  if (!/^[A-Z]{2}$/.test(country) || !/^[A-Za-z_]+\/[A-Za-z_]+$/.test(rules.defaultTimezone)) throw new Error('countries: bad default zone');
+  if (!/^[A-Z]{2}$/.test(country)) throw new Error('countries: bad country code');
   return `WHEN '${country}' THEN '${rules.defaultTimezone}'`;
 }).join(' ');
 
