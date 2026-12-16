@@ -4,6 +4,7 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { Database } from './database';
 import { calendarDay } from './discounts';
+import { countries, countryOf } from './countries';
 
 /**
  * Expenses: what the master spends, by category. A monthly expense (rent, a subscription) is one
@@ -18,9 +19,9 @@ export type ExpenseCategory = (typeof expenseCategories)[number];
  * `repeat`: `none` for a one-off expense, `monthly` for a running monthly one (this resumes a
  * stopped one), `stopped` to keep a monthly one stopped (or stop it now) while editing it.
  */
-export const expenseSchema = z.object({
-  // Whole tenge, at most 10 million ₸, like a discount.
-  amountMinor: z.number().int().min(100).max(1_000_000_000).multipleOf(100),
+export const expenseSchema = (moneyStep: number) => z.object({
+  // Whole money steps (`countries[country].moneyStep`: whole tenge, cents), at most 10 million in the currency's units, like a discount.
+  amountMinor: z.number().int().min(moneyStep).max(1_000_000_000).multipleOf(moneyStep),
   category: z.enum(expenseCategories),
   spentOn: calendarDay,
   note: z.string().trim().max(200),
@@ -78,7 +79,8 @@ export class ExpensesService {
   /** Creates ([id] absent) or edits an expense. */
   async save(masterId: string, body: unknown, id?: string) {
     if (id) z.string().uuid().parse(id);
-    const input = expenseSchema.parse(body);
+    const country = countryOf((await this.db.pool.query('SELECT country FROM masters WHERE id=$1', [masterId])).rows[0]?.country);
+    const input = expenseSchema(countries[country].moneyStep).parse(body);
     const today = await this.today(masterId);
     // The apps offer no future days: an expense records money already spent.
     if (input.spentOn > today) throw new BadRequestException(apiError('Expense date is in the future.', 'expenses.errorFutureDate'));

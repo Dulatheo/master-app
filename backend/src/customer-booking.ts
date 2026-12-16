@@ -10,7 +10,7 @@ import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { PushService } from './push';
 import { daySchema, Profile, profileSchema } from './schemas';
-import { countries, countryOf, timezoneFor } from './countries';
+import { countries, Country, countryOf, timezoneFor } from './countries';
 import { phoneSchema } from './auth';
 import { bestDiscount, Discount, DiscountOption } from './discounts';
 import { cleanText } from './profanity';
@@ -70,11 +70,11 @@ export class CustomerBookingService {
    * Discounts never add up: the client's own or a promotion running on [day], whichever takes more off.
    * Both are Premium: a master on Free gives no discount on the page, though their settings are kept.
    */
-  private async visitDiscount(masterId: string, phone: string | undefined, day: string, totalMinor: number, client: Pool | PoolClient = this.db.pool) {
-    if (!await this.subscriptions.isPremium(masterId, client)) return bestDiscount(totalMinor, []);
+  private async visitDiscount(masterId: string, country: Country, phone: string | undefined, day: string, totalMinor: number, client: Pool | PoolClient = this.db.pool) {
+    if (!await this.subscriptions.isPremium(masterId, client)) return bestDiscount(totalMinor, [], country);
     const personal = await this.personalDiscount(masterId, phone, client);
     const options: DiscountOption[] = [...(personal ? [{ ...personal, source: 'personal' as const }] : []), ...await this.workspace.promotionsOn(client, masterId, day)];
-    return bestDiscount(totalMinor, options);
+    return bestDiscount(totalMinor, options, country);
   }
   /** Promotions the page can advertise: not stopped and not over yet. */
   private async publicPromotions(masterId: string, today: string) {
@@ -142,7 +142,7 @@ export class CustomerBookingService {
   }
   async availability(slug: string, day: string, rawIds: string, phone?: string) {
     const ids = idsSchema.parse(typeof rawIds === 'string' ? rawIds.split(',') : []);
-    const { masterId, profile } = await this.page(slug, phone);
+    const { masterId, profile, country } = await this.page(slug, phone);
     this.checkDay(profile, day);
     const { minutes, totalMinor } = this.selection(profile, ids);
     const available = await this.workspace.availability(masterId, day, String(minutes));
@@ -151,7 +151,7 @@ export class CustomerBookingService {
       workplaceAt(change.before_profile, DateTime.fromISO(start), minutes) !== null &&
       addressKey(workplaceAt(change.before_profile, DateTime.fromISO(start), minutes)) !== addressKey(workplaceAt(change.after_profile, DateTime.fromISO(start), minutes))));
     // The price the customer sees and confirms for this day: their discount or a running promotion.
-    const { discount, off } = await this.visitDiscount(masterId, phone, day, totalMinor);
+    const { discount, off } = await this.visitDiscount(masterId, country, phone, day, totalMinor);
     return { ...available, ...(profile.workplaces !== undefined ? { changedStarts } : {}), minutes, totalMinor, discountMinor: off,
       discount: discount && { kind: discount.kind, value: discount.value, source: discount.source, label: discount.label ?? null } };
   }
@@ -173,7 +173,7 @@ export class CustomerBookingService {
       // The current best discount for the visit day, read under the master lock that discount and promotion changes
       // also take. The booking stores what the server applied; a price the customer did not see is refused, never booked.
       const start = DateTime.fromISO(input.start, { setZone: true });
-      const { discount, off } = await this.visitDiscount(masterId, phone, start.setZone(profile.timezone).toISODate()!, totalMinor, client);
+      const { discount, off } = await this.visitDiscount(masterId, await this.workspace.country(masterId, client), phone, start.setZone(profile.timezone).toISODate()!, totalMinor, client);
       if (off !== input.expectedDiscountMinor) throw new ConflictException(discountChanged);
       if (profile.workplaces !== undefined && addressKey(input.expectedWorkplace ?? null) !== addressKey(workplaceAt(profile, start, minutes)))
         throw new ConflictException('Адрес приёма изменился. Выберите время заново и проверьте новый адрес.');
