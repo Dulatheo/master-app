@@ -7,6 +7,7 @@ import { Database } from './database';
 import { configuration } from './config';
 import { AuthGateway, ProviderSession, SupabaseAuth } from './supabase-auth';
 import { SessionVault } from './session-vault';
+import { Country, countrySchema, defaultCountry } from './countries';
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const phoneSchema = z.string().trim().regex(/^\+[1-9]\d{6,14}$/, 'Use an international phone number, for example +77000000001.');
@@ -29,6 +30,11 @@ const renewAfterDays = 1;
 
 // Short printable text only: these are shown to support staff, never interpreted.
 const deviceText = (max: number) => z.string().trim().min(1).max(max).regex(/^[\p{L}\p{N} ._,()+\/-]+$/u);
+const codeSchema = z.object({ challengeId: z.string().uuid(), code: z.string().regex(/^\d{6}$/) }).strict();
+/** Local runs and staging's fixed-code mode only (`testCountrySignIn`): the country of a master created by this sign-in. */
+const testCountryCodeSchema = codeSchema.extend({ country: countrySchema.optional() }).strict();
+type CodeInput = z.infer<typeof testCountryCodeSchema>;
+
 export const deviceInfoSchema = z.object({ deviceModel: deviceText(100), osVersion: deviceText(50), appVersion: deviceText(50) }).strict();
 
 @Injectable()
@@ -78,8 +84,8 @@ export class AuthService {
     return result;
   }
 
-  private async verifyFor<T>(body: unknown, audience: Audience, createSession: (client: PoolClient, identity: LoginIdentity) => Promise<T>) {
-    const { challengeId, code } = z.object({ challengeId: z.string().uuid(), code: z.string().regex(/^\d{6}$/) }).strict().parse(body);
+  private async verifyFor<T>(input: CodeInput, audience: Audience, createSession: (client: PoolClient, identity: LoginIdentity) => Promise<T>) {
+    const { challengeId, code } = input;
     const result = await this.db.transaction(async client => {
       const challenge = (await client.query(`SELECT *, expires_at>now() AS valid_time FROM auth_challenges
         WHERE id=$1 AND audience=$2 AND provider=$3 AND ready FOR UPDATE`, [challengeId, audience, this.challengeProvider])).rows[0];
@@ -107,20 +113,22 @@ export class AuthService {
     return result.value;
   }
 
-  private async account(client: PoolClient, audience: Audience, identity: LoginIdentity) {
+  private async account(client: PoolClient, audience: Audience, identity: LoginIdentity, country: Country = defaultCountry) {
     const { accounts } = tables(audience);
+    // Only a new master gets [country]: the conflict branches below never touch it, so an existing master keeps theirs.
+    const master = audience === 'master';
     if (!identity.provider) {
       if (!this.config.fixedTestAuth) throw new UnauthorizedException();
       // Preserve existing profiles and their GoTrue bindings; test accounts are not verified identities.
-      return (await client.query(`INSERT INTO ${accounts}(id,phone) VALUES($1,$2)
-        ON CONFLICT(phone) DO UPDATE SET phone=EXCLUDED.phone RETURNING *`, [randomUUID(), identity.phone])).rows[0];
+      return (await client.query(`INSERT INTO ${accounts}(id,phone${master ? ',country' : ''}) VALUES($1,$2${master ? ',$3' : ''})
+        ON CONFLICT(phone) DO UPDATE SET phone=EXCLUDED.phone RETURNING *`, [randomUUID(), identity.phone, ...(master ? [country] : [])])).rows[0];
     }
     const session = identity.provider;
     // Bind by verified phone only once, preserving all existing app IDs and booking links.
-    const row = (await client.query(`INSERT INTO ${accounts}(id,phone,auth_user_id) VALUES($1,$2,$3)
+    const row = (await client.query(`INSERT INTO ${accounts}(id,phone,auth_user_id${master ? ',country' : ''}) VALUES($1,$2,$3${master ? ',$4' : ''})
       ON CONFLICT(phone) DO UPDATE SET auth_user_id=EXCLUDED.auth_user_id
       WHERE ${accounts}.auth_user_id IS NULL OR ${accounts}.auth_user_id=EXCLUDED.auth_user_id
-      RETURNING *`, [randomUUID(), session.user.phone, session.user.id])).rows[0];
+      RETURNING *`, [randomUUID(), session.user.phone, session.user.id, ...(master ? [country] : [])])).rows[0];
     if (!row) throw new UnauthorizedException('Аккаунт связан с другой учётной записью.');
     return row;
   }
@@ -135,15 +143,17 @@ export class AuthService {
     return { token, expiresAt: row.expires_at };
   }
   async verify(body: unknown) {
-    return this.verifyFor(body, 'master', async (client, identity) => {
-      const row = await this.account(client, 'master', identity);
+    // Outside test sign-in the schema has no `country`, so .strict() rejects it before anything is stored.
+    const input: CodeInput = (this.config.testCountrySignIn ? testCountryCodeSchema : codeSchema).parse(body);
+    return this.verifyFor(input, 'master', async (client, identity) => {
+      const row = await this.account(client, 'master', identity, input.country);
       await client.query('INSERT INTO booking_pages(master_id,slug) VALUES($1,$2) ON CONFLICT(master_id) DO NOTHING', [row.id, 'm-' + randomUUID().replaceAll('-', '')]);
       const session = await this.saveSession(client, 'master', row.id, identity.provider);
-      return { ...session, master: { id: row.id, phone: row.phone, profile: row.profile, profileComplete: row.profile_complete } };
+      return { ...session, master: { id: row.id, phone: row.phone, country: row.country, profile: row.profile, profileComplete: row.profile_complete } };
     });
   }
   async verifyCustomer(body: unknown) {
-    return this.verifyFor(body, 'customer', async (client, identity) => {
+    return this.verifyFor(codeSchema.parse(body), 'customer', async (client, identity) => {
       const row = await this.account(client, 'customer', identity);
       return { ...await this.saveSession(client, 'customer', row.id, identity.provider), customer: { id: row.id, phone: row.phone } };
     });

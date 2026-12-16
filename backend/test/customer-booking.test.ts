@@ -73,7 +73,7 @@ test('Customer web booking against an isolated PostgreSQL schema', async t => {
       assert.equal((await call('/booking-page', 'PUT', { enabled: true }, master.identity)).status, 200);
       const publicProfile = await call(url);
       assert.equal(publicProfile.status, 200);
-      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','services','photos','minDay','maxDay','personalDiscount','promotions','branding'].sort());
+      assert.deepEqual(Object.keys(publicProfile.body).sort(), ['name','specialization','city','address','apartment','floor','entrance','additionalInfo','autoConfirm','timezone','currency','country','services','photos','minDay','maxDay','personalDiscount','promotions','branding'].sort());
       assert.equal(publicProfile.body.branding, false); // Premium: no Jazu header and footer.
       assert.equal(JSON.stringify(publicProfile.body).includes('private'), false);
       assert.deepEqual(publicProfile.body.photos, { avatar: { id: photoId } });

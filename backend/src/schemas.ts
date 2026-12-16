@@ -34,7 +34,8 @@ export const profileSchema = z.object({
   specialization: cleanText(200).nullable().default(null), experienceIndex: z.number().int().min(0).max(3).nullable().default(null),
   // Region is filled from the location picker; there is no separate input for it.
   city: cleanText(100), region: text(100).default(''), address: cleanText(300), apartment: text(50), floor: text(50), entrance: text(50), additionalInfo: cleanText(2000),
-  timezone: z.literal('Asia/Almaty'), currency: z.literal('KZT'), services: z.array(serviceSchema).max(100),
+  // The server sets both from the master's country on save (`countries.ts`); released apps always send Asia/Almaty and KZT.
+  timezone: text(64), currency: z.string().trim().regex(/^[A-Z]{3}$/), services: z.array(serviceSchema).max(100),
   photos: photosSchema.optional(),
   hours: z.object({ weekdays: z.array(z.number().int().min(0).max(6)).max(7), start: z.number().int().min(0).max(1439),
     end: z.number().int().min(1).max(1440), breakStart: z.number().int().min(0).max(1440), breakEnd: z.number().int().min(0).max(1440),

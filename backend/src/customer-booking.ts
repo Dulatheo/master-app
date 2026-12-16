@@ -10,6 +10,7 @@ import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { PushService } from './push';
 import { daySchema, Profile, profileSchema } from './schemas';
+import { countries, countryOf, timezoneFor } from './countries';
 import { phoneSchema } from './auth';
 import { bestDiscount, Discount, DiscountOption } from './discounts';
 import { cleanText } from './profanity';
@@ -48,11 +49,16 @@ export class CustomerBookingService {
     if (!known) throw new ForbiddenException(restrictedBooking);
   }
   private async page(slug: string, phone?: string) {
-    const row = (await this.db.pool.query(`SELECT p.master_id,p.slug,p.enabled,p.auto_confirm,m.profile,m.profile_complete
+    const row = (await this.db.pool.query(`SELECT p.master_id,p.slug,p.enabled,p.auto_confirm,m.profile,m.profile_complete,m.country
       FROM booking_pages p JOIN masters m ON m.id=p.master_id WHERE p.slug=$1`, [slug])).rows[0];
     if (!row?.enabled || !row.profile_complete) throw new NotFoundException('Страница записи недоступна. Свяжитесь с мастером.');
     await this.assertAllowed(row.master_id, phone);
-    return { autoConfirm: row.auto_confirm as boolean, masterId: row.master_id as string, profile: profileSchema.parse(row.profile) };
+    const country = countryOf(row.country);
+    const profile = profileSchema.parse(row.profile);
+    // Profile saves already store these for the country; deriving them here keeps the page right regardless.
+    profile.currency = countries[country].currency;
+    profile.timezone = timezoneFor(country, profile.timezone, undefined);
+    return { autoConfirm: row.auto_confirm as boolean, masterId: row.master_id as string, country, profile };
   }
   /** The signed-in customer's "Персональная скидка" at this master, if the master gave one. */
   private async personalDiscount(masterId: string, phone: string | undefined, client: Pool | PoolClient = this.db.pool): Promise<Discount | null> {
@@ -96,13 +102,13 @@ export class CustomerBookingService {
     return { services, minutes, totalMinor };
   }
   async publicProfile(slug: string, phone?: string) {
-    const { profile, autoConfirm, masterId } = await this.page(slug, phone);
+    const { profile, autoConfirm, masterId, country } = await this.page(slug, phone);
     const premium = await this.subscriptions.isPremium(masterId);
     // Only these explicitly published fields may leave the master's workspace.
     // Discounts are Premium; so is a page without the Jazu header and footer (`branding`).
     return { personalDiscount: premium ? await this.personalDiscount(masterId, phone) : null,
       promotions: premium ? await this.publicPromotions(masterId, this.dates(profile).minDay) : [], branding: !premium, name: [profile.firstName, profile.lastName].filter(Boolean).join(' '), specialization: null,
-      autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency,
+      autoConfirm, city: profile.city, address: profile.address, apartment: profile.apartment, floor: profile.floor, entrance: profile.entrance, additionalInfo: profile.additionalInfo, timezone: profile.timezone, currency: profile.currency, country,
       workplaces: profile.workplaces, services: profile.services, photos: { avatar: profile.photos?.avatar ? { id: profile.photos.avatar.id } : null }, ...this.dates(profile) };
   }
   async photo(slug: string, id: string, phone?: string) {
