@@ -15,8 +15,8 @@ web/ (client booking) ─┘                  └──▶ Supabase Auth (GoTrue
 - App environments are chosen by build type, never by a switch inside the app: iOS Debug → staging, Release (scheme `MasterApp Prod`, archives) → `https://api.jazu.me/v1`; Android `debug` → staging, `prod` and `release` → production.
 - Production: Docker Compose on the VPS in Kazakhstan (`deploy/`, runbook `docs/deploy-production.md`): API, PostgreSQL, GoTrue and the WhatsApp send-SMS hook (`backend/src/sms-hook.ts`) behind Caddy at `api.jazu.me`. Personal data stays in Kazakhstan.
 - UI copy for every platform: `localization/strings.json` → iOS `Localizable.xcstrings` (generator `tools/gen_localizable_xcstrings.py`); Android reads the JSON from assets at build time.
-- Time: working dates are computed in Kazakhstan time (iOS — `Asia/Almaty` via `BookingCalendar`, Android — UTC+5). Never use the phone's time zone for business logic.
-- Country: each master has a server-owned `masters.country` (`KZ`, `US`, `CA`; every existing master is `KZ`). `backend/src/countries.ts` maps it to the currency and the allowed time zones, and profile saves store the country's currency and an allowed zone whatever the client sends. Kazakhstan is unchanged: `Asia/Almaty` and `KZT`. Reports, expenses, push and client reminders still assume or fall back to `Asia/Almaty`.
+- Time: the backend computes working dates in the master's stored time zone (`Asia/Almaty` for every Kazakhstan master); the apps compute them in Kazakhstan time (iOS — `Asia/Almaty` via `BookingCalendar`, Android — UTC+5). Never use the phone's time zone for business logic.
+- Country: each master has a server-owned `masters.country` (`KZ`, `US`, `CA`; every existing master is `KZ`). `backend/src/countries.ts` maps it to the currency and the allowed time zones, and profile saves store the country's currency and an allowed zone whatever the client sends. Kazakhstan is unchanged: `Asia/Almaty` and `KZT`. Reports, expenses, push, client reminders and WhatsApp replies still assume or fall back to `Asia/Almaty`.
 
 ## Backend
 
