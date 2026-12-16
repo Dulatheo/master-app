@@ -206,7 +206,7 @@ const upcomingSql = (now: string, until: string, master?: string) => `
     JOIN clients cl ON cl.master_id=e.master_id AND cl.id=e.client_id
     LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
     WHERE e.kind='booking' AND e.status='scheduled' AND e.remind_client
-      AND e.ends_at + make_interval(mins => e.buffer_minutes) > ${now} AND e.starts_at <= ${until} + interval '1 day'
+      AND e.ends_at + make_interval(mins => e.buffer_minutes) > ${now} AND e.starts_at <= ${until}::timestamptz + interval '1 day'
       AND ${master ? `e.master_id=${master}` : 'e.master_id IN (SELECT master_id FROM subscriptions WHERE revoked_at IS NULL AND expires_at>now())'}
   ), gapped AS (
     SELECT u.*, max(u.busy_until) OVER (PARTITION BY u.master_id, u.client_id, u.recipient ORDER BY u.starts_at, u.id
