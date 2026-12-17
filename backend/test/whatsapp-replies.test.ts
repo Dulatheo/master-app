@@ -248,6 +248,20 @@ test('reminder buttons and answers against an isolated PostgreSQL schema', async
       assert.deepEqual(await kinds(ids), [{ kind: 'booking_confirmed', n: 3 }]);
     });
 
+    await t.test('the answer shows the visit in the master\'s zone: a US master without one is in New York', async () => {
+      const saved = (await db.pool.query('SELECT country, profile FROM masters WHERE id=$1', [master])).rows[0];
+      await db.pool.query("UPDATE masters SET country='US', profile=profile-'timezone' WHERE id=$1", [master]);
+      try {
+        const { base, visits } = await chain('+77100000009', [0]);
+        await remind(base);
+        await tap('77100000009', `confirm:${sender.sent.at(-1)!.token}`);
+        assert.equal(texts.last, replyText('ru', 'confirmed', { starts_at: visits[0]!.at, timezone: 'America/New_York' }));
+        assert.notEqual(texts.last, replyAt('confirmed', visits[0]!.at));
+      } finally {
+        await db.pool.query('UPDATE masters SET country=$2, profile=$3 WHERE id=$1', [master, saved.country, saved.profile]);
+      }
+    });
+
     await t.test('"Cancel" on a chain cancels every visit and the master\'s breaks after them', async () => {
       const { base, visits } = await chain('+77100000002', [0, 1, 2]);
       const ids = visits.map(v => v.id);

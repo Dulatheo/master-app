@@ -4,7 +4,7 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { Database } from './database';
 import { calendarDay } from './discounts';
-import { countries } from './countries';
+import { countries, masterTimezone } from './countries';
 import { WorkspaceService } from './workspace';
 
 /**
@@ -58,9 +58,12 @@ export function occurrenceIn(row: Pick<ExpenseRow, 'spentOn' | 'repeatMonthly' |
 export class ExpensesService {
   constructor(private readonly db: Database, private readonly workspace: WorkspaceService) {}
 
-  /** One month of expenses ([month] "YYYY-MM", the master's current month by default), newest first, with totals per category. */
-  async month(masterId: string, month?: string) {
-    const today = await this.today(masterId);
+  /**
+   * One month of expenses ([month] "YYYY-MM", the master's current month by default), newest first, with totals per category.
+   * [now] is the current instant; tests pass their own.
+   */
+  async month(masterId: string, month?: string, now = new Date()) {
+    const today = await this.today(masterId, now);
     const from = (month === undefined ? today.slice(0, 7) : monthSchema.parse(month)) + '-01';
     const to = DateTime.fromISO(from, { zone: 'utc' }).endOf('month').toISODate()!;
     const rows = (await this.db.pool.query(`SELECT ${columns} FROM expenses WHERE master_id=$1 AND spent_on<=$3
@@ -119,11 +122,10 @@ export class ExpensesService {
     return { ok: true };
   }
 
-  /** The master's calendar day, in their profile's time zone (Kazakhstan by default). */
-  private async today(masterId: string) {
-    const master = (await this.db.pool.query('SELECT profile FROM masters WHERE id=$1', [masterId])).rows[0];
+  /** The master's calendar day, in their profile's time zone (else their country's default). */
+  private async today(masterId: string, now = new Date()) {
+    const master = (await this.db.pool.query('SELECT country,profile FROM masters WHERE id=$1', [masterId])).rows[0];
     if (!master) throw new NotFoundException();
-    const now = DateTime.now().setZone(master.profile?.timezone || 'Asia/Almaty');
-    return (now.isValid ? now : DateTime.now().setZone('Asia/Almaty')).toISODate()!;
+    return DateTime.fromJSDate(now).setZone(masterTimezone(master.country, master.profile?.timezone)).toISODate()!;
   }
 }

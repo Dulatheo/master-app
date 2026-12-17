@@ -337,7 +337,7 @@ recorded in the `client_reminders` table and goes out at most once.
 Right before sending, the visit is checked again: one cancelled, moved or switched off in the
 meantime is marked `skipped`. Every reminder, web bookings included, counts toward three limits:
 40 per master in any 24 hours, 5 per client in any 24 hours, and 150 per master in a calendar
-month (Kazakhstan time). One over a limit is not sent, then or later. A visit booked on
+month of the master's time zone (Kazakhstan time for Kazakhstan masters). One over a limit is not sent, then or later. A visit booked on
 the web page is reminded at the number the client confirmed with a code, not at the client card's
 number, which the master can edit. Links are removed from the names and the address, so a master
 cannot use the company's number for spam.

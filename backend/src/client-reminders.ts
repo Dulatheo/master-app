@@ -2,6 +2,7 @@ import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import type { Pool, PoolClient } from 'pg';
 import { Database } from './database';
+import { countries, defaultCountry, masterTimezoneSql } from './countries';
 import { longestLead, remindAtSql } from './reminder-settings';
 
 /**
@@ -47,9 +48,13 @@ const batchSize = 50;
 export const dailyMasterLimit = 40;
 /** Per client card of a master in any 24 hours. */
 export const dailyClientLimit = 5;
-/** Per master in a calendar month, Kazakhstan time (`limitMonthZone`). */
+/** Per master in a calendar month of the master's own time zone (`limitMonthStartSql`). */
 export const monthlyMasterLimit = 150;
-export const limitMonthZone = 'Asia/Almaty';
+/**
+ * SQL for the start of this calendar month in the time zone [zone] (an SQL expression from code): the
+ * reminder job and the count the master sees (`subscriptions.ts`) both use it, with the master's zone.
+ */
+export const limitMonthStartSql = (zone: string) => `date_trunc('month', now() AT TIME ZONE ${zone}) AT TIME ZONE ${zone}`;
 const intervalMs = 60_000;
 
 /** Body parameters of the approved template, in order: {{1}} … {{5}}. */
@@ -185,8 +190,14 @@ export function reminderSenderFromEnv(): ReminderSender | null {
  * number of the customer who booked on the web page, else the client card's number.
  */
 const recipient = 'COALESCE(cu.phone, cl.phone)';
+/** The master's time zone (SQL over `tm` masters): the profile's, else the country's default. */
+const masterZone = masterTimezoneSql('tm');
 /** When a visit's reminder is due (SQL over `e` calendar_events, `rs` reminder_settings, `tm` masters). */
-const remindAt = remindAtSql("COALESCE(e.reminder_lead, rs.lead, 'hours2')", "COALESCE(NULLIF(tm.profile->>'timezone', ''), 'Asia/Almaty')");
+const remindAt = remindAtSql("COALESCE(e.reminder_lead, rs.lead, 'hours2')", masterZone);
+/** The start of the master's calendar month (SQL over a CTE row `c` carrying `zone`). */
+const monthStart = limitMonthStartSql('c.zone');
+/** The master's time zone for the message's date and time (SQL over `m` masters). */
+const messageZone = masterTimezoneSql('m');
 
 /**
  * CTEs `upcoming` (Premium masters' visits that want a reminder and are not over yet, up to a day
@@ -199,7 +210,7 @@ const chainGapMinutes = chainGap.minutes;
 const upcomingSql = (now: string, until: string, master?: string) => `
   upcoming AS (
     SELECT e.master_id, e.id, e.starts_at, e.client_id, e.created_at, ${recipient} AS recipient,
-      e.ends_at + make_interval(mins => e.buffer_minutes) AS busy_until, ${remindAt} AS remind_at
+      e.ends_at + make_interval(mins => e.buffer_minutes) AS busy_until, ${remindAt} AS remind_at, ${masterZone} AS zone
     FROM calendar_events e
     JOIN masters tm ON tm.id=e.master_id
     LEFT JOIN reminder_settings rs ON rs.master_id=e.master_id
@@ -269,7 +280,7 @@ type DueReminder = {
 };
 
 export function reminderParams(row: Pick<DueReminder, 'starts_at' | 'client_name' | 'first_name' | 'last_name' | 'timezone' | 'workplace' | 'city' | 'address'>, language: string): ReminderParams {
-  const start = DateTime.fromJSDate(row.starts_at).setZone(row.timezone || 'Asia/Almaty').setLocale(language.split('_')[0]!);
+  const start = DateTime.fromJSDate(row.starts_at).setZone(row.timezone || countries[defaultCountry].defaultTimezone).setLocale(language.split('_')[0]!);
   // The visit's own address (the workplace stored with it), else the profile's.
   const place = row.workplace?.address ? row.workplace : { city: row.city ?? '', address: row.address ?? '' };
   return {
@@ -407,14 +418,14 @@ export class ClientRemindersService implements OnModuleDestroy {
         SELECT n.* FROM numbered n
         WHERE n.chain_n=1 AND NOT n.reminded AND n.starts_at > $1 AND n.starts_at <= $2
       ), candidates AS (
-        SELECT t.master_id, t.id, t.starts_at, t.client_id,
+        SELECT t.master_id, t.id, t.starts_at, t.client_id, t.zone,
           row_number() OVER (PARTITION BY t.master_id, t.client_id ORDER BY t.starts_at) AS client_n
         FROM timed t
         WHERE GREATEST(t.remind_at, t.created_at) <= $3
           AND (t.created_at <= t.remind_at OR t.starts_at - t.created_at > interval '1 hour')
       ), within_client_limit AS (
         -- Ranked per master only after the client limit, so a client over it takes no master's place.
-        SELECT c.master_id, c.id, c.starts_at,
+        SELECT c.master_id, c.id, c.starts_at, c.zone,
           row_number() OVER (PARTITION BY c.master_id ORDER BY c.starts_at) AS n
         FROM candidates c
         WHERE c.client_n + (
@@ -430,8 +441,8 @@ export class ClientRemindersService implements OnModuleDestroy {
         AND c.n + (
           SELECT count(*) FROM client_reminders r
           WHERE r.master_id=c.master_id AND r.status NOT IN ('skipped', 'covered')
-            AND r.claimed_at >= date_trunc('month', now() AT TIME ZONE $7) AT TIME ZONE $7
-        ) <= $8
+            AND r.claimed_at >= ${monthStart}
+        ) <= $7
         ORDER BY c.starts_at LIMIT $4
       ), claimed AS (
         INSERT INTO client_reminders(master_id, event_id, starts_at)
@@ -449,7 +460,7 @@ export class ClientRemindersService implements OnModuleDestroy {
         ON CONFLICT DO NOTHING
       )
       SELECT c.master_id, c.event_id, c.starts_at, c.button_token, cc.code AS contact_code, ${recipient} AS phone, cl.name AS client_name,
-        m.profile->>'firstName' AS first_name, m.profile->>'lastName' AS last_name, m.profile->>'timezone' AS timezone,
+        m.profile->>'firstName' AS first_name, m.profile->>'lastName' AS last_name, ${messageZone} AS timezone,
         e.workplace, m.profile->>'city' AS city, m.profile->>'address' AS address
       FROM claimed c
       JOIN calendar_events e ON e.master_id=c.master_id AND e.id=c.event_id
@@ -457,7 +468,7 @@ export class ClientRemindersService implements OnModuleDestroy {
       LEFT JOIN customers cu ON cu.id=e.booked_by_customer_id
       JOIN masters m ON m.id=c.master_id
       LEFT JOIN client_contact cc ON cc.master_id=c.master_id AND cc.enabled`, [from, until, now, batchSize, this.dailyLimitPerMaster,
-        this.dailyLimitPerClient, limitMonthZone, this.monthlyLimitPerMaster]);
+        this.dailyLimitPerClient, this.monthlyLimitPerMaster]);
     return rows;
   }
 }

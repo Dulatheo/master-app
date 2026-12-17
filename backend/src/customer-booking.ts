@@ -10,7 +10,7 @@ import { NotificationsService } from './notifications';
 import { PhotoService } from './photos';
 import { PushService } from './push';
 import { daySchema, Profile, profileSchema } from './schemas';
-import { countries, Country, countryOf, timezoneFor } from './countries';
+import { countries, Country, countryOf, masterTimezoneSql, timezoneFor } from './countries';
 import { phoneSchema } from './auth';
 import { bestDiscount, Discount, DiscountOption } from './discounts';
 import { cleanText } from './profanity';
@@ -20,6 +20,8 @@ import { SubscriptionsService } from './subscriptions';
 export const discountChanged = 'Скидка на этот визит изменилась. Проверьте итоговую цену и подтвердите запись снова.';
 
 const restrictedBooking = 'К сожалению данному мастеру запись ограничена.';
+/** The master's time zone (SQL over `m` masters): the profile's, else the country's default. */
+const masterZone = masterTimezoneSql('m');
 const idsSchema = z.array(z.string().uuid().transform(id => id.toLowerCase())).min(1).max(20)
   .refine(ids => new Set(ids).size === ids.length, 'Выберите каждую услугу только один раз.');
 const bookingInput = z.object({
@@ -198,8 +200,9 @@ export class CustomerBookingService {
     return booking;
   }
   async bookings(customerId: string) {
+    // nosemgrep: masterapp-sql-interpolated-identifier -- masterZone is a fixed SQL fragment from countries.ts, no request data
     return { bookings: (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.discount_minor::int AS "discountMinor",e.discount_source AS "discountSource",e.discount_label AS "discountLabel",e.status,e.customer_note AS note,
-      p.slug,m.profile->>'firstName' AS "masterName",m.profile->>'timezone' AS timezone
+      p.slug,m.profile->>'firstName' AS "masterName",${masterZone} AS timezone
       FROM calendar_events e JOIN masters m ON m.id=e.master_id JOIN booking_pages p ON p.master_id=e.master_id
       WHERE e.booked_by_customer_id=$1 AND NOT EXISTS (
         SELECT 1 FROM clients blocked JOIN customers customer ON customer.phone=blocked.phone
@@ -210,8 +213,9 @@ export class CustomerBookingService {
     z.string().uuid().parse(id);
     const owner = (await this.db.pool.query('SELECT e.master_id,c.phone FROM calendar_events e JOIN customers c ON c.id=e.booked_by_customer_id WHERE e.id=$1 AND c.id=$2', [id, customerId])).rows[0];
     if (owner) await this.assertAllowed(owner.master_id, owner.phone);
+    // nosemgrep: masterapp-sql-interpolated-identifier -- masterZone is a fixed SQL fragment from countries.ts, no request data
     const row = (await this.db.pool.query(`SELECT e.workplace,e.id,e.starts_at AS start,e.ends_at AS end,e.services,e.discount_minor::int AS "discountMinor",e.discount_source AS "discountSource",e.discount_label AS "discountLabel",e.status,e.customer_note AS note,
-      p.slug,concat_ws(' ',m.profile->>'firstName',m.profile->>'lastName') AS "masterName",m.profile->>'timezone' AS timezone,
+      p.slug,concat_ws(' ',m.profile->>'firstName',m.profile->>'lastName') AS "masterName",${masterZone} AS timezone,
       m.profile->>'city' AS city,m.profile->>'address' AS address,m.profile->>'apartment' AS apartment,
       m.profile->>'floor' AS floor,m.profile->>'entrance' AS entrance,m.profile->>'additionalInfo' AS "additionalInfo"
       FROM calendar_events e JOIN masters m ON m.id=e.master_id JOIN booking_pages p ON p.master_id=e.master_id
